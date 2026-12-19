@@ -12,10 +12,16 @@
 //   --seconds <n>      length of each run (default 45)
 //   --threads <list>   thread counts to try, e.g. 1,2,4 (default: what OpenHub Voice picks here)
 //   --old              also measure how 0.1.1 ran it (silence decoded, thread spinning on)
+//   --nemotron <name>  which Nemotron English folder in --models (default: the first one found),
+//                      e.g. the 1120 ms variant of the same model
+//   --moonshine <name> which Moonshine English folder (default: Tiny), e.g. Moonshine Base
 //
 // Real-time pace matters: onnxruntime's threads spin while they wait for the next piece of audio,
-// which a run at full speed would never show.
+// which a run at full speed would never show. Each run gets a process of its own: a recogniser
+// thread that has ended does not give back its native threads and memory, and one run in the same
+// process as the last measured 1.06 s where alone it measured 0.48 s.
 
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +31,7 @@ import { Worker } from 'node:worker_threads';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+const childArg = args.indexOf('--child');
 const opt = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
@@ -51,8 +58,10 @@ const find = (prefix, file) => {
   return direct ? path.join(modelsDir, direct) : undefined;
 };
 // VOICE_MODELS holds the folders as the archives unpack them; the add-on's own storage names them by id.
-const nemotron = find('sherpa-onnx-nemotron-speech-streaming-en', 'encoder.int8.onnx') ?? find('nemotron-en', 'encoder.int8.onnx');
-const moonshine = find('sherpa-onnx-moonshine-tiny-en', 'encoder_model.ort') ?? find('moonshine-en', 'encoder_model.ort');
+const nemotronName = opt('nemotron', '');
+const nemotron = nemotronName ? path.join(modelsDir, nemotronName) : (find('sherpa-onnx-nemotron-speech-streaming-en', 'encoder.int8.onnx') ?? find('nemotron-en', 'encoder.int8.onnx'));
+const moonshineName = opt('moonshine', '');
+const moonshine = moonshineName ? path.join(modelsDir, moonshineName) : (find('sherpa-onnx-moonshine-tiny-en', 'encoder_model.ort') ?? find('moonshine-en', 'encoder_model.ort'));
 const vad = existsSync(path.join(modelsDir, 'silero_vad.onnx')) ? path.join(modelsDir, 'silero_vad.onnx') : undefined;
 
 /** 16-bit PCM mono WAV at 16 kHz (the clips that ship with the models). */
@@ -91,11 +100,13 @@ function run({ label, model, threads, gate, provider, audio }) {
     let cpu0;
     let t0;
     let timer;
+    let loadMs = 0;
     w.on('error', reject);
     w.on('message', (m) => {
       if (m.t === 'error') return reject(new Error(m.message));
       if (m.t === 'final') text += ` ${m.text}`;
       if (m.t === 'loaded') {
+        loadMs = m.ms;
         // Measured from here: loading the model is paid once, not per second of dictation.
         cpu0 = process.cpuUsage();
         t0 = Date.now();
@@ -117,7 +128,7 @@ function run({ label, model, threads, gate, provider, audio }) {
       if (m.t === 'flushed') {
         const c = process.cpuUsage(cpu0);
         const wall = (Date.now() - t0) / 1000;
-        void w.terminate().then(() => resolve({ label, threads, cpuPerSec: (c.user + c.system) / 1e6 / wall, words: text.trim().split(/\s+/).filter(Boolean).length }));
+        void w.terminate().then(() => resolve({ label, threads, cpuPerSec: (c.user + c.system) / 1e6 / wall, words: text.trim().split(/\s+/).filter(Boolean).length, loadMs, memMB: Math.round(process.resourceUsage().maxRSS / 1024) }));
       }
     });
     w.postMessage({ t: 'begin', rid: 1, mode: 'local', model, threads, provider, vadPath: gate ? vad : undefined });
@@ -144,17 +155,25 @@ for (const threads of threadList) {
   plan.push({ label: 'Nemotron', model: nemo, threads, gate: !!vad, provider: quiet, audio });
   if (moonshine && vad) {
     const moon = { id: 'moonshine-en', kind: 'offline-moonshine', dir: moonshine, leadSilenceSec: 0, perStreamLanguage: false };
-    if (withOld) plan.push({ label: 'Moonshine Tiny, as in 0.1.1 (spinning)', model: moon, threads, gate: true, provider: 'cpu', audio });
-    plan.push({ label: 'Moonshine Tiny', model: moon, threads, gate: true, provider: quiet, audio });
+    if (withOld) plan.push({ label: `${moonshineName || 'Moonshine Tiny'}, as in 0.1.1 (spinning)`, model: moon, threads, gate: true, provider: 'cpu', audio });
+    plan.push({ label: moonshineName || 'Moonshine Tiny', model: moon, threads, gate: true, provider: quiet, audio });
   }
 }
 
-console.log(`${os.cpus()[0]?.model ?? 'CPU'}, ${cpus} logical cores. ${seconds} s per run, about ${speechShare}% speech. ${plan.length} runs.`);
+if (childArg >= 0) {
+  // One run, in this process alone; the parent prints the table.
+  const r = await run(plan[Number(args[childArg + 1])]);
+  process.stdout.write(JSON.stringify(r));
+  process.exit(0);
+}
+
+console.log(`${os.cpus()[0]?.model ?? 'CPU'}, ${cpus} logical cores. ${seconds} s per run, about ${speechShare}% speech. ${plan.length} runs, one process each.`);
 if (!vad) console.log('silero_vad.onnx not found: Nemotron runs without the speech gate and Moonshine is skipped.');
 console.log('');
-console.log('threads  CPU per second of dictation   share of this computer   words  what');
-for (const p of plan) {
-  const r = await run(p);
-  console.log(`${String(r.threads).padStart(7)}  ${r.cpuPerSec.toFixed(2).padStart(6)} s                     ${((100 * r.cpuPerSec) / cpus).toFixed(0).padStart(3)}%                 ${String(r.words).padStart(5)}  ${r.label}`);
+console.log('threads  CPU per second of dictation   share of this computer   words  load    memory  what');
+for (let i = 0; i < plan.length; i++) {
+  const out = execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...args, '--child', String(i)], { encoding: 'utf8', maxBuffer: 1 << 20 });
+  const r = JSON.parse(out.slice(out.lastIndexOf('{')));
+  console.log(`${String(r.threads).padStart(7)}  ${r.cpuPerSec.toFixed(2).padStart(6)} s                     ${((100 * r.cpuPerSec) / cpus).toFixed(0).padStart(3)}%                 ${String(r.words).padStart(5)}  ${(r.loadMs / 1000).toFixed(1).padStart(4)} s  ${String(r.memMB).padStart(5)} MB  ${r.label}`);
 }
 process.exit(0);

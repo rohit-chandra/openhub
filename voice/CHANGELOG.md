@@ -5,14 +5,14 @@ OpenHub Voice versions are released on their own, as `voice-vX.Y.Z`. OpenHub's o
 ## v0.1.2 - 2026-12-19
 
 ### Changed
-- Dictation asks much less of the computer. Measured with the benchmark below on a recording that is a little under half speech, Nemotron went from 1.02 s to 0.53 s of processor time for each second of dictation, and Moonshine from 0.32 s to 0.20 s, with the same words recognised. Reported on a four-core laptop whose fan sped up whenever the microphone was on.
+- Dictation asks much less of the computer. Measured with the benchmark below on a recording that is a little under half speech, on the four-core laptop (Intel i7-7700HQ) where the fan sped up whenever the microphone was on: Nemotron went from 1.15 s to about 0.46 s of processor time for each second of dictation at the 4 threads that laptop uses, and Moonshine Tiny from 0.70 s to 0.30 s, with the same words recognised.
   - **Pauses cost next to nothing.** Nemotron worked as hard on silence as on speech. The pause detector (Silero VAD, already downloaded with the model) now listens first, and the model gets only speech: from 0.64 s before a voice is heard, so the first word stays whole, until 2 s after it stops.
   - **Processor threads rest between pieces of audio.** onnxruntime's threads kept their cores busy while waiting for the next piece ("spinning"). That is now off, through an options file (`onnxruntime.conf`, two lines, no data of yours) in the add-on's storage folder. If the engine cannot start with it, the next recording goes without.
   - **Ten messages a second instead of about a hundred** between the microphone and the recogniser: audio is passed on in pieces of a tenth of a second.
 - Whether Nemotron can keep up is now judged against the speech it was given, not against the pauses it skipped.
 
 ### Added
-- `node voice/scripts/bench.mjs --models <folder>` (for contributors): what dictation costs on this computer, per model and thread count; `--old` adds how 0.1.1 ran it.
+- `node voice/scripts/bench.mjs --models <folder>` (for contributors): what dictation costs on this computer, per model and thread count, with load time and memory; `--old` adds how 0.1.1 ran it, `--nemotron` and `--moonshine` pick other model folders. Each run gets a process of its own.
 
 ## v0.1.1 - 2026-12-19
 
