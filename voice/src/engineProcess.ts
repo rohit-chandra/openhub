@@ -11,8 +11,8 @@ export interface EngineLike {
   send(m: ToChild): void;
   onMessage(fn: (m: FromChild) => void): void;
   onExit(fn: (detail: string) => void): void;
-  /** Called when a recording ends: the process may go after the idle time. */
-  idle(): void;
+  /** Called when a recording ends: the process may go after the idle time (`ms`, else the default). */
+  idle(ms?: number): void;
   busy(): void;
   /** Whether a process is there (started, or starting). */
   readonly running: boolean;
@@ -83,9 +83,9 @@ export class EngineProcess implements EngineLike {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = undefined;
   }
-  idle(): void {
+  idle(ms = this.idleMs): void {
     this.busy();
-    this.idleTimer = setTimeout(() => this.dispose(), this.idleMs);
+    this.idleTimer = setTimeout(() => this.dispose(), ms);
     this.idleTimer.unref?.();
   }
   /** Whether a process is there (started, or starting). */

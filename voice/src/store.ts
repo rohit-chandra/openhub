@@ -42,7 +42,7 @@ export class ModelStore {
   list(): ModelStatus[] {
     return MODEL_IDS.map((id) => {
       const m = MODELS[id];
-      return { id, name: m.name, languages: [...m.languages], sizeBytes: m.archive.sizeBytes, installed: this.isInstalled(id), licence: { ...m.licence } };
+      return { id, name: m.name, languages: [...m.languages], sizeBytes: m.archive.sizeBytes, installed: this.isInstalled(id), licence: { ...m.licence }, ...(m.legacy ? { legacy: true } : {}) };
     });
   }
 

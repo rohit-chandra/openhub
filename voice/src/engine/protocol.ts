@@ -2,7 +2,7 @@
 // Plain JSON plus Buffers / Float32Arrays (the child is forked with `serialization: 'advanced'`).
 
 import type { ModelId } from '../contract';
-import type { ModelKind } from '../models';
+import type { ModelKind, OnlineFiles } from '../models';
 
 export interface ModelLoad {
   id: ModelId;
@@ -10,6 +10,8 @@ export interface ModelLoad {
   dir: string;
   leadSilenceSec: number;
   perStreamLanguage: boolean;
+  /** A streaming model's feature size and file names (Nemotron's when missing). */
+  online?: OnlineFiles;
 }
 
 export interface StartMsg {
@@ -23,6 +25,8 @@ export interface StartMsg {
   threads: number;
   /** sherpa-onnx provider string (`cpu` or `cpu:<options file>`). */
   provider?: string;
+  /** Microphone level events per second (15 when missing). */
+  levelsPerSecond?: number;
 }
 
 export type ToChild =

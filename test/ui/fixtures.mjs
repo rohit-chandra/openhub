@@ -107,7 +107,7 @@ export const base = {
   },
   dictation: {
     addon: 'absent', addonError: undefined,
-    settings: { showButton: true, source: 'local', model: 'nemotron-en', language: '', whenStopped: 'keep', autoFallback: true, useHotwords: false, byok: { provider: 'openai', baseUrl: '', model: '' } },
+    settings: { showButton: true, source: 'local', model: 'nemotron-multi', language: '', whenStopped: 'keep', level: 'balanced', useHotwords: false, byok: { provider: 'openai', baseUrl: '', model: '' } },
     status: undefined, welcome: false, card: undefined, download: undefined, recording: undefined, line: undefined, test: undefined,
     key: { saved: false, shared: false }, vscodeLanguage: 'en', shortcut: 'Ctrl+Shift+Space',
   },

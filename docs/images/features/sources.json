@@ -209,6 +209,11 @@
     "from": 0.42,
     "to": 1
   },
+  "dictation-processor-use": {
+    "screenshot": "d-09-settings-local",
+    "from": 0.545,
+    "to": 0.905
+  },
   "dictation-recording": {
     "screenshot": "d-06-recording-loud",
     "from": 0.72,
@@ -217,7 +222,7 @@
   "dictation-settings": {
     "screenshot": "d-09-settings-local",
     "from": 0,
-    "to": 0.75
+    "to": 0.535
   },
   "draft-restored": {
     "screenshot": "105-draft-restored-prompt",

@@ -488,7 +488,8 @@
   border-color: #d97757;
   background: color-mix(in srgb, #d97757 8%, transparent);
 }
-.dict-choice .radio-dot {
+.dict-choice .radio-dot,
+.dict-model .radio-dot {
   flex: none;
   width: 12px;
   height: 12px;
@@ -496,12 +497,12 @@
   border: 1.5px solid var(--oh-muted);
   border-radius: 50%;
 }
-.dict-choice.on .radio-dot {
+.dict-choice.on .radio-dot,
+.dict-model.on .radio-dot {
   border-color: #d97757;
   background: radial-gradient(circle, #d97757 0 3px, transparent 3.5px);
 }
-.dict-choice-text,
-.dict-model-pick {
+.dict-choice-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -509,6 +510,11 @@
   flex: 1;
 }
 .dict-model-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
   padding: 0;
   border: 0;
   background: none;
@@ -536,6 +542,14 @@
   gap: 2px;
   flex: none;
   font-size: 12px;
+}
+/* The older English model, offered for removal; the measurement under Processor use. */
+.dict-legacy,
+.dict-speed {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--oh-muted);
 }
 .dict-model-state .dict-dl {
   color: var(--oh-warn);

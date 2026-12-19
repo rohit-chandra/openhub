@@ -1035,9 +1035,9 @@ Recording needs the small OpenHub Voice add-on, which runs on your own computer,
 #### A free speech model on your computer
 <sub>Since v0.31 · <a href="GUIDE.md#speech-models">In the guide</a></sub>
 
-A one-time download of 464 MB: your voice never leaves the machine, and no key or account is needed. Or use your own OpenAI or Groq key. The model's licence is shown under the button.
+A one-time download of 475 MB for Nemotron, which knows English and about 80 other languages (or 134 MB for X-ASR, 30 MB for Moonshine): your voice never leaves the machine, and no key or account is needed. Or use your own OpenAI or Groq key. The model's licence is shown under the button.
 
-<img src="images/features/dictation-model.png" alt="A card: Dictation needs a speech model, A one-time download of 464 MB, with Download, Use my own API key and Not now, and the model's licence">
+<img src="images/features/dictation-model.png" alt="A card: Dictation needs a speech model, A one-time download of 475 MB, with Download, Use my own API key and Not now, and the model's licence">
 
 </td>
 <td width="50%" valign="top">
@@ -1045,9 +1045,24 @@ A one-time download of 464 MB: your voice never leaves the machine, and no key o
 #### Dictation settings
 <sub>Since v0.31 · <a href="GUIDE.md#dictation-settings">In the guide</a></sub>
 
-Where speech becomes text, the model with Download and Remove, the light model when the computer can't keep up, the language, what happens when you stop, the shortcut and a test recording.
+Where speech becomes text, three models (Nemotron · all languages, X-ASR · balanced, Moonshine · light) with Download and Remove, processor use, the language, what happens when you stop, the shortcut and a test recording.
 
-<img src="images/features/dictation-settings.png" alt="The Dictation sheet: OpenHub Voice installed, On this computer chosen, Nemotron English ready, two more models to download">
+<img src="images/features/dictation-settings.png" alt="The Dictation sheet: Nemotron all languages chosen and ready, X-ASR balanced to download, Moonshine light ready, and a line offering to remove the older Nemotron English model">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Processor use: Eco, Balanced, Performance
+<sub>Since v0.35 · <a href="GUIDE.md#dictation-settings">In the guide</a></sub>
+
+How hard dictation may make your computer work. Eco and Balanced move to a lighter model when Nemotron keeps the processor busy, and remember it on this computer; the line underneath says what was measured, with **Measure again**.
+
+<img src="images/features/dictation-processor-use.png" alt="Processor use: Eco, Balanced (recommended) and Performance, and a line saying Nemotron keeps up on this computer, with Measure again">
+
+</td>
+<td width="50%" valign="top">
 
 </td>
 </tr>

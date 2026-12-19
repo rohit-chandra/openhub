@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HOLD_MS,
   fallbackLine,
+  speedLine,
   NO_GESTURE,
   RIBBON_H,
   RIBBON_W,
@@ -32,6 +33,7 @@ import {
   stoppedLine,
   wordCount,
 } from '../../src/shared/voice';
+import type { VoiceSpeedNote, VoiceStatus } from '../../src/shared/voice';
 import type { DictationDraft, VoiceEvent } from '../../src/shared/voice';
 import { addonAnswers } from '../../src/ui/dictation';
 
@@ -265,7 +267,10 @@ describe('settings, languages and the rest', () => {
   it('reads settings with defaults for anything unknown', () => {
     const values: Record<string, unknown> = { 'dictation.source': 'byok', 'dictation.model': 'nope', 'dictation.byok.provider': 'groq', 'dictation.whenStopped': 'send' };
     const s = dictationSettings((k, f) => (k in values ? (values[k] as never) : f));
-    expect(s).toMatchObject({ source: 'byok', model: 'nemotron-en', whenStopped: 'send', showButton: true, autoFallback: true, useHotwords: false, byok: { provider: 'groq' } });
+    expect(s).toMatchObject({ source: 'byok', model: 'nemotron-multi', whenStopped: 'send', showButton: true, level: 'balanced', useHotwords: false, byok: { provider: 'groq' } });
+    expect(dictationSettings((k, f) => (k === 'dictation.level' ? ('eco' as never) : f)).level).toBe('eco');
+    expect(dictationSettings((k, f) => (k === 'dictation.level' ? ('turbo' as never) : f)).level).toBe('balanced');
+    expect(dictationSettings((k, f) => (k === 'dictation.model' ? ('nemotron-en' as never) : f)).model).toBe('nemotron-en');
     expect(byokTarget(s.byok)).toEqual({ baseUrl: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' });
     expect(byokTarget({ provider: 'openai', baseUrl: '', model: '' })).toEqual({ baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini-transcribe' });
     expect(byokTarget({ provider: 'custom', baseUrl: 'http://localhost:8000/v1/', model: 'w' })).toEqual({ baseUrl: 'http://localhost:8000/v1', model: 'w' });
@@ -278,16 +283,40 @@ describe('settings, languages and the rest', () => {
     expect(dictationLanguage('hi', 'de-DE', 'en')).toBe('hi');
   });
 
-  it('another language picks the multilingual model', () => {
-    expect(modelFor('nemotron-en', 'en-US')).toBe('nemotron-en');
+  it('a language the chosen model does not know picks Nemotron · all languages', () => {
     expect(modelFor('moonshine-en', 'en')).toBe('moonshine-en');
-    expect(modelFor('nemotron-en', 'hi')).toBe('nemotron-multi');
+    expect(modelFor('xasr-zh-en', 'zh-CN')).toBe('xasr-zh-en');
+    expect(modelFor('xasr-zh-en', 'de')).toBe('nemotron-multi');
+    expect(modelFor('moonshine-en', 'zh')).toBe('nemotron-multi');
     expect(modelFor('moonshine-en', 'auto')).toBe('nemotron-multi');
     expect(modelFor('nemotron-multi', 'en')).toBe('nemotron-multi');
   });
 
-  it('says the switch to the light model quietly', () => {
-    expect(fallbackLine('moonshine-en')).toEqual({ level: 'info', text: 'Switched to Moonshine · light: this computer couldn’t keep up.' });
+  it('the older English Nemotron stands in for Nemotron · all languages in English until that is downloaded', () => {
+    const has = (...ids: string[]) => (id: string) => ids.includes(id);
+    expect(modelFor('nemotron-multi', 'en', has('nemotron-en'))).toBe('nemotron-en');
+    expect(modelFor('nemotron-en', 'en-US', has('nemotron-en'))).toBe('nemotron-en');
+    expect(modelFor('nemotron-en', 'en', has('nemotron-en', 'nemotron-multi'))).toBe('nemotron-multi');
+    expect(modelFor('nemotron-multi', 'de', has('nemotron-en'))).toBe('nemotron-multi');
+    expect(modelFor('nemotron-en', 'en', has())).toBe('nemotron-multi');
+    expect(modelFor('xasr-zh-en', 'en', has('nemotron-en'))).toBe('xasr-zh-en');
+  });
+
+  it('says the first move to a lighter model in one quiet line, with a way to the settings', () => {
+    expect(fallbackLine('xasr-zh-en', 'nemotron-multi', 'eco')).toEqual({ level: 'info', text: 'Using X-ASR · balanced: Nemotron kept this computer’s processor busy. Dictation starts with it here from now on.', fix: { kind: 'settings', label: 'Dictation settings' } });
+    expect(fallbackLine('moonshine-en', undefined, 'balanced').text).toBe('Using Moonshine · light: Nemotron couldn’t keep up on this computer. Dictation starts with it here from now on.');
+  });
+
+  it('the line under Processor use says what this computer does', () => {
+    const st = (speed?: VoiceSpeedNote[]): VoiceStatus => ({ version: '0.2.0', platform: 'win32', arch: 'x64', supported: true, mic: 'ok', models: [], ...(speed ? { speed } : {}) });
+    const note = (level: 'eco' | 'balanced', work: number, movedTo?: string): VoiceSpeedNote => ({ model: 'nemotron-multi', workPerSecond: work, threads: level === 'eco' ? 1 : 2, level, ...(movedTo ? { movedTo } : {}), at: '2026-12-19T00:00:00Z' });
+    expect(speedLine(st(), 'balanced', 'nemotron-multi')).toEqual({ text: 'Nemotron is measured during your first recording here.', measured: false });
+    expect(speedLine(st([note('eco', 0.62, 'xasr-zh-en')]), 'eco', 'nemotron-multi')).toEqual({ text: 'On this computer: X-ASR · balanced, because Nemotron needed 0.62 s of work for each second of speech.', measured: true });
+    expect(speedLine(st([note('eco', 0.62, 'xasr-zh-en')]), 'balanced', 'nemotron-multi')).toEqual({ text: 'Nemotron is measured during your next recording here.', measured: true });
+    expect(speedLine(st([note('balanced', 0.43)]), 'balanced', 'nemotron-multi')).toEqual({ text: 'On this computer: Nemotron · all languages keeps up (0.43 s of work for each second of speech).', measured: true });
+    expect(speedLine(st([note('balanced', 0.43)]), 'performance', 'nemotron-multi')).toEqual({ text: 'On this computer: Nemotron · all languages, on every recording.', measured: false });
+    expect(speedLine(st(), 'eco', 'moonshine-en').measured).toBe(false);
+    expect(speedLine(undefined, 'eco', 'nemotron-multi').text).toBe('');
   });
 
   it('checks the add-on’s events', () => {

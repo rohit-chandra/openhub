@@ -982,15 +982,17 @@ To leave: **Dictation settings › Uninstall add-on**, or uninstall it in the Ex
 
 The first time you dictate, a card asks before anything is downloaded: a speech model on this computer, or [your own key](#your-own-key-for-dictation).
 
-![A card: Dictation needs a speech model, A one-time download of 464 MB, with Download, Use my own API key and Not now, and the model's licence](images/features/dictation-model.png)
+![A card: Dictation needs a speech model, A one-time download of 475 MB, with Download, Use my own API key and Not now, and the model's licence](images/features/dictation-model.png)
 
-| Model | Size | For |
-|---|---|---|
-| Nemotron · English (the default) | 464 MB | English; words appear as you speak |
-| Nemotron · 40 languages | 475 MB | Any other language; pick it, or let it detect the language |
-| Moonshine · light | 30 MB | Older or slower computers; English only |
+| Model | Size | Memory | For |
+|---|---|---|---|
+| Nemotron · all languages (the default) | 475 MB | about 1 GB | Most accurate: English and about 80 other languages, words appear as you speak; pick a language or let it detect one |
+| X-ASR · balanced | 134 MB | about 350 MB | English and Chinese, words appear as you speak, at about a third of Nemotron's processor time |
+| Moonshine · light | 30 MB | about 200 MB | Older or slower computers; English only; text appears a phrase at a time |
 
-The download shows in the message box ("Getting the speech model · 62% of 464 MB", with **Cancel**) as the same aurora ribbon as the recording pill: it flows up to how far the download is, with a thin line for what is left and a small glowing spark at its front (still with *reduce motion*). You can type meanwhile, and dictation starts by itself when it is done. Each model's licence is shown on the card and in the settings, with a link and any notice it asks for. The models run on your computer, so your voice is never sent anywhere and no key or account is needed. When the computer can't keep up with the full model (it decides once, a few seconds into a recording, and only when the light model is there), the add-on switches to the light one by itself and a quiet line says "Switched to Moonshine · light: this computer couldn't keep up"; turn that off in the settings. A language other than English uses the 40-language model; an English-only model asked for another language says so and points to the settings. The first download also includes a 644 KB voice-detection file.
+The download shows in the message box ("Getting the speech model · 62% of 475 MB", with **Cancel**) as the same aurora ribbon as the recording pill: it flows up to how far the download is, with a thin line for what is left and a small glowing spark at its front (still with *reduce motion*). You can type meanwhile, and dictation starts by itself when it is done. Each model's licence is shown on the card and in the settings, with a link and any notice it asks for. The models run on your computer, so your voice is never sent anywhere and no key or account is needed. How hard the computer works is up to **Processor use** in the settings (below): Nemotron can be replaced by a lighter model, X-ASR when it is downloaded, else Moonshine. A language the chosen model does not know uses Nemotron · all languages. The first download also includes a 644 KB voice-detection file, which also keeps the models idle while you pause.
+
+**Nemotron · English**, the default before v0.35, is no longer offered. If it is on your computer it keeps working in English until you download Nemotron · all languages, and the settings offer **Remove it (464 MB)**: so you can switch whenever you like, without a forced download.
 
 #### Your own key for dictation
 
@@ -1000,10 +1002,22 @@ Instead of a model on your computer, a speech service: **OpenAI** (`gpt-4o-mini-
 
 `/` menu › Customize › **Dictation**, or **OpenHub: Dictation Settings**:
 
-![The Dictation sheet: OpenHub Voice installed, On this computer chosen, Nemotron English ready, two more models to download](images/features/dictation-settings.png)
+![The Dictation sheet: Nemotron all languages chosen and ready, X-ASR balanced to download, Moonshine light ready, and a line offering to remove the older Nemotron English model](images/features/dictation-settings.png)
 
 - **Where speech becomes text**: on this computer (free) or your own key.
-- **Model**, with its size and **Download** or **Remove**; and **Switch to the light model by itself when this computer can't keep up**.
+- **Model**, with its size, licence and **Download** or **Remove**; and, when the older Nemotron · English is still there, **Remove it**.
+- **Processor use**: how hard dictation may make your computer work.
+
+  ![Processor use: Eco, Balanced (recommended) and Performance, and a line saying Nemotron keeps up on this computer, with Measure again](images/features/dictation-processor-use.png)
+
+  | | Eco | Balanced (default) | Performance |
+  |---|---|---|---|
+  | Processor threads | 1 | 2 | 2 |
+  | Moves to a lighter model | when Nemotron needs more than 0.5 s of work for each second of speech | when Nemotron can't keep up (0.9 s) | never |
+  | Model unloaded after the last recording | 30 s | 1 minute | 3 minutes |
+  | Microphone level updates | 10 a second | 15 a second | 15 a second |
+
+  The add-on measures Nemotron a few seconds into a recording. When it moves to the lighter model (X-ASR if downloaded, else Moonshine for English), a quiet line says so the first time ("Using X-ASR · balanced: Nemotron kept this computer's processor busy. Dictation starts with it here from now on."), and later recordings start with the lighter model at once. The line under the choices says what this computer does (for example "On this computer: Nemotron · all languages keeps up (0.43 s of work for each second of speech)"); **Measure again** forgets the measurement, after a hardware change for example. At every level the models rest while you pause and do not keep a processor busy between pieces of audio.
 - With your own key: the provider, the endpoint (custom), the model, the key.
 - **Test with a short recording**: records a moment and shows how loud it heard you, with any hint the add-on gives ("very quiet", or where macOS keeps the microphone permission).
 - **Language**: *Same as VS Code* (`accessibility.voice.speechLanguage`, else VS Code's display language), *Detect it*, or a language.
@@ -1392,10 +1406,10 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.keepAwake.hours`, `.screen` | `3`, `false` | Give up after this many hours (1, 3 or 8); keep the screen on too |
 | `opencodeHub.dictation.showButton` | `true` | Show the microphone next to Send (see [Dictation](#dictation)). The shortcut works either way |
 | `opencodeHub.dictation.source` | `local` | Where speech becomes text: `local` (a model on this computer) or `byok` (your own key) |
-| `opencodeHub.dictation.model` | `nemotron-en` | `nemotron-en`, `nemotron-multi` or `moonshine-en` |
+| `opencodeHub.dictation.model` | `nemotron-multi` | `nemotron-multi` (all languages), `xasr-zh-en` (balanced) or `moonshine-en` (light); `nemotron-en`, the older English model, still works while it is downloaded |
+| `opencodeHub.dictation.level` | `balanced` | Processor use: `eco`, `balanced` or `performance` |
 | `opencodeHub.dictation.language` | `""` | A language code (`en`, `hi`, `es-MX`), `auto`, or empty for the same as VS Code |
 | `opencodeHub.dictation.whenStopped` | `keep` | `keep` the text in the box, or `send` it (three words or more) |
-| `opencodeHub.dictation.autoFallback` | `true` | Switch to the light model when the computer can't keep up |
 | `opencodeHub.dictation.useHotwords` | `false` | Give the speech model the project's and branch's names as hints |
 | `opencodeHub.dictation.byok.provider`, `.baseUrl`, `.model` | `openai`, `""`, `""` | The speech service for your own key: `openai`, `groq` or `custom` (with its endpoint); empty model: the provider's default. The key is in Secret Storage |
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |

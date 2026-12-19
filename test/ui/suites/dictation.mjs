@@ -1,11 +1,12 @@
 // Dictation: a fake OpenHub Voice add-on drives the chat through the host messages the controller
 // sends (`dictation` in the view state, `voice` events). Screenshots are prefixed `d-`.
 const MODELS = [
-  { id: 'nemotron-en', name: 'Nemotron · English', languages: ['en'], sizeBytes: 464_000_000, installed: false, licence: { name: 'Model licence', url: 'https://example.com/licence', notice: 'The notice line the licence asks for, as the add-on reports it.' } },
-  { id: 'nemotron-multi', name: 'Nemotron · 40 languages', languages: ['*'], sizeBytes: 475_000_000, installed: false, licence: { name: 'Model licence', url: 'https://example.com/licence' } },
+  { id: 'nemotron-en', name: 'Nemotron · English', languages: ['en'], sizeBytes: 464_000_000, installed: false, licence: { name: 'Model licence', url: 'https://example.com/licence', notice: 'The notice line the licence asks for, as the add-on reports it.' }, legacy: true },
+  { id: 'nemotron-multi', name: 'Nemotron · all languages', languages: ['*'], sizeBytes: 475_000_000, installed: false, licence: { name: 'OpenMDW License Agreement 1.1', url: 'https://example.com/licence' } },
+  { id: 'xasr-zh-en', name: 'X-ASR · balanced', languages: ['en', 'zh'], sizeBytes: 134_000_000, installed: false, licence: { name: 'Apache License 2.0', url: 'https://example.com/apache' } },
   { id: 'moonshine-en', name: 'Moonshine · light', languages: ['en'], sizeBytes: 30_000_000, installed: false, licence: { name: 'MIT', url: 'https://example.com/mit' } },
 ];
-const status = (installed = []) => ({ version: '0.1.0', platform: 'win32', arch: 'x64', supported: true, mic: 'ok', models: MODELS.map((m) => ({ ...m, installed: installed.includes(m.id) })) });
+const status = (installed = [], speed) => ({ ...(speed ? { speed } : {}), version: '0.2.0', platform: 'win32', arch: 'x64', supported: true, mic: 'ok', models: MODELS.map((m) => ({ ...m, installed: installed.includes(m.id) })) });
 
 export default async function ({ test, open, sleep, menuRow, assert, fixtures }) {
   const now = Date.now();
@@ -82,7 +83,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
       await t.page.waitForSelector('.dict-card');
       assert.equal(await t.text('.dict-card-title'), 'Dictation needs one more piece');
       assert.match(await t.text('.dict-card-body'), /OpenHub Voice, a separate extension by the same publisher, open source\. It only records the microphone while you dictate\./);
-      assert.match(await t.text('.dict-card-body'), /free on this computer \(464 MB, asked next\)/);
+      assert.match(await t.text('.dict-card-body'), /free on this computer \(475 MB, asked next\)/);
       for (const sel of ['.dict-close', '.dict-card-actions .btn.primary', '.dict-card-actions .btn.quiet']) {
         const r = await t.page.$eval(sel, (el) => el.getBoundingClientRect().toJSON());
         assert.ok(r.top >= 0 && r.bottom <= height, `${sel} is in view`);
@@ -113,9 +114,9 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     await t.host({ type: 'state', state: { ...chat, dictation: dict({ addon: 'present', status: status(), card: 'model' }) } });
     await t.page.waitForSelector('.dict-card');
     assert.equal(await t.text('.dict-card-title'), 'Dictation needs a speech model');
-    assert.match(await t.text('.dict-card-body'), /A one-time download of 464 MB\. It runs on this computer: your voice is never sent anywhere, and no key or account is needed\./);
+    assert.match(await t.text('.dict-card-body'), /A one-time download of 475 MB\. It runs on this computer: your voice is never sent anywhere, and no key or account is needed\./);
     assert.deepEqual(await t.page.$$eval('.dict-card-actions .btn', (els) => els.map((e) => e.textContent)), ['Download', 'Use my own API key', 'Not now']);
-    assert.match(await t.text('.dict-licence'), /Nemotron · English · Model licence.*The notice line the licence asks for/);
+    assert.match(await t.text('.dict-licence'), /Nemotron · all languages · OpenMDW License Agreement 1\.1/);
     await sleep(550);
     await t.shot('d-03-model-card');
     await t.clearPosted();
@@ -123,9 +124,9 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     assert.deepEqual(await t.posted('openExternal'), [{ type: 'openExternal', url: 'https://example.com/licence' }]);
     await t.page.click('.dict-card-actions .btn.primary');
     assert.deepEqual(await dictPosts(t), [{ kind: 'model', answer: 'download' }]);
-    await t.host({ type: 'patch', patch: { dictation: dict({ addon: 'present', status: status(), download: { id: 'nemotron-en', received: 287_680_000, total: 464_000_000 } }) } });
+    await t.host({ type: 'patch', patch: { dictation: dict({ addon: 'present', status: status(), download: { id: 'nemotron-multi', received: 294_500_000, total: 475_000_000 } }) } });
     assert.equal(await t.page.$('.dict-card'), null);
-    assert.match(await t.text('.dict-download'), /Getting the speech model\s*62% of 464 MB\s*Cancel/);
+    assert.match(await t.text('.dict-download'), /Getting the speech model\s*62% of 475 MB\s*Cancel/);
     // The aurora ribbon: alive up to 62%, a spark at its front, a thread ahead (v0.31.1).
     assert.equal(await t.page.$eval('.dict-dl-wave', (el) => el.style.width), '62%');
     assert.equal(await t.page.$eval('.dict-dl-spark', (el) => el.style.left), '62%');
@@ -302,23 +303,48 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
   for (const source of ['local', 'byok']) {
     await test(`dictation: the settings sheet from the "/" menu (${source === 'local' ? 'on this computer' : 'your own key'})`, async () => {
       const t = await open('dark', 400, 900);
-      const d = { ...ready, status: status(['nemotron-en']), settings: { ...ready.settings, source }, key: source === 'byok' ? { saved: true, shared: true } : ready.key, download: source === 'local' ? undefined : undefined, test: source === 'byok' ? { running: false, ok: true, mic: 'ok', peak: 0.62 } : undefined };
+      const measured = [{ model: 'nemotron-multi', workPerSecond: 0.43, threads: 2, level: 'balanced', at: '2026-12-19T17:00:00Z' }, { model: 'nemotron-multi', workPerSecond: 0.62, threads: 1, level: 'eco', movedTo: 'xasr-zh-en', at: '2026-12-19T16:00:00Z' }];
+      const d = { ...ready, status: status(['nemotron-en', 'nemotron-multi', 'moonshine-en'], measured), settings: { ...ready.settings, source }, key: source === 'byok' ? { saved: true, shared: true } : ready.key, download: source === 'local' ? undefined : undefined, test: source === 'byok' ? { running: false, ok: true, mic: 'ok', peak: 0.62 } : undefined };
       await t.host({ type: 'state', state: { ...chat, dictation: d } });
       await menuRow(t, 'dictation');
       await t.page.waitForSelector('.dict-sheet');
       await sleep(400);
       assert.deepEqual(await dictPosts(t), [{ kind: 'refresh' }]);
-      assert.match(await t.text('.dict-addon-row'), /OpenHub Voice\s*Installed · 0\.1\.0/);
+      assert.match(await t.text('.dict-addon-row'), /OpenHub Voice\s*Installed · 0\.2\.0/);
       if (source === 'local') {
-        assert.deepEqual(await t.page.$$eval('.dict-model', (els) => els.map((e) => e.querySelector('.dict-choice-name').textContent + ' | ' + e.querySelector('.dict-model-state').textContent)), ['Nemotron · English | Ready · 464 MBRemove', 'Nemotron · 40 languages | Download 475 MB', 'Moonshine · light | Download 30 MB']);
+        assert.deepEqual(await t.page.$$eval('.dict-model', (els) => els.map((e) => e.querySelector('.dict-choice-name').textContent + ' | ' + e.querySelector('.dict-model-state').textContent)), ['Nemotron · all languages | Ready · 475 MBRemove', 'X-ASR · balanced | Download 134 MB', 'Moonshine · light | Ready · 30 MBRemove']);
+        assert.equal(await t.page.$eval('[data-model="nemotron-multi"] .dict-model-pick', (el) => el.getAttribute('aria-checked')), 'true');
+        assert.match(await t.text('.dict-legacy'), /^Nemotron · English, the older model, is still on this computer and is no longer used\. Remove it \(464 MB\)$/);
+        assert.deepEqual(await t.page.$$eval('[data-level]', (els) => els.map((e) => `${e.dataset.level}:${e.getAttribute('aria-checked')}`)), ['eco:false', 'balanced:true', 'performance:false']);
+        assert.equal(await t.text('.dict-speed'), 'On this computer: Nemotron · all languages keeps up (0.43 s of work for each second of speech). Measure again');
+        assert.doesNotMatch(await t.text('.dict-sheet'), /Switch to the light model by itself/);
         await sleep(550);
+        await t.page.$eval('[aria-label="Model"]', (el) => el.scrollIntoView({ block: 'start' }));
+        await sleep(100);
     await t.shot('d-09-settings-local');
+        await t.page.$eval('[aria-label="Processor use"]', (el) => el.scrollIntoView({ block: 'start' }));
+        await sleep(100);
+    await t.shot('d-09b-settings-processor-use');
         await t.clearPosted();
-        await t.page.click('[data-model="moonshine-en"] .dict-dl');
-        await t.page.click('[data-model="nemotron-en"] .link-btn');
-        await t.page.click('[data-model="nemotron-multi"] .dict-model-pick');
-        await t.page.click('.dict-choice:nth-of-type(2)');
-        assert.deepEqual(await dictPosts(t), [{ kind: 'download', id: 'moonshine-en' }, { kind: 'removeModel', id: 'nemotron-en' }, { kind: 'set', settings: { model: 'nemotron-multi' } }, { kind: 'set', settings: { source: 'byok' } }]);
+        await t.page.click('[data-model="xasr-zh-en"] .dict-dl');
+        await t.page.click('.dict-legacy .link-btn');
+        await t.page.click('[data-model="moonshine-en"] .dict-model-pick');
+        await t.page.click('[data-level="eco"]');
+        await t.page.click('.dict-speed .link-btn');
+        await t.page.click('.dict-group:first-of-type .dict-choice:nth-of-type(2)');
+        assert.deepEqual(await dictPosts(t), [{ kind: 'download', id: 'xasr-zh-en' }, { kind: 'removeModel', id: 'nemotron-en' }, { kind: 'set', settings: { model: 'moonshine-en' } }, { kind: 'set', settings: { level: 'eco' } }, { kind: 'measureAgain' }, { kind: 'set', settings: { source: 'byok' } }]);
+        // Eco on this computer: the measurement that moved it.
+        await t.host({ type: 'patch', patch: { dictation: { ...d, settings: { ...d.settings, level: 'eco' } } } });
+        await sleep(100);
+        assert.equal(await t.text('.dict-speed'), 'On this computer: X-ASR · balanced, because Nemotron needed 0.62 s of work for each second of speech. Measure again');
+        // Only the older model on this computer: it is in use.
+        await t.host({ type: 'patch', patch: { dictation: { ...d, status: status(['nemotron-en']) } } });
+        await sleep(100);
+        assert.match(await t.text('.dict-legacy'), /is in use until you download Nemotron · all languages\./);
+        // An add-on before 0.2.0 does not know X-ASR.
+        await t.host({ type: 'patch', patch: { dictation: { ...d, status: { ...status(['nemotron-multi']), version: '0.1.1', models: MODELS.filter((m) => m.id !== 'xasr-zh-en').map((m) => ({ ...m, installed: m.id === 'nemotron-multi' })) } } } });
+        await sleep(100);
+        assert.equal(await t.text('[data-model="xasr-zh-en"] .dict-model-state'), 'Needs OpenHub Voice 0.2.0');
       } else {
         assert.match(await t.text('.dict-sheet'), /Your voice is sent to this service and billed to your key\. Text arrives after each pause, not word by word\./);
         assert.match(await t.text('.dict-key'), /Uses the OpenAI key saved in OpenHub/);

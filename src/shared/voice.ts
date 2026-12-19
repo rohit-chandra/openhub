@@ -23,14 +23,20 @@ export const VOICE_COMMANDS = {
   start: 'openhubVoice.start',
   stop: 'openhubVoice.stop',
   test: 'openhubVoice.test',
+  /** OpenHub Voice 0.2.0 and later: forget what was measured on this computer ("Measure again"). */
+  forgetSpeed: 'openhubVoice.forgetSpeed',
 } as const;
 export type VoiceCommand = keyof typeof VOICE_COMMANDS;
 
 /** The command OpenHub registers; the add-on calls it with one `VoiceEvent`. */
 export const VOICE_EVENT_COMMAND = 'openhub.voiceEvent';
 
-export type VoiceModelId = 'nemotron-en' | 'nemotron-multi' | 'moonshine-en';
-export const VOICE_MODEL_IDS: VoiceModelId[] = ['nemotron-en', 'nemotron-multi', 'moonshine-en'];
+export type VoiceModelId = 'nemotron-en' | 'nemotron-multi' | 'xasr-zh-en' | 'moonshine-en';
+/** The models the settings offer, most accurate first. */
+export const VOICE_MODEL_IDS: VoiceModelId[] = ['nemotron-multi', 'xasr-zh-en', 'moonshine-en'];
+/** The older English model (OpenHub Voice 0.1.x): still used while it is the only Nemotron on the computer, and offered for removal. */
+export const LEGACY_MODEL_ID: VoiceModelId = 'nemotron-en';
+const ALL_MODEL_IDS: VoiceModelId[] = [...VOICE_MODEL_IDS, LEGACY_MODEL_ID];
 export type MicState = 'unknown' | 'ok' | 'denied' | 'none';
 
 export interface VoiceLicence {
@@ -48,6 +54,24 @@ export interface VoiceModel {
   sizeBytes: number;
   installed: boolean;
   licence: VoiceLicence;
+  /** No longer offered (OpenHub Voice 0.2.0 and later say so). */
+  legacy?: boolean;
+}
+
+/** How hard dictation may make the computer work. */
+export type DictationLevel = 'eco' | 'balanced' | 'performance';
+export const DICTATION_LEVELS: DictationLevel[] = ['eco', 'balanced', 'performance'];
+
+/** OpenHub Voice 0.2.0 and later: what it measured on this computer. */
+export interface VoiceSpeedNote {
+  model: VoiceModelId | string;
+  /** Seconds of work per second of speech. */
+  workPerSecond: number;
+  threads: number;
+  level: DictationLevel;
+  /** The lighter model it moved to, when it moved. */
+  movedTo?: VoiceModelId | string;
+  at: string;
 }
 
 /** `openhubVoice.status()`. */
@@ -60,6 +84,8 @@ export interface VoiceStatus {
   supported: boolean;
   mic: MicState;
   models: VoiceModel[];
+  /** OpenHub Voice 0.2.0 and later: measurements, newest first. */
+  speed?: VoiceSpeedNote[];
 }
 
 export interface VoiceByok {
@@ -80,7 +106,10 @@ export interface VoiceStartArgs {
   hotwords?: string[];
   useHotwords?: boolean;
   byok?: VoiceByok;
+  /** For OpenHub Voice 0.1.x, which knows no levels. */
   autoFallback?: boolean;
+  /** OpenHub Voice 0.2.0 and later. */
+  level?: DictationLevel;
 }
 
 export type StopRequestReason = 'user' | 'hidden';
@@ -129,8 +158,11 @@ export type VoiceEvent =
   | { type: 'ready'; version: string }
   /** Download progress; `done` once it is there (at once when it already was), `error` (with `received: 0`) when it failed. */
   | { type: 'download'; id: VoiceModelId; received: number; total: number; done?: boolean; error?: string }
-  /** The add-on switched to the light model by itself (`autoFallback`), once, 3 to 15 s into a recording. */
-  | { sessionId: string; type: 'fallback'; to: 'moonshine-en'; why: string };
+  /**
+   * The add-on moved to a lighter model, 3 to 15 s into a recording, or (`remembered`, 0.2.0) at its
+   * start because of an earlier measurement on this computer. 0.1.x only ever moves to Moonshine.
+   */
+  | { sessionId: string; type: 'fallback'; to: VoiceModelId | string; why: string; from?: VoiceModelId | string; remembered?: boolean };
 
 /** Whether a value the add-on sent is a `VoiceEvent` OpenHub knows. */
 export function isVoiceEvent(v: unknown): v is VoiceEvent {
@@ -157,15 +189,19 @@ export function isVoiceEvent(v: unknown): v is VoiceEvent {
 
 /* -------------------------------------------------------------- the models */
 
-/** What OpenHub says about each model before the add-on has told it more. Sizes as the add-on ships them. */
-export const MODEL_INFO: Record<VoiceModelId, { name: string; note: string; sizeBytes: number; english: boolean }> = {
-  'nemotron-en': { name: 'Nemotron · English', note: 'Best for English. Words appear as you speak.', sizeBytes: 464_000_000, english: true },
-  'nemotron-multi': { name: 'Nemotron · 40 languages', note: 'For any other language. Pick it, or let it detect.', sizeBytes: 475_000_000, english: false },
-  'moonshine-en': { name: 'Moonshine · light', note: 'Small and fast, for older laptops. English only.', sizeBytes: 30_000_000, english: true },
+/**
+ * What OpenHub says about each model before the add-on has told it more. Sizes as the add-on
+ * ships them. `languages`: `all`, or the language families it knows.
+ */
+export const MODEL_INFO: Record<VoiceModelId, { name: string; note: string; sizeBytes: number; languages: 'all' | ('en' | 'zh')[]; legacy?: boolean }> = {
+  'nemotron-multi': { name: 'Nemotron · all languages', note: 'Most accurate. English and about 80 other languages, words appear as you speak. About 1 GB of memory.', sizeBytes: 475_000_000, languages: 'all' },
+  'xasr-zh-en': { name: 'X-ASR · balanced', note: 'English and Chinese, words appear as you speak. About 350 MB of memory.', sizeBytes: 134_000_000, languages: ['en', 'zh'] },
+  'moonshine-en': { name: 'Moonshine · light', note: 'English. Smallest and fastest, for older laptops. About 200 MB of memory.', sizeBytes: 30_000_000, languages: ['en'] },
+  'nemotron-en': { name: 'Nemotron · English', note: 'The older English model.', sizeBytes: 464_000_000, languages: ['en'], legacy: true },
 };
 
 export function isModelId(v: unknown): v is VoiceModelId {
-  return typeof v === 'string' && (VOICE_MODEL_IDS as string[]).includes(v);
+  return typeof v === 'string' && (ALL_MODEL_IDS as string[]).includes(v);
 }
 
 /** "464 MB", "30 MB", "1.2 GB". */
@@ -194,7 +230,8 @@ export interface DictationSettings {
   /** '' = the same as VS Code; else a BCP 47 code, or `auto`. */
   language: string;
   whenStopped: WhenStopped;
-  autoFallback: boolean;
+  /** Processor use: Eco, Balanced or Performance. */
+  level: DictationLevel;
   useHotwords: boolean;
   byok: { provider: ByokProvider; baseUrl: string; model: string };
 }
@@ -202,10 +239,10 @@ export interface DictationSettings {
 export const DEFAULT_DICTATION_SETTINGS: DictationSettings = {
   showButton: true,
   source: 'local',
-  model: 'nemotron-en',
+  model: 'nemotron-multi',
   language: '',
   whenStopped: 'keep',
-  autoFallback: true,
+  level: 'balanced',
   useHotwords: false,
   byok: { provider: 'openai', baseUrl: '', model: '' },
 };
@@ -221,7 +258,7 @@ export function dictationSettings(read: <T>(key: string, fallback: T) => T): Dic
     model: isModelId(model) ? model : d.model,
     language: String(read<string>('dictation.language', d.language) ?? '').trim(),
     whenStopped: read<string>('dictation.whenStopped', d.whenStopped) === 'send' ? 'send' : 'keep',
-    autoFallback: read<boolean>('dictation.autoFallback', d.autoFallback) !== false,
+    level: dictationLevel(read<string>('dictation.level', d.level)),
     useHotwords: read<boolean>('dictation.useHotwords', d.useHotwords) === true,
     byok: {
       provider: provider === 'groq' || provider === 'custom' ? provider : 'openai',
@@ -229,6 +266,10 @@ export function dictationSettings(read: <T>(key: string, fallback: T) => T): Dic
       model: String(read<string>('dictation.byok.model', '') ?? '').trim(),
     },
   };
+}
+
+export function dictationLevel(v: unknown): DictationLevel {
+  return DICTATION_LEVELS.includes(v as DictationLevel) ? (v as DictationLevel) : 'balanced';
 }
 
 /** The endpoint and model a recording with the user's key uses. */
@@ -250,13 +291,51 @@ export function isEnglish(lang: string): boolean {
   return /^en(\b|-|_|$)/i.test(lang.trim());
 }
 
+export function isChinese(lang: string): boolean {
+  return /^(zh|cmn|yue)(\b|-|_|$)/i.test(lang.trim());
+}
+
+/** Whether a model understands a language (`auto`: only a model that detects it). */
+export function modelKnows(id: VoiceModelId, language: string): boolean {
+  const l = MODEL_INFO[id].languages;
+  if (l === 'all') return true;
+  if (language === 'auto') return false;
+  return (l.includes('en') && isEnglish(language)) || (l.includes('zh') && isChinese(language));
+}
+
 /**
- * Which model a recording on this computer uses: the one chosen, unless the language is not
- * English and the chosen one only knows English, then the multilingual one.
+ * Which model a recording on this computer uses: the one chosen, or Nemotron · all languages when
+ * the chosen one does not know the language. The older English Nemotron (chosen before 0.35, or
+ * the only Nemotron downloaded) stands in for Nemotron · all languages in English until that is
+ * downloaded, so nobody has to download 475 MB to keep dictating.
  */
-export function modelFor(chosen: VoiceModelId, language: string): VoiceModelId {
-  if (language === 'auto' || (!isEnglish(language) && MODEL_INFO[chosen].english)) return 'nemotron-multi';
-  return chosen;
+export function modelFor(chosen: VoiceModelId, language: string, installed?: (id: VoiceModelId) => boolean): VoiceModelId {
+  let id: VoiceModelId = chosen === LEGACY_MODEL_ID ? 'nemotron-multi' : chosen;
+  if (!modelKnows(id, language)) id = 'nemotron-multi';
+  if (id === 'nemotron-multi' && installed && !installed('nemotron-multi') && installed(LEGACY_MODEL_ID) && modelKnows(LEGACY_MODEL_ID, language)) return LEGACY_MODEL_ID;
+  return id;
+}
+
+/** "Nemotron", "X-ASR", "Moonshine": the family name, for lines about switching. */
+export function modelShortName(id: string): string {
+  return isModelId(id) ? MODEL_INFO[id].name.split(' · ')[0] : id;
+}
+
+/**
+ * The line under Processor use: what this computer does at this level, from the add-on's
+ * measurements (0.2.0). `measured` says whether "Measure again" makes sense.
+ */
+export function speedLine(status: VoiceStatus | undefined, level: DictationLevel, model: VoiceModelId): { text: string; measured: boolean } {
+  const name = MODEL_INFO[model].name;
+  if (level === 'performance') return { text: `On this computer: ${name}, on every recording.`, measured: false };
+  if (model !== 'nemotron-multi' && model !== LEGACY_MODEL_ID) return { text: `On this computer: ${name}. Only Nemotron is ever replaced by a lighter model.`, measured: false };
+  if (!status) return { text: '', measured: false };
+  if (!status.speed) return { text: `${modelShortName(model)} is measured during your first recording here.`, measured: false };
+  const note = status.speed.find((n) => n.model === model && n.level === level);
+  if (!note) return { text: `${modelShortName(model)} is measured during your next recording here.`, measured: true };
+  const work = `${note.workPerSecond.toFixed(2)} s of work for each second of speech`;
+  if (note.movedTo) return { text: `On this computer: ${isModelId(note.movedTo) ? MODEL_INFO[note.movedTo].name : note.movedTo}, because ${modelShortName(model)} needed ${work}.`, measured: true };
+  return { text: `On this computer: ${name} keeps up (${work}).`, measured: true };
 }
 
 /* ------------------------------------------------------------ view state */
@@ -327,6 +406,8 @@ export type DictationAction =
   | { kind: 'download'; id: VoiceModelId }
   | { kind: 'cancelDownload' }
   | { kind: 'removeModel'; id: VoiceModelId }
+  /** Forget what was measured on this computer. */
+  | { kind: 'measureAgain' }
   | { kind: 'set'; settings: Partial<Omit<DictationSettings, 'byok'>> & { byok?: Partial<DictationSettings['byok']> } }
   /** Add or replace the key for the chosen provider (a VS Code password box). */
   | { kind: 'key' }
@@ -492,9 +573,11 @@ export function stoppedLine(reason: StopReason, message: string | undefined, mic
   }
 }
 
-/** The quiet line after the add-on switched to the light model by itself. */
-export function fallbackLine(to: VoiceModelId): DictationLine {
-  return { level: 'info', text: `Switched to ${MODEL_INFO[to]?.name ?? to}: this computer couldn’t keep up.` };
+/** The quiet line after the add-on moved to a lighter model by itself, the first time. */
+export function fallbackLine(to: VoiceModelId, from: string | undefined, level: DictationLevel): DictationLine {
+  const was = modelShortName(from ?? 'nemotron-multi');
+  const why = level === 'eco' ? `${was} kept this computer’s processor busy.` : `${was} couldn’t keep up on this computer.`;
+  return { level: 'info', text: `Using ${MODEL_INFO[to].name}: ${why} Dictation starts with it here from now on.`, fix: { kind: 'settings', label: 'Dictation settings' } };
 }
 
 /* ------------------------------------------------------ the shortcut */

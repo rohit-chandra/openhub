@@ -9,7 +9,12 @@
 // Pure module: no vscode, no Node APIs. OpenHub's side of the same contract is documented in
 // voice/README.md ("For OpenHub: the contract").
 
-export const MODEL_IDS = ['nemotron-en', 'nemotron-multi', 'moonshine-en'] as const;
+/**
+ * Every model the add-on can load. `nemotron-en` is an older model (0.1.x): it still loads and
+ * downloads for OpenHub versions that ask for it, but status marks it `legacy` and OpenHub 0.35 and
+ * later no longer offer it.
+ */
+export const MODEL_IDS = ['nemotron-en', 'nemotron-multi', 'xasr-zh-en', 'moonshine-en'] as const;
 export type ModelId = (typeof MODEL_IDS)[number];
 
 export type MicState = 'unknown' | 'ok' | 'denied' | 'none';
@@ -27,6 +32,29 @@ export interface ModelStatus {
   sizeBytes: number;
   installed: boolean;
   licence: Licence;
+  /** No longer offered: kept so that a copy already downloaded still works, and can be removed. */
+  legacy?: boolean;
+}
+
+/** How hard dictation may make the computer work. */
+export const LEVELS = ['eco', 'balanced', 'performance'] as const;
+export type Level = (typeof LEVELS)[number];
+
+/**
+ * What the add-on measured on this computer: how many seconds of work a Nemotron model needed for
+ * each second of speech, and the lighter model it now starts with because of that (none when it
+ * keeps up). Kept until `forgetSpeed` ("Measure again").
+ */
+export interface SpeedNote {
+  model: ModelId;
+  /** Seconds of work per second of speech, measured 3 to 15 s into a recording. */
+  workPerSecond: number;
+  threads: number;
+  /** The level the measurement was taken at. */
+  level: Level;
+  /** The model it moved to, when it moved. */
+  movedTo?: ModelId;
+  at: string;
 }
 
 export interface Status {
@@ -36,6 +64,8 @@ export interface Status {
   supported: boolean;
   mic: MicState;
   models: ModelStatus[];
+  /** 0.2.0 and later: what was measured on this computer, newest first (one per model and thread count). */
+  speed?: SpeedNote[];
 }
 
 export type ErrorCode =
@@ -74,7 +104,10 @@ export interface StartArgs {
   hotwords?: string[];
   useHotwords?: boolean;
   byok?: ByokConfig;
+  /** 0.1.x: switch to the light model when the computer can't keep up. Used only when `level` is not given. */
   autoFallback?: boolean;
+  /** 0.2.0 and later. An add-on older than that ignores it. */
+  level?: Level;
 }
 
 export interface StopArgs {
@@ -94,7 +127,11 @@ export type VoiceEvent =
   /** Sent once when the add-on starts, so OpenHub sees it at once after an install. OpenHub 0.31.0 ignores it. */
   | { type: 'ready'; version: string }
   | { type: 'download'; id: ModelId; received: number; total: number; done?: boolean; error?: string }
-  | { sessionId: string; type: 'fallback'; to: 'moonshine-en'; why: string };
+  /**
+   * The add-on moved to a lighter model (0.1.x: always `moonshine-en`). `remembered`: at the start
+   * of the recording, because of an earlier measurement on this computer; nothing to announce then.
+   */
+  | { sessionId: string; type: 'fallback'; to: ModelId; why: string; from?: ModelId; remembered?: boolean };
 
 /** The command OpenHub registers to receive events. */
 export const OPENHUB_EVENT_COMMAND = 'openhub.voiceEvent';
@@ -105,8 +142,8 @@ export const LIMITS = {
   silenceMs: 60_000,
   /** Stop by itself after this long in total. */
   totalMs: 10 * 60_000,
-  /** At most this many level events per second. */
-  levelsPerSecond: 30,
+  /** At most this many level events per second (Balanced and Performance; Eco sends 10). */
+  levelsPerSecond: 15,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -154,6 +191,10 @@ export function parseStartArgs(raw: unknown): Parsed<StartArgs> {
   if (raw.useHotwords !== undefined) {
     if (typeof raw.useHotwords !== 'boolean') return fail('bad_args', 'useHotwords must be true or false.');
     out.useHotwords = raw.useHotwords;
+  }
+  if (raw.level !== undefined) {
+    if (!(LEVELS as readonly unknown[]).includes(raw.level)) return fail('bad_args', `level must be one of ${LEVELS.join(', ')}.`);
+    out.level = raw.level as Level;
   }
   if (raw.autoFallback !== undefined) {
     if (typeof raw.autoFallback !== 'boolean') return fail('bad_args', 'autoFallback must be true or false.');

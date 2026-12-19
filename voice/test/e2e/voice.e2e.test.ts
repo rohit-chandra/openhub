@@ -162,6 +162,62 @@ describe.skipIf(!built() || !enDir)('Nemotron EN, streaming, from a WAV at real-
 });
 
 const multiDir = available('nemotron-multi');
+const xasrDir = available('xasr-zh-en');
+describe.skipIf(!built() || !xasrDir || !enDir)('X-ASR (balanced), and moving to it', () => {
+  it('streams English with punctuation, also with hints', async () => {
+    const wav = path.join(enDir as string, 'test_wavs', '0.wav');
+    for (const hints of [false, true]) {
+      const r = rig({ wav, root: makeRoot(['xasr-zh-en']) });
+      rigs.push(r);
+      const t0 = Date.now();
+      expect(await r.voice.start({ sessionId: 'x', source: 'local', model: 'xasr-zh-en', level: 'balanced', language: 'en', ...(hints ? { useHotwords: true, hotwords: ['OpenHub', 'nightfall'] } : {}) })).toEqual({ ok: true });
+      await r.waitFor((e) => e.type === 'partial' && e.text.length > 0, 20_000);
+      await sleep(Math.max(0, durationOf(wav) * 1000 + 1500 - (Date.now() - t0)));
+      await r.voice.stop({ sessionId: 'x', cancel: false });
+      const text = finals(r).at(-1)?.text ?? '';
+      console.log(`xasr${hints ? ' with hints' : ''}:`, text);
+      expect(wer(LIBRI0, text)).toBeLessThan(0.15);
+      r.dispose();
+    }
+  }, 120_000);
+
+  it('a recording that moves from Nemotron to X-ASR halfway keeps every word', async () => {
+    if (!multiDir) return;
+    const src = path.join(enDir as string, 'test_wavs', '0.wav');
+    const wav = composeWav(path.join(mkdtempSync(path.join(os.tmpdir(), 'ohv-move-')), 'move.wav'), [0.5, src, 3, src, 1]);
+    const r = rig({ wav, root: makeRoot(['nemotron-multi', 'xasr-zh-en']) });
+    rigs.push(r);
+    expect(await r.voice.start({ sessionId: 'm', source: 'local', model: 'nemotron-multi', level: 'balanced', language: 'en' })).toEqual({ ok: true });
+    // Halfway through the pause, as a slow computer would make it happen.
+    await sleep((0.5 + durationOf(src) + 1.5) * 1000);
+    const rid = (r.voice as unknown as { session: { rid: number } }).session.rid;
+    const x = MODELS['xasr-zh-en'];
+    r.engine.send({ t: 'switch', rid, model: { id: 'xasr-zh-en', kind: x.kind, dir: path.join(r.root, 'models', 'xasr-zh-en'), leadSilenceSec: x.leadSilenceSec, perStreamLanguage: false, online: x.online } });
+    await sleep((1.5 + durationOf(src) + 1) * 1000 + 1500);
+    await r.voice.stop({ sessionId: 'm', cancel: false });
+    const text = finals(r).at(-1)?.text ?? '';
+    console.log('nemotron then xasr:', text);
+    expect(wer(`${LIBRI0} ${LIBRI0}`, text)).toBeLessThan(0.15);
+  }, 120_000);
+
+  it('a slow measurement remembered on this computer starts the next Eco recording with X-ASR', async () => {
+    if (!multiDir) return;
+    const wav = path.join(enDir as string, 'test_wavs', '0.wav');
+    const root = makeRoot(['nemotron-multi', 'xasr-zh-en']);
+    writeFileSync(path.join(root, 'speed.json'), JSON.stringify({ notes: [{ model: 'nemotron-multi', workPerSecond: 0.62, threads: 1, level: 'eco', movedTo: 'xasr-zh-en', at: new Date().toISOString() }] }));
+    const r = rig({ wav, root });
+    rigs.push(r);
+    expect(await r.voice.start({ sessionId: 'e', source: 'local', model: 'nemotron-multi', level: 'eco', language: 'en' })).toEqual({ ok: true });
+    await sleep(durationOf(wav) * 1000 + 2000);
+    await r.voice.stop({ sessionId: 'e', cancel: false });
+    expect(r.events.find((e) => e.type === 'fallback')).toMatchObject({ from: 'nemotron-multi', to: 'xasr-zh-en', remembered: true });
+    expect(wer(LIBRI0, finals(r).at(-1)?.text ?? '')).toBeLessThan(0.15);
+    // Eco sends 10 levels a second.
+    expect(levelRate(r)).toBeLessThanOrEqual(11);
+  }, 60_000);
+});
+
+
 describe.skipIf(!built() || !multiDir)('Nemotron multilingual', () => {
   it('takes a language per recording', async () => {
     const wav = path.join(multiDir as string, 'test_wavs', 'de.wav');

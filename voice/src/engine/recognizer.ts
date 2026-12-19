@@ -116,7 +116,7 @@ function load(r: Run, model: ModelLoad): void {
     const key = `${model.dir}|${r.threads}|${r.hotwordsFile ?? ''}|${r.provider}`;
     let o = online.get(key);
     if (!o) {
-      const rec = new (lib().OnlineRecognizer)(onlineConfig(model.dir, r.threads, r.hotwordsFile, r.provider));
+      const rec = new (lib().OnlineRecognizer)(onlineConfig(model.dir, r.threads, r.hotwordsFile, r.provider, model.online));
       o = { rec, stream: rec.createStream() };
       online.set(key, o);
     }
