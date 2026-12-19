@@ -66,7 +66,7 @@ describe.skipIf(!built() || !enDir)('Nemotron EN, streaming, from a WAV at real-
     const fs = finals(r).map((f) => f.text);
     for (let i = 1; i < fs.length; i++) expect(fs[i].startsWith(fs[i - 1])).toBe(true);
     expect(r.events.at(-1)).toMatchObject({ type: 'stopped', reason: 'user', sessionId: 's1' });
-    expect(levelRate(r)).toBeLessThanOrEqual(31);
+    expect(levelRate(r)).toBeLessThanOrEqual(16);
     expect(r.events.filter((e) => e.type === 'level').length).toBeGreaterThan(30);
     const lv = r.events.filter((e): e is Extract<VoiceEvent, { type: 'level' }> & { at: number } => e.type === 'level').map((e) => e.value);
     expect(Math.max(...lv)).toBeGreaterThan(0.4);

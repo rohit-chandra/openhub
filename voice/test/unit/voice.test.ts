@@ -23,7 +23,11 @@ class FakeEngine implements EngineLike {
     if (m.t === 'test') return [{ t: 'testResult', ok: true, mic: 'ok', peakLevel: 0.42 }];
     return [];
   };
-  async ensure() {}
+  running = false;
+  disposed = 0;
+  async ensure() {
+    this.running = true;
+  }
   send(m: ToChild) {
     this.sent.push(m);
     for (const r of this.reply(m)) setTimeout(() => this.emit(r), 1);
@@ -42,7 +46,10 @@ class FakeEngine implements EngineLike {
   }
   idle() {}
   busy() {}
-  dispose() {}
+  dispose() {
+    this.running = false;
+    this.disposed++;
+  }
 }
 
 function setup(installed: ModelId[], opts: { vad?: boolean; openhub?: boolean; limits?: { silenceMs?: number; totalMs?: number }; transcribe?: (wav: Buffer) => Promise<string> } = {}) {
@@ -197,6 +204,48 @@ describe('during a recording', () => {
     await tick(20);
     expect(events.at(-1)).toMatchObject({ type: 'stopped', reason: 'error', message: expect.stringMatching(/stopped unexpectedly \(SIGABRT\)/) });
     expect(voice.active).toBeUndefined();
+  });
+});
+
+describe('one model per engine process', () => {
+  it('the same model reuses the process; another model, other hints or a switch to the light model start a fresh one', async () => {
+    const { voice, engine } = setup(['nemotron-en', 'moonshine-en']);
+    const once = async (args: Record<string, unknown>) => {
+      expect(await voice.start({ sessionId: 's', source: 'local', ...args })).toEqual({ ok: true });
+      await voice.stop({ sessionId: 's', cancel: false });
+    };
+    await once({ model: 'nemotron-en' });
+    await once({ model: 'nemotron-en' });
+    expect(engine.disposed).toBe(0);
+    await once({ model: 'moonshine-en' });
+    expect(engine.disposed).toBe(1);
+    await once({ model: 'nemotron-en' });
+    expect(engine.disposed).toBe(2);
+    // Hints make another recogniser too (the branch name is part of them).
+    await once({ model: 'nemotron-en', useHotwords: true, hotwords: ['OpenHub'] });
+    expect(engine.disposed).toBe(3);
+    await once({ model: 'nemotron-en', useHotwords: true, hotwords: ['OpenHub'] });
+    expect(engine.disposed).toBe(3);
+  });
+
+  it('after a switch to the light model, the next recording starts with only one model loaded', async () => {
+    const { voice, engine, rid } = setup(['nemotron-en', 'moonshine-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-en', autoFallback: true });
+    engine.emit({ t: 'speed', rid: rid(), model: 'nemotron-en', audioSec: 4, decodeSec: 4.4 });
+    expect(engine.sent.some((m) => m.t === 'switch')).toBe(true);
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect(engine.disposed).toBe(0);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-en' });
+    expect(engine.disposed).toBe(1);
+  });
+
+  it('a process that ended by itself (idle, crash) is simply started again', async () => {
+    const { voice, engine } = setup(['nemotron-en', 'moonshine-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-en' });
+    await voice.stop({ sessionId: 's', cancel: false });
+    engine.running = false; // the idle timer ended it
+    await voice.start({ sessionId: 's', source: 'local', model: 'moonshine-en' });
+    expect(engine.disposed).toBe(0);
   });
 });
 

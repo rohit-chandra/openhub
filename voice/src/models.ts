@@ -139,8 +139,13 @@ export function languageFits(id: ModelId, language: string | undefined): boolean
   return MODELS[id].perStreamLanguage || isEnglish(language);
 }
 
-/** onnxruntime threads: 2 was clearly faster than 1 on a 2-core machine; more than 4 does not help. */
-export const recognitionThreads = (cpus: number): number => (cpus <= 1 ? 1 : Math.max(2, Math.min(4, Math.floor(cpus / 2))));
+/**
+ * onnxruntime threads: never more than 2. Measured with Nemotron on a four-core laptop
+ * (i7-7700HQ): 2 threads needed 0.43 s per second of speech and 4 threads 0.44 s, for about half
+ * as much processor time again; 1 thread needed 0.59 s, too close to falling behind when the
+ * editor is busy too.
+ */
+export const recognitionThreads = (cpus: number): number => (cpus <= 1 ? 1 : 2);
 
 /**
  * onnxruntime's worker threads keep a core busy for a while after each piece of work, waiting for

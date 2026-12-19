@@ -55,8 +55,8 @@ describe('choosing a model', () => {
   it('threads: 2 on two cores, never more than 4', () => {
     expect(recognitionThreads(1)).toBe(1);
     expect(recognitionThreads(2)).toBe(2);
-    expect(recognitionThreads(8)).toBe(4);
-    expect(recognitionThreads(64)).toBe(4);
+    expect(recognitionThreads(8)).toBe(2);
+    expect(recognitionThreads(64)).toBe(2);
   });
   it('hotwords switch decoding to beam search', () => {
     expect(onlineConfig('/m', 2).decodingMethod).toBe('greedy_search');

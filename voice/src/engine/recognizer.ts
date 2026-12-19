@@ -62,8 +62,10 @@ const lib = (): Sherpa => {
 
 const now = () => Number(process.hrtime.bigint()) / 1e9;
 
-// Loaded models stay loaded between recordings (loading Nemotron takes 2-3 s); the child process
-// is ended by the extension host after a few idle minutes, which frees them.
+// The loaded model stays loaded between recordings (loading Nemotron takes about 4 s). The
+// extension host keeps one model per process: it ends the process a minute after the last
+// recording, and before a recording that needs another model (or other hints), since only the end
+// of the process gives the model's native memory back.
 const online = new Map<string, { rec: OnlineRecognizer; stream: OnlineStream }>();
 const offline = new Map<string, OfflineRecognizer>();
 const vads = new Map<string, VadLike>();

@@ -118,7 +118,7 @@ export type StopReason = 'user' | 'cancel' | 'silence' | 'limit' | 'hidden' | 'e
 
 /** What the add-on tells OpenHub through `openhub.voiceEvent`. */
 export type VoiceEvent =
-  /** Microphone level 0..1, at most 30 a second. */
+  /** Microphone level 0..1, at most 15 a second. */
   | { sessionId: string; type: 'level'; value: number }
   /** The current, unfinished phrase only; '' once it is final. */
   | { sessionId: string; type: 'partial'; text: string }

@@ -76,12 +76,20 @@ export class Voice {
   private readonly limits: typeof LIMITS;
   /** The engine ended while loading a model with the options file: the next recordings go without it. */
   private optionsBroken = false;
+  /**
+   * What the engine process has loaded: one recogniser (model and hints), or the pause detector for
+   * BYOK, plus whether a switch to the light model loaded a second one. A recording that needs
+   * anything else gets a fresh process: each Nemotron holds about 1 GB, and hints with a new branch
+   * name used to load another one beside it.
+   */
+  private loaded: { key: string; extra: boolean } | undefined;
 
   constructor(private readonly o: VoiceOptions) {
     this.limits = { ...LIMITS, ...o.limits };
     o.engine.onMessage((m) => this.onChild(m));
     o.engine.onExit((detail) => {
       const s = this.session;
+      this.loaded = undefined;
       if (s && s.usedOptions && !s.loaded) this.optionsBroken = true;
       if (s) void this.end(s, 'error', false, `The speech engine stopped unexpectedly (${detail}).`, true);
     });
@@ -156,6 +164,12 @@ export class Voice {
     if (args.source === 'byok' && args.byok) s.byok = { cfg: args.byok, abort: new AbortController(), next: 0, results: new Map(), pending: new Set() };
     this.session = s;
     this.o.engine.busy();
+    const key = args.source === 'byok' ? 'byok' : `${model}|${hotwordsFile ?? ''}`;
+    if (!this.o.engine.running) this.loaded = undefined;
+    else if (this.loaded && (this.loaded.key !== key || this.loaded.extra)) {
+      this.o.engine.dispose();
+      this.loaded = undefined;
+    }
     try {
       await this.o.engine.ensure();
     } catch (e) {
@@ -179,6 +193,7 @@ export class Voice {
         return fail('mic', answer.message);
       }
       this.mic = 'ok';
+      this.loaded = { key, extra: false };
     } catch (e) {
       this.clear(s);
       this.o.engine.send({ t: 'stop', rid, cancel: true });
@@ -337,6 +352,7 @@ export class Voice {
     if (d !== 'switch' || !this.o.store.isInstalled('moonshine-en') || !this.o.store.hasVad()) return;
     const factor = (decodeSec / audioSec).toFixed(2);
     s.model = 'moonshine-en';
+    if (this.loaded) this.loaded.extra = true;
     this.o.engine.send({ t: 'switch', rid: s.rid, model: this.modelLoad('moonshine-en') });
     this.emit({ sessionId: s.sessionId, type: 'fallback', to: 'moonshine-en', why: `${MODELS[s.args.model ?? 'nemotron-en']?.name ?? 'The model'} needed ${factor} s of work for each second of speech on this computer, too slow to keep up, so the light English model took over.` });
   }

@@ -59,7 +59,7 @@ async function start(m: Extract<ToChild, { t: 'start' }>): Promise<void> {
     toWorker({ t: 'end', rid: current.rid, cancel: true });
     current = undefined;
   }
-  const r: Rec = { rid: m.rid, meter: new LevelMeter(30), batch: new Batcher(0.1), sampleRate: 16000, zeroSince: Date.now(), anyNonZero: false, stopping: false };
+  const r: Rec = { rid: m.rid, meter: new LevelMeter(15), batch: new Batcher(0.1), sampleRate: 16000, zeroSince: Date.now(), anyNonZero: false, stopping: false };
   current = r;
   // Load the model first: audio that arrives while it loads waits in the thread's queue.
   toWorker({ t: 'begin', rid: m.rid, mode: m.mode, model: m.model, language: m.language, hotwordsFile: m.hotwordsFile, vadPath: m.vadPath, threads: m.threads, provider: m.provider });
