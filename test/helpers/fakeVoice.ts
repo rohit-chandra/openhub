@@ -3,8 +3,9 @@ import type { VoiceCommand, VoiceModel, VoiceResult, VoiceStatus } from '../../s
 
 /** The models as the add-on reports them in the tests. */
 export const FAKE_MODELS: VoiceModel[] = [
-  { id: 'nemotron-en', name: 'Nemotron · English', languages: ['en'], sizeBytes: 464_000_000, installed: false, licence: { name: 'Test Model Licence', url: 'https://example.com/licence', notice: 'Test notice line.' } },
-  { id: 'nemotron-multi', name: 'Nemotron · 40 languages', languages: ['*'], sizeBytes: 475_000_000, installed: false, licence: { name: 'Test Model Licence', url: 'https://example.com/licence' } },
+  { id: 'nemotron-en', name: 'Nemotron · English', languages: ['en'], sizeBytes: 464_000_000, installed: false, licence: { name: 'Test Model Licence', url: 'https://example.com/licence', notice: 'Test notice line.' }, legacy: true },
+  { id: 'nemotron-multi', name: 'Nemotron · all languages', languages: ['*'], sizeBytes: 475_000_000, installed: false, licence: { name: 'Test Model Licence', url: 'https://example.com/licence' } },
+  { id: 'xasr-zh-en', name: 'X-ASR · balanced', languages: ['en', 'zh'], sizeBytes: 134_000_000, installed: false, licence: { name: 'Apache License 2.0', url: 'https://example.com/apache' } },
   { id: 'moonshine-en', name: 'Moonshine · light', languages: ['en'], sizeBytes: 30_000_000, installed: false, licence: { name: 'MIT', url: 'https://example.com/mit' } },
 ];
 
@@ -17,7 +18,7 @@ export class FakeVoice implements VoiceBridge {
   /** Installing makes the add-on available (a test can turn it off to see a failed install). */
   installWorks = true;
   calls: { command: VoiceCommand | 'install' | 'uninstall' | 'keybindings'; arg?: unknown }[] = [];
-  status: VoiceStatus = { version: '0.1.0', platform: 'win32', arch: 'x64', supported: true, mic: 'ok', models: FAKE_MODELS.map((m) => ({ ...m })) };
+  status: VoiceStatus = { version: '0.2.0', platform: 'win32', arch: 'x64', supported: true, mic: 'ok', models: FAKE_MODELS.map((m) => ({ ...m })) };
   /** Answers a test wants for one command instead of the usual ones. */
   answers: Partial<Record<VoiceCommand, VoiceResult<object>>> = {};
   speech: string | undefined = undefined;

@@ -7,7 +7,7 @@ OpenHub's chat view cannot use the microphone (VS Code webviews are not allowed 
 ## What it records, and when
 
 - **Only while you dictate.** Recording starts when you press OpenHub's microphone button and stops when you press it again, cancel, send, or hide the chat. It also stops by itself after **60 seconds without a recognised word** and after **10 minutes** in total.
-- **Nothing is saved.** Audio stays in memory while it is turned into text and is then dropped. No recording, transcript or log of what you said is written to disk.
+- **Nothing is saved.** Audio stays in memory while it is turned into text and is then dropped. No recording, transcript or log of what you said is written to disk. (The storage folder holds the models you downloaded and `onnxruntime.conf`, two fixed lines of options for the speech engine.)
 - The microphone test in OpenHub's settings records 3 seconds and reports only how loud it was.
 
 ## Where the audio goes
@@ -25,10 +25,11 @@ Models are not part of this extension. You download the one you want from OpenHu
 
 | Model | For | Download | Licence |
 |---|---|---|---|
-| Nemotron Speech Streaming 0.6B (560 ms, int8) | English, the default. Punctuation and capitals, streams words as you speak. About 1 GB of memory while loaded. | 464 MB | [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/). *Licensed by NVIDIA Corporation under the NVIDIA Open Model License.* |
-| Nemotron 3.5 ASR Streaming 0.6B (560 ms, int8) | About 80 other languages, chosen in OpenHub or detected automatically | 475 MB | [OpenMDW License Agreement 1.1](https://github.com/OpenMDW/openmdw) |
-| Moonshine Tiny (quantised) | English on slow or low-memory computers (about 200 MB of memory); OpenHub can switch to it by itself when Nemotron cannot keep up | 30 MB | [MIT](https://github.com/moonshine-ai/moonshine/blob/main/LICENSE) (English models) |
-| Silero VAD | Finding pauses, for Moonshine and BYOK | 0.6 MB | [MIT](https://github.com/snakers4/silero-vad/blob/master/LICENSE) |
+| Nemotron 3.5 ASR Streaming 0.6B (560 ms, int8) | **Nemotron · all languages**, the default: English and about 80 other languages, chosen in OpenHub or detected automatically. Punctuation and capitals, streams words as you speak. About 1 GB of memory while loaded. | 475 MB | [OpenMDW License Agreement 1.1](https://github.com/OpenMDW/openmdw) |
+| X-ASR Streaming Zipformer, 480 ms (int8, with punctuation) | **X-ASR · balanced**: English and Chinese, punctuation and capitals, streams words as you speak at about a third of Nemotron's processor time. About 350 MB of memory. The lighter model Eco and Balanced move to when it is downloaded. | 134 MB | [Apache License 2.0](https://huggingface.co/GilgameshWind/X-ASR-zh-en) |
+| Moonshine Tiny (quantised) | **Moonshine · light**: English on slow or low-memory computers (about 200 MB of memory); text a phrase at a time. The lighter model when X-ASR is not downloaded. | 30 MB | [MIT](https://github.com/moonshine-ai/moonshine/blob/main/LICENSE) (English models) |
+| Nemotron Speech Streaming 0.6B (560 ms, int8) | **Nemotron · English**, the default of 0.1.x. No longer offered by OpenHub 0.35 and later; a copy already downloaded keeps working until you remove it. | 464 MB | [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/). *Licensed by NVIDIA Corporation under the NVIDIA Open Model License.* |
+| Silero VAD | Finding pauses: for Moonshine and BYOK, and so that Nemotron only works while you speak | 0.6 MB | [MIT](https://github.com/snakers4/silero-vad/blob/master/LICENSE) |
 
 Recognition runs with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), which ships inside the extension with ONNX Runtime. See `THIRD_PARTY_NOTICES.txt`.
 
@@ -54,15 +55,27 @@ Commands work across the local and remote extension hosts; extension exports do 
 
 | Command | Argument | Returns |
 |---|---|---|
-| `openhubVoice.status` | none | `{ version, platform, arch, supported, mic: 'unknown'\|'ok'\|'denied'\|'none', models: [{ id, name, languages, sizeBytes, installed, licence: { name, url, notice? } }] }` |
+| `openhubVoice.status` | none | `{ version, platform, arch, supported, mic: 'unknown'\|'ok'\|'denied'\|'none', models: [{ id, name, languages, sizeBytes, installed, licence: { name, url, notice? }, legacy? }], speed?: [{ model, workPerSecond, threads, level, movedTo?, at }] }` (`legacy`, `speed`: 0.2.0) |
 | `openhubVoice.downloadModel` | `{ id }` | `{ ok }` at once; progress and the outcome arrive as `download` events. A broken download resumes when started again. |
 | `openhubVoice.cancelDownload` | `{ id }` | `{ ok }` |
 | `openhubVoice.removeModel` | `{ id }` | `{ ok }` |
-| `openhubVoice.start` | `{ sessionId, source: 'local'\|'byok', model?, language?, hotwords?, useHotwords?, byok?: { baseUrl, model, apiKey, headers? }, autoFallback? }` | `{ ok }` once the microphone is open. One recording at a time: another start gets `busy`. |
+| `openhubVoice.start` | `{ sessionId, source: 'local'\|'byok', model?, language?, hotwords?, useHotwords?, byok?: { baseUrl, model, apiKey, headers? }, level?: 'eco'\|'balanced'\|'performance', autoFallback? }` (`autoFallback` is read only without `level`) | `{ ok }` once the microphone is open. One recording at a time: another start gets `busy`. |
 | `openhubVoice.stop` | `{ sessionId, cancel, reason?: 'user'\|'hidden' }` | `{ ok }` after the last `final` and the `stopped` event were sent |
+| `openhubVoice.forgetSpeed` | — | `{ ok }`: forget what was measured on this computer (0.2.0). |
 | `openhubVoice.test` | none | `{ ok, mic, peakLevel, message? }` after recording 3 s |
 
-Model ids: `nemotron-en`, `nemotron-multi`, `moonshine-en`. Without `model`, English (or no language) uses Nemotron EN, then Moonshine, then the multilingual model, whichever is installed; another language uses the multilingual model. English-only models refuse another language with `language`.
+Model ids: `nemotron-multi`, `xasr-zh-en`, `moonshine-en`, and the older `nemotron-en` (status marks it `legacy: true`). Without `model`: Nemotron · all languages for any language, else for English the older English Nemotron, X-ASR or Moonshine, and for Chinese X-ASR, whichever is installed. A model asked for a language it does not know answers `language`.
+
+Levels (`level`):
+
+| | Eco | Balanced | Performance |
+|---|---|---|---|
+| Threads | 1 | 2 (1 on a one-core machine) | 2 |
+| A Nemotron model moves to a lighter one above | 0.5 s of work per second of speech | 0.9 s | never |
+| Engine process ends after the last recording | 30 s | 60 s | 3 min |
+| `level` events per second | 10 | 15 | 15 |
+
+The lighter model is X-ASR when it is downloaded and knows the language, else Moonshine for English. The measurement (3 to 15 s into a recording, of the speech the model was given) is kept per model and thread count in `speed.json` in the storage folder and reported in `status().speed`; Eco and Balanced then start the next recording with the lighter model and send `fallback` with `remembered: true`. `openhubVoice.forgetSpeed` deletes it. Without `level` (OpenHub 0.31 to 0.34): `autoFallback` with the 0.9 s rule, Moonshine only, 15 levels a second, nothing remembered.
 
 The add-on starts with VS Code (`onStartupFinished`, which is also right after an install without a reload) and by any of its commands, and sends `{ type: 'ready', version }` once OpenHub's command exists (a few tries over 25 s). OpenHub also finds it by running `openhubVoice.status`.
 
@@ -70,12 +83,12 @@ Events go to OpenHub's command `openhub.voiceEvent`, one object per call, in ord
 
 | Event | Meaning |
 |---|---|
-| `{ sessionId, type: 'level', value }` | 0..1, RMS in dBFS from -60 to 0, quick to rise and slow to fall; at most 30 a second |
+| `{ sessionId, type: 'level', value }` | 0..1, RMS in dBFS from -60 to 0, quick to rise and slow to fall; at most 15 a second |
 | `{ sessionId, type: 'partial', text }` | The whole unfinished phrase so far; `''` when it became final |
 | `{ sessionId, type: 'final', text }` | **All** finalised text since `start`. Each `final` repeats the previous one and adds to its end. |
 | `{ sessionId, type: 'stopped', reason, message? }` | `user`, `cancel` (no final text is sent), `silence`, `limit`, `hidden`, `error`, `mic` |
 | `{ type: 'download', id, received, total, done?, error? }` | Bytes so far of the model (and the pause detector, the first time). `done: true` once unpacked and checked. |
-| `{ sessionId, type: 'fallback', to: 'moonshine-en', why }` | With `autoFallback`, when the model needed more than 0.9 s of work per second of audio over the first seconds. Text already final stays. |
+| `{ sessionId, type: 'fallback', from?, to, why, remembered? }` | A Nemotron model moved to a lighter one (see Levels), or, with `remembered`, the recording started with it because of an earlier measurement. Text already final stays. |
 
 Hotwords (`useHotwords: true` with up to 100 `hotwords`, such as the project and branch names) switch Nemotron to beam search, about 15% slower, and can push similar-sounding words towards a hotword. Off by default.
 
@@ -91,6 +104,14 @@ VOICE_MODELS=/path/to/unpacked/models npm run test:voice:e2e
 npm run package:voice -- --target linux-x64   # voice/out/openhub-voice-linux-x64-<version>.vsix
 ```
 
+What dictation costs on a computer (processor seconds for each second of dictation, per model and thread count; add `--old` to compare with how 0.1.1 ran):
+
+```bash
+npm run build:voice && node voice/scripts/bench.mjs --models /path/to/unpacked/models
+```
+
+It plays a clip that is a little under half speech through the real recogniser thread at real-time pace. Real-time pace matters: the cost of threads that wait between pieces of audio does not show at full speed.
+
 `VOICE_MODELS` is a folder holding the unpacked model folders (as named in the release) and `silero_vad.onnx`; each suite skips when its model is missing. The end-to-end tests run the real engine process with a WAV file played at real-time pace in place of the microphone (`OPENHUB_VOICE_TEST_WAV`, read only by the test capture source) and BYOK against a server on 127.0.0.1.
 
-How it is built: `src/extension.ts` registers the commands; `src/voice.ts` runs a recording; `src/engine/main.ts` is a child process forked with VS Code's own runtime (`ELECTRON_RUN_AS_NODE=1`), which owns the microphone (`src/engine/capture.ts`) and a worker thread running sherpa-onnx (`src/engine/recognizer.ts`), so a crash in native code ends only that process. Downloads stream to disk in the extension host (so VS Code's proxy settings apply) and are unpacked in another child process.
+How it is built: `src/extension.ts` registers the commands; `src/voice.ts` runs a recording; `src/engine/main.ts` is a child process forked with VS Code's own runtime (`ELECTRON_RUN_AS_NODE=1`), which owns the microphone (`src/engine/capture.ts`) and a worker thread running sherpa-onnx (`src/engine/recognizer.ts`), so a crash in native code ends only that process. Audio goes to that thread in pieces of a tenth of a second (`Batcher`). In front of the streaming models a `SpeechGate` (`src/audio.ts`, Silero VAD) lets through only speech with 0.64 s before it and 2 s after it, because those models cost as much for silence as for speech; and onnxruntime runs on at most 2 threads without thread spinning (`ORT_CONFIG` in `src/models.ts`, handed to sherpa-onnx as `cpu:<file>`; `voice.ts` stops naming the file if the engine ever ends while loading with it). The engine process holds one model: `voice.ts` starts a fresh one when a recording needs another model or other hints, or after a switch to the light model, and `engineProcess.ts` ends it a minute after the last recording. Downloads stream to disk in the extension host (so VS Code's proxy settings apply) and are unpacked in another child process.

@@ -2,6 +2,27 @@
 
 OpenHub Voice versions are released on their own, as `voice-vX.Y.Z`. OpenHub's own changes are in the [main changelog](https://github.com/rohit-chandra/openhub/blob/main/CHANGELOG.md).
 
+## v0.2.0 - 2026-12-19
+
+### Added
+- **Levels**, chosen in OpenHub 0.35 as Processor use: Eco (one processor thread, moves to a lighter model above 0.5 s of work per second of speech, unloads after 30 s, 10 level updates a second), Balanced (two threads, moves when Nemotron can't keep up, unloads after a minute) and Performance (never moves, stays loaded 3 minutes).
+- **X-ASR Streaming Zipformer** (480 ms, int8, punctuation; English and Chinese; 134 MB, Apache 2.0) from sherpa-onnx's release, checked by size and SHA-256. Streams words like Nemotron at about a third of its processor time (0.18 s per second of speech on one thread of an i7-7700HQ, against 0.59 s). It is the lighter model a Nemotron moves to when it is downloaded; Moonshine otherwise.
+- **The move to a lighter model is remembered** on this computer (`speed.json` in the add-on's storage folder: the model, seconds of work per second of speech, threads, level), so the next recording starts with it at once. `status().speed` reports it; the new command `openhubVoice.forgetSpeed` ("Measure again") forgets it.
+- `status()` marks Nemotron · English as `legacy`: OpenHub 0.35 no longer offers it. A copy already downloaded keeps working, and OpenHub before 0.35 can still download it.
+- `node voice/scripts/bench.mjs --models <folder>` (for contributors): what dictation costs on this computer, per model and thread count, with load time and memory; `--old` adds how 0.1.1 ran it, `--nemotron` and `--moonshine` pick other model folders. Each run gets a process of its own.
+
+### Changed
+- Dictation asks much less of the computer. Measured with `voice/scripts/bench.mjs` on a recording that is a little under half speech, on the four-core laptop (Intel i7-7700HQ) where the fan sped up whenever the microphone was on: Nemotron went from 1.15 s to 0.34–0.50 s of processor time for each second of dictation (4 threads before, 2 now), and Moonshine Tiny from 0.70 s to 0.30 s, with the same words recognised.
+  - **Pauses cost next to nothing.** Nemotron worked as hard on silence as on speech. The pause detector (Silero VAD, already downloaded with the model) now listens first, and the model gets only speech: from 0.64 s before a voice is heard, so the first word stays whole, until 2 s after it stops.
+  - **Processor threads rest between pieces of audio.** onnxruntime's threads kept their cores busy while waiting for the next piece ("spinning"). That is now off, through an options file (`onnxruntime.conf`, two lines, no data of yours) in the add-on's storage folder. If the engine cannot start with it, the next recording goes without.
+  - **Ten messages a second instead of about a hundred** between the microphone and the recogniser: audio is passed on in pieces of a tenth of a second.
+  - **At most 2 processor threads** instead of up to 4. On that laptop 4 threads were no faster than 2 and used about half as much processor time again.
+  - **The microphone level goes to OpenHub 15 times a second** instead of 30.
+- Memory:
+  - **One speech model in memory at a time.** Dictating with hints turned on loaded another copy of Nemotron (about 1 GB) for every branch you dictated on, and after a switch to the light model both stayed loaded. A recording that needs a different model now starts a fresh speech engine, which costs about 4 s of loading while the microphone already records.
+  - **The model is unloaded one minute after the last recording**, instead of three.
+- Whether Nemotron can keep up is now judged against the speech it was given, not against the pauses it skipped.
+
 ## v0.1.1 - 2026-12-19
 
 ### Fixed

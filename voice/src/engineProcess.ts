@@ -1,7 +1,7 @@
 // Starts and keeps the engine child process. Forked with the editor's own runtime
 // (process.execPath is Electron inside VS Code; ELECTRON_RUN_AS_NODE=1 makes it plain Node), so
-// nothing has to be installed. Ended after a few idle minutes to give back the ~1 GB a loaded
-// Nemotron model holds.
+// nothing has to be installed. Ended a minute after the last recording to give back the ~1 GB a
+// loaded Nemotron model holds (loading it again takes about 4 s, while the microphone already records).
 
 import { fork, type ChildProcess } from 'node:child_process';
 import type { FromChild, ToChild } from './engine/protocol';
@@ -11,9 +11,11 @@ export interface EngineLike {
   send(m: ToChild): void;
   onMessage(fn: (m: FromChild) => void): void;
   onExit(fn: (detail: string) => void): void;
-  /** Called when a recording ends: the process may go after the idle time. */
-  idle(): void;
+  /** Called when a recording ends: the process may go after the idle time (`ms`, else the default). */
+  idle(ms?: number): void;
   busy(): void;
+  /** Whether a process is there (started, or starting). */
+  readonly running: boolean;
   dispose(): void;
 }
 
@@ -27,7 +29,7 @@ export class EngineProcess implements EngineLike {
 
   constructor(
     private readonly script: string,
-    private readonly idleMs = 3 * 60_000,
+    private readonly idleMs = 60_000,
     private readonly extraEnv: Record<string, string> = {},
   ) {}
 
@@ -81,10 +83,14 @@ export class EngineProcess implements EngineLike {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = undefined;
   }
-  idle(): void {
+  idle(ms = this.idleMs): void {
     this.busy();
-    this.idleTimer = setTimeout(() => this.dispose(), this.idleMs);
+    this.idleTimer = setTimeout(() => this.dispose(), ms);
     this.idleTimer.unref?.();
+  }
+  /** Whether a process is there (started, or starting). */
+  get running(): boolean {
+    return !!this.child;
   }
   dispose(): void {
     this.busy();

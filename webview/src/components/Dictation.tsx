@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import {
   BYOK_PROVIDERS,
+  DICTATION_LEVELS,
+  LEGACY_MODEL_ID,
   MODEL_INFO,
   NO_GESTURE,
   RIBBON_H,
@@ -24,9 +26,10 @@ import {
   shouldAutoSend,
   sizeLabel,
   smoothLevel,
+  speedLine,
   startDraft,
 } from '../../../src/shared/voice';
-import type { DictationAction, DictationDraft, DictationLine, DictationView, StopReason, VoiceModel, VoiceModelId } from '../../../src/shared/voice';
+import type { DictationAction, DictationLevel, DictationDraft, DictationLine, DictationView, StopReason, VoiceModel, VoiceModelId } from '../../../src/shared/voice';
 import { IconCheck, IconClose, IconMic, IconWarn } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
@@ -203,6 +206,13 @@ export function DownloadBar({ d }: { d: DictationView }) {
 
 /* ------------------------------------------------------------------ cards */
 
+/** Processor use, as the settings sheet says it. */
+const LEVEL_TEXT: Record<DictationLevel, { name: string; note: string }> = {
+  eco: { name: 'Eco', note: 'Easiest on the processor, the fan and the battery. Moves to a lighter model as soon as Nemotron keeps the processor busy.' },
+  balanced: { name: 'Balanced (recommended)', note: 'Moves to a lighter model only when Nemotron can’t keep up with your voice.' },
+  performance: { name: 'Performance', note: 'Always the model you chose, and it stays loaded longer, so dictation starts at once.' },
+};
+
 function modelOf(d: DictationView, id: VoiceModelId): { name: string; sizeBytes: number; model?: VoiceModel } {
   const model = d.status?.models.find((m) => m.id === id);
   return { name: model?.name ?? MODEL_INFO[id].name, sizeBytes: model?.sizeBytes ?? MODEL_INFO[id].sizeBytes, model };
@@ -210,7 +220,7 @@ function modelOf(d: DictationView, id: VoiceModelId): { name: string; sizeBytes:
 
 /** The model a recording on this computer will use (another language picks the multilingual one). */
 function chosenModel(d: DictationView): VoiceModelId {
-  return modelFor(d.settings.model, d.settings.language || d.vscodeLanguage);
+  return modelFor(d.settings.model, d.settings.language || d.vscodeLanguage, (id) => !!d.status?.models.find((m) => m.id === id)?.installed);
 }
 
 /**
@@ -531,6 +541,10 @@ export function DictationSheet({ s, onClose }: { s: ViewState; onClose: () => vo
   const multi = d.status?.models.find((m) => m.id === 'nemotron-multi')?.languages.filter((l) => l !== '*');
   const langs = [...new Set([...(multi?.length ? multi : LANGUAGES), ...(st.language && st.language !== 'auto' ? [st.language] : [])])];
   const provider = BYOK_PROVIDERS[st.byok.provider];
+  const legacy = d.status?.models.find((m) => m.id === LEGACY_MODEL_ID && m.installed);
+  const using = chosenModel(d);
+  const legacyInUse = using === LEGACY_MODEL_ID;
+  const speed = speedLine(d.status, st.level, using);
   return (
     <Sheet title="Dictation" onClose={onClose}>
       <div class="dict-sheet">
@@ -571,46 +585,86 @@ export function DictationSheet({ s, onClose }: { s: ViewState; onClose: () => vo
         </fieldset>
 
         {st.source === 'local' ? (
-          <fieldset class="dict-group">
-            <legend>Model</legend>
-            {VOICE_MODEL_IDS.map((id) => {
-              const m = modelOf(d, id);
-              const ready = !!m.model?.installed;
-              const loading = d.download?.id === id;
-              const pct = loading ? Math.floor((d.download!.received / Math.max(1, d.download!.total)) * 100) : 0;
-              return (
-                <div class={`dict-model ${st.model === id ? 'on' : ''}`} key={id} data-model={id}>
-                  <button type="button" role="radio" aria-checked={st.model === id} class="dict-model-pick" onClick={() => set({ model: id })}>
-                    <span class="dict-choice-name">{m.name}</span>
-                    <span class="dict-choice-note">{MODEL_INFO[id].note}</span>
-                    {m.model?.licence && <span class="dict-choice-note">Licence: {m.model.licence.name}</span>}
-                  </button>
-                  <span class="dict-model-state">
-                    {!here ? (
-                      <span class="dict-state">{sizeLabel(m.sizeBytes)}</span>
-                    ) : loading ? (
-                      <span class="dict-state">{pct}%</span>
-                    ) : ready ? (
-                      <>
-                        <span class="dict-state ok">Ready · {sizeLabel(m.sizeBytes)}</span>
-                        <button type="button" class="link-btn" onClick={() => act({ kind: 'removeModel', id })}>
-                          Remove
+          <>
+            <fieldset class="dict-group" role="radiogroup" aria-label="Model">
+              <legend>Model</legend>
+              {VOICE_MODEL_IDS.map((id) => {
+                const m = modelOf(d, id);
+                const ready = !!m.model?.installed;
+                const loading = d.download?.id === id;
+                const pct = loading ? Math.floor((d.download!.received / Math.max(1, d.download!.total)) * 100) : 0;
+                // An add-on older than 0.2.0 does not know X-ASR.
+                const known = !d.status || d.status.models.some((x) => x.id === id);
+                const picked = (st.model === LEGACY_MODEL_ID ? 'nemotron-multi' : st.model) === id;
+                return (
+                  <div class={`dict-model ${picked ? 'on' : ''}`} key={id} data-model={id}>
+                    <button type="button" role="radio" aria-checked={picked} class="dict-model-pick" onClick={() => set({ model: id })}>
+                      <span class="radio-dot" aria-hidden="true" />
+                      <span class="dict-choice-text">
+                        <span class="dict-choice-name">{MODEL_INFO[id].name}</span>
+                        <span class="dict-choice-note">{MODEL_INFO[id].note}</span>
+                        {m.model?.licence && <span class="dict-choice-note">Licence: {m.model.licence.name}</span>}
+                      </span>
+                    </button>
+                    <span class="dict-model-state">
+                      {!here ? (
+                        <span class="dict-state">{sizeLabel(m.sizeBytes)}</span>
+                      ) : !known ? (
+                        <span class="dict-state warn">Needs OpenHub Voice 0.2.0</span>
+                      ) : loading ? (
+                        <span class="dict-state">{pct}%</span>
+                      ) : ready ? (
+                        <>
+                          <span class="dict-state ok">Ready · {sizeLabel(m.sizeBytes)}</span>
+                          <button type="button" class="link-btn" onClick={() => act({ kind: 'removeModel', id })}>
+                            Remove
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" class="link-btn dict-dl" disabled={!!d.download} onClick={() => act({ kind: 'download', id })}>
+                          Download {sizeLabel(m.sizeBytes)}
                         </button>
-                      </>
-                    ) : (
-                      <button type="button" class="link-btn dict-dl" disabled={!!d.download} onClick={() => act({ kind: 'download', id })}>
-                        Download {sizeLabel(m.sizeBytes)}
-                      </button>
-                    )}
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+              {legacy && (
+                <p class="dict-legacy" data-legacy={legacyInUse ? 'in-use' : 'unused'}>
+                  {legacyInUse ? `${MODEL_INFO[LEGACY_MODEL_ID].name}, the older model, is in use until you download ${MODEL_INFO['nemotron-multi'].name}.` : `${MODEL_INFO[LEGACY_MODEL_ID].name}, the older model, is still on this computer and is no longer used.`}{' '}
+                  <button type="button" class="link-btn" onClick={() => act({ kind: 'removeModel', id: LEGACY_MODEL_ID })}>
+                    Remove it ({sizeLabel(legacy.sizeBytes)})
+                  </button>
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset class="dict-group" role="radiogroup" aria-label="Processor use">
+              <legend>Processor use</legend>
+              {DICTATION_LEVELS.map((lv) => (
+                <button type="button" role="radio" aria-checked={st.level === lv} class={`dict-choice ${st.level === lv ? 'on' : ''}`} key={lv} data-level={lv} onClick={() => set({ level: lv })}>
+                  <span class="radio-dot" aria-hidden="true" />
+                  <span class="dict-choice-text">
+                    <span class="dict-choice-name">{LEVEL_TEXT[lv].name}</span>
+                    <span class="dict-choice-note">{LEVEL_TEXT[lv].note}</span>
                   </span>
-                </div>
-              );
-            })}
-            <label class="dict-check">
-              <input type="checkbox" checked={st.autoFallback} onChange={(e) => set({ autoFallback: e.currentTarget.checked })} />
-              <span>Switch to the light model by itself when this computer can’t keep up</span>
-            </label>
-          </fieldset>
+                </button>
+              ))}
+              {speed.text && (
+                <p class="dict-speed" role="status">
+                  {speed.text}
+                  {speed.measured && (
+                    <>
+                      {' '}
+                      <button type="button" class="link-btn" onClick={() => act({ kind: 'measureAgain' })}>
+                        Measure again
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
+            </fieldset>
+          </>
         ) : (
           <fieldset class="dict-group">
             <legend>Service</legend>

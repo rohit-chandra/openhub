@@ -2,7 +2,7 @@
 // Plain JSON plus Buffers / Float32Arrays (the child is forked with `serialization: 'advanced'`).
 
 import type { ModelId } from '../contract';
-import type { ModelKind } from '../models';
+import type { ModelKind, OnlineFiles } from '../models';
 
 export interface ModelLoad {
   id: ModelId;
@@ -10,6 +10,8 @@ export interface ModelLoad {
   dir: string;
   leadSilenceSec: number;
   perStreamLanguage: boolean;
+  /** A streaming model's feature size and file names (Nemotron's when missing). */
+  online?: OnlineFiles;
 }
 
 export interface StartMsg {
@@ -21,6 +23,10 @@ export interface StartMsg {
   hotwordsFile?: string;
   vadPath?: string;
   threads: number;
+  /** sherpa-onnx provider string (`cpu` or `cpu:<options file>`). */
+  provider?: string;
+  /** Microphone level events per second (15 when missing). */
+  levelsPerSecond?: number;
 }
 
 export type ToChild =
@@ -49,7 +55,7 @@ export type FromChild =
 
 /** Main thread of the child → recogniser thread. */
 export type ToWorker =
-  | { t: 'begin'; rid: number; mode: 'local' | 'byok'; model?: ModelLoad; language?: string; hotwordsFile?: string; vadPath?: string; threads: number }
+  | { t: 'begin'; rid: number; mode: 'local' | 'byok'; model?: ModelLoad; language?: string; hotwordsFile?: string; vadPath?: string; threads: number; provider?: string }
   | { t: 'switch'; rid: number; model: ModelLoad }
   | { t: 'audio'; rid: number; samples: Float32Array; sampleRate: number }
   | { t: 'end'; rid: number; cancel: boolean };

@@ -23,7 +23,11 @@ class FakeEngine implements EngineLike {
     if (m.t === 'test') return [{ t: 'testResult', ok: true, mic: 'ok', peakLevel: 0.42 }];
     return [];
   };
-  async ensure() {}
+  running = false;
+  disposed = 0;
+  async ensure() {
+    this.running = true;
+  }
   send(m: ToChild) {
     this.sent.push(m);
     for (const r of this.reply(m)) setTimeout(() => this.emit(r), 1);
@@ -40,9 +44,15 @@ class FakeEngine implements EngineLike {
   onExit(fn: (d: string) => void) {
     this.x.push(fn);
   }
-  idle() {}
+  idles: (number | undefined)[] = [];
+  idle(ms?: number) {
+    this.idles.push(ms);
+  }
   busy() {}
-  dispose() {}
+  dispose() {
+    this.running = false;
+    this.disposed++;
+  }
 }
 
 function setup(installed: ModelId[], opts: { vad?: boolean; openhub?: boolean; limits?: { silenceMs?: number; totalMs?: number }; transcribe?: (wav: Buffer) => Promise<string> } = {}) {
@@ -125,6 +135,7 @@ describe('starting a recording', () => {
     expect(s.models.map((m) => [m.id, m.installed])).toEqual([
       ['nemotron-en', false],
       ['nemotron-multi', false],
+      ['xasr-zh-en', false],
       ['moonshine-en', true],
     ]);
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
@@ -200,6 +211,48 @@ describe('during a recording', () => {
   });
 });
 
+describe('one model per engine process', () => {
+  it('the same model reuses the process; another model, other hints or a switch to the light model start a fresh one', async () => {
+    const { voice, engine } = setup(['nemotron-en', 'moonshine-en']);
+    const once = async (args: Record<string, unknown>) => {
+      expect(await voice.start({ sessionId: 's', source: 'local', ...args })).toEqual({ ok: true });
+      await voice.stop({ sessionId: 's', cancel: false });
+    };
+    await once({ model: 'nemotron-en' });
+    await once({ model: 'nemotron-en' });
+    expect(engine.disposed).toBe(0);
+    await once({ model: 'moonshine-en' });
+    expect(engine.disposed).toBe(1);
+    await once({ model: 'nemotron-en' });
+    expect(engine.disposed).toBe(2);
+    // Hints make another recogniser too (the branch name is part of them).
+    await once({ model: 'nemotron-en', useHotwords: true, hotwords: ['OpenHub'] });
+    expect(engine.disposed).toBe(3);
+    await once({ model: 'nemotron-en', useHotwords: true, hotwords: ['OpenHub'] });
+    expect(engine.disposed).toBe(3);
+  });
+
+  it('after a switch to the light model, the next recording starts with only one model loaded', async () => {
+    const { voice, engine, rid } = setup(['nemotron-en', 'moonshine-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-en', autoFallback: true });
+    engine.emit({ t: 'speed', rid: rid(), model: 'nemotron-en', audioSec: 4, decodeSec: 4.4 });
+    expect(engine.sent.some((m) => m.t === 'switch')).toBe(true);
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect(engine.disposed).toBe(0);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-en' });
+    expect(engine.disposed).toBe(1);
+  });
+
+  it('a process that ended by itself (idle, crash) is simply started again', async () => {
+    const { voice, engine } = setup(['nemotron-en', 'moonshine-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-en' });
+    await voice.stop({ sessionId: 's', cancel: false });
+    engine.running = false; // the idle timer ended it
+    await voice.start({ sessionId: 's', source: 'local', model: 'moonshine-en' });
+    expect(engine.disposed).toBe(0);
+  });
+});
+
 describe('falling back to the light model', () => {
   it('switches when Nemotron needs more than 0.9 s per second of audio, once', async () => {
     const { voice, engine, events, rid } = setup(['nemotron-en', 'moonshine-en']);
@@ -209,7 +262,7 @@ describe('falling back to the light model', () => {
     engine.emit({ t: 'speed', rid: rid(), model: 'nemotron-en', audioSec: 3, decodeSec: 3.3 });
     engine.emit({ t: 'speed', rid: rid(), model: 'nemotron-en', audioSec: 4, decodeSec: 4.4 });
     expect(engine.sent.filter((m) => m.t === 'switch')).toEqual([{ t: 'switch', rid: rid(), model: expect.objectContaining({ id: 'moonshine-en', kind: 'offline-moonshine' }) }]);
-    expect(events.filter((e) => e.type === 'fallback')).toEqual([{ sessionId: 's', type: 'fallback', to: 'moonshine-en', why: expect.stringMatching(/1\.10 s of work/) }]);
+    expect(events.filter((e) => e.type === 'fallback')).toEqual([{ sessionId: 's', type: 'fallback', from: 'nemotron-en', to: 'moonshine-en', why: expect.stringMatching(/1\.10 s of work/) }]);
   });
   it('keeps the model when it is fast enough, when not asked, or when Moonshine is not downloaded', async () => {
     for (const [installed, auto, speedRatio] of [
@@ -261,5 +314,105 @@ describe('BYOK', () => {
     engine.emit({ t: 'segment', rid: rid(), seq: 0, wav: Buffer.from([0]), startSec: 0 });
     await tick(30);
     expect(events.at(-1)).toEqual({ sessionId: 's', type: 'stopped', reason: 'error', message: 'example.invalid refused the key (HTTP 401).' });
+  });
+});
+
+describe('levels', () => {
+  const starts = (engine: { sent: ToChild[] }) => engine.sent.filter((m): m is Extract<ToChild, { t: 'start' }> => m.t === 'start');
+  const measure = async (engine: { emit(m: FromChild): void }, rid: () => number, ratio: number) => {
+    engine.emit({ t: 'speed', rid: rid(), model: 'nemotron-multi', audioSec: 4, decodeSec: 4 * ratio });
+    await tick();
+  };
+
+  it('Eco: one thread, 10 levels a second, unloaded after 30 s; Balanced: 2 threads, 15 a second, 60 s', async () => {
+    const { voice, engine } = setup(['nemotron-multi']);
+    await voice.start({ sessionId: 's', source: 'local', level: 'eco' });
+    expect(starts(engine)[0]).toMatchObject({ threads: 1, levelsPerSecond: 10 });
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect(engine.idles.at(-1)).toBe(30_000);
+    await voice.start({ sessionId: 's', source: 'local', level: 'balanced' });
+    expect(starts(engine)[1]).toMatchObject({ threads: Math.min(2, Math.max(1, os.cpus().length)), levelsPerSecond: 15 });
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect(engine.idles.at(-1)).toBe(60_000);
+  });
+
+  it('Eco moves Nemotron to X-ASR above 0.5 s of work per second, remembers it, and the next recording starts with X-ASR', async () => {
+    const { voice, engine, events, rid } = setup(['nemotron-multi', 'xasr-zh-en', 'moonshine-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-multi', level: 'eco', language: 'en' });
+    await measure(engine, rid, 0.6);
+    expect(engine.sent.filter((m) => m.t === 'switch')).toEqual([{ t: 'switch', rid: rid(), model: expect.objectContaining({ id: 'xasr-zh-en', online: expect.objectContaining({ featureDim: 80 }) }) }]);
+    expect(events.filter((e) => e.type === 'fallback')).toEqual([{ sessionId: 's', type: 'fallback', from: 'nemotron-multi', to: 'xasr-zh-en', why: expect.stringMatching(/0\.60 s of work .*more than Eco allows/) }]);
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect((await voice.status()).speed?.[0]).toMatchObject({ model: 'nemotron-multi', workPerSecond: 0.6, threads: 1, level: 'eco', movedTo: 'xasr-zh-en' });
+
+    await voice.start({ sessionId: 't', source: 'local', model: 'nemotron-multi', level: 'eco', language: 'en' });
+    expect(starts(engine).at(-1)?.model?.id).toBe('xasr-zh-en');
+    expect(events.filter((e) => e.type === 'fallback').at(-1)).toMatchObject({ sessionId: 't', from: 'nemotron-multi', to: 'xasr-zh-en', remembered: true });
+    await measure(engine, rid, 0.6);
+    expect(engine.sent.filter((m) => m.t === 'switch').length).toBe(1); // nothing more to decide
+    await voice.stop({ sessionId: 't', cancel: false });
+
+    // The same measurement does not count for Balanced, which runs on 2 threads and allows up to 0.9 s.
+    await voice.start({ sessionId: 'u', source: 'local', model: 'nemotron-multi', level: 'balanced', language: 'en' });
+    expect(starts(engine).at(-1)?.model?.id).toBe('nemotron-multi');
+    await voice.stop({ sessionId: 'u', cancel: false });
+
+    expect(await voice.forgetSpeed()).toEqual({ ok: true });
+    expect((await voice.status()).speed).toBeUndefined();
+    await voice.start({ sessionId: 'v', source: 'local', model: 'nemotron-multi', level: 'eco', language: 'en' });
+    expect(starts(engine).at(-1)?.model?.id).toBe('nemotron-multi');
+  });
+
+  it('Balanced keeps a model that keeps up, and notes how much work it needed', async () => {
+    const { voice, engine, events, rid } = setup(['nemotron-multi', 'xasr-zh-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-multi', level: 'balanced' });
+    await measure(engine, rid, 0.43);
+    expect(engine.sent.some((m) => m.t === 'switch')).toBe(false);
+    expect(events.some((e) => e.type === 'fallback')).toBe(false);
+    await voice.stop({ sessionId: 's', cancel: false });
+    const speed = (await voice.status()).speed?.[0];
+    expect(speed).toMatchObject({ model: 'nemotron-multi', workPerSecond: 0.43, level: 'balanced' });
+    expect(speed?.movedTo).toBeUndefined();
+  });
+
+  it('Performance never moves and measures nothing', async () => {
+    const { voice, engine, rid } = setup(['nemotron-multi', 'xasr-zh-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-multi', level: 'performance' });
+    await measure(engine, rid, 3);
+    expect(engine.sent.some((m) => m.t === 'switch')).toBe(false);
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect((await voice.status()).speed).toBeUndefined();
+    expect(engine.idles.at(-1)).toBe(180_000);
+  });
+
+  it('a language X-ASR and Moonshine do not know stays on Nemotron', async () => {
+    const { voice, engine, rid } = setup(['nemotron-multi', 'xasr-zh-en', 'moonshine-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-multi', level: 'eco', language: 'de' });
+    await measure(engine, rid, 0.8);
+    expect(engine.sent.some((m) => m.t === 'switch')).toBe(false);
+  });
+
+  it('OpenHub before levels (no level, autoFallback) gets the 0.1.x behaviour: Moonshine only, nothing remembered', async () => {
+    const { voice, engine, events, rid } = setup(['nemotron-en', 'xasr-zh-en', 'moonshine-en']);
+    await voice.start({ sessionId: 's', source: 'local', model: 'nemotron-en', autoFallback: true });
+    engine.emit({ t: 'speed', rid: rid(), model: 'nemotron-en', audioSec: 4, decodeSec: 4.4 });
+    await tick();
+    expect(events.filter((e) => e.type === 'fallback')).toEqual([expect.objectContaining({ to: 'moonshine-en' })]);
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect((await voice.status()).speed).toBeUndefined();
+    expect(starts(engine)[0]).toMatchObject({ levelsPerSecond: 15 });
+    expect(engine.idles.at(-1)).toBeUndefined();
+  });
+
+  it('refuses an unknown level', async () => {
+    const { voice } = setup(['nemotron-multi']);
+    expect(await voice.start({ sessionId: 's', source: 'local', level: 'turbo' })).toMatchObject({ ok: false, error: { code: 'bad_args' } });
+  });
+
+  it('status marks the older English Nemotron as legacy', async () => {
+    const { voice } = setup(['nemotron-en']);
+    const models = (await voice.status()).models;
+    expect(models.find((m) => m.id === 'nemotron-en')).toMatchObject({ installed: true, legacy: true });
+    expect(models.filter((m) => m.legacy).length).toBe(1);
   });
 });

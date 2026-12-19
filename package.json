@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.34.0",
+  "version": "0.35.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1208,17 +1208,34 @@
         "opencodeHub.dictation.model": {
           "type": "string",
           "enum": [
-            "nemotron-en",
             "nemotron-multi",
-            "moonshine-en"
+            "xasr-zh-en",
+            "moonshine-en",
+            "nemotron-en"
           ],
           "enumDescriptions": [
-            "Nemotron · English (464 MB): best for English, words appear as you speak.",
-            "Nemotron · 40 languages (475 MB).",
-            "Moonshine · light (30 MB): small and fast, for older laptops, English only."
+            "Nemotron · all languages (475 MB): most accurate, English and about 80 other languages, words appear as you speak. About 1 GB of memory.",
+            "X-ASR · balanced (134 MB): English and Chinese, words appear as you speak. About 350 MB of memory.",
+            "Moonshine · light (30 MB): smallest and fastest, for older laptops, English only. About 200 MB of memory.",
+            "Nemotron · English: the older English model. Still used where it is the only Nemotron downloaded; no longer offered."
           ],
-          "default": "nemotron-en",
-          "markdownDescription": "The speech model on this computer. A language other than English uses the 40-language model."
+          "default": "nemotron-multi",
+          "markdownDescription": "The speech model on this computer. A language the chosen model does not know uses Nemotron · all languages."
+        },
+        "opencodeHub.dictation.level": {
+          "type": "string",
+          "enum": [
+            "eco",
+            "balanced",
+            "performance"
+          ],
+          "enumDescriptions": [
+            "Easiest on the processor, the fan and the battery: one processor thread, moves to a lighter model as soon as Nemotron keeps the processor busy, unloads the model 30 s after a recording.",
+            "Moves to a lighter model only when Nemotron can't keep up; two threads; unloads the model after a minute.",
+            "Always the model you chose, and it stays loaded for 3 minutes, so dictation starts at once."
+          ],
+          "default": "balanced",
+          "markdownDescription": "Processor use while you dictate. A move to a lighter model (X-ASR when downloaded, else Moonshine) is remembered on this computer until **Measure again** in the Dictation settings."
         },
         "opencodeHub.dictation.language": {
           "type": "string",
@@ -1241,7 +1258,8 @@
         "opencodeHub.dictation.autoFallback": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Switch to the light model by itself when this computer can't keep up."
+          "markdownDeprecationMessage": "Replaced by `#opencodeHub.dictation.level#` (Performance never switches models).",
+          "markdownDescription": "Replaced by `#opencodeHub.dictation.level#`."
         },
         "opencodeHub.dictation.useHotwords": {
           "type": "boolean",

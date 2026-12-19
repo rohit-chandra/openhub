@@ -119,6 +119,7 @@ export function activate(context: vscode.ExtensionContext): void {
   command('openhubVoice.start', (arg) => voice.start(arg));
   command('openhubVoice.stop', (arg) => voice.stop(arg));
   command('openhubVoice.test', () => voice.test());
+  command('openhubVoice.forgetSpeed', () => voice.forgetSpeed());
   command('openhubVoice.removeAllModels', async () => {
     const installed = [...store.installed()];
     if (!installed.length) {

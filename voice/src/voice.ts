@@ -19,7 +19,9 @@ import {
   type Failure,
   type MicState,
   type ModelId,
+  type Level,
   type Result,
+  type SpeedNote,
   type StartArgs,
   type Status,
   type StopReason,
@@ -27,7 +29,7 @@ import {
 } from './contract';
 import type { EngineLike } from './engineProcess';
 import type { FromChild, ModelLoad } from './engine/protocol';
-import { MODELS, chooseModel, languageFits, modelDir, recognitionThreads, tokeniseHotwords, vadPath } from './models';
+import { LEVEL_SETTINGS, MODELS, ORT_CONFIG, ORT_CONFIG_FILE, chooseModel, cpuProvider, languageFits, lighterModel, modelDir, recognitionThreads, tokeniseHotwords, vadPath } from './models';
 import type { ModelStore } from './store';
 
 export interface VoiceOptions {
@@ -59,6 +61,14 @@ interface Session {
   silenceTimer?: NodeJS.Timeout;
   totalTimer?: NodeJS.Timeout;
   fallbackDecided: boolean;
+  /** The level OpenHub asked for; undefined from OpenHub versions before levels (0.1.x behaviour). */
+  level?: Level;
+  threads: number;
+  /** A heavy model that needs more work than this per second of speech moves to a lighter one. */
+  moveAbove: number;
+  /** The engine answered `loaded`: the model (and the options file) were accepted. */
+  loaded: boolean;
+  usedOptions: boolean;
   byok?: { cfg: ByokConfig; abort: AbortController; next: number; results: Map<number, string | Error>; pending: Set<Promise<void>> };
   flushed?: () => void;
   started?: (m: FromChild) => void;
@@ -71,12 +81,25 @@ export class Voice {
   private testing = false;
   private waiters: ((m: FromChild) => void)[] = [];
   private readonly limits: typeof LIMITS;
+  /** The engine ended while loading a model with the options file: the next recordings go without it. */
+  private optionsBroken = false;
+  /**
+   * What the engine process has loaded: one recogniser (model and hints), or the pause detector for
+   * BYOK, plus whether a switch to the light model loaded a second one. A recording that needs
+   * anything else gets a fresh process: each Nemotron holds about 1 GB, and hints with a new branch
+   * name used to load another one beside it.
+   */
+  private loaded: { key: string; extra: boolean } | undefined;
+  /** How long the engine process stays after a recording: the last recording's level decides. */
+  private idleMs: number | undefined;
 
   constructor(private readonly o: VoiceOptions) {
     this.limits = { ...LIMITS, ...o.limits };
     o.engine.onMessage((m) => this.onChild(m));
     o.engine.onExit((detail) => {
       const s = this.session;
+      this.loaded = undefined;
+      if (s && s.usedOptions && !s.loaded) this.optionsBroken = true;
       if (s) void this.end(s, 'error', false, `The speech engine stopped unexpectedly (${detail}).`, true);
     });
   }
@@ -93,9 +116,16 @@ export class Voice {
       } catch {
         /* stays unknown */
       }
-      if (!this.session) this.o.engine.idle();
+      if (!this.session) this.o.engine.idle(this.idleMs);
     }
-    return { version: this.o.version, platform: process.platform, arch: process.arch, supported: this.o.supported, mic: this.mic, models: this.o.store.list() };
+    const speed = this.speedNotes();
+    return { version: this.o.version, platform: process.platform, arch: process.arch, supported: this.o.supported, mic: this.mic, models: this.o.store.list(), ...(speed.length ? { speed } : {}) };
+  }
+
+  /** "Measure again": forget what was measured on this computer; the next recording measures afresh. */
+  async forgetSpeed(): Promise<Result> {
+    await fsp.rm(this.speedFile(), { force: true });
+    return { ok: true };
   }
 
   async test(): Promise<{ ok: boolean; mic: MicState; peakLevel: number; message?: string } | Failure> {
@@ -111,7 +141,7 @@ export class Voice {
       return toFailure(e);
     } finally {
       this.testing = false;
-      this.o.engine.idle();
+      this.o.engine.idle(this.idleMs);
     }
   }
 
@@ -127,12 +157,26 @@ export class Voice {
     let model: ModelId | undefined;
     let load: ModelLoad | undefined;
     let hotwordsFile: string | undefined;
+    const cpus = os.cpus().length;
+    const lv = args.level ? LEVEL_SETTINGS[args.level] : undefined;
+    const threads = lv ? lv.threads(cpus) : recognitionThreads(cpus);
+    const moveAbove = lv ? lv.moveAbove : args.autoFallback ? 0.9 : Infinity;
+    /** Started with a lighter model because of an earlier measurement on this computer. */
+    let remembered: { from: ModelId; note: SpeedNote } | undefined;
     if (args.source === 'local') {
       const installed = this.o.store.installed();
       model = args.model ?? chooseModel(args.language, installed);
-      if (!model) return fail('not_installed', args.language && args.language !== 'auto' && !/^en/i.test(args.language) ? 'Download the multilingual model to dictate in this language.' : 'Download a speech model first.');
+      if (!model) return fail('not_installed', args.language && args.language !== 'auto' && !/^(en|zh)/i.test(args.language) ? 'Download the multilingual model to dictate in this language.' : 'Download a speech model first.');
       if (!installed.has(model)) return fail('not_installed', `${MODELS[model].name} is not downloaded yet.`);
-      if (!languageFits(model, args.language)) return fail('language', `${MODELS[model].name} understands English only. Choose the multilingual model for ${args.language}.`);
+      if (!languageFits(model, args.language)) return fail('language', `${MODELS[model].name} does not understand ${args.language}. Choose Nemotron (all languages) for it.`);
+      if (MODELS[model].heavy && args.level && moveAbove < Infinity) {
+        const note = this.speedNotes().find((n) => n.model === model && n.threads === threads);
+        const light = note && note.workPerSecond > moveAbove ? lighterModel(args.language, installed, this.o.store.hasVad()) : undefined;
+        if (note && light) {
+          remembered = { from: model, note };
+          model = light;
+        }
+      }
       if (MODELS[model].kind === 'offline-moonshine' && !this.o.store.hasVad()) return fail('not_installed', 'The pause detector (silero_vad.onnx) is missing. Remove the model and download it again.');
       load = this.modelLoad(model);
       if (args.useHotwords && args.hotwords?.length && MODELS[model].supportsHotwords) hotwordsFile = await this.hotwordsFile(model, args.hotwords);
@@ -144,24 +188,33 @@ export class Voice {
       }
       if (!this.o.store.hasVad()) return fail('not_installed', 'The pause detector (silero_vad.onnx) is missing.');
     }
+    this.idleMs = lv?.idleMs;
 
     const rid = ++this.rid;
-    const s: Session = { sessionId: args.sessionId, rid, args, model, finalText: '', partial: '', startedAt: Date.now(), stopping: false, fallbackDecided: !args.autoFallback || model === 'moonshine-en' || args.source === 'byok' };
+    const s: Session = { sessionId: args.sessionId, rid, args, model, finalText: '', partial: '', startedAt: Date.now(), stopping: false, fallbackDecided: args.source === 'byok' || !model || !MODELS[model].heavy || moveAbove === Infinity || !!remembered, level: args.level, threads, moveAbove, loaded: false, usedOptions: false };
     if (args.source === 'byok' && args.byok) s.byok = { cfg: args.byok, abort: new AbortController(), next: 0, results: new Map(), pending: new Set() };
     this.session = s;
     this.o.engine.busy();
+    const key = args.source === 'byok' ? 'byok' : `${model}|${hotwordsFile ?? ''}`;
+    if (!this.o.engine.running) this.loaded = undefined;
+    else if (this.loaded && (this.loaded.key !== key || this.loaded.extra)) {
+      this.o.engine.dispose();
+      this.loaded = undefined;
+    }
     try {
       await this.o.engine.ensure();
     } catch (e) {
       this.clear(s);
       return toFailure(e, 'internal');
     }
+    const options = await this.optionsFile();
+    s.usedOptions = !!options;
     try {
       const answer = await new Promise<FromChild>((resolve, reject) => {
         s.started = resolve;
         const t = setTimeout(() => reject(new Error('The microphone did not open within 10 seconds.')), this.o.startTimeoutMs ?? 10_000);
         t.unref?.();
-        this.o.engine.send({ t: 'start', rid, mode: args.source, model: load, language: args.language, hotwordsFile, vadPath: this.o.store.hasVad() ? vadPath(this.o.root) : undefined, threads: recognitionThreads(os.cpus().length) });
+        this.o.engine.send({ t: 'start', rid, mode: args.source, model: load, language: args.language, hotwordsFile, vadPath: this.o.store.hasVad() ? vadPath(this.o.root) : undefined, threads, provider: cpuProvider(options), levelsPerSecond: lv?.levelsPerSecond ?? 15 });
       });
       s.started = undefined;
       if (answer.t === 'startFailed') {
@@ -171,11 +224,13 @@ export class Voice {
         return fail('mic', answer.message);
       }
       this.mic = 'ok';
+      this.loaded = { key, extra: false };
     } catch (e) {
       this.clear(s);
       this.o.engine.send({ t: 'stop', rid, cancel: true });
       return toFailure(e, 'mic');
     }
+    if (remembered && model) this.emit({ sessionId: s.sessionId, type: 'fallback', from: remembered.from, to: model, remembered: true, why: `${MODELS[remembered.from].name} needed ${remembered.note.workPerSecond.toFixed(2)} s of work for each second of speech on this computer.` });
     this.armSilence(s);
     s.totalTimer = setTimeout(() => void this.end(s, 'limit', false, `Stopped after ${Math.round(this.limits.totalMs / 60000)} minutes, the longest one recording can be.`), this.limits.totalMs);
     return { ok: true };
@@ -199,7 +254,7 @@ export class Voice {
 
   private modelLoad(id: ModelId): ModelLoad {
     const m = MODELS[id];
-    return { id, kind: m.kind, dir: modelDir(this.o.root, id), leadSilenceSec: m.leadSilenceSec, perStreamLanguage: m.perStreamLanguage };
+    return { id, kind: m.kind, dir: modelDir(this.o.root, id), leadSilenceSec: m.leadSilenceSec, perStreamLanguage: m.perStreamLanguage, ...(m.online ? { online: m.online } : {}) };
   }
 
   private async hotwordsFile(model: ModelId, words: string[]): Promise<string | undefined> {
@@ -213,6 +268,25 @@ export class Voice {
     const file = path.join(dir, `${model}-${createHash('sha256').update(body).digest('hex').slice(0, 16)}.txt`);
     if (!existsSync(file)) await fsp.writeFile(file, body);
     return file;
+  }
+
+  /**
+   * The onnxruntime options file (no thread spinning), written once into the storage folder.
+   * sherpa-onnx ends the process when it cannot read the file it was given, so it is only named
+   * when it is there, and never again after the engine ended while loading with it.
+   */
+  private async optionsFile(): Promise<string | undefined> {
+    if (this.optionsBroken) return undefined;
+    const file = path.join(this.o.root, ORT_CONFIG_FILE);
+    try {
+      if (!existsSync(file) || readFileSync(file, 'utf8') !== ORT_CONFIG) {
+        await fsp.mkdir(this.o.root, { recursive: true });
+        await fsp.writeFile(file, ORT_CONFIG);
+      }
+      return file;
+    } catch {
+      return undefined;
+    }
   }
 
   private ask(msg: Parameters<EngineLike['send']>[0], answer: FromChild['t'], timeoutMs: number): Promise<FromChild> {
@@ -273,6 +347,9 @@ export class Voice {
       case 'segment':
         this.sendSegment(s, m.seq, m.wav);
         return;
+      case 'loaded':
+        s.loaded = true;
+        return;
       case 'speed':
         this.checkSpeed(s, m.audioSec, m.decodeSec);
         return;
@@ -300,15 +377,48 @@ export class Voice {
   }
 
   private checkSpeed(s: Session, audioSec: number, decodeSec: number): void {
-    if (s.fallbackDecided || s.stopping) return;
-    const d = shouldFallBack({ audioSec, decodeSec });
+    if (s.fallbackDecided || s.stopping || !s.model) return;
+    const d = shouldFallBack({ audioSec, decodeSec }, s.moveAbove);
     if (d === 'wait') return;
     s.fallbackDecided = true;
-    if (d !== 'switch' || !this.o.store.isInstalled('moonshine-en') || !this.o.store.hasVad()) return;
-    const factor = (decodeSec / audioSec).toFixed(2);
-    s.model = 'moonshine-en';
-    this.o.engine.send({ t: 'switch', rid: s.rid, model: this.modelLoad('moonshine-en') });
-    this.emit({ sessionId: s.sessionId, type: 'fallback', to: 'moonshine-en', why: `${MODELS[s.args.model ?? 'nemotron-en']?.name ?? 'The model'} needed ${factor} s of work for each second of speech on this computer, too slow to keep up, so the light English model took over.` });
+    const from = s.model;
+    const work = decodeSec / audioSec;
+    // OpenHub before levels knows only Moonshine as the light model.
+    const to = d !== 'switch' ? undefined : s.level ? lighterModel(s.args.language, this.o.store.installed(), this.o.store.hasVad()) : this.o.store.isInstalled('moonshine-en') && this.o.store.hasVad() ? 'moonshine-en' : undefined;
+    if (s.level) void this.saveSpeed({ model: from, workPerSecond: Math.round(work * 100) / 100, threads: s.threads, level: s.level, ...(to ? { movedTo: to } : {}), at: new Date().toISOString() });
+    if (!to) return;
+    s.model = to;
+    if (this.loaded) this.loaded.extra = true;
+    this.o.engine.send({ t: 'switch', rid: s.rid, model: this.modelLoad(to) });
+    const why = `${MODELS[from].name} needed ${work.toFixed(2)} s of work for each second of speech on this computer, ${s.level === 'eco' ? 'more than Eco allows' : 'too slow to keep up'}, so ${MODELS[to].name} took over.`;
+    this.emit({ sessionId: s.sessionId, type: 'fallback', from, to, why });
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // What was measured on this computer, newest first: one note per model and thread count.
+
+  private speedFile(): string {
+    return path.join(this.o.root, 'speed.json');
+  }
+
+  private speedNotes(): SpeedNote[] {
+    try {
+      const raw = JSON.parse(readFileSync(this.speedFile(), 'utf8')) as { notes?: unknown };
+      if (!Array.isArray(raw.notes)) return [];
+      return (raw.notes as SpeedNote[]).filter((n) => n && typeof n.model === 'string' && Number.isFinite(n.workPerSecond) && Number.isFinite(n.threads) && n.model in MODELS);
+    } catch {
+      return [];
+    }
+  }
+
+  private async saveSpeed(note: SpeedNote): Promise<void> {
+    const notes = [note, ...this.speedNotes().filter((n) => !(n.model === note.model && n.threads === note.threads))].slice(0, 8);
+    try {
+      await fsp.mkdir(this.o.root, { recursive: true });
+      await fsp.writeFile(this.speedFile(), `${JSON.stringify({ notes }, null, 2)}\n`);
+    } catch {
+      /* a note that cannot be written is measured again next time */
+    }
   }
 
   private sendSegment(s: Session, seq: number, wav: Buffer): void {
@@ -345,7 +455,7 @@ export class Voice {
     if (s.silenceTimer) clearTimeout(s.silenceTimer);
     if (s.totalTimer) clearTimeout(s.totalTimer);
     if (this.session === s) this.session = undefined;
-    this.o.engine.idle();
+    this.o.engine.idle(this.idleMs);
   }
 
   /** Ends a recording: final text first (unless cancelled), then `stopped`. */

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.35.0 - 2026-12-19
+
+Dictation that is easy on your laptop, and a choice of how hard it may work. Needs OpenHub Voice 0.2.0, which VS Code updates by itself.
+
+- **About half the processor time.** Reported on a four-core laptop whose fan sped up whenever the microphone was on: the speech model now rests while you pause, uses at most two processor threads, and its threads no longer spin between pieces of audio. Measured on that laptop (an i7-7700HQ), Nemotron went from 1.15 s to 0.34–0.50 s of processor time for each second of dictation, recognising the same words. Only one speech model is kept in memory, and it is unloaded a minute after the last recording.
+- **Processor use: Eco, Balanced or Performance** in the Dictation settings (`opencodeHub.dictation.level`). Eco runs on one thread and moves to a lighter model as soon as Nemotron keeps the processor busy; Balanced (the default) moves only when Nemotron can't keep up; Performance always uses the model you chose and keeps it loaded longer. The first move shows one quiet line ("Using X-ASR · balanced: Nemotron kept this computer's processor busy. Dictation starts with it here from now on."); it is remembered on your computer, and the line under the choices says what was measured, with **Measure again**. Replaces *Switch to the light model by itself* (`opencodeHub.dictation.autoFallback`).
+- **Three speech models.** **Nemotron · all languages** (475 MB) is the new default: as accurate in English as the English-only model it replaces, and it knows about 80 more languages. **X-ASR · balanced** (134 MB, new) does English and Chinese and shows words as you speak, at about a third of Nemotron's processor time. **Moonshine · light** (30 MB) stays for older computers.
+- **Nemotron · English is no longer offered.** If you downloaded it, it keeps dictating in English until you download Nemotron · all languages, and the settings offer **Remove it (464 MB)**, so you can switch when it suits you.
+- With an OpenHub Voice older than 0.2.0, dictation works as before; X-ASR says it needs 0.2.0.
+
 ## v0.34.0 - 2026-12-19
 
 Set up your agents in a few clicks, if you want to: skills and MCP servers from a short catalog that OpenHub checks and pins, installed once for every engine.

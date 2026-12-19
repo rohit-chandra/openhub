@@ -79,18 +79,18 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     expect(t.host.voice.of('install')).toHaveLength(1);
     expect(t.d().addon).toBe('present');
     expect(t.d().card).toBe('model');
-    expect(t.d().status?.models.map((m) => m.id)).toEqual(['nemotron-en', 'nemotron-multi', 'moonshine-en']);
+    expect(t.d().status?.models.map((m) => m.id)).toEqual(['nemotron-en', 'nemotron-multi', 'xasr-zh-en', 'moonshine-en']);
     await t.act({ kind: 'model', answer: 'download' });
-    expect(t.host.voice.of('downloadModel')).toEqual([{ id: 'nemotron-en' }]);
+    expect(t.host.voice.of('downloadModel')).toEqual([{ id: 'nemotron-multi' }]);
     expect(t.d().card).toBeUndefined();
-    t.controller.dictation.event({ type: 'download', id: 'nemotron-en', received: 287_680_000, total: 464_000_000 });
-    expect(t.d().download).toEqual({ id: 'nemotron-en', received: 287_680_000, total: 464_000_000 });
-    t.host.voice.have('nemotron-en');
-    t.controller.dictation.event({ type: 'download', id: 'nemotron-en', received: 464_000_000, total: 464_000_000, done: true });
+    t.controller.dictation.event({ type: 'download', id: 'nemotron-multi', received: 287_680_000, total: 475_000_000 });
+    expect(t.d().download).toEqual({ id: 'nemotron-multi', received: 287_680_000, total: 475_000_000 });
+    t.host.voice.have('nemotron-multi');
+    t.controller.dictation.event({ type: 'download', id: 'nemotron-multi', received: 475_000_000, total: 475_000_000, done: true });
     await t.host.until((v) => !!v.dictation.recording, 2000, 'the recording to start');
     expect(t.d().download).toBeUndefined();
     const args = t.host.voice.of('start')[0] as VoiceStartArgs;
-    expect(args).toMatchObject({ source: 'local', model: 'nemotron-en', language: 'en', autoFallback: true, useHotwords: false });
+    expect(args).toMatchObject({ source: 'local', model: 'nemotron-multi', language: 'en', level: 'balanced', autoFallback: true, useHotwords: false });
     expect(args.sessionId).toBe(t.d().recording!.sessionId);
     expect(args.byok).toBeUndefined();
   });
@@ -104,7 +104,7 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     await until('the add-on to be found', () => t.d().addon === 'present');
     await until('the model card', () => t.d().card === 'model');
     expect(t.host.voice.of('install')).toHaveLength(0);
-    expect(t.d().status?.version).toBe('0.1.0');
+    expect(t.d().status?.version).toBe('0.2.0');
     // With the model there too, the recording the mic click asked for starts.
     const u = await setup({ models: ['nemotron-en'] });
     u.host.voice.installed = false;
@@ -303,12 +303,60 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     expect(t.host.voice.of('install')).toHaveLength(0);
   });
 
-  it('the add-on switching to the light model shows a grey line', async () => {
+  it('the first move to a lighter model shows a grey line that stays after the recording; a remembered one shows none', async () => {
+    const t = await setup({ installed: true, models: ['nemotron-multi', 'xasr-zh-en'], settings: { 'dictation.level': 'eco' } });
+    await t.act({ kind: 'mic' });
+    expect(t.host.voice.of('start')[0]).toMatchObject({ model: 'nemotron-multi', level: 'eco', autoFallback: true });
+    const sessionId = t.d().recording!.sessionId;
+    t.controller.dictation.event({ sessionId, type: 'fallback', from: 'nemotron-multi', to: 'xasr-zh-en', why: 'slow' });
+    expect(t.d().line).toEqual({ level: 'info', text: 'Using X-ASR · balanced: Nemotron kept this computer’s processor busy. Dictation starts with it here from now on.', fix: { kind: 'settings', label: 'Dictation settings' } });
+    expect(t.d().recording?.model).toBe('xasr-zh-en');
+    await t.act({ kind: 'stop', cancel: false });
+    t.controller.dictation.event({ sessionId, type: 'stopped', reason: 'user' });
+    expect(t.d().recording).toBeUndefined();
+    expect(t.d().line?.text).toMatch(/^Using X-ASR/);
+
+    await t.act({ kind: 'dismissLine' });
+    await t.act({ kind: 'mic' });
+    t.controller.dictation.event({ sessionId: t.d().recording!.sessionId, type: 'fallback', from: 'nemotron-multi', to: 'xasr-zh-en', why: 'remembered', remembered: true });
+    expect(t.d().line).toBeUndefined();
+    expect(t.d().recording?.model).toBe('xasr-zh-en');
+  });
+
+  it('Performance asks the add-on never to switch, also an add-on that knows no levels', async () => {
+    const t = await setup({ installed: true, models: ['nemotron-multi'], settings: { 'dictation.level': 'performance' } });
+    await t.act({ kind: 'mic' });
+    expect(t.host.voice.of('start')[0]).toMatchObject({ level: 'performance', autoFallback: false });
+  });
+
+  it('Measure again asks the add-on to forget, then reads its status again', async () => {
+    const t = await setup({ installed: true, models: ['nemotron-multi'] });
+    await t.act({ kind: 'refresh' });
+    const before = t.host.voice.of('status').length;
+    await t.act({ kind: 'measureAgain' });
+    expect(t.host.voice.of('forgetSpeed')).toHaveLength(1);
+    expect(t.host.voice.of('status').length).toBe(before + 1);
+  });
+
+  it('the older English Nemotron keeps dictating in English until Nemotron · all languages is downloaded, and can be removed', async () => {
     const t = await setup({ installed: true, models: ['nemotron-en'] });
     await t.act({ kind: 'mic' });
-    t.controller.dictation.event({ sessionId: t.d().recording!.sessionId, type: 'fallback', to: 'moonshine-en', why: 'slow' });
-    expect(t.d().line).toEqual({ level: 'info', text: 'Switched to Moonshine · light: this computer couldn’t keep up.' });
-    expect(t.d().recording?.model).toBe('moonshine-en');
+    expect(t.host.voice.of('start')[0]).toMatchObject({ model: 'nemotron-en' });
+    await t.act({ kind: 'stop', cancel: false });
+    await t.act({ kind: 'removeModel', id: 'nemotron-en' });
+    expect(t.host.voice.of('removeModel')).toEqual([{ id: 'nemotron-en' }]);
+    t.controller.dictation.event({ sessionId: t.d().recording?.sessionId ?? 'x', type: 'stopped', reason: 'user' });
+    await t.act({ kind: 'mic' });
+    expect(t.d().card).toBe('model');
+  });
+
+  it('an add-on older than 0.2.0 (no X-ASR in its status) still records', async () => {
+    const t = await setup({ installed: true, models: ['nemotron-multi'] });
+    t.host.voice.status.version = '0.1.1';
+    t.host.voice.status.models = t.host.voice.status.models.filter((m) => m.id !== 'xasr-zh-en').map(({ legacy: _l, ...m }) => m);
+    await t.act({ kind: 'refresh' });
+    await t.act({ kind: 'mic' });
+    expect(t.host.voice.of('start')[0]).toMatchObject({ model: 'nemotron-multi', autoFallback: true });
   });
 
   it('follows the add-on: stop answers after its events; no_session ends it; busy and a missing model are plain', async () => {

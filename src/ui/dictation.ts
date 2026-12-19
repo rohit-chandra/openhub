@@ -241,7 +241,7 @@ export class Dictation {
 
   /** The model a recording on this computer uses, and whether it is on this computer. */
   private localModel(): { id: VoiceModelId; installed: boolean } {
-    const id = modelFor(this.v.settings.model, this.language());
+    const id = modelFor(this.v.settings.model, this.language(), (m) => !!this.v.status?.models.find((x) => x.id === m)?.installed);
     return { id, installed: !!this.v.status?.models.find((m) => m.id === id)?.installed };
   }
 
@@ -272,6 +272,12 @@ export class Dictation {
         if (!d) return;
         this.c.set({ ...this.v, download: undefined });
         await this.bridge.call('cancelDownload', { id: d.id });
+        return;
+      }
+      case 'measureAgain': {
+        const res = await this.bridge.call('forgetSpeed');
+        if (!res.ok && res.error.code !== NO_ADDON) this.c.notify('error', `Could not forget the measurement: ${res.error.message}`);
+        await this.refreshStatus();
         return;
       }
       case 'removeModel': {
@@ -342,7 +348,8 @@ export class Dictation {
     this.pendingStart = false;
     const s = this.v.settings;
     const sessionId = newId('dict');
-    const args: VoiceStartArgs = { sessionId, source: s.source, language: this.language(), useHotwords: s.useHotwords, autoFallback: s.autoFallback };
+    // `autoFallback` is for OpenHub Voice 0.1.x, which ignores `level`.
+    const args: VoiceStartArgs = { sessionId, source: s.source, language: this.language(), useHotwords: s.useHotwords, level: s.level, autoFallback: s.level !== 'performance' };
     if (s.useHotwords) args.hotwords = hotwordsFrom(this.c.host.cwd(), await this.branch());
     let label: string;
     if (s.source === 'byok') {
@@ -418,8 +425,10 @@ export class Dictation {
     const rec = this.v.recording;
     if (!rec || e.sessionId !== rec.sessionId) return;
     if (e.type === 'fallback') {
-      this.c.host.log.info(`Dictation: switched to ${e.to} (${e.why}).`);
-      this.c.set({ ...this.v, recording: { ...rec, model: isModelId(e.to) ? e.to : rec.model }, line: isModelId(e.to) ? fallbackLine(e.to) : undefined });
+      this.c.host.log.info(`Dictation: ${e.remembered ? 'started with' : 'switched to'} ${e.to} (${e.why}).`);
+      const to = isModelId(e.to) ? e.to : undefined;
+      // A move remembered from an earlier recording was announced then; the settings show it.
+      this.c.set({ ...this.v, recording: { ...rec, model: to ?? rec.model }, line: to && !e.remembered ? fallbackLine(to, e.from, this.v.settings.level) : this.v.line });
       return;
     }
     // The text goes to the webview, which puts it in the message box; the host keeps none of it.
@@ -427,8 +436,15 @@ export class Dictation {
     if (e.type === 'stopped') {
       clearTimeout(this.stopTimer);
       this.c.host.log.info(`Dictation stopped (${e.reason})${e.message ? `: ${e.message}` : ''}.`);
+      // The line about a move to a lighter model stays after the recording: it says what happens next time.
+      const moved = this.v.line?.fix?.label === 'Dictation settings' ? this.v.line : undefined;
       this.c.set({ ...this.v, recording: undefined, line: undefined });
-      if (e.reason !== 'mic' && e.reason !== 'error') return this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform) });
+      if (e.reason !== 'mic' && e.reason !== 'error') {
+        this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform) ?? moved });
+        // What the add-on measured during this recording, for the settings.
+        if (this.v.settings.source === 'local') void this.refreshStatus();
+        return;
+      }
       // Whether the microphone is not allowed or missing is in the add-on's status as it is now, not
       // as it was before the recording.
       void this.refreshStatus().then(() => {
@@ -535,7 +551,7 @@ export class Dictation {
     const h = this.c.host;
     const writes: Promise<void>[] = [];
     const put = (key: string, value: unknown) => writes.push(h.updateConfig(`dictation.${key}`, value));
-    for (const k of ['showButton', 'source', 'model', 'language', 'whenStopped', 'autoFallback', 'useHotwords'] as const) if (patch[k] !== undefined) put(k, patch[k]);
+    for (const k of ['showButton', 'source', 'model', 'language', 'whenStopped', 'level', 'useHotwords'] as const) if (patch[k] !== undefined) put(k, patch[k]);
     for (const k of ['provider', 'baseUrl', 'model'] as const) if (patch.byok?.[k] !== undefined) put(`byok.${k}`, patch.byok[k]);
     try {
       await Promise.all(writes);
