@@ -10,8 +10,59 @@ import { dirChecksum, folderChecksum, folderFiles, parseTar, readTarGz, safeRela
 import { checkSkillFiles } from '../../src/core/skillChecks';
 import { SkillInstaller, linkFolder, skillDescription, skillName } from '../../src/core/skillInstaller';
 import { SKILL_TOOL_EXPOSED, SkillLoader } from '../../src/core/skillLoader';
-import { CATALOG_REQUEST_TEMPLATE, CATEGORY_LABELS, ROLES, TOKEN_SAVERS, byCategory, catalogRequestUrl, costLine, defaultSelection, kTokens, pills, selectionCost, withRequires } from '../../src/shared/agentSetup';
-import type { CatalogEntry } from '../../src/shared/agentSetup';
+import {
+  BUDGET_FULL,
+  BUDGET_HEAVY,
+  BUDGET_OK,
+  CATALOG_REQUEST_TEMPLATE,
+  CATEGORY_LABELS,
+  COLLECTIONS,
+  ESSENTIALS,
+  OTHER_COLLECTION,
+  PACKS,
+  ROLES,
+  alwaysTokens,
+  budgetLevel,
+  budgetSteps,
+  byCategory,
+  catalogRequestUrl,
+  categoryCounts,
+  collectionCounts,
+  collectionLabel,
+  costLine,
+  countWords,
+  defaultSelection,
+  entriesOf,
+  filterEntries,
+  highlight,
+  installedByCost,
+  installedTotal,
+  isNewEntry,
+  kTokens,
+  matchesQuery,
+  mostUsed,
+  pills,
+  recommendedFirst,
+  rowCost,
+  sameFolder,
+  searchEntries,
+  selectable,
+  selectionCost,
+  similarPicked,
+  similarRows,
+  someNames,
+  sortCollection,
+  tickState,
+  warnPill,
+  withRequires,
+} from '../../src/shared/agentSetup';
+import type { CatalogEntry, InstalledItem } from '../../src/shared/agentSetup';
+import { NO_AGENT_SETUP } from '../../src/shared/agentSetup';
+import type { AgentSetupView } from '../../src/shared/agentSetup';
+import type { ViewState } from '../../src/shared/protocol';
+import { AgentSetup } from '../../src/ui/agentSetup';
+import { makeContext } from '../helpers/context';
+import { FakeHost } from '../helpers/fakeHost';
 import { makeTar, makeTarGz } from '../helpers/tarball';
 
 const tmp: string[] = [];
@@ -87,9 +138,16 @@ describe('the shipped catalog', () => {
 });
 
 describe('bundles and token arithmetic', () => {
-  it('ticks the token savers for everyone and adds a role’s picks', () => {
-    expect(defaultSelection([])).toEqual(TOKEN_SAVERS);
-    expect(defaultSelection(['developer'])).toEqual([...TOKEN_SAVERS, 'sentry-find-bugs', 'mp-tdd', 'mp-diagnosing-bugs', 'mp-pr', 'mcp-context7']);
+  it('ticks the essentials for everyone and adds a role’s picks; caveman and token-efficiency are not ticked any more', () => {
+    expect(defaultSelection()).toEqual(ESSENTIALS);
+    expect(defaultSelection([])).not.toContain('caveman');
+    expect(defaultSelection([])).not.toContain('token-efficiency');
+    expect(defaultSelection(['developer'])).toEqual([...ESSENTIALS, 'sentry-find-bugs', 'mp-tdd', 'mp-pr', 'mcp-context7']);
+    // With a catalog, an essential it does not have (yet) is skipped without a word.
+    const have = defaultSelection([], CATALOG.entries);
+    expect(have.length).toBeGreaterThan(0);
+    expect(have).toEqual(ESSENTIALS.filter((id) => catalogEntry(id)));
+    expect(defaultSelection([], [])).toEqual([]);
   });
 
   it('adds what an entry requires, before it', () => {
@@ -111,6 +169,217 @@ describe('bundles and token arithmetic', () => {
     expect(kTokens(13_400)).toBe('13k');
     expect(costLine(catalogEntry('mcp-notion')!)).toBe('cost measured when added');
     expect(costLine(catalogEntry('mcp-playwright')!)).toBe('25 tools · ~3.8k every session');
+  });
+});
+
+describe('the sheet: essentials, packs, filters, similar skills, collections, the budget', () => {
+  const entry = (id: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({ id, kind: 'skill', name: id, publisher: 'Pub', publisherType: 'community', category: 'testing', description: `About ${id}`, licence: 'MIT', source: {}, tokens: 400, ...over });
+  const list: CatalogEntry[] = [
+    entry('mp-tdd', { name: 'tdd', collection: 'matt-pocock', similar: 'tdd', recommended: true }),
+    entry('addy-tdd', { name: 'test-driven-development', collection: 'addy-osmani', similar: 'tdd', installs: 900 }),
+    entry('pstack-tdd', { name: 'tdd', collection: 'pstack', similar: 'tdd', installs: 70 }),
+    entry('addy-debug', { name: 'debugging-and-error-recovery', collection: 'addy-osmani', similar: 'debugging', installs: 1200 }),
+    entry('mp-diagnosing-bugs', { name: 'diagnosing-bugs', collection: 'matt-pocock', similar: 'debugging', recommended: true }),
+    entry('playwright', { name: 'playwright-cli', publisher: 'Microsoft', flags: ['scripts', 'heavy'] }),
+    entry('addy-zeta', { name: 'zeta', collection: 'addy-osmani', category: 'planning' }),
+    entry('addy-alpha', { name: 'Alpha', collection: 'addy-osmani', category: 'planning' }),
+    entry('mcp-pw', { kind: 'mcp', name: 'Playwright MCP', publisher: 'Microsoft', mcp: { server: 'pw', transport: 'stdio', signIn: 'none', tokens: 3800, tools: 25 } }),
+    entry('mcp-x', { kind: 'mcp', name: 'X', publisher: 'Acme', category: 'data', mcp: { server: 'x', transport: 'http', signIn: 'none' } }),
+    entry('tool-snip', { kind: 'tool', name: 'snip', publisher: 'edouard-claude', category: 'token-optimization', setupUrl: 'https://github.com/edouard-claude/snip', evidence: 'No independent test', evidenceTone: 'mixed' }),
+  ];
+
+  it('keeps the essentials and the packs to what the contract lists, each skill in one pack at most', () => {
+    expect(ESSENTIALS).toEqual(['ponytail', 'karpathy-guidelines', 'mp-grill-me', 'gitguardian-scan-secrets', 'sentry-security-review', 'addy-security-and-hardening', 'mp-code-review', 'mp-diagnosing-bugs', 'archify', 'asd-ste100']);
+    expect(PACKS.map((p) => p.label)).toEqual(['More token optimization', 'Security review', 'Architecture diagrams', 'Anthropic Skills', 'OpenAI Skills', 'Google Skills', 'Matt Pocock Skills', 'pstack and Noodle', 'Databricks']);
+    const all = PACKS.flatMap((p) => p.picks);
+    expect(new Set(all).size, 'no skill in two packs').toBe(all.length);
+    expect(all.filter((id) => ESSENTIALS.includes(id)), 'no essential in a pack').toEqual([]);
+    expect(PACKS.find((p) => p.id === 'pstack-noodle')!.picks).toEqual(['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect', 'noodle-adversarial-review']);
+    expect(PACKS.find((p) => p.id === 'google')!.picks).toEqual(['google-bigquery-basics', 'google-cloud-run-basics']);
+    // Every pack has something in the shipped catalog, or it is one whose skills are still to come.
+    const missing = PACKS.filter((p) => !entriesOf(p.picks, CATALOG.entries).length).map((p) => p.id);
+    for (const id of missing) expect(['pstack-noodle'], id).toContain(id);
+  });
+
+  it('skips a pack id the catalog does not have, and never offers a tool to tick', () => {
+    expect(entriesOf(['mp-tdd', 'not-there', 'tool-snip', 'mp-tdd'], list).map((e) => e.id)).toEqual(['mp-tdd']);
+    expect(selectable(list.at(-1)!)).toBe(false);
+    expect(withRequires(['tool-snip', 'mp-tdd'], list)).toEqual(['mp-tdd']);
+    expect(selectionCost([list.at(-1)!])).toEqual({ skills: 0, servers: 0, always: 0, whenUsed: 0, unknownServers: 0 });
+    expect(pills(list.at(-1)!).map((p) => p.label)).toContain('External tool');
+    expect(costLine(list.at(-1)!)).toBe('set up outside OpenHub');
+  });
+
+  it('says whether all, some or none of a set are ticked, counting only what the catalog has', () => {
+    const picks = ['mp-tdd', 'addy-tdd', 'not-there'];
+    expect(tickState(picks, new Set(), list)).toBe('none');
+    expect(tickState(picks, new Set(['mp-tdd']), list)).toBe('some');
+    expect(tickState(picks, new Set(['mp-tdd', 'addy-tdd']), list)).toBe('all');
+    expect(tickState(['not-there'], new Set(['not-there']), list)).toBe('none');
+  });
+
+  it('filters by type, collection, category and query', () => {
+    expect(filterEntries(list, {}).length).toBe(list.length);
+    expect(filterEntries(list, { type: 'all' }).length).toBe(list.length);
+    expect(filterEntries(list, { type: 'mcp' }).map((e) => e.id)).toEqual(['mcp-pw', 'mcp-x']);
+    expect(filterEntries(list, { type: 'skill' }).every((e) => e.kind === 'skill')).toBe(true);
+    expect(filterEntries(list, { collection: 'addy-osmani' }).map((e) => e.id)).toEqual(['addy-tdd', 'addy-debug', 'addy-zeta', 'addy-alpha']);
+    expect(filterEntries(list, { collection: OTHER_COLLECTION }).map((e) => e.id)).toEqual(['playwright', 'mcp-pw', 'mcp-x', 'tool-snip']);
+    expect(filterEntries(list, { category: 'planning', collection: 'addy-osmani' }).map((e) => e.id)).toEqual(['addy-zeta', 'addy-alpha']);
+    expect(filterEntries(list, { query: '  PLAYWRIGHT ' }).map((e) => e.id)).toEqual(['playwright', 'mcp-pw']);
+    expect(filterEntries(list, { query: 'playwright', type: 'mcp' }).map((e) => e.id)).toEqual(['mcp-pw']);
+    // Every word has to match; the collection's name and the category count too.
+    expect(matchesQuery(list[1], 'addy testing')).toBe(true);
+    expect(matchesQuery(list[1], 'addy planning')).toBe(false);
+    expect(matchesQuery(list[8], 'mcp server')).toBe(true);
+    expect(collectionLabel(list[0])).toBe('Matt Pocock Skills');
+    expect(collectionLabel(list[5])).toBe('Microsoft');
+  });
+
+  it('searches across categories, a match in the name first, and marks what matched', () => {
+    const more = [...list, entry('other', { name: 'other', description: 'Mentions tdd in passing' })];
+    expect(searchEntries(more, { query: 'tdd', category: 'planning' }).map((e) => e.id)).toEqual(['mp-tdd', 'pstack-tdd', 'addy-tdd', 'other']);
+    expect(highlight('code-review-and-quality', 'review')).toEqual([{ text: 'code-', hit: false }, { text: 'review', hit: true }, { text: '-and-quality', hit: false }]);
+    expect(highlight('Review the review', 'REVIEW').filter((p) => p.hit).length).toBe(2);
+    expect(highlight('a.b (c)', '.b (').find((p) => p.hit)?.text).toBe('.b');
+    expect(highlight('plain', '')).toEqual([{ text: 'plain', hit: false }]);
+    expect(highlight('plain', 'zzz')).toEqual([{ text: 'plain', hit: false }]);
+  });
+
+  it('counts the categories and the collections', () => {
+    const cats = categoryCounts(list);
+    expect(cats.map((c) => c.id).slice(0, 11)).toEqual(Object.keys(CATEGORY_LABELS));
+    expect(cats.find((c) => c.id === 'testing')!.count).toBe(7);
+    expect(cats.find((c) => c.id === 'security')!.count).toBe(0);
+    expect(categoryCounts([entry('odd', { category: 'workflow' })]).at(-1)).toEqual({ id: 'workflow', label: 'Workflow', count: 1 });
+    const cols = collectionCounts(list);
+    expect(cols.collections.map((c) => [c.collection.id, c.count])).toEqual([['addy-osmani', 4], ['matt-pocock', 2], ['pstack', 1]]);
+    expect(cols.other).toEqual({ count: 4, publishers: ['Microsoft', 'Acme', 'edouard-claude'] });
+    expect(someNames(['A', 'B', 'C', 'D', 'E', 'F'])).toBe('A, B, C and 3 more');
+    expect(someNames(['A', 'B'])).toBe('A, B');
+    // Every entry of the shipped catalog is in one category and at most one collection that exists.
+    expect(categoryCounts(CATALOG.entries).reduce((n, c) => n + c.count, 0)).toBe(CATALOG.entries.length);
+    const shipped = collectionCounts(CATALOG.entries);
+    expect(shipped.collections.reduce((n, c) => n + c.count, 0) + shipped.other.count).toBe(CATALOG.entries.length);
+    for (const e of CATALOG.entries) if (e.collection) expect(COLLECTIONS.map((c) => c.id), e.id).toContain(e.collection);
+  });
+
+  it('folds the skills that do the same job under the recommended one, each entry once', () => {
+    const rows = similarRows(list.filter((e) => e.category === 'testing'));
+    expect(rows.map((r) => [r.entry.id, r.similar.map((x) => x.id)])).toEqual([
+      ['mp-tdd', ['addy-tdd', 'pstack-tdd']],
+      // The recommended one stands where the first of its group stood.
+      ['mp-diagnosing-bugs', ['addy-debug']],
+      ['playwright', []],
+      ['mcp-pw', []],
+    ]);
+    expect(rows.reduce((n, r) => n + 1 + r.similar.length, 0)).toBe(7);
+    expect(recommendedFirst(list).slice(0, 3).map((e) => e.id)).toEqual(['mp-tdd', 'mp-diagnosing-bugs', 'addy-tdd']);
+    // Without a recommended one, the first leads.
+    expect(similarRows([list[1], list[2]]).map((r) => [r.entry.id, r.similar.map((x) => x.id)])).toEqual([['addy-tdd', ['pstack-tdd']]]);
+  });
+
+  it('finds the picked skill that does the same job as a new tick', () => {
+    expect(similarPicked('addy-tdd', ['mp-tdd', 'playwright'], list)?.id).toBe('mp-tdd');
+    expect(similarPicked('addy-tdd', ['addy-tdd'], list)).toBeUndefined();
+    expect(similarPicked('addy-tdd', ['addy-debug'], list)).toBeUndefined();
+    expect(similarPicked('playwright', ['mp-tdd'], list)).toBeUndefined();
+    expect(similarPicked('not-there', ['mp-tdd'], list)).toBeUndefined();
+    // Two of one group with the same name install into one folder: only one of them can be installed.
+    expect(sameFolder(list[0], list[2])).toBe(true);
+    expect(sameFolder(list[0], list[1])).toBe(false);
+    expect(sameFolder(entry('a', { name: 'x' }), entry('b', { name: 'x' })), 'not without a similar group').toBe(false);
+  });
+
+  it('sorts a collection by installs, then by name, and names the most used', () => {
+    const addy = filterEntries(list, { collection: 'addy-osmani' });
+    expect(sortCollection(addy).map((e) => e.id)).toEqual(['addy-debug', 'addy-tdd', 'addy-alpha', 'addy-zeta']);
+    expect(sortCollection(addy, 'name').map((e) => e.id)).toEqual(['addy-alpha', 'addy-debug', 'addy-tdd', 'addy-zeta']);
+    expect(mostUsed(addy)).toBe('addy-debug');
+    expect(mostUsed(filterEntries(list, { collection: 'matt-pocock' }))).toBeUndefined();
+    expect(mostUsed([])).toBeUndefined();
+  });
+
+  it('gives the meter its level: Light under 1k, OK under 3k, Heavy from there', () => {
+    expect([BUDGET_OK, BUDGET_HEAVY, BUDGET_FULL]).toEqual([1000, 3000, 6000]);
+    expect([0, 999, 1000, 2999, 3000, 50_000].map(budgetLevel)).toEqual(['light', 'light', 'ok', 'ok', 'heavy', 'heavy']);
+    expect([0, 1, 999, 1000, 2999, 3000, 5999, 6000].map(budgetSteps)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+  });
+
+  it('shows one cost and one warning on a row', () => {
+    expect(rowCost(list[0])).toBe('~100');
+    expect(rowCost(list[8])).toBe('~3.8k');
+    expect(rowCost(list[9])).toBe('');
+    expect(rowCost(list.at(-1)!)).toBe('');
+    expect(alwaysTokens(undefined, 'mcp')).toBeUndefined();
+    expect(alwaysTokens(undefined)).toBe(100);
+    expect(warnPill(list[5])?.label).toBe('Has scripts');
+    expect(warnPill(entry('x', { flags: ['heavy', 'outward', 'scripts'] }))?.label).toBe('Posts or pushes');
+    expect(warnPill(entry('x', { flags: ['heavy', 'manual'] }))?.label).toBe('Heavy');
+    expect(warnPill(list[0])).toBeUndefined();
+    expect(isNewEntry({ id: 'x', collection: 'pstack' })).toBe(true);
+    expect(isNewEntry({ id: 'asd-ste100' })).toBe(true);
+    expect(isNewEntry({ id: 'mp-tdd', collection: 'matt-pocock' })).toBe(false);
+  });
+
+  it('lists what is installed by cost and adds up what loads before the first message', () => {
+    const item = (id: string, kind: InstalledItem['kind'] = 'skill'): InstalledItem => ({ id, kind, name: list.find((e) => e.id === id)?.name ?? id, publisher: '', scope: 'user', engines: [] });
+    const installed = [item('playwright'), item('mp-tdd'), item('mcp-x', 'mcp'), item('mcp-pw', 'mcp'), item('addy-tdd'), item('gone')];
+    const rows = installedByCost(installed, list);
+    expect(rows.map((r) => [r.item.id, r.tokens])).toEqual([['mcp-pw', 3800], ['gone', 100], ['playwright', 100], ['mp-tdd', 100], ['addy-tdd', 100], ['mcp-x', undefined]]);
+    expect(rows.find((r) => r.item.id === 'addy-tdd')!.sameJobAs).toBe('tdd');
+    expect(rows.find((r) => r.item.id === 'mp-tdd')!.sameJobAs).toBe('test-driven-development');
+    expect(rows.find((r) => r.item.id === 'playwright')!.sameJobAs).toBeUndefined();
+    const found = [{ name: 'mine', where: '~/.claude/skills', folder: '/x', engines: [] }];
+    expect(installedTotal(installed, found, list)).toEqual({ skills: 4, servers: 2, found: 1, tokens: 3800 + 400 + 100, unknownServers: 1 });
+    expect(installedTotal([], [], list)).toEqual({ skills: 0, servers: 0, found: 0, tokens: 0, unknownServers: 0 });
+    expect(countWords(4, 1)).toBe('4 skills and 1 MCP server');
+    expect(countWords(1, 0)).toBe('1 skill');
+    expect(countWords(0, 0)).toBe('nothing');
+  });
+});
+
+describe('the host and external tools', () => {
+  const tool: CatalogEntry = { id: 'tool-snip', kind: 'tool', name: 'snip', publisher: 'edouard-claude', publisherType: 'community', category: 'token-optimization', description: 'A tool', licence: 'MIT', source: { repo: 'edouard-claude/snip' }, setupUrl: 'https://github.com/edouard-claude/snip' };
+  const odd: CatalogEntry = { ...tool, id: 'tool-odd', name: 'odd', setupUrl: 'file:///etc/passwd' };
+  const make = () => {
+    const dir = temp();
+    const host = new FakeHost(makeContext({ cwd: dir }));
+    host.agentSystem = { ...host.agentSystem, home: dir, catalog: [tool, odd] };
+    const view = { agentSetup: { ...NO_AGENT_SETUP } as AgentSetupView };
+    const notes: string[] = [];
+    const setup = new AgentSetup({ host, state: () => view as unknown as ViewState, set: (p) => (view.agentSetup = { ...view.agentSetup, ...p }), openSheet: () => undefined, notify: (_l, t) => notes.push(t) });
+    return { host, view, notes, setup };
+  };
+
+  it('never installs a tool, whatever the message asks for', async () => {
+    const { host, view, notes, setup } = make();
+    await setup.handle({ kind: 'install', ids: ['tool-snip'], scope: 'user' });
+    await setup.handle({ kind: 'update', id: 'tool-snip', scope: 'user' });
+    expect(view.agentSetup.run).toBeUndefined();
+    expect(view.agentSetup.installed).toEqual([]);
+    expect(notes.filter((n) => /snip: OpenHub does not install external tools\. Open its setup steps instead\./.test(n))).toHaveLength(2);
+    expect(existsSync(path.join(host.agentSystem.home, '.agents'))).toBe(false);
+  });
+
+  it('opens a tool’s setup steps from its own catalog, and only an https link', async () => {
+    const { host, setup } = make();
+    await setup.handle({ kind: 'setupSteps', id: 'tool-snip' });
+    await setup.handle({ kind: 'readSkill', id: 'tool-snip' });
+    await setup.handle({ kind: 'setupSteps', id: 'tool-odd' });
+    await setup.handle({ kind: 'setupSteps', id: 'nope' });
+    expect(host.opened).toEqual(['https://github.com/edouard-claude/snip', 'https://github.com/edouard-claude/snip']);
+  });
+
+  it('opens the sheet on Start here, Installed or the MCP servers', async () => {
+    const { view, setup } = make();
+    for (const v of ['setup', 'manage', 'servers'] as const) {
+      await setup.open(v);
+      expect(view.agentSetup.open?.view).toBe(v);
+    }
+    await setup.open('other' as never);
+    expect(view.agentSetup.open?.view).toBe('setup');
+    expect(view.agentSetup.catalog?.map((e) => e.id)).toEqual(['tool-snip', 'tool-odd']);
   });
 });
 

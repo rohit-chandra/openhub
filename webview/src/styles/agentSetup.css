@@ -19,10 +19,6 @@
   color: var(--oh-muted);
   cursor: default;
 }
-.as-sheet {
-  display: flex;
-  flex-direction: column;
-}
 .as-h {
   margin: 14px 0 6px;
   font-size: 11px;
@@ -64,40 +60,6 @@
 .as-small {
   font-size: 12px;
 }
-.as-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.as-chip {
-  border: 1px solid var(--oh-border);
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 12px;
-  color: var(--vscode-foreground);
-  background: none;
-  cursor: pointer;
-}
-.as-chip:hover {
-  background: var(--oh-hover);
-}
-.as-chip.on {
-  border-color: var(--oh-accent);
-  color: var(--oh-accent);
-  background: color-mix(in srgb, var(--oh-accent) 10%, transparent);
-}
-.as-scope {
-  margin-top: 12px;
-  flex-wrap: wrap;
-}
-.as-scope .segmented,
-.as-tabs {
-  margin-bottom: 0;
-}
-.as-scope .segmented > button,
-.segmented.as-tabs > button {
-  flex: none;
-}
 .as-card {
   border: 1px solid var(--oh-border);
   border-radius: 10px;
@@ -118,44 +80,12 @@
 .as-card-title .icon {
   color: var(--oh-ok);
 }
-.as-search {
-  width: 100%;
-  box-sizing: border-box;
-  margin: 6px 0 0;
-  padding: 4px 8px;
-  border: 1px solid var(--vscode-input-border, var(--oh-border));
-  border-radius: 4px;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-}
-.as-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 16px 0 2px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--oh-border);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--oh-muted);
-}
-.as-count {
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
 .as-item {
   display: flex;
   gap: 10px;
   padding: 9px 0;
   border-top: 1px solid var(--oh-border);
   align-items: flex-start;
-}
-.as-group + .as-item,
-.as-section > .as-item:first-of-type {
-  border-top: 0;
 }
 .as-item-main {
   flex: 1;
@@ -197,12 +127,31 @@
   border: 1.5px solid var(--oh-muted);
   border-radius: 3px;
   background: none;
-  color: var(--vscode-button-foreground, #fff);
+  color: var(--oh-accent-ink);
   cursor: pointer;
 }
-.as-box.on {
+.as-box.on,
+.as-box.mixed {
   background: var(--oh-accent);
   border-color: var(--oh-accent);
+  color: var(--oh-accent-ink);
+}
+.as-box:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.as-dash {
+  width: 7px;
+  height: 1.5px;
+  background: currentColor;
+}
+/* The room a tick box takes, for a row that has none (a tool, the built-in check). */
+.as-box-gap {
+  width: 15px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
 }
 .as-meta {
   display: flex;
@@ -254,15 +203,6 @@
   color: var(--vscode-input-foreground);
   font: inherit;
   font-size: 12px;
-}
-.as-footer {
-  position: sticky;
-  /* Down over the sheet's bottom padding, so nothing scrolls by underneath it. */
-  bottom: -16px;
-  margin: 12px -12px -16px;
-  padding: 10px 12px 14px;
-  border-top: 1px solid var(--oh-border);
-  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
 }
 .as-actions {
   display: flex;
@@ -413,4 +353,623 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------------
+ * The sheet: tabs, search and filters stay at the top, the footer at the bottom, and only the
+ * list between them scrolls (with the category rail beside it in a wide view).
+ */
+.sheet-body:has(> .as-sheet) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.as-sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.as-top {
+  flex: none;
+  position: relative;
+  z-index: 3;
+  border-bottom: 1px solid var(--oh-border);
+}
+.as-main {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+.as-pad {
+  padding: 10px 12px 14px;
+}
+.as-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.as-tabs {
+  display: flex;
+  gap: 18px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--oh-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.as-tabs > button {
+  flex: none;
+  padding: 7px 0 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--oh-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.as-tabs > button:hover {
+  color: var(--vscode-foreground);
+}
+.as-tabs > button.on {
+  border-bottom-color: var(--oh-accent);
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+.as-n {
+  margin-left: 5px;
+  color: var(--oh-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.as-searchbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 12px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--oh-muted);
+}
+.as-searchbox:focus-within {
+  border-color: var(--vscode-focusBorder, var(--oh-accent));
+}
+.as-searchbox > .icon {
+  flex: none;
+}
+.as-searchbox > input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--vscode-input-foreground);
+  font: inherit;
+}
+.as-searchbox > input::placeholder {
+  color: var(--vscode-input-placeholderForeground, var(--oh-muted));
+}
+.as-filters {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: -2px 12px 10px;
+}
+.as-filters .segmented {
+  margin-bottom: 0;
+}
+.as-filters .segmented > button {
+  flex: none;
+  padding: 2px 9px;
+}
+
+.as-catpick {
+  flex-basis: 100%;
+  display: flex;
+}
+/* A compact dropdown: "Label Value" on a button, its list under or over it. */
+.as-dd {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+/* The collection list is as wide as the filter row, not as its button. */
+.as-dd.at-row {
+  position: static;
+}
+.as-dd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  background: none;
+  color: var(--vscode-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.as-dd-btn:hover,
+.as-dd.dd-open > .as-dd-btn {
+  background: var(--oh-hover);
+}
+.as-dd.dd-open > .as-dd-btn {
+  border-color: var(--oh-accent);
+}
+.as-dd-label {
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+.as-dd-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.as-dd-btn > .icon {
+  flex: none;
+  color: var(--oh-muted);
+}
+.as-dd-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 180px;
+  max-width: min(460px, calc(100vw - 24px));
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  background: var(--vscode-menu-background, var(--oh-surface));
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+.as-dd.at-right > .as-dd-pop {
+  left: auto;
+  right: 0;
+}
+.as-dd.at-row > .as-dd-pop {
+  right: 0;
+  max-width: 460px;
+}
+.as-dd.dd-up > .as-dd-pop {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.as-dd-pop > button {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.as-dd-pop > button:hover:not(:disabled),
+.as-dd-pop > button:focus-visible {
+  background: var(--oh-hover);
+}
+.as-dd-pop > button.on {
+  background: var(--vscode-list-activeSelectionBackground, var(--oh-hover));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+  font-weight: 600;
+}
+.as-dd-pop > button:disabled {
+  color: var(--oh-muted);
+  cursor: default;
+}
+.as-dd-name {
+  white-space: nowrap;
+}
+.as-dd-hint {
+  margin-left: auto;
+  color: var(--oh-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.as-dd-pop > button.on > .as-dd-hint {
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* Tags on a row. */
+.as-new {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--oh-accent) 60%, transparent);
+  border-radius: 4px;
+  color: var(--oh-accent);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.as-line > .as-new {
+  margin-left: 0;
+}
+.as-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--oh-ok);
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.as-line mark,
+.as-sub mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--oh-warn) 35%, transparent);
+  color: inherit;
+}
+
+/* One row: name, collection and tags on a line that wraps, what is at the right pushed to the edge. */
+.as-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.as-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--oh-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.as-line > .as-right .btn {
+  align-self: center;
+}
+.as-cat,
+.as-col {
+  color: var(--oh-muted);
+  font-size: 11.5px;
+}
+.as-installs {
+  min-width: 40px;
+  text-align: right;
+  color: var(--vscode-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.as-main .as-item {
+  padding: 8px 0;
+}
+.as-section > .as-fold:first-of-type > .as-item:first-child,
+.as-list-head + .as-item,
+.as-evidence-head + .as-fold > .as-item:first-child,
+.as-pack-items > .as-item:first-child {
+  border-top: 0;
+}
+.as-item.nested {
+  margin-left: 25px;
+}
+.as-evidence {
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 1px;
+  overflow-wrap: anywhere;
+}
+.as-evidence.good {
+  color: var(--oh-ok);
+}
+.as-evidence.mixed {
+  color: var(--oh-warn);
+}
+.as-evidence.none {
+  color: var(--oh-muted);
+}
+.as-evidence.bad {
+  color: var(--oh-bad);
+}
+.as-evidence-head {
+  margin: 0 0 2px;
+}
+.as-similar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 6px 25px;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.as-similar:hover {
+  text-decoration: underline;
+}
+.as-shut {
+  transform: rotate(-90deg);
+}
+.as-note {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--oh-warn) 45%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--oh-warn) 9%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.as-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.as-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 2px;
+}
+.as-list-head > .spacer {
+  flex: 1;
+}
+.as-section + .as-section > .as-list-head,
+.as-found-head {
+  margin-top: 16px;
+}
+.as-request,
+.as-links {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--oh-muted);
+}
+
+/* The category rail of a wide view. */
+.as-rail {
+  display: none;
+}
+@media (min-width: 560px) {
+  .as-rail {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    width: 186px;
+    padding: 6px 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--oh-border);
+  }
+  .as-narrow-only {
+    display: none;
+  }
+}
+.as-rail > button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px 5px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  color: var(--oh-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.as-rail > button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.as-rail > button:hover {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+}
+.as-rail > button.on {
+  border-left-color: var(--oh-accent);
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+
+/* Start here: the essentials and the packs. */
+.as-pack {
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.as-pack.as-ess {
+  border-color: color-mix(in srgb, var(--oh-accent) 70%, transparent);
+}
+.as-pack-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.as-pack-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.as-pack-open > .icon {
+  margin-top: 3px;
+  color: var(--oh-muted);
+}
+.as-pack-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-weight: 600;
+}
+.as-pack-open:hover > .as-pack-title {
+  text-decoration: underline;
+}
+.as-pack-names,
+.as-pack-meta {
+  grid-column: 1 / -1;
+  color: var(--oh-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.as-pack-meta {
+  font-size: 11.5px;
+}
+.as-pack-items {
+  margin: 8px 0 0 25px;
+  border-top: 1px solid var(--oh-border);
+}
+.as-packs-head {
+  margin: 14px 0 6px;
+}
+.as-packs-head > .as-h {
+  margin: 0;
+}
+.as-packs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (min-width: 460px) {
+  .as-packs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .as-packs > .as-pack.open {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 380px) {
+  .as-pack-items {
+    margin-left: 0;
+  }
+  .as-item.nested,
+  .as-similar {
+    margin-left: 12px;
+  }
+  /* The built-in check: On stays beside its name, the explanation goes under both. */
+  .as-builtin .as-pub {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+button.as-builtin {
+  width: 100%;
+  border-width: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.as-builtin:hover {
+  background: var(--oh-hover);
+}
+.as-builtin .as-item-main,
+.as-builtin .as-line,
+.as-builtin .as-sub {
+  display: block;
+}
+.as-builtin .as-line {
+  display: flex;
+}
+.as-builtin .as-pub {
+  font-size: 12px;
+}
+.as-onoff {
+  font-weight: 600;
+  font-size: 12px;
+}
+.as-collection {
+  margin: 0 0 10px;
+  background: var(--oh-surface);
+}
+.as-summary {
+  margin: 0 0 12px;
+}
+.as-summary.heavy {
+  border-color: color-mix(in srgb, var(--oh-warn) 55%, transparent);
+  background: color-mix(in srgb, var(--oh-warn) 8%, transparent);
+}
+
+/* The meter: four steps, Light / OK / Heavy. */
+.as-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--oh-ok);
+  white-space: nowrap;
+}
+.as-meter.heavy {
+  color: var(--oh-warn);
+}
+.as-steps {
+  display: inline-flex;
+  gap: 3px;
+}
+.as-steps > i {
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--oh-border);
+}
+.as-steps > i.lit {
+  background: currentColor;
+}
+.as-level {
+  font-size: 12px;
+  font-weight: 600;
+}
+.as-foot-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.as-foot-top > .spacer {
+  flex: 1;
+}
+.as-foot-top > .as-sub {
+  margin-top: 0;
+}
+.as-footer {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  padding: 9px 12px 12px;
+  border-top: 1px solid var(--oh-border);
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+.as-footer > .as-actions {
+  margin-top: 8px;
+}
+.as-footer .as-scope {
+  display: inline-flex;
+  max-width: 100%;
 }

@@ -406,7 +406,7 @@ export function McpPanel({ s, onClose }: { s: ViewState; onClose: () => void }) 
       </ul>
       {s.mcp.length > 0 && <p class="sheet-foot">{MCP_HELP[s.engine]}</p>}
       <div class="mcp-actions">
-        <button type="button" class="btn small" onClick={() => send({ type: 'agentSetup', action: { kind: 'open', view: 'setup' } })}>
+        <button type="button" class="btn small" onClick={() => send({ type: 'agentSetup', action: { kind: 'open', view: 'servers' } })}>
           Add from OpenHub's catalog…
         </button>
         {(s.engine === 'direct' || s.engine === 'vscode-lm') && (
