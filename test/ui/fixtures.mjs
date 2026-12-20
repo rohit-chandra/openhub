@@ -112,7 +112,7 @@ export const base = {
     key: { saved: false, shared: false }, vscodeLanguage: 'en', shortcut: 'Ctrl+Shift+Space',
   },
   newFeatures: [],
-  git: { mode: 'off', workspaceScoped: false, checkPullRequests: true, outside: false, removed: 0, userPatterns: [], notes: [] },
+  git: { mode: 'off', workspaceScoped: false, checkPullRequests: true, secretCheckBeforePush: true, outside: false, removed: 0, userPatterns: [], notes: [] },
   agentSetup: { offer: false, scope: 'user', hasProject: true, engines: [], installed: [], found: [], tools: {} },
 };
 

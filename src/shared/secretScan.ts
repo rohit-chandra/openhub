@@ -25,6 +25,8 @@ export interface SecretMatch {
   why?: string;
   /** A name for the saved secret, `[a-z0-9-]`. */
   name: string;
+  /** Found by its label (`token: …`), not by a known format: the weaker kind of find. */
+  labelled?: boolean;
 }
 
 export interface ScanOptions {
@@ -283,7 +285,7 @@ export function scanSecrets(text: string, options: ScanOptions = {}): SecretMatc
     const end = start + value.length;
     const k = labelKind(l.label);
     const site = nearestHost(text, start, end);
-    add({ kind: k.kind, start, end, value, site, saveable: !k.notSaveable, why: k.notSaveable, short: k.short });
+    add({ kind: k.kind, start, end, value, site, saveable: !k.notSaveable, why: k.notSaveable, short: k.short, labelled: true });
   }
   return found.sort((a, b) => a.start - b.start);
 }
@@ -293,6 +295,15 @@ export function replaceMatches(text: string, matches: readonly SecretMatch[], by
   let out = text;
   for (const m of [...matches].sort((a, b) => b.start - a.start)) out = out.slice(0, m.start) + by(m) + out.slice(m.end);
   return out;
+}
+
+/**
+ * A secret as it may be shown: at most its first four characters (fewer of a short one), then dots.
+ * The card over the message box and the secret check before a push use it; neither shows more.
+ */
+export function maskValue(value: string): string {
+  const v = value.trim();
+  return `${v.slice(0, Math.max(0, Math.min(4, Math.floor(v.length / 4))))}${'•'.repeat(6)}`;
 }
 
 /** What a masked secret is replaced with in a message. */

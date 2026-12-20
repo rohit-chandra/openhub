@@ -455,7 +455,7 @@ export class ChatController {
       git: this.git.initial(),
     };
     this.state.secrets = this.secretsView();
-    this.gitModeStarted = this.state.git.mode;
+    this.gitModeStarted = this.gitHooksStarted();
     let had = this.vault.size > 0;
     this.subscriptions.push(
       this.vault.onDidChange(() => {
@@ -535,8 +535,18 @@ export class ChatController {
   onGitConfigChanged(): void {
     const before = this.gitModeStarted;
     this.git.refresh();
-    this.gitModeStarted = this.git.mode();
+    // The pre-push hook reads this file when a push happens: running engines follow without a restart.
+    this.host.safety?.syncPushCheck();
+    this.gitModeStarted = this.gitHooksStarted();
     if (this.gitModeStarted !== before && this.engine.id === 'opencode' && this.engine.status().state === 'ready' && this.state.activity === 'idle') void this.restartEngine();
+  }
+
+  /**
+   * What an engine started now would get: the attribution mode, and which of OpenHub's git hooks
+   * (`Safety.gitHooksKind`). The opencode server keeps what it was started with, so a change restarts it.
+   */
+  private gitHooksStarted(): string {
+    return `${this.git.mode()}:${this.host.safety?.gitHooksKind() ?? ''}`;
   }
 
   /* ---------------------------------------------- worktrees and comparisons */
@@ -2151,6 +2161,7 @@ export class ChatController {
 
   /** The secret settings changed. */
   onSecretsConfigChanged(): void {
+    this.host.safety?.syncPushCheck();
     this.set({ secrets: this.secretsView() });
   }
 

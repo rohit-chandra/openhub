@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { existsSync } from 'node:fs';
 import type { EngineContext } from '../../src/core/engine';
+import type { PushCheckProgram } from '../../src/core/gitHooks';
 import { findExecutable } from '../../src/core/process';
 import { Safety } from '../../src/core/safety';
 import type { KeyValueStore } from '../../src/core/usageLedger';
@@ -18,7 +19,7 @@ export interface TestContext extends EngineContext {
   cleanup(): void;
 }
 
-export function makeContext(options: { cwd?: string; settings?: Record<string, unknown>; env?: NodeJS.ProcessEnv; safety?: boolean } = {}): TestContext {
+export function makeContext(options: { cwd?: string; settings?: Record<string, unknown>; env?: NodeJS.ProcessEnv; safety?: boolean; pushCheck?: PushCheckProgram } = {}): TestContext {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ochub-test-'));
   const settings: Record<string, unknown> = { ...(options.settings ?? {}) };
   const secretValues = new Map<string, string>();
@@ -54,7 +55,7 @@ export function makeContext(options: { cwd?: string; settings?: Record<string, u
   };
   // The clean environment, protected files and the command guard, shared by the engines and the
   // FakeHost (and so the controller), as in the extension. `cwd` follows the context's own.
-  if (options.safety) ctx.safety = new Safety({ log: logger, config, state: new MemoryStore(), cwd: () => ctx.cwd(), home: os.homedir(), storageDir: ctx.storageDir });
+  if (options.safety) ctx.safety = new Safety({ log: logger, config, state: new MemoryStore(), cwd: () => ctx.cwd(), home: os.homedir(), storageDir: ctx.storageDir, pushCheck: options.pushCheck });
   return ctx;
 }
 

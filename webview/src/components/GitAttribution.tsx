@@ -106,6 +106,15 @@ export function GitSheet({ s, onClose }: { s: ViewState; onClose: () => void }) 
           </span>
         </label>
 
+        <h3 class="guard-section">Pushes</h3>
+        <label class="dict-check git-check" data-git="secret-check">
+          <input type="checkbox" checked={g.secretCheckBeforePush} onChange={(e) => act({ kind: 'secretCheckBeforePush', on: e.currentTarget.checked })} />
+          <span>
+            Check for secrets before an agent pushes
+            <span class="git-choice-note">Stops the push when its commits add a token, key or password. Checked on this computer; your own pushes are never checked.</span>
+          </span>
+        </label>
+
         <h3 class="guard-section">Outside OpenHub</h3>
         <label class="dict-check git-check">
           <input type="checkbox" checked={g.outside} onChange={(e) => act({ kind: 'outside', on: e.currentTarget.checked })} />
@@ -122,7 +131,7 @@ export function GitSheet({ s, onClose }: { s: ViewState; onClose: () => void }) 
             Open setting
           </button>
         </div>
-        <p class="git-caveat">A commit made through an API, for example a GitHub MCP tool, skips git hooks. There the engine’s setting and the instruction still apply.</p>
+        <p class="git-caveat">A commit or push made through an API, for example a GitHub MCP tool, skips git hooks. There the engine’s setting and the instruction still apply, and nothing checks the push.</p>
       </div>
     </Sheet>
   );

@@ -3,7 +3,7 @@ import type { RefObject } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
 import { isBuiltin, parseSlash } from '../../../src/core/slashCommands';
 import { shellCommand } from '../../../src/shared/shell';
-import { scanOutbound, scanSecrets, secretsTitle, siteOf } from '../../../src/shared/secretScan';
+import { maskValue, scanOutbound, scanSecrets, secretsTitle, siteOf } from '../../../src/shared/secretScan';
 import type { OutboundMatch } from '../../../src/shared/secretScan';
 import { VAULT_NAME, agoText } from '../../../src/shared/vault';
 import type { SecretDecision, VaultAsk } from '../../../src/shared/vault';
@@ -88,7 +88,7 @@ export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; match
           {many && (
             <div class="secret-which">
               <span class="secret-kind">{m.kind}</span>
-              <span class="secret-where">{m.where === 'text' ? `…${m.value.slice(0, 4)}${'•'.repeat(6)}` : `in ${m.whereLabel ?? 'an attachment'}`}</span>
+              <span class="secret-where">{m.where === 'text' ? `…${maskValue(m.value)}` : `in ${m.whereLabel ?? 'an attachment'}`}</span>
             </div>
           )}
           {!many && m.where !== 'text' && <div class="secret-where single">In {m.whereLabel ?? 'an attachment'}</div>}
