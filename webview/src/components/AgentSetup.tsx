@@ -64,13 +64,8 @@ import '../styles/agentSetup.css';
 
 const act = (action: AgentSetupAction) => send({ type: 'agentSetup', action });
 
-/**
- * OpenHub's own secret check before a push (`opencodeHub.git.secretCheckBeforePush`). The field in
- * `state.git` and the `git` action are added by claude/as2-prepush; until that branch is merged the
- * field is absent here, which counts as on. The casts can go once both are in `protocol.ts`.
- */
-const secretCheckOn = (s: ViewState): boolean => (s.git as { secretCheckBeforePush?: boolean } | undefined)?.secretCheckBeforePush ?? true;
-const setSecretCheck = (on: boolean) => send({ type: 'git', action: { kind: 'secretCheckBeforePush', on } } as unknown as Parameters<typeof send>[0]);
+/** OpenHub's own secret check before an agent pushes (`opencodeHub.git.secretCheckBeforePush`): the same setting as in "Commits and pull requests". */
+const setSecretCheck = (on: boolean) => send({ type: 'git', action: { kind: 'secretCheckBeforePush', on } });
 
 /** Open the sheet: Start here, or Installed once something is installed. Clears the NEW tag. */
 export function openAgentSetup(s: ViewState, view?: 'setup' | 'manage'): void {
@@ -278,7 +273,7 @@ type RowRight = 'cost' | 'category' | 'installs';
 
 export function AgentSetupSheet({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const a = s.agentSetup;
-  const secretCheck = secretCheckOn(s);
+  const secretCheck = s.git.secretCheckBeforePush;
   const catalog = a.catalog ?? [];
   const by = useMemo(() => new Map(catalog.map((e) => [e.id, e])), [catalog]);
   const [tab, setTab] = useState<Tab>(tabOf(a.open?.view));

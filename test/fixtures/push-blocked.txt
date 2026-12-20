@@ -1,0 +1,9 @@
+OpenHub stopped this push: its secret check found what looks like a secret in the commits being pushed.
+
+  commit 0000000000  config/example.env:3  password  exam••••••
+
+Nothing was pushed. What to do:
+  - A real secret: take it out of the file, rewrite the commit that added it (git commit --amend for the last commit, git rebase -i for an older one) and push again.
+    If it was ever pushed or shared anywhere, treat it as leaked and replace it with a new one.
+  - Not a secret: put a comment with gitleaks:allow on that line (for example  # gitleaks:allow), rewrite the commit the same way and push again.
+  - Do not get around the check (for example with --no-verify). Only the user can turn it off: the setting opencodeHub.git.secretCheckBeforePush, or "Check for secrets before an agent pushes" under Commits and pull requests in OpenHub.

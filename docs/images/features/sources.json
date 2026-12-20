@@ -404,6 +404,16 @@
     "from": 0.05,
     "to": 0.87
   },
+  "push-check-blocked": {
+    "screenshot": "pc-02-blocked-push-400-dark",
+    "from": 0.0,
+    "to": 0.72
+  },
+  "push-check-sheet": {
+    "screenshot": "pc-01-sheet-pushes-400-dark",
+    "from": 0.045,
+    "to": 0.765
+  },
   "question": {
     "screenshot": "27-question-one-at-a-time-dark",
     "from": 0.48,
