@@ -1724,7 +1724,13 @@ describe('ChatController: NEW tags and the AI co-author settings', () => {
     await controller.handleMessage({ type: 'ready' });
     // The sheet asks for a fresh read when it opens.
     await controller.handleMessage({ type: 'git', action: { kind: 'refresh' } });
-    expect(host.view!.git).toMatchObject({ mode: 'off', checkPullRequests: true, outside: false, removed: 0, vscodeCoAuthor: 'off', workspaceScoped: false });
+    expect(host.view!.git).toMatchObject({ mode: 'off', checkPullRequests: true, secretCheckBeforePush: true, outside: false, removed: 0, vscodeCoAuthor: 'off', workspaceScoped: false });
+    // "Check for secrets before an agent pushes": the setting, and the view follows.
+    await controller.handleMessage({ type: 'git', action: { kind: 'secretCheckBeforePush', on: false } });
+    expect(ctx.settings['git.secretCheckBeforePush']).toBe(false);
+    expect(host.view!.git.secretCheckBeforePush).toBe(false);
+    await controller.handleMessage({ type: 'git', action: { kind: 'secretCheckBeforePush', on: true } });
+    expect(host.view!.git.secretCheckBeforePush).toBe(true);
     await controller.handleMessage({ type: 'git', action: { kind: 'setMode', mode: 'on' } });
     expect(ctx.settings['git.aiAttribution']).toBe('on');
     expect(host.view!.git.mode).toBe('on');

@@ -81,17 +81,36 @@ export function patternFile(extra: readonly unknown[] | undefined): string {
   return [...AI_LINE_PATTERNS, ...usablePatterns(extra).map(posixPattern)].filter((p) => p.trim()).join('\n') + '\n';
 }
 
+/**
+ * What the `pre-push` hook needs for the secret check before a push (`src/core/prePush.ts`):
+ * `script`, the bundled program (`dist/prePush.js`), and `node`, what runs it (the editor's own
+ * Node: `process.execPath`, with `ELECTRON_RUN_AS_NODE` set for when that is Electron).
+ */
+export interface PushCheckProgram {
+  script: string;
+  node?: string;
+}
+
+export interface HookOptions {
+  /** Remove AI lines from commit messages (`opencodeHub.git.aiAttribution` off). Default true. */
+  strip?: boolean;
+  push?: PushCheckProgram;
+}
+
+/** The variable that names the state file the `pre-push` hook reads when a push happens (see `Safety.syncPushCheck`). */
+export const PUSH_CHECK_ENV = 'OPENHUB_PUSH_CHECK';
+
 /** The sh script for one hook. `dir`: this folder; `root`: where the log is. */
-export function hookScript(name: string, dir: string, root: string): string {
+export function hookScript(name: string, dir: string, root: string, options: HookOptions = {}): string {
   const lines = [
     '#!/bin/sh',
-    '# Written by OpenHub (opencodeHub.git.aiAttribution). Runs only for git commands an agent started',
+    '# Written by OpenHub (opencodeHub.git.aiAttribution, opencodeHub.git.secretCheckBeforePush). Runs only for git commands an agent started',
     "# from OpenHub, then hands over to the repository's own hook. Safe to delete: OpenHub writes it again.",
     `hook_name=${shQuote(name)}`,
     `here=${shQuote(shPath(dir))}`,
     `root=${shQuote(shPath(root))}`,
   ];
-  if (name === 'commit-msg') {
+  if (name === 'commit-msg' && options.strip !== false) {
     lines.push(
       'msg=$1',
       'if [ -n "$msg" ] && [ -f "$msg" ] && [ -f "$here/ai-lines.txt" ] && LC_ALL=C grep -a -i -E -q -f "$here/ai-lines.txt" "$msg" 2>/dev/null; then',
@@ -110,7 +129,7 @@ export function hookScript(name: string, dir: string, root: string): string {
       'fi',
     );
   }
-  if (name === 'post-commit') {
+  if (name === 'post-commit' && options.strip !== false) {
     lines.push(
       'top=$(git rev-parse --show-toplevel 2>/dev/null)',
       `key=$(printf '%s' "$top" | cksum | awk '{ print $1 }')`,
@@ -120,6 +139,29 @@ export function hookScript(name: string, dir: string, root: string): string {
       '  rm -f "$root/pending-$key"',
       'fi',
     );
+  }
+  if (name === 'pre-push') {
+    // git's lines (one per ref) are read once and kept: the check reads them, then the repository's own hook.
+    lines.push('input=$(cat)');
+    if (options.push) {
+      lines.push(
+        `node=${shQuote(shPath(options.push.node ?? process.execPath))}`,
+        `scan=${shQuote(shPath(options.push.script))}`,
+        // The state file is written by OpenHub and read now, so a changed setting needs no restart.
+        // Only when the check is on is Node started at all.
+        `if [ -n "$${PUSH_CHECK_ENV}" ] && [ -f "$${PUSH_CHECK_ENV}" ] && LC_ALL=C grep -q '"check":true' "$${PUSH_CHECK_ENV}" 2>/dev/null; then`,
+        '  if [ -f "$scan" ]; then',
+        `    if [ -n "$input" ]; then printf '%s\\n' "$input"; fi | ELECTRON_RUN_AS_NODE=1 "$node" "$scan" "$@"`,
+        '    code=$?',
+        '  else',
+        '    code=127',
+        '  fi',
+        // 3: a secret was found (the program has said where). Anything else but 0: it could not run, and a push is never stopped for that.
+        '  [ "$code" -eq 3 ] && exit 1',
+        `  [ "$code" -eq 0 ] || echo "OpenHub: the secret check before this push could not run (code $code), so the push goes on unchecked." >&2`,
+        'fi',
+      );
+    }
   }
   lines.push(
     // Where git would have looked without OpenHub.
@@ -133,10 +175,11 @@ export function hookScript(name: string, dir: string, root: string): string {
     'esac',
     '[ "$real" = "$here" ] && exit 0',
     'if [ -f "$real/$hook_name" ] && [ -x "$real/$hook_name" ]; then',
-    '  exec "$real/$hook_name" "$@"',
+    // pre-push has read git's lines already (above): the repository's hook gets them again, unchanged.
+    ...(name === 'pre-push' ? ['  if [ -n "$input" ]; then printf \'%s\\n\' "$input"; fi | "$real/$hook_name" "$@"', '  exit $?'] : ['  exec "$real/$hook_name" "$@"']),
     'fi',
     // With no hook of its own to hand over to, read what git writes to stdin, so git never writes to a closed pipe.
-    ...(STDIN_HOOKS.has(name) ? ['cat > /dev/null'] : []),
+    ...(STDIN_HOOKS.has(name) && name !== 'pre-push' ? ['cat > /dev/null'] : []),
     'exit 0',
     '',
   );
@@ -146,24 +189,40 @@ export function hookScript(name: string, dir: string, root: string): string {
 const written = new Map<string, string>();
 
 /**
- * Write (when needed) the hooks folder for these user patterns and return it. One folder per set
- * of patterns, so two windows with different workspace settings do not overwrite each other.
+ * Write (when needed) the hooks folder for these user patterns and options and return it. One folder
+ * per set of patterns and options, so two windows with different workspace settings do not overwrite
+ * each other. Whether the secret check before a push is on is not part of it: the `pre-push` hook
+ * reads that when a push happens.
  */
-export function ensureHooks(storageDir: string, extra: readonly unknown[] | undefined): string {
+export function ensureHooks(storageDir: string, extra: readonly unknown[] | undefined, options: HookOptions = {}): string {
   const root = hooksRoot(storageDir);
-  const patterns = patternFile(extra);
-  const stamp = createHash('sha256').update(patterns).update(shPath(root)).update(String(GIT_HOOK_NAMES.length)).update(hookScript('commit-msg', '', '')).digest('hex').slice(0, 12);
+  const strip = options.strip !== false;
+  const patterns = strip ? patternFile(extra) : '';
+  const stamp = createHash('sha256')
+    .update(patterns)
+    .update(shPath(root))
+    .update(String(GIT_HOOK_NAMES.length))
+    .update(hookScript('commit-msg', '', '', options))
+    .update(hookScript('post-commit', '', '', options))
+    .update(hookScript('pre-push', '', '', options))
+    .digest('hex')
+    .slice(0, 12);
   const dir = path.join(root, stamp);
   if (written.get(dir) === stamp) return dir;
   fs.mkdirSync(dir, { recursive: true });
   const done = path.join(dir, '.complete');
   if (!fs.existsSync(done)) {
-    fs.writeFileSync(path.join(dir, 'ai-lines.txt'), patterns, 'utf8');
-    for (const name of GIT_HOOK_NAMES) fs.writeFileSync(path.join(dir, name), hookScript(name, dir, root), { encoding: 'utf8', mode: 0o755 });
+    if (strip) fs.writeFileSync(path.join(dir, 'ai-lines.txt'), patterns, 'utf8');
+    for (const name of GIT_HOOK_NAMES) fs.writeFileSync(path.join(dir, name), hookScript(name, dir, root, options), { encoding: 'utf8', mode: 0o755 });
     fs.writeFileSync(done, stamp, 'utf8');
   }
   written.set(dir, stamp);
   return dir;
+}
+
+/** Where the state of the secret check before a push is kept for a workspace folder (`Safety.syncPushCheck`). */
+export function pushCheckStatePath(storageDir: string, cwd: string | undefined): string {
+  return path.join(hooksRoot(storageDir), `push-check-${createHash('sha256').update(cwd ?? '').digest('hex').slice(0, 12)}.json`);
 }
 
 /**

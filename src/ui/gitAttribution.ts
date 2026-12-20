@@ -72,6 +72,7 @@ export class GitAttribution {
       mode: this.mode(),
       workspaceScoped: this.host.settingScope('git.aiAttribution') === 'workspace',
       checkPullRequests: this.host.config<boolean>('git.checkPullRequests', true) !== false,
+      secretCheckBeforePush: this.host.config<boolean>('git.secretCheckBeforePush', true) !== false,
       outside: !!outside && !!(outside.claude || outside.codex),
       removed: this.removedHere(),
       vscodeCoAuthor: typeof vscode === 'string' ? vscode : typeof vscode === 'boolean' ? (vscode ? 'on' : 'off') : undefined,
@@ -154,6 +155,10 @@ export class GitAttribution {
         return this.refresh();
       case 'checkPullRequests':
         await this.host.updateConfig('git.checkPullRequests', action.on);
+        return this.refresh();
+      case 'secretCheckBeforePush':
+        await this.host.updateConfig('git.secretCheckBeforePush', action.on);
+        this.host.safety?.syncPushCheck();
         return this.refresh();
       case 'outside':
         return this.setOutside(action.on);

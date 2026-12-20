@@ -75,6 +75,7 @@
         "opencodeHub.commandGuard.enabled",
         "opencodeHub.commandGuard.extraPatterns",
         "opencodeHub.git.attributionPatterns",
+        "opencodeHub.git.secretCheckBeforePush",
         "opencodeHub.providers",
         "opencodeHub.mcp.servers",
         "opencodeHub.systemPrompt",
@@ -835,6 +836,12 @@
           "default": true,
           "scope": "resource",
           "markdownDescription": "After an agent opens a pull request from OpenHub (`gh pr create` or a GitHub MCP tool) while `#opencodeHub.git.aiAttribution#` is off, check the text it wrote. If it still has an AI line, a card in the chat offers to remove it with `gh pr edit`. The check reads the agent's own tool call; nothing is fetched from GitHub."
+        },
+        "opencodeHub.git.secretCheckBeforePush": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Before an agent started from OpenHub pushes (`git push`, any engine), check the commits the push would send for secrets (tokens, keys, passwords), and stop the push when one is found. The message says which commit, file and line, never the value. Everything happens on this computer: [Betterleaks](https://github.com/betterleaks/betterleaks) or [gitleaks](https://github.com/gitleaks/gitleaks) is used when it is installed, otherwise OpenHub's own patterns (the ones of `#opencodeHub.secrets.check#`). A line with a `gitleaks:allow` comment is not reported. Your repo's own pre-push hook still runs afterwards. Pushes you make yourself, in a terminal or with Source Control, are never checked, and a push made through an API (for example a GitHub MCP tool) skips git hooks. Can be set per workspace."
         },
         "opencodeHub.codex.models": {
           "type": "array",

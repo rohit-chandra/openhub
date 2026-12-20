@@ -84,10 +84,14 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       await t.page.click('.git-choice[data-mode="on"]');
       await t.page.click('.git-scope .git-link');
       const checks = await t.page.$$('.git-check input');
+      assert.equal(checks.length, 3);
+      assert.match(await t.text('.git-check[data-git="secret-check"]'), /Check for secrets before an agent pushes.*Checked on this computer; your own pushes are never checked\./);
+      assert.equal(await t.page.$eval('.git-check[data-git="secret-check"] input', (el) => el.checked), true);
       await checks[0].click();
       await checks[1].click();
+      await checks[2].click();
       await t.page.click('.git-vscode .git-link');
-      assert.deepEqual(await actions(t), [{ kind: 'setMode', mode: 'on' }, { kind: 'workspaceSettings' }, { kind: 'checkPullRequests', on: false }, { kind: 'outside', on: true }, { kind: 'openSetting', key: 'git.addAICoAuthor' }]);
+      assert.deepEqual(await actions(t), [{ kind: 'setMode', mode: 'on' }, { kind: 'workspaceSettings' }, { kind: 'checkPullRequests', on: false }, { kind: 'secretCheckBeforePush', on: false }, { kind: 'outside', on: true }, { kind: 'openSetting', key: 'git.addAICoAuthor' }]);
       // On: the engines add their own line, and the scope line follows the setting.
       await t.host({ type: 'patch', patch: { git: git({ mode: 'on', workspaceScoped: true, vscodeCoAuthor: 'chatAndAgent' }) } });
       assert.match(await t.text('.git-engines li[data-engine="codex"]'), /Adds its own line/);
