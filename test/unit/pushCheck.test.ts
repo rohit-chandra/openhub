@@ -162,7 +162,7 @@ describe('masking and messages', () => {
   it('prints the message the UI test and the feature gallery show (test/fixtures/push-blocked.txt)', () => {
     // An invented finding: no commit 0000000000 and no real value. The picture in docs/images/features/push-check-blocked.png
     // is taken from this text, so it changes with `blockMessage`.
-    const shown = readFileSync(path.join(import.meta.dirname, '../fixtures/push-blocked.txt'), 'utf8');
+    const shown = readFileSync(path.join(import.meta.dirname, '../fixtures/push-blocked.txt'), 'utf8').replace(/\r\n/g, '\n');
     expect(blockMessage([{ commit: '0'.repeat(40), file: 'config/example.env', line: 3, kind: 'password', masked: maskValue('example-password') }])).toBe(shown);
   });
 
