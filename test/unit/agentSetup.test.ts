@@ -4,14 +4,14 @@ import * as path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseToml } from 'smol-toml';
-import { CATALOG, catalogEntry, catalogProblems } from '../../src/core/harnessCatalog';
+import { CATALOG, RECOMMENDED_LIMITS, RECOMMENDED_PER_CATEGORY, catalogEntry, catalogProblems, everySession } from '../../src/core/harnessCatalog';
 import { addToOpencode, claudeEntry, codexTable, opencodeEntry, removeFromOpencode, resolveServer } from '../../src/core/mcpInstall';
 import { dirChecksum, folderChecksum, folderFiles, parseTar, readTarGz, safeRelative, skillFiles } from '../../src/core/skillArchive';
 import { checkSkillFiles } from '../../src/core/skillChecks';
 import { SkillInstaller, linkFolder, skillDescription, skillName } from '../../src/core/skillInstaller';
 import { SKILL_TOOL_EXPOSED, SkillLoader } from '../../src/core/skillLoader';
-import { CATALOG_REQUEST_TEMPLATE, CATEGORY_LABELS, ROLES, TOKEN_SAVERS, byCategory, catalogRequestUrl, costLine, defaultSelection, kTokens, pills, selectionCost, withRequires } from '../../src/shared/agentSetup';
-import type { CatalogEntry } from '../../src/shared/agentSetup';
+import { CATALOG_REQUEST_TEMPLATE, CATEGORY_LABELS, COLLECTIONS, ROLES, TOKEN_SAVERS, byCategory, catalogRequestUrl, costLine, defaultSelection, kTokens, pills, selectionCost, sourceUrl, withRequires } from '../../src/shared/agentSetup';
+import type { Catalog, CatalogEntry } from '../../src/shared/agentSetup';
 import { makeTar, makeTarGz } from '../helpers/tarball';
 
 const tmp: string[] = [];
@@ -31,7 +31,8 @@ describe('the shipped catalog', () => {
 
   it('pins every copied skill: licence, repository, folder, commit, checksum, a description of at most 90 characters', () => {
     const skills = CATALOG.entries.filter((e) => e.kind === 'skill');
-    expect(skills.length).toBeGreaterThanOrEqual(55);
+    expect(skills.length).toBe(155);
+    expect(CATALOG.entries.filter((e) => e.kind === 'mcp')).toHaveLength(13);
     for (const e of CATALOG.entries) {
       expect(e.licence, e.id).toBeTruthy();
       expect(e.description.length, e.id).toBeLessThanOrEqual(90);
@@ -44,7 +45,153 @@ describe('the shipped catalog', () => {
 
   it('leaves out what the research excluded', () => {
     const text = JSON.stringify(CATALOG);
-    for (const gone of ['semgrep/skills', 'snyk', 'token-optimizer', 'doc-coauthoring', 'webapp-testing', 'security-and-hardening', 'MicrosoftDocs', 'rtk-ai', 'headroom', 'openai/plugins', 'notion-mcp-server"', 'servers-archived"']) expect(text, gone).not.toContain(gone);
+    // Since agent setup v2, Addy Osmani's security-and-hardening is in, and Headroom is listed as a tool with what its tests found.
+    for (const gone of ['semgrep/skills', 'snyk', 'token-optimizer', 'doc-coauthoring', 'webapp-testing', 'MicrosoftDocs', 'rtk-ai', 'openai/plugins', 'notion-mcp-server"', 'servers-archived"']) expect(text, gone).not.toContain(gone);
+    // Read and left out in the v2 review: firebase-basics tells the agent to install more skills and an MCP server that no pin covers;
+    // create-readme has it fetch four files from other people's repositories; no-comments needs a sub-agent only the Cursor plugin ships.
+    for (const gone of ['firebase-basics', 'skills/create-readme', 'pstack/skills/no-comments', 'pstack/skills/setup-pstack', 'pstack/skills/make-bot-ui']) expect(text, gone).not.toContain(gone);
+  });
+
+  it('puts every entry in one listed category, and a collection only when COLLECTIONS has it', () => {
+    const collections = new Set(COLLECTIONS.map((c) => c.id));
+    expect(Object.keys(CATEGORY_LABELS)).toHaveLength(11);
+    for (const e of CATALOG.entries) {
+      expect(e.category in CATEGORY_LABELS, `${e.id}: category ${e.category}`).toBe(true);
+      if (e.collection !== undefined) expect(collections.has(e.collection), `${e.id}: collection ${e.collection}`).toBe(true);
+    }
+    // A collection's repository is where its entries come from.
+    for (const e of CATALOG.entries.filter((x) => x.collection)) {
+      const c = COLLECTIONS.find((x) => x.id === e.collection)!;
+      const same = c.repo.toLowerCase() === e.source.repo?.toLowerCase();
+      // Cloudflare keeps its security audit in a repository of its own.
+      expect(same || e.id === 'cloudflare-security-audit', `${e.id}: ${e.source.repo} is not ${c.repo}`).toBe(true);
+    }
+  });
+
+  it('lists every entry once: unique ids, and one name per collection', () => {
+    const ids = CATALOG.entries.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const seen = new Set<string>();
+    for (const e of CATALOG.entries.filter((x) => x.kind === 'skill')) {
+      const key = `${e.collection ?? e.source.repo}/${e.name}`;
+      expect(seen.has(key), `${e.id}: ${key} twice`).toBe(false);
+      seen.add(key);
+    }
+    // Two skills of one name share a folder, so they are only allowed as alternatives of one similar group.
+    const byName = new Map<string, CatalogEntry[]>();
+    for (const e of CATALOG.entries.filter((x) => x.kind === 'skill')) byName.set(e.name, [...(byName.get(e.name) ?? []), e]);
+    const shared = [...byName.values()].filter((l) => l.length > 1);
+    expect(shared.map((l) => l.map((e) => e.id))).toEqual([['pstack-unslop', 'noodle-unslop']]);
+    for (const l of shared) expect(new Set(l.map((e) => e.similar)).size).toBe(1);
+  });
+
+  it('recommends at most two per category (three in security) and one per group of similar skills', () => {
+    const per = new Map<string, string[]>();
+    const groups = new Map<string, CatalogEntry[]>();
+    for (const e of CATALOG.entries) {
+      if (e.recommended) per.set(e.category, [...(per.get(e.category) ?? []), e.id]);
+      if (e.similar) groups.set(e.similar, [...(groups.get(e.similar) ?? []), e]);
+    }
+    expect(RECOMMENDED_PER_CATEGORY).toBe(2);
+    // Security: a secret scan, a review of finished code and hardening while writing are three jobs, and all three are essentials.
+    expect(RECOMMENDED_LIMITS).toEqual({ security: 3 });
+    for (const [category, ids] of per) expect(ids.length, `${category}: ${ids.join(', ')}`).toBeLessThanOrEqual(RECOMMENDED_LIMITS[category] ?? RECOMMENDED_PER_CATEGORY);
+    expect(per.get('security')?.sort()).toEqual(['addy-security-and-hardening', 'gitguardian-scan-secrets', 'sentry-security-review']);
+    for (const [group, list] of groups) expect(list.filter((e) => e.recommended).length, `similar group ${group}`).toBeLessThanOrEqual(1);
+    // The jobs several publishers cover have a group with more than one entry.
+    for (const g of ['tdd', 'debugging', 'code-review', 'security-review', 'frontend-design', 'spec', 'planning-breakdown', 'commit', 'plain-writing', 'interview', 'typescript']) expect(groups.get(g)?.length ?? 0, g).toBeGreaterThan(1);
+    // Only Anthropic's skill-creator is in the catalog; Noodle's copy of it was left out.
+    expect(groups.get('skill-creator')?.map((e) => e.id)).toEqual(['anthropic-skill-creator']);
+    const bad = (extra: Partial<CatalogEntry>[]): string[] => catalogProblems({ ...CATALOG, entries: CATALOG.entries.map((e) => ({ ...e, ...extra.find((x) => x.id === e.id) })) });
+    expect(bad([{ id: 'mp-pr', recommended: true }]).join()).toMatch(/code-review: 3 recommended/);
+    expect(bad([{ id: 'addy-test-driven-development', recommended: true }]).join()).toMatch(/same similar group tdd/);
+  });
+
+  it('has every entry the sheet names: the essentials and the packs', () => {
+    const essentials = ['ponytail', 'karpathy-guidelines', 'mp-grill-me', 'gitguardian-scan-secrets', 'sentry-security-review', 'addy-security-and-hardening', 'mp-code-review', 'mp-diagnosing-bugs', 'archify', 'asd-ste100'];
+    const packs: Record<string, string[]> = {
+      tokens: ['caveman', 'token-efficiency'],
+      security: ['tob-differential-review', 'gitguardian-install-hooks', 'sentry-gha-security-review'],
+      diagrams: ['archify-pr', 'mermaid-diagrams'],
+      anthropic: ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf'],
+      openai: ['openai-gh-fix-ci', 'openai-gh-address-comments', 'openai-jupyter-notebook'],
+      // google-firebase-basics was read and left out (see the test above and docs/MAINTAINING.md).
+      google: ['google-bigquery-basics', 'google-cloud-run-basics'],
+      mattPocock: ['mp-tdd', 'mp-to-spec', 'mp-to-tickets', 'mp-handoff', 'mp-pr'],
+      pstackAndNoodle: ['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect', 'noodle-adversarial-review', 'noodle-unslop'],
+      databricks: ['databricks-core', 'databricks-data-discovery', 'databricks-dbsql', 'databricks-jobs', 'databricks-mlflow-evaluation', 'mcp-databricks'],
+      tools: ['tool-headroom', 'tool-snip'],
+      other: ['caveman-compress', 'mcp-serena', 'pstack-poteto-mode'],
+    };
+    for (const id of [...essentials, ...Object.values(packs).flat()]) expect(catalogEntry(id), id).toBeTruthy();
+    // Every essential is a skill OpenHub installs, and carries the Recommended tag.
+    for (const id of essentials) {
+      expect(catalogEntry(id)!.kind, id).toBe('skill');
+      expect(catalogEntry(id)!.recommended, id).toBe(true);
+    }
+    expect(catalogEntry('noodle-adversarial-review')!.recommended).toBe(true);
+    expect(catalogEntry('karpathy-guidelines')).toMatchObject({ collection: 'karpathy', category: 'planning' });
+    expect(catalogEntry('asd-ste100')).toMatchObject({ category: 'documents', source: { repo: 'frazzj/asd-ste100-skill', path: '' } });
+    // All 26 of Addy Osmani's skills, and what poteto-mode hands work to.
+    expect(CATALOG.entries.filter((e) => e.collection === 'addy-osmani')).toHaveLength(26);
+    expect(withRequires(['pstack-poteto-mode'], CATALOG.entries)).toEqual(['pstack-architect', 'pstack-swarm', 'pstack-arena', 'pstack-in-your-own-words', 'pstack-interrogate', 'pstack-unslop', 'pstack-technical-writing', 'pstack-benchmark-checklist', 'pstack-show-me-your-work', 'pstack-figure-it-out', 'pstack-poteto-mode']);
+  });
+
+  it('lists tools with a link to their setup steps and no pin, and never counts or installs them', () => {
+    const tools = CATALOG.entries.filter((e) => e.kind === 'tool');
+    expect(tools.map((e) => e.id).sort()).toEqual(['tool-headroom', 'tool-snip']);
+    for (const e of tools) {
+      expect(e.setupUrl, e.id).toMatch(/^https:\/\/github\.com\//);
+      expect(e.source, e.id).toEqual({ repo: e.setupUrl!.replace('https://github.com/', '') });
+      expect(e.tokens, e.id).toBeUndefined();
+      expect(e.category).toBe('token-optimization');
+      expect(everySession(e)).toBeUndefined();
+      expect(sourceUrl(e)).toBe(e.setupUrl);
+    }
+    for (const e of CATALOG.entries.filter((x) => x.kind !== 'tool')) expect(e.setupUrl, e.id).toBeUndefined();
+    const withTool = (t: Partial<CatalogEntry>): string => catalogProblems({ version: 1, entries: [{ ...tools[0], ...t }] } as Catalog).join('; ');
+    expect(withTool({})).toBe('');
+    expect(withTool({ setupUrl: undefined })).toMatch(/https setupUrl/);
+    expect(withTool({ source: { repo: 'a/b', commit: 'c'.repeat(40), checksum: `sha256:${'0'.repeat(64)}` } })).toMatch(/no pin/);
+    expect(withTool({ licence: '' })).toMatch(/licence/);
+  });
+
+  it('gives the token savers what independent tests found, in one line with a tone', () => {
+    const ev = (id: string) => [catalogEntry(id)!.evidenceTone, catalogEntry(id)!.evidence];
+    expect(ev('ponytail')).toEqual(['good', 'Tested: JetBrains 10.3% lower cost, Marmelab lower cost in 4 of 4 tasks']);
+    expect(ev('caveman')).toEqual(['mixed', 'Mixed: JetBrains 8.5% fewer output tokens, Marmelab cost went up']);
+    expect(ev('token-efficiency')).toEqual(['none', 'No independent test yet']);
+    expect(ev('caveman-compress')).toEqual(['none', 'Maintainer\u2019s figure only: 33% smaller memory files']);
+    expect(ev('mcp-serena')).toEqual(['none', 'One small benchmark: 66% fewer tokens']);
+    expect(ev('tool-snip')).toEqual(['mixed', 'No independent test. Same approach as RTK: 7.6% higher cost at JetBrains']);
+    expect(ev('tool-headroom')).toEqual(['bad', 'Tested: no saving at ServiceNow, 32% higher cost in one mode at Marmelab']);
+    for (const e of CATALOG.entries.filter((x) => x.category === 'token-optimization')) expect(e.evidenceTone, e.id).toBeTruthy();
+    for (const e of CATALOG.entries) if (e.evidence) expect(e.evidence.length, e.id).toBeLessThanOrEqual(90);
+  });
+
+  it('records installs as positive whole numbers, with the day they were read', () => {
+    expect(CATALOG.installsDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const counted = CATALOG.entries.filter((e) => e.installs !== undefined);
+    expect(counted.length).toBeGreaterThan(100);
+    for (const e of counted) {
+      expect(Number.isInteger(e.installs) && e.installs! > 0, `${e.id}: ${e.installs}`).toBe(true);
+      expect(e.kind, e.id).toBe('skill');
+    }
+    expect(catalogProblems({ ...CATALOG, entries: CATALOG.entries.map((e) => (e.id === 'mp-tdd' ? { ...e, installs: 1.5 } : e)) }).join()).toMatch(/mp-tdd: installs/);
+    // Every skill of the collections the sheet sorts by use has a number, except three pstack skills the trackers do not list.
+    const missing = CATALOG.entries.filter((e) => ['addy-osmani', 'matt-pocock', 'pstack', 'noodle', 'awesome-copilot', 'anthropic'].includes(e.collection ?? '') && e.installs === undefined).map((e) => e.id);
+    expect(missing).toEqual(['pstack-technical-writing', 'pstack-show-me-your-work', 'pstack-in-your-own-words']);
+  });
+
+  it('notes what a skill needs outside OpenHub: GitGuardian\u2019s service, the Noodle CLI', () => {
+    for (const id of ['gitguardian-scan-secrets', 'gitguardian-install-hooks']) {
+      expect(catalogEntry(id)!.note, id).toMatch(/GitGuardian account/);
+      expect(catalogEntry(id)!.note, id).toMatch(/sends what it scans to GitGuardian\u2019s service/);
+      expect(catalogEntry(id)!.source.exclude, id).toEqual(['evals']);
+    }
+    for (const id of ['noodle-noodle', 'noodle-schedule', 'noodle-worktree', 'noodle-execute', 'noodle-quality']) expect(catalogEntry(id)!.note, id).toMatch(/Needs the Noodle CLI/);
+    // pstack's skills only run when asked for (disable-model-invocation in their front matter).
+    for (const e of CATALOG.entries.filter((x) => x.collection === 'pstack')) expect(e.flags, e.id).toContain('manual');
   });
 
   it('never mirrors Databricks: those entries hand over to `databricks aitools install`', () => {
@@ -59,7 +206,7 @@ describe('the shipped catalog', () => {
 
   it('marks the skills that post or push, and the ones with scripts', () => {
     const outward = CATALOG.entries.filter((e) => e.flags?.includes('outward')).map((e) => e.id).sort();
-    expect(outward).toEqual(['archify-pr', 'mp-to-spec', 'mp-to-tickets', 'sentry-iterate-pr']);
+    expect(outward).toEqual(['ac-github-issues', 'archify-pr', 'mp-to-spec', 'mp-to-tickets', 'pstack-poteto-mode', 'sentry-iterate-pr']);
     expect(pills(catalogEntry('sentry-skill-scanner')!).map((p) => p.label)).toContain('Has scripts');
   });
 
@@ -144,6 +291,32 @@ describe('archives and checksums', () => {
     expect(skillFiles(entries, { path: 'skills/demo', exclude: ['scripts'] }).map((f) => f.path)).not.toContain('scripts/run.sh');
   });
 
+  it('reads a skill that sits at the repository root (an empty path), without its excluded files', () => {
+    const rootTar = makeTar([
+      { name: `ste-${sha}/` , type: '5' },
+      { name: `ste-${sha}/LICENSE`, data: 'MIT licence' },
+      { name: `ste-${sha}/README.md`, data: 'read me' },
+      { name: `ste-${sha}/SKILL.md`, data: '---\nname: root-skill\ndescription: At the root\n---\n' },
+      { name: `ste-${sha}/scripts/lint.py`, data: 'print(1)\n' },
+    ]);
+    const entries = parseTar(new Uint8Array(rootTar));
+    expect(folderFiles(entries, '').map((f) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'SKILL.md', 'scripts/lint.py']);
+    expect(skillFiles(entries, { path: '', exclude: ['README.md'] }).map((f) => f.path).sort()).toEqual(['LICENSE', 'SKILL.md', 'scripts/lint.py']);
+    // A file at the top of the archive itself (no top folder) is never part of a skill.
+    expect(folderFiles(parseTar(new Uint8Array(makeTar([{ name: 'SKILL.md', data: 'x' }]))), '')).toEqual([]);
+    expect(() => folderFiles(entries, '..')).toThrow(/Bad folder path/);
+    expect(() => folderFiles(parseTar(new Uint8Array(makeTar([{ name: `ste-${sha}/../x`, data: 'x' }]))), '')).toThrow(/leaves the skill folder/);
+  });
+
+  it('adds a licence file that is kept in another folder of the repository (pstack/LICENSE)', () => {
+    const nested = makeTar([
+      { name: `${top}/pstack/LICENSE`, data: 'MIT, Lauren Tan' },
+      { name: `${top}/pstack/skills/how/SKILL.md`, data: 'how' },
+    ]);
+    const files = skillFiles(parseTar(new Uint8Array(nested)), { path: 'pstack/skills/how', licenceFiles: ['pstack/LICENSE'] });
+    expect(files.map((f) => f.path).sort()).toEqual(['LICENSE', 'SKILL.md']);
+  });
+
   it('refuses a path that leaves the folder', () => {
     expect(safeRelative('a/../../b')).toBeUndefined();
     expect(safeRelative('a/./b')).toBe('a/b');
@@ -214,6 +387,56 @@ describe('the installer', () => {
     expect(existsSync(folder)).toBe(false);
     expect(existsSync(link)).toBe(false);
     expect((await inst.manifest()).items).toEqual([]);
+  });
+
+  it('leaves out the files the pin excludes, so the checksum of such a pin matches', async () => {
+    const root = temp();
+    const { entry, gz } = fixture();
+    const pinned: CatalogEntry = { ...entry, source: { ...entry.source, exclude: ['notes'], checksum: folderChecksum(skillFiles(readTarGz(gz), { path: entry.source.path!, licenceFiles: ['LICENSE'], exclude: ['notes'] })) } };
+    const inst = new SkillInstaller({ home: path.join(root, 'home'), platform: process.platform, storageDir: path.join(root, 'storage'), fetchArchive: async () => gz });
+    const files = await inst.fetchSkill(pinned);
+    expect(files.map((f) => f.path).sort()).toEqual(['LICENSE', 'SKILL.md']);
+    const item = await inst.install(pinned, files, 'user', { claude: false });
+    expect(existsSync(path.join(item.folder, 'notes'))).toBe(false);
+  });
+
+  it('installs a skill pinned at the repository root', async () => {
+    const root = temp();
+    const sha = 'c'.repeat(40);
+    const gz = makeTarGz([
+      { name: `ste-${sha}/LICENSE`, data: 'MIT' },
+      { name: `ste-${sha}/README.md`, data: 'read me' },
+      { name: `ste-${sha}/SKILL.md`, data: '---\nname: root-skill\ndescription: At the root\n---\nBody\n' },
+      { name: `ste-${sha}/scripts/lint.py`, data: 'print(1)\n' },
+    ]);
+    const source = { repo: 'test/ste', path: '', commit: sha, exclude: ['README.md'] };
+    const checksum = folderChecksum(skillFiles(readTarGz(gz), source));
+    const entry: CatalogEntry = { id: 'root-skill', kind: 'skill', name: 'root-skill', publisher: 'Test', publisherType: 'community', category: 'documents', description: 'At the root', licence: 'MIT', source: { ...source, checksum, date: '2026-12-19', files: 3, bytes: 10 }, tokens: 10 };
+    expect(catalogProblems({ version: 1, entries: [entry] })).toEqual([]);
+    expect(sourceUrl(entry)).toBe(`https://github.com/test/ste/blob/${sha}/SKILL.md`);
+    const inst = new SkillInstaller({ home: path.join(root, 'home'), platform: process.platform, storageDir: path.join(root, 'storage'), fetchArchive: async () => gz });
+    const item = await inst.install(entry, await inst.fetchSkill(entry), 'user', { claude: false });
+    expect(readdirSync(item.folder).sort()).toEqual(['LICENSE', 'SKILL.md', 'scripts']);
+    expect(await inst.intact(item)).toBeUndefined();
+  });
+
+  it('replaces a skill of the same name from another entry, and keeps one record of the folder', async () => {
+    const root = temp();
+    const a = fixture('unslop');
+    const sha = 'd'.repeat(40);
+    const gzB = makeTarGz([
+      { name: `other-${sha}/LICENSE`, data: 'MIT' },
+      { name: `other-${sha}/.agents/skills/unslop/SKILL.md`, data: '---\nname: unslop\ndescription: The other one\n---\nOther.\n' },
+    ]);
+    const srcB = { repo: 'test/other', path: '.agents/skills/unslop', commit: sha, licenceFiles: ['LICENSE'] };
+    const b: CatalogEntry = { ...a.entry, id: 'other-unslop', source: { ...srcB, checksum: folderChecksum(skillFiles(readTarGz(gzB), srcB)), date: '2026-12-19', files: 2, bytes: 10 } };
+    const inst = new SkillInstaller({ home: path.join(root, 'home'), platform: process.platform, storageDir: path.join(root, 'storage'), fetchArchive: async (repo) => (repo === 'test/other' ? gzB : a.gz) });
+    const first = await inst.install(a.entry, await inst.fetchSkill(a.entry), 'user', { claude: false });
+    const second = await inst.install(b, await inst.fetchSkill(b), 'user', { claude: false });
+    expect(second.folder).toBe(first.folder);
+    expect(readFileSync(path.join(second.folder, 'SKILL.md'), 'utf8')).toContain('Other.');
+    expect((await inst.manifest()).items.map((i) => i.id)).toEqual(['other-unslop']);
+    expect(await inst.intact(second)).toBeUndefined();
   });
 
   it('refuses a download whose files do not match the pin, and writes nothing', async () => {

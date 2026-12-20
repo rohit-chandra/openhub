@@ -1,6 +1,7 @@
 {
   "$comment": "OpenHub’s curated catalog of skills and MCP servers. Pins are written by scripts/catalog-pin.mjs; see docs/MAINTAINING.md.",
   "version": 1,
+  "installsDate": "2026-12-19",
   "entries": [
     {
       "id": "cloudflare-security-audit",
@@ -10,6 +11,7 @@
       "publisherType": "official",
       "category": "security",
       "collection": "cloudflare",
+      "similar": "security-review",
       "description": "Audits a codebase or one change for security defects, with a second check per finding",
       "licence": "MIT",
       "source": {
@@ -45,6 +47,9 @@
       "publisherType": "official",
       "category": "security",
       "collection": "sentry",
+      "recommended": true,
+      "similar": "security-review",
+      "installs": 27000,
       "description": "Reviews code for injection, XSS, auth and crypto issues and reports by confidence",
       "licence": "Apache-2.0 (reference files CC-BY-SA-4.0, from OWASP)",
       "source": {
@@ -68,6 +73,8 @@
       "publisherType": "official",
       "category": "code-review",
       "collection": "sentry",
+      "similar": "code-review",
+      "installs": 8400,
       "description": "Looks for bugs, security holes and quality issues in the current branch's changes",
       "licence": "Apache-2.0",
       "source": {
@@ -92,6 +99,7 @@
       "publisherType": "official",
       "category": "security",
       "collection": "sentry",
+      "installs": 5400,
       "description": "Checks GitHub Actions workflows for injection, pwn-request and secret-theft risks",
       "licence": "Apache-2.0",
       "source": {
@@ -118,6 +126,7 @@
       "publisherType": "official",
       "category": "security",
       "collection": "sentry",
+      "installs": 4800,
       "description": "Scans an agent skill for prompt injection, risky scripts and secret leaks before use",
       "licence": "Apache-2.0",
       "source": {
@@ -151,6 +160,7 @@
       "publisherType": "official",
       "category": "code-review",
       "collection": "sentry",
+      "installs": 4900,
       "description": "Loops on a PR until CI passes and review comments are addressed",
       "licence": "Apache-2.0",
       "source": {
@@ -185,6 +195,7 @@
       "publisherType": "official",
       "category": "security",
       "collection": "trail-of-bits",
+      "installs": 14100,
       "description": "Security review of a diff or PR, with blast radius and git history",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -213,6 +224,7 @@
       "publisherType": "official",
       "category": "security",
       "collection": "trail-of-bits",
+      "installs": 10700,
       "description": "Finds error-prone APIs, unsafe defaults and footgun configs",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -239,6 +251,7 @@
       "publisherType": "official",
       "category": "security",
       "collection": "trail-of-bits",
+      "installs": 12000,
       "description": "Audits npm, PyPI and Go dependencies for advisories, dead upstreams and install scripts",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -273,6 +286,8 @@
       "publisherType": "official",
       "category": "security",
       "collection": "gitguardian",
+      "recommended": true,
+      "installs": 54,
       "description": "Scans files, commits, history or images for hard-coded secrets with ggshield",
       "licence": "MIT",
       "source": {
@@ -296,7 +311,7 @@
         "ggshield >=1.49",
         "GitGuardian account"
       ],
-      "note": "Needs ggshield and a GitGuardian account (free tier). Only the skill folder is copied, not the repository’s test fixtures."
+      "note": "Needs ggshield and a GitGuardian account (free tier). ggshield sends what it scans to GitGuardian’s service to check it. Only the skill folder is copied, not the repository’s test fixtures."
     },
     {
       "id": "owasp-agent-security-audit",
@@ -355,6 +370,7 @@
       "publisher": "tt-a1i (Archify)",
       "publisherType": "maintainer",
       "category": "diagrams",
+      "recommended": true,
       "description": "Turns code, Mermaid or a description into an interactive HTML diagram you can export",
       "licence": "Apache-2.0 (older releases MIT)",
       "source": {
@@ -441,6 +457,7 @@
       "publisherType": "maintainer",
       "category": "planning",
       "collection": "matt-pocock",
+      "installs": 1300000,
       "description": "One-time per-repo setup: issue tracker, triage labels and doc folder for the other skills",
       "licence": "MIT",
       "source": {
@@ -466,6 +483,9 @@
       "publisherType": "maintainer",
       "category": "planning",
       "collection": "matt-pocock",
+      "recommended": true,
+      "similar": "interview",
+      "installs": 1700000,
       "description": "Interviews you about a plan until every branch of the decision is settled",
       "licence": "MIT",
       "source": {
@@ -497,6 +517,7 @@
       "publisherType": "maintainer",
       "category": "planning",
       "collection": "matt-pocock",
+      "installs": 1300000,
       "description": "The question-by-question interview that grill-me runs",
       "licence": "MIT",
       "source": {
@@ -525,6 +546,9 @@
       "publisherType": "maintainer",
       "category": "testing",
       "collection": "matt-pocock",
+      "recommended": true,
+      "similar": "tdd",
+      "installs": 1400000,
       "description": "Test-first loop: red, green, refactor, with guidance on mocks and integration tests",
       "licence": "MIT",
       "source": {
@@ -549,6 +573,9 @@
       "publisherType": "maintainer",
       "category": "testing",
       "collection": "matt-pocock",
+      "recommended": true,
+      "similar": "debugging",
+      "installs": 1100000,
       "description": "A step-by-step diagnosis loop for hard bugs and slowdowns",
       "licence": "MIT",
       "source": {
@@ -577,6 +604,9 @@
       "publisherType": "maintainer",
       "category": "code-review",
       "collection": "matt-pocock",
+      "recommended": true,
+      "similar": "code-review",
+      "installs": 1000000,
       "description": "Reviews changes against repo standards and the original spec, side by side",
       "licence": "MIT",
       "source": {
@@ -608,6 +638,7 @@
       "publisherType": "maintainer",
       "category": "code-review",
       "collection": "matt-pocock",
+      "installs": 360400,
       "description": "Writes a clear PR description",
       "licence": "MIT",
       "source": {
@@ -632,6 +663,8 @@
       "publisherType": "maintainer",
       "category": "planning",
       "collection": "matt-pocock",
+      "similar": "spec",
+      "installs": 938500,
       "description": "Turns the current conversation into a spec and files it in your issue tracker",
       "licence": "MIT",
       "source": {
@@ -664,6 +697,8 @@
       "publisherType": "maintainer",
       "category": "planning",
       "collection": "matt-pocock",
+      "similar": "planning-breakdown",
+      "installs": 932600,
       "description": "Breaks a plan into small tickets with blocking links and files them",
       "licence": "MIT",
       "source": {
@@ -696,6 +731,7 @@
       "publisherType": "maintainer",
       "category": "planning",
       "collection": "matt-pocock",
+      "installs": 1300000,
       "description": "Compacts the chat into a handoff note for the next session or agent",
       "licence": "MIT",
       "source": {
@@ -724,6 +760,7 @@
       "publisherType": "maintainer",
       "category": "agent-building",
       "collection": "matt-pocock",
+      "installs": 683400,
       "description": "Guidance for writing skills and AGENTS.md / CLAUDE.md files",
       "licence": "MIT",
       "source": {
@@ -748,6 +785,7 @@
       "publisherType": "maintainer",
       "category": "code-review",
       "collection": "matt-pocock",
+      "installs": 1400000,
       "description": "Finds places to simplify module boundaries and shows them in an HTML report",
       "licence": "MIT",
       "source": {
@@ -777,6 +815,7 @@
       "publisherType": "official",
       "category": "code-review",
       "collection": "openai",
+      "installs": 12800,
       "description": "Reads failing GitHub Actions checks on a PR, summarises them and proposes a fix",
       "licence": "Apache-2.0",
       "source": {
@@ -806,6 +845,7 @@
       "publisherType": "official",
       "category": "code-review",
       "collection": "openai",
+      "installs": 5800,
       "description": "Fetches review comments on the current branch's PR and helps address them",
       "licence": "Apache-2.0",
       "source": {
@@ -835,6 +875,7 @@
       "publisherType": "official",
       "category": "data",
       "collection": "openai",
+      "installs": 6600,
       "description": "Creates or edits Jupyter notebooks from clean experiment and tutorial templates",
       "licence": "Apache-2.0",
       "source": {
@@ -880,7 +921,8 @@
         ]
       },
       "tokens": 1170,
-      "evidence": "JetBrains test: 8.5% fewer output tokens",
+      "evidence": "Mixed: JetBrains 8.5% fewer output tokens, Marmelab cost went up",
+      "evidenceTone": "mixed",
       "note": "Independent tests: 8.5% fewer output tokens with no quality loss (JetBrains), but about the same total bill in a larger test (LemonCrow). Its rules cost about 1,160 input tokens. Saves nothing on per-request billing (Copilot). Only the skill is added, not the caveman CLI, which sends usage statistics by default."
     },
     {
@@ -915,7 +957,8 @@
       "flags": [
         "scripts"
       ],
-      "evidence": "33% smaller memory files (maintainer’s measure)",
+      "evidence": "Maintainer’s figure only: 33% smaller memory files",
+      "evidenceTone": "none",
       "note": "Sends the file’s text to your model provider to rewrite it, and refuses files that look like they hold secrets. Use it once per file, by hand."
     },
     {
@@ -925,6 +968,7 @@
       "publisher": "DietrichGebert",
       "publisherType": "maintainer",
       "category": "token-optimization",
+      "recommended": true,
       "description": "Steers the agent to the smallest change that solves the task, keeping tests and safety",
       "licence": "MIT",
       "source": {
@@ -940,7 +984,8 @@
         ]
       },
       "tokens": 870,
-      "evidence": "JetBrains test: 10% cheaper runs",
+      "evidence": "Tested: JetBrains 10.3% lower cost, Marmelab lower cost in 4 of 4 tasks",
+      "evidenceTone": "good",
       "note": "Independent test (JetBrains, 80 paired tasks): 10% cheaper runs at the same quality. It did not start by itself in their sessions, so ask for it by name."
     },
     {
@@ -988,6 +1033,8 @@
         ]
       },
       "tokens": 940,
+      "evidence": "No independent test yet",
+      "evidenceTone": "none",
       "note": "A small playbook with no published measurements. Its author plans to retire it as models improve."
     },
     {
@@ -1145,6 +1192,7 @@
       "publisherType": "official",
       "category": "documents",
       "collection": "anthropic",
+      "installs": 242400,
       "description": "Creates and edits Word documents, including tracked changes",
       "licence": "Apache-2.0",
       "source": {
@@ -1176,6 +1224,7 @@
       "publisherType": "official",
       "category": "documents",
       "collection": "anthropic",
+      "installs": 221800,
       "description": "Creates and edits spreadsheets with formulas, charts and formatting",
       "licence": "Apache-2.0",
       "source": {
@@ -1205,6 +1254,7 @@
       "publisherType": "official",
       "category": "documents",
       "collection": "anthropic",
+      "installs": 254800,
       "description": "Reads, fills, merges, splits and creates PDF files",
       "licence": "Apache-2.0",
       "source": {
@@ -1233,6 +1283,7 @@
       "publisherType": "official",
       "category": "documents",
       "collection": "anthropic",
+      "installs": 282300,
       "description": "Creates and edits PowerPoint decks",
       "licence": "Apache-2.0",
       "source": {
@@ -1263,6 +1314,7 @@
       "publisherType": "official",
       "category": "documents",
       "collection": "anthropic",
+      "installs": 96900,
       "description": "Writes status reports, leadership updates, incident reports and FAQs",
       "licence": "Apache-2.0",
       "source": {
@@ -1285,6 +1337,7 @@
       "publisherType": "official",
       "category": "agent-building",
       "collection": "anthropic",
+      "installs": 160400,
       "description": "Guides building a good MCP server in TypeScript or Python",
       "licence": "Apache-2.0",
       "source": {
@@ -1313,6 +1366,8 @@
       "publisherType": "official",
       "category": "agent-building",
       "collection": "anthropic",
+      "similar": "skill-creator",
+      "installs": 468600,
       "description": "Creates skills and measures them with with/without-skill evals",
       "licence": "Apache-2.0",
       "source": {
@@ -1344,6 +1399,9 @@
       "publisherType": "official",
       "category": "frontend",
       "collection": "anthropic",
+      "recommended": true,
+      "similar": "frontend-design",
+      "installs": 1300000,
       "description": "Pushes UI work toward a deliberate visual style instead of template defaults",
       "licence": "Apache-2.0",
       "source": {
@@ -1366,6 +1424,7 @@
       "publisherType": "official",
       "category": "frontend",
       "collection": "vercel",
+      "installs": 1000000,
       "description": "React and Next.js performance rules from Vercel engineering",
       "licence": "MIT",
       "source": {
@@ -1388,6 +1447,8 @@
       "publisherType": "official",
       "category": "frontend",
       "collection": "vercel",
+      "similar": "web-design-review",
+      "installs": 1000000,
       "description": "Reviews UI code against Vercel's web interface guidelines",
       "licence": "MIT",
       "source": {
@@ -1436,6 +1497,7 @@
       "publisherType": "official",
       "category": "data",
       "collection": "google",
+      "installs": 21900,
       "description": "BigQuery basics: datasets, queries, CLI, client libraries, IAM",
       "licence": "Apache-2.0",
       "source": {
@@ -1454,7 +1516,7 @@
       "needs": [
         "gcloud/bq CLI (optional)"
       ],
-      "note": "One of 250 skills in google/skills."
+      "note": "One of 250 skills in google/skills. Tells the agent to tag its gcloud commands with the skill’s name for Google’s usage counts; say \"no attribution tags\" to turn that off."
     },
     {
       "id": "aws-billing-cost",
@@ -1547,6 +1609,7 @@
       "publisherType": "community",
       "category": "data",
       "collection": "awesome-copilot",
+      "installs": 16800,
       "description": "Tunes SQL: execution plans, indexes, pagination, batch work across major databases",
       "licence": "MIT",
       "source": {
@@ -1572,6 +1635,7 @@
       "publisherType": "community",
       "category": "data",
       "collection": "awesome-copilot",
+      "installs": 16200,
       "description": "Reviews SQL for injection, access control and anti-patterns",
       "licence": "MIT",
       "source": {
@@ -1597,6 +1661,7 @@
       "publisherType": "community",
       "category": "documents",
       "collection": "awesome-copilot",
+      "installs": 10100,
       "description": "Writes short meeting minutes with decisions and owned, dated action items",
       "licence": "MIT",
       "source": {
@@ -1622,6 +1687,7 @@
       "publisherType": "official",
       "category": "testing",
       "collection": "trail-of-bits",
+      "installs": 10300,
       "description": "Writes and reviews property-based tests (Hypothesis, fast-check, proptest)",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -1639,6 +1705,2629 @@
       "tokens": 1080
     },
     {
+      "id": "addy-code-review-and-quality",
+      "kind": "skill",
+      "name": "code-review-and-quality",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "addy-osmani",
+      "similar": "code-review",
+      "installs": 109500,
+      "description": "Reviews a change on five axes: correctness, readability, architecture, security, speed",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/code-review-and-quality",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:c4e32a00e5df2909f35fc5738dd67e840f3d3a1d78e5ac2959448d08851160a9",
+        "files": 5,
+        "bytes": 56158,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 5440
+    },
+    {
+      "id": "addy-security-and-hardening",
+      "kind": "skill",
+      "name": "security-and-hardening",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "security",
+      "collection": "addy-osmani",
+      "recommended": true,
+      "installs": 106400,
+      "description": "Hardens code that takes user input, handles sign-in or stores data (OWASP Top 10)",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/security-and-hardening",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:6214fbb85a8ef579ffa923d1cffc975799d05f0f5b6b4e5b20ebd3981bc54553",
+        "files": 4,
+        "bytes": 49358,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 4400
+    },
+    {
+      "id": "addy-frontend-ui-engineering",
+      "kind": "skill",
+      "name": "frontend-ui-engineering",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "frontend",
+      "collection": "addy-osmani",
+      "similar": "frontend-design",
+      "installs": 101200,
+      "description": "Builds accessible, responsive UI components and pages to production quality",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/frontend-ui-engineering",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:2b7cc4aeca87bb8ba2f0d92b4e537c4747629df03ba5ccbcee7edac22d55df44",
+        "files": 3,
+        "bytes": 19443,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3200
+    },
+    {
+      "id": "addy-performance-optimization",
+      "kind": "skill",
+      "name": "performance-optimization",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "addy-osmani",
+      "installs": 97700,
+      "description": "Measures first, then fixes slow frontends, backends and queries (Web Vitals, N+1)",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/performance-optimization",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:f06feabacf97239f98d69230325c07adc2f283db4c2c38ad87ba48ca0585dd2c",
+        "files": 4,
+        "bytes": 40958,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 4230
+    },
+    {
+      "id": "addy-spec-driven-development",
+      "kind": "skill",
+      "name": "spec-driven-development",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "addy-osmani",
+      "similar": "spec",
+      "installs": 96600,
+      "description": "Writes a spec with goals, scope and testable requirements before any code",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/spec-driven-development",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:38e6ca91313850068e43fc00de203d05a09191ad40088452ee8a2eabc8516d7b",
+        "files": 2,
+        "bytes": 18071,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 4250
+    },
+    {
+      "id": "addy-documentation-and-adrs",
+      "kind": "skill",
+      "name": "documentation-and-adrs",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "addy-osmani",
+      "installs": 95200,
+      "description": "Writes decision records and docs, and spots docs that no longer match the code",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/documentation-and-adrs",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:f90cfb421c6d216c0bccdfd2300736833b0a5fbe1f1eb3c79166b0dab7f1ebd0",
+        "files": 2,
+        "bytes": 14743,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3420
+    },
+    {
+      "id": "addy-api-and-interface-design",
+      "kind": "skill",
+      "name": "api-and-interface-design",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "addy-osmani",
+      "installs": 95100,
+      "description": "Designs stable APIs and module boundaries: contracts, errors, versioning",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/api-and-interface-design",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:f856db87904a5400a0cb291880880eed0c339fc1e26c1009e69cc28a8f639a8c",
+        "files": 2,
+        "bytes": 16006,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3730
+    },
+    {
+      "id": "addy-planning-and-task-breakdown",
+      "kind": "skill",
+      "name": "planning-and-task-breakdown",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "addy-osmani",
+      "similar": "planning-breakdown",
+      "installs": 95100,
+      "description": "Breaks a spec into small ordered tasks with acceptance criteria and dependencies",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/planning-and-task-breakdown",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:4ddd53b1565d68cdb77fdcab53cbf061b7baeec7accd6e2eae5a14c8414d0e64",
+        "files": 3,
+        "bytes": 15544,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2670
+    },
+    {
+      "id": "addy-code-simplification",
+      "kind": "skill",
+      "name": "code-simplification",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "addy-osmani",
+      "installs": 94800,
+      "description": "Simplifies working code for clarity without changing what it does",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/code-simplification",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:36a98040af4991581b35577d98117ba7b898e8d702f891f4211d50e618b94062",
+        "files": 2,
+        "bytes": 14787,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3430
+    },
+    {
+      "id": "addy-debugging-and-error-recovery",
+      "kind": "skill",
+      "name": "debugging-and-error-recovery",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "addy-osmani",
+      "similar": "debugging",
+      "installs": 93900,
+      "description": "Finds the root cause of a failing test, build or bug step by step, without guessing",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/debugging-and-error-recovery",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:44b79e623ba57c6d4af7ba86c45904ec28236425ec6341c59749650e57a5a107",
+        "files": 3,
+        "bytes": 17197,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2830
+    },
+    {
+      "id": "addy-test-driven-development",
+      "kind": "skill",
+      "name": "test-driven-development",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "addy-osmani",
+      "similar": "tdd",
+      "installs": 92300,
+      "description": "Red, green, refactor: a failing test first for every change or bug fix",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/test-driven-development",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:3e69c73d187e9ab98a37ef3f1df77e42718966e1ecb11bb95e51957748182d2d",
+        "files": 3,
+        "bytes": 25596,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 4250
+    },
+    {
+      "id": "addy-context-engineering",
+      "kind": "skill",
+      "name": "context-engineering",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "addy-osmani",
+      "installs": 92200,
+      "description": "Sets up rules files and loads the right context so agent output stays good",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/context-engineering",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:3365f2503e4d0abe99b988f4b4091d70840adbd918ef3e8c19806b2c6c7e36f1",
+        "files": 3,
+        "bytes": 21614,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3930
+    },
+    {
+      "id": "addy-incremental-implementation",
+      "kind": "skill",
+      "name": "incremental-implementation",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "addy-osmani",
+      "installs": 91900,
+      "description": "Builds a change in thin slices, each one tested before the next starts",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/incremental-implementation",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:be9c980a921b84bed09bb3b29589a1809fb6012322afc362b9bb99274d4f4636",
+        "files": 3,
+        "bytes": 14496,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2410
+    },
+    {
+      "id": "addy-git-workflow-and-versioning",
+      "kind": "skill",
+      "name": "git-workflow-and-versioning",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "addy-osmani",
+      "installs": 89600,
+      "description": "Git practice: small atomic commits, branches, conflict resolution, clean pull requests",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/git-workflow-and-versioning",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:a9b85c1be84e43441a17f337bf4a183d5c497bcac187ca2798e43bc7298c7704",
+        "files": 3,
+        "bytes": 20548,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3670
+    },
+    {
+      "id": "addy-idea-refine",
+      "kind": "skill",
+      "name": "idea-refine",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "addy-osmani",
+      "installs": 88400,
+      "description": "Turns a vague idea into a sharp concept: widens the options, then narrows them",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/idea-refine",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:7b88ae17ad76065463fe3c4536176c69349c47c1141ffd2c39f1b0a98c3486a2",
+        "files": 6,
+        "bytes": 42240,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "flags": [
+        "scripts"
+      ],
+      "note": "Its one script only creates a docs/ideas folder in the project.",
+      "tokens": 2350
+    },
+    {
+      "id": "addy-browser-testing-with-devtools",
+      "kind": "skill",
+      "name": "browser-testing-with-devtools",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "addy-osmani",
+      "similar": "browser-devtools",
+      "installs": 88200,
+      "description": "Checks a web app in a real browser through Chrome DevTools MCP: DOM, console, network",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/browser-testing-with-devtools",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:4318e6ef7c2f2344e4e7b2bc2d2ed6b9b9b1f98889e9a6839e885f52e19ecbf8",
+        "files": 2,
+        "bytes": 15752,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "Chrome DevTools MCP server"
+      ],
+      "note": "Needs the Chrome DevTools MCP server (in this catalog).",
+      "tokens": 3670
+    },
+    {
+      "id": "addy-using-agent-skills",
+      "kind": "skill",
+      "name": "using-agent-skills",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "addy-osmani",
+      "installs": 88000,
+      "description": "The index of this collection: picks which of Addy Osmani’s skills fits the task",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/using-agent-skills",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:59e330a663cb4ecfdd9e9dbd15028f2b30ebce8f2fe18da35e3e619214487e9d",
+        "files": 3,
+        "bytes": 15513,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Only useful with other skills of this collection installed.",
+      "tokens": 2660
+    },
+    {
+      "id": "addy-source-driven-development",
+      "kind": "skill",
+      "name": "source-driven-development",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "addy-osmani",
+      "installs": 87800,
+      "description": "Checks each framework decision against the official docs and cites the source",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/source-driven-development",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:8b965c2802ebcf6015396515b520543da154860fc9e0ed600b91166cd2c266f2",
+        "files": 2,
+        "bytes": 11381,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2580
+    },
+    {
+      "id": "addy-ci-cd-and-automation",
+      "kind": "skill",
+      "name": "ci-cd-and-automation",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "cloud",
+      "collection": "addy-osmani",
+      "installs": 87800,
+      "description": "Sets up CI pipelines with quality gates, test runs and deployment strategies",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/ci-cd-and-automation",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:3ffc70c11af3db5d47d547bdd356dbb1b1eb7a756245957694e498916beb74b2",
+        "files": 2,
+        "bytes": 12975,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2980
+    },
+    {
+      "id": "addy-interview-me",
+      "kind": "skill",
+      "name": "interview-me",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "addy-osmani",
+      "similar": "interview",
+      "installs": 87700,
+      "description": "Asks one question at a time until it knows what you actually want built",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/interview-me",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:2e3e9e7f2f6be664395e1252b8dc6f273f6ff197443a876f817fcd882cd1c451",
+        "files": 2,
+        "bytes": 16148,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3770
+    },
+    {
+      "id": "addy-shipping-and-launch",
+      "kind": "skill",
+      "name": "shipping-and-launch",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "cloud",
+      "collection": "addy-osmani",
+      "installs": 87600,
+      "description": "Pre-launch checklist: monitoring, staged rollout and a rollback plan",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/shipping-and-launch",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:a075557c945c755e304e5dddc5f2d77c7dfe190c79e6e1770f692dcb204d2882",
+        "files": 6,
+        "bytes": 50672,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2930
+    },
+    {
+      "id": "addy-doubt-driven-development",
+      "kind": "skill",
+      "name": "doubt-driven-development",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "addy-osmani",
+      "installs": 86400,
+      "description": "Has a fresh-context reviewer try to disprove each non-trivial decision",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/doubt-driven-development",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:1d1cdeb778fd08ac8d60f518a6764e840bc18eeb34ac5269e554d8f66bc54377",
+        "files": 3,
+        "bytes": 36024,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "flags": [
+        "subAgents"
+      ],
+      "note": "Meant for the main session: it starts a fresh sub-agent as the reviewer.",
+      "tokens": 4190
+    },
+    {
+      "id": "addy-deprecation-and-migration",
+      "kind": "skill",
+      "name": "deprecation-and-migration",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "addy-osmani",
+      "installs": 86300,
+      "description": "Plans the removal of old code and APIs and moves users to the replacement safely",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/deprecation-and-migration",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:dccce541580d5cda5d0e25e7a2b4ae464026408fa752e29aca77761d417ef9c2",
+        "files": 2,
+        "bytes": 13920,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3210
+    },
+    {
+      "id": "addy-observability-and-instrumentation",
+      "kind": "skill",
+      "name": "observability-and-instrumentation",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "cloud",
+      "collection": "addy-osmani",
+      "installs": 84600,
+      "description": "Adds logs, metrics, traces and alerts so production behaviour can be diagnosed",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/observability-and-instrumentation",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:6b58ee0f408818d974e2ae76755f7af5ae5b6b3467782f4f54045c1e4cc70891",
+        "files": 3,
+        "bytes": 20146,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 3490
+    },
+    {
+      "id": "addy-constraint-driven-development",
+      "kind": "skill",
+      "name": "constraint-driven-development",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "addy-osmani",
+      "installs": 62400,
+      "description": "Writes the quality bar to CONSTRAINTS.md and flags diffs that quietly lower it",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/constraint-driven-development",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:f0ba2e70c63d9844849053c5d574f52c609ed6ba803776673ff1f3e8308fdbd1",
+        "files": 4,
+        "bytes": 36894,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "node"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Its script reads a semgrep or axe report from a file and counts blocking findings; it reaches no network.",
+      "tokens": 5600
+    },
+    {
+      "id": "addy-accessibility-engineering",
+      "kind": "skill",
+      "name": "accessibility-engineering",
+      "publisher": "Addy Osmani",
+      "publisherType": "maintainer",
+      "category": "frontend",
+      "collection": "addy-osmani",
+      "installs": 14800,
+      "description": "Audits pages for WCAG 2.2 AA with axe-core and pa11y, then fixes what it finds",
+      "licence": "MIT",
+      "source": {
+        "repo": "addyosmani/agent-skills",
+        "path": "skills/accessibility-engineering",
+        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+        "date": "2026-12-19",
+        "checksum": "sha256:9a9e2578adef161388eca94749b02e1e6676e3da51f1b72facd6c67d006b95eb",
+        "files": 4,
+        "bytes": 22631,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "node"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Its audit script downloads and runs @axe-core/cli and pa11y through npx, at versions fixed in the script.",
+      "tokens": 1960
+    },
+    {
+      "id": "pstack-unslop",
+      "kind": "skill",
+      "name": "unslop",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "pstack",
+      "similar": "plain-writing",
+      "installs": 50700,
+      "description": "Removes the tells of AI writing from any text, by a numbered list of rules",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/unslop",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:ec5469e67f2e8470aabc68008f8c681c76c18b1d0b33ccd6729da0336e8bd151",
+        "files": 2,
+        "bytes": 3447,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "note": "Installs into the folder `unslop`, like Noodle’s unslop: only one of the two can be installed at a time.",
+      "tokens": 600
+    },
+    {
+      "id": "pstack-typescript-best-practices",
+      "kind": "skill",
+      "name": "typescript-best-practices",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "similar": "typescript",
+      "installs": 15700,
+      "description": "TypeScript rules: unions, branded types, no `as` casts, unknown over any, boundary parsing",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/typescript-best-practices",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:42ce30f7fd1c929793b3b389b9165d62cf3609ba603650bd472768b9b6285c18",
+        "files": 3,
+        "bytes": 13119,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "requires": [
+        "pstack-principle-type-system-discipline"
+      ],
+      "tokens": 690
+    },
+    {
+      "id": "pstack-blast-radius",
+      "kind": "skill",
+      "name": "blast-radius",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "installs": 10900,
+      "description": "Finds what a change could break outside its diff and proves the key fact by running code",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/blast-radius",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:909f48eaec4d21b3b4c3cf5d5d0e2dd0cc6cc75268599a7a406ee6f0e725f406",
+        "files": 2,
+        "bytes": 4886,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 950
+    },
+    {
+      "id": "pstack-how",
+      "kind": "skill",
+      "name": "how",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 8900,
+      "description": "Explains how a subsystem works and where new code belongs, before you change it",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/how",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:38af927e731854d5eeb8714db6d9fe605a45869c858d72477d645d333e3d07d5",
+        "files": 2,
+        "bytes": 2274,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "subAgents",
+        "manual"
+      ],
+      "tokens": 300
+    },
+    {
+      "id": "pstack-why",
+      "kind": "skill",
+      "name": "why",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 8800,
+      "description": "Finds why code is the way it is: decisions, regressions and trade-offs, with sources",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/why",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:c3c82302013f476b87060faa57da7e5a31ae42e00da0fda73a44ded967ecd37d",
+        "files": 2,
+        "bytes": 1618,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 140
+    },
+    {
+      "id": "pstack-architect",
+      "kind": "skill",
+      "name": "architect",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 7900,
+      "description": "Sketches types, signatures and module structure before any code is written",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/architect",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:fdc1acc324318b974251ab8098a3cb6b590301625e8407846602ab43ca6e13f8",
+        "files": 2,
+        "bytes": 1789,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 180
+    },
+    {
+      "id": "pstack-arena",
+      "kind": "skill",
+      "name": "arena",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 7800,
+      "description": "Runs several attempts at one task in parallel, then grafts the best parts into one",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/arena",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:6cbc47abce51905e795de6f82a87e608d20bbeb9bcfb204cae2e1190ef040bb8",
+        "files": 2,
+        "bytes": 5668,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "subAgents",
+        "manual"
+      ],
+      "note": "Names Cursor’s sub-agent tool and model names; other engines use their own sub-agents.",
+      "tokens": 1150
+    },
+    {
+      "id": "pstack-interrogate",
+      "kind": "skill",
+      "name": "interrogate",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "installs": 7300,
+      "description": "Adversarial reviewers try to break a change; only findings proven by a run survive",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/interrogate",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:4fde22886cad1946b3aa9c9bcf948f03ff81ef812fb41488b74edd9e1ae9dde0",
+        "files": 2,
+        "bytes": 3381,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "subAgents",
+        "manual"
+      ],
+      "requires": [
+        "pstack-arena",
+        "pstack-in-your-own-words"
+      ],
+      "note": "Names Cursor’s sub-agent tool and model names; other engines use their own sub-agents.",
+      "tokens": 580
+    },
+    {
+      "id": "pstack-poteto-mode",
+      "kind": "skill",
+      "name": "poteto-mode",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 7300,
+      "description": "Lauren Tan’s working style: goal first, a playbook per task, sub-agents, verified work",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/poteto-mode",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:da3b6b94a0099adc6dcd9e851bee93e9d8362ff3c284c33164b9cce538b84e5f",
+        "files": 42,
+        "bytes": 210290,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "needs": [
+        "sub-agents",
+        "bun and gh for its pull request watcher"
+      ],
+      "flags": [
+        "scripts",
+        "subAgents",
+        "outward",
+        "manual"
+      ],
+      "requires": [
+        "pstack-architect",
+        "pstack-swarm",
+        "pstack-arena",
+        "pstack-interrogate",
+        "pstack-unslop",
+        "pstack-technical-writing",
+        "pstack-benchmark-checklist",
+        "pstack-show-me-your-work",
+        "pstack-figure-it-out"
+      ],
+      "note": "Written for Cursor: it names Cursor’s sub-agent types and models, and commands from another Cursor plugin that are not here. It tells the agent to go ahead without asking on work that can be undone, posting to chat and trackers included, and its playbooks open pull requests. Its watcher script installs one npm package with bun. Six of its 24 principle skills are in this catalog; it works without the rest.",
+      "tokens": 2810
+    },
+    {
+      "id": "pstack-figure-it-out",
+      "kind": "skill",
+      "name": "figure-it-out",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 6500,
+      "description": "Designs an auditable plan for large work that no playbook fits, with a decision log",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/figure-it-out",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:7f41e83421a7ca4169209febc9b584335d48c09f87b5d95545a3b7ba12478848",
+        "files": 2,
+        "bytes": 5151,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 1020
+    },
+    {
+      "id": "pstack-swarm",
+      "kind": "skill",
+      "name": "swarm",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 5900,
+      "description": "Fans a task out to parallel workers and returns one merged report",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/swarm",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:01033dd1e19de04dc48e2b9087772e481431ce751fb77262a00ff3083f4974f5",
+        "files": 2,
+        "bytes": 3785,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "subAgents",
+        "manual"
+      ],
+      "note": "Names Cursor’s sub-agent tool and model names; other engines use their own sub-agents.",
+      "tokens": 680
+    },
+    {
+      "id": "pstack-benchmark-checklist",
+      "kind": "skill",
+      "name": "benchmark-checklist",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 3900,
+      "description": "Checks a performance number before you report it: limiter, errors, repeatability",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/benchmark-checklist",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:f05d06817b6ca68200bd87b3d8e12cb2d558ca69f7aeb705789f8508391e0846",
+        "files": 2,
+        "bytes": 6034,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 1240
+    },
+    {
+      "id": "pstack-technical-writing",
+      "kind": "skill",
+      "name": "technical-writing",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "pstack",
+      "description": "Writing standard for docs, PRs and commits: Diátaxis, Google style, STE rules",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/technical-writing",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:e5e95f4d670926ab6d9b7a10ebb4ac22988ab6ff648d465b5e35512ce72a6080",
+        "files": 2,
+        "bytes": 5504,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "requires": [
+        "pstack-unslop"
+      ],
+      "tokens": 1110
+    },
+    {
+      "id": "pstack-show-me-your-work",
+      "kind": "skill",
+      "name": "show-me-your-work",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "description": "Keeps a decision log (one TSV row per decision) during long or unattended runs",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/show-me-your-work",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:8692a72628ae7092257ffc1a0ea5d42084e1dca2b82d1dbc0fd33d2da8fefaa3",
+        "files": 4,
+        "bytes": 9004,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "scripts",
+        "subAgents",
+        "manual"
+      ],
+      "note": "Its script appends rows to the log file. At the end it has a sub-agent on another model read the log and the session transcript.",
+      "tokens": 1630
+    },
+    {
+      "id": "pstack-in-your-own-words",
+      "kind": "skill",
+      "name": "in-your-own-words",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "description": "Restates the goal of a task in plain words before work starts",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/in-your-own-words",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:59854a0a0657c1a5d9d100401157b2adf59ee3e1453a265e154401a39e21b968",
+        "files": 2,
+        "bytes": 1382,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 80
+    },
+    {
+      "id": "pstack-principle-prove-it-works",
+      "kind": "skill",
+      "name": "principle-prove-it-works",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 7800,
+      "description": "Principle: verify against the real artifact before saying done, not a proxy",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-prove-it-works",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:2ea721f9ced65f4ae57a117bdbcae1a2f12822f035971a43f4af5426001ac3da",
+        "files": 2,
+        "bytes": 1835,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 190
+    },
+    {
+      "id": "pstack-principle-encode-lessons-in-structure",
+      "kind": "skill",
+      "name": "principle-encode-lessons-in-structure",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "pstack",
+      "installs": 7800,
+      "description": "Principle: turn a repeated instruction into a lint, check or script, not more text",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-encode-lessons-in-structure",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:20184f1ed8f93138064f09b42a7007f558d741de49e84c764561a7ad499d4dca",
+        "files": 2,
+        "bytes": 1625,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 140
+    },
+    {
+      "id": "pstack-principle-guard-the-context-window",
+      "kind": "skill",
+      "name": "principle-guard-the-context-window",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "pstack",
+      "installs": 7700,
+      "description": "Principle: send bulk output to sub-agents and keep only summaries in the main thread",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-guard-the-context-window",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:39e3a10d4798db90df5bc9e2719f2225b9001222969ced1695074676381e4217",
+        "files": 2,
+        "bytes": 1586,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 130
+    },
+    {
+      "id": "pstack-principle-type-system-discipline",
+      "kind": "skill",
+      "name": "principle-type-system-discipline",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "installs": 7500,
+      "description": "Principle: make illegal states unrepresentable; parse outside data at the boundary",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-type-system-discipline",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:41b0900971940e3c2d2cbb23535dd9679f711e635f5fd1551e8434d1f4d17308",
+        "files": 2,
+        "bytes": 2103,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 260
+    },
+    {
+      "id": "pstack-principle-boundary-discipline",
+      "kind": "skill",
+      "name": "principle-boundary-discipline",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "installs": 7400,
+      "description": "Principle: validate at system boundaries, trust internal types, keep logic pure",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-boundary-discipline",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:dbd5b646a31a1ade49ccd2dfd92e03391ed541fe04e6c1f34d9fcf7069f3299d",
+        "files": 2,
+        "bytes": 1978,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 230
+    },
+    {
+      "id": "pstack-principle-redesign-from-first-principles",
+      "kind": "skill",
+      "name": "principle-redesign-from-first-principles",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 7200,
+      "description": "Principle: fit a new requirement as if the design had it from day one",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-redesign-from-first-principles",
+        "commit": "37a77f767cd0a409a746e00bff005f6a9166d218",
+        "date": "2026-12-18",
+        "checksum": "sha256:d510c5d20076a8eae7abbea2740a2f4159b66174a482b7f608b5b5bb007e5539",
+        "files": 2,
+        "bytes": 1825,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 190
+    },
+    {
+      "id": "noodle-adversarial-review",
+      "kind": "skill",
+      "name": "adversarial-review",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "noodle",
+      "recommended": true,
+      "installs": 1900,
+      "description": "Has the other vendor’s model attack your change from set angles, then gives a verdict",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/adversarial-review",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:129f09d94bd61d55b079f8bd99ffe7629056b7250de3847efe54c3b78de3fce1",
+        "files": 5,
+        "bytes": 7649,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "codex CLI",
+        "claude CLI"
+      ],
+      "note": "Claude Code reviews through the Codex CLI and Codex through the Claude CLI, so both must be installed and signed in, and both bill you. Reads brain/principles.md when the project has one.",
+      "tokens": 910
+    },
+    {
+      "id": "noodle-unslop",
+      "kind": "skill",
+      "name": "unslop",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "noodle",
+      "similar": "plain-writing",
+      "installs": 1400,
+      "description": "Removes AI writing patterns from prose and adds a human voice",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/unslop",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:6fd5e84f39ac7b2ffab9297621e5e792bdec101f24ad97787310ffc3ea72164b",
+        "files": 2,
+        "bytes": 5357,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Installs into the folder `unslop`, like pstack’s unslop: only one of the two can be installed at a time.",
+      "tokens": 1070
+    },
+    {
+      "id": "noodle-ts-best-practices",
+      "kind": "skill",
+      "name": "ts-best-practices",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "noodle",
+      "similar": "typescript",
+      "installs": 647,
+      "description": "TypeScript type safety: unions, narrowing, no `as` casts, unknown over any",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/ts-best-practices",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:bee229eb92436f811d25f348cd8089c1a0fa229c902ff5074837ee099f73fb7d",
+        "files": 3,
+        "bytes": 7057,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 450
+    },
+    {
+      "id": "noodle-debugging",
+      "kind": "skill",
+      "name": "debugging",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "noodle",
+      "similar": "debugging",
+      "installs": 587,
+      "description": "Root-cause debugging: reproduce, read the error, check state, isolate, fix the cause",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/debugging",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:227875f4d6543ca85688be27edca2cf53038927b834f7cb93cdf1e39eef1f4cf",
+        "files": 2,
+        "bytes": 5016,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "One section is about Noodle’s own state files; the method is general.",
+      "tokens": 990
+    },
+    {
+      "id": "noodle-todo",
+      "kind": "skill",
+      "name": "todo",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "noodle",
+      "installs": 585,
+      "description": "Adds, completes and lists items in a brain/todos.md backlog file",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/todo",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:bc6e22ca37475ae90c2655ecc2758f731b9350f8cfbe9de76a56632481cdad19",
+        "files": 2,
+        "bytes": 2598,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Keeps its files in a brain/ folder in the project.",
+      "tokens": 380
+    },
+    {
+      "id": "noodle-review",
+      "kind": "skill",
+      "name": "review",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "noodle",
+      "similar": "code-review",
+      "installs": 584,
+      "description": "Reviews plans and changes: architecture, code quality, tests, performance, with options",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/review",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:9424bd6f3a88e94985f519c14c95b62f0b0670f9304a78ab1d78cfdf5e5cfc86",
+        "files": 2,
+        "bytes": 5989,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Reads brain/principles.md when the project has one.",
+      "tokens": 1230
+    },
+    {
+      "id": "noodle-commit",
+      "kind": "skill",
+      "name": "commit",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "noodle",
+      "similar": "commit",
+      "installs": 583,
+      "description": "Writes conventional commit messages for the changes at hand",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/commit",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:82c85b3210ffff81c2a1f6f9431f5d73c23a9912b656a4b5e2601e99557e5036",
+        "files": 2,
+        "bytes": 2517,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 360
+    },
+    {
+      "id": "noodle-quality",
+      "kind": "skill",
+      "name": "quality",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "noodle",
+      "installs": 582,
+      "description": "Noodle stage: checks finished work for correctness and scope and reports to Noodle",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/quality",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:cabcc1f09a09897cdcd6d7060ea62c8b701b186dd66c0e4abd0e6392ad0329e2",
+        "files": 3,
+        "bytes": 5372,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Needs the Noodle CLI: it runs `noodle` commands and reports to a Noodle session.",
+      "tokens": 770
+    },
+    {
+      "id": "noodle-ast-grep",
+      "kind": "skill",
+      "name": "ast-grep",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "noodle",
+      "installs": 581,
+      "description": "Searches and rewrites code by syntax shape with ast-grep, where text search falls short",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/ast-grep",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:74517b6d099e29eda618ac99a0d611df88421dafecc636b63f3bfb53b1a0fdd8",
+        "files": 3,
+        "bytes": 16198,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "ast-grep CLI"
+      ],
+      "tokens": 530
+    },
+    {
+      "id": "noodle-interaction-design",
+      "kind": "skill",
+      "name": "interaction-design",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "frontend",
+      "collection": "noodle",
+      "installs": 580,
+      "description": "Microinteractions and motion: loading states, transitions, hover, toasts, drag and drop",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/interaction-design",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:0df10bccbf29373687934f33a5465eb137d2430cb16e7712b3ab98c5f1ee84ee",
+        "files": 5,
+        "bytes": 36802,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 490
+    },
+    {
+      "id": "noodle-brain",
+      "kind": "skill",
+      "name": "brain",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "noodle",
+      "installs": 575,
+      "description": "Keeps project knowledge as notes in a brain/ folder (an Obsidian vault)",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/brain",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:68641057bcd63f1dd3cd055ccb7d31664101e5cac7a42c9d22716709d0974c57",
+        "files": 2,
+        "bytes": 4593,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Keeps its files in a brain/ folder in the project.",
+      "tokens": 880
+    },
+    {
+      "id": "noodle-make-interfaces-feel-better",
+      "kind": "skill",
+      "name": "make-interfaces-feel-better",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "frontend",
+      "collection": "noodle",
+      "installs": 571,
+      "description": "Design details that make UI feel polished: shadows, type, motion, hit areas",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/make-interfaces-feel-better",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:8b5435a72969ce6c0e70079894bf347c8e3e6c7881973f496c541b6a40375139",
+        "files": 6,
+        "bytes": 30589,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1450
+    },
+    {
+      "id": "noodle-testing",
+      "kind": "skill",
+      "name": "testing",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "noodle",
+      "installs": 570,
+      "description": "Test-first workflow written for Noodle’s own Go code and test fixtures",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/testing",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:e055a3befefb31c27d73aaacdfceaf5e8ddaad9ae5222e43da186366d4713c7e",
+        "files": 3,
+        "bytes": 7046,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Written for the Noodle repository itself; of limited use in other projects.",
+      "tokens": 650
+    },
+    {
+      "id": "noodle-plan",
+      "kind": "skill",
+      "name": "plan",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "noodle",
+      "similar": "planning-breakdown",
+      "installs": 570,
+      "description": "Writes a phased plan to brain/plans/ for larger work and does not implement it",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/plan",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:265d0da689e711ee40a8734ed82dabf396a25c074c8ee1af73c67b2c5a92e007",
+        "files": 4,
+        "bytes": 12243,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Keeps its files in a brain/ folder in the project.",
+      "tokens": 1610
+    },
+    {
+      "id": "noodle-execute",
+      "kind": "skill",
+      "name": "execute",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "noodle",
+      "installs": 567,
+      "description": "Noodle stage: implements a planned task in a worktree, verifies it and commits",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/execute",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:39315f708f335e14a4e2e01f3e2ec7ccdc51f252672578878e20212beda89142",
+        "files": 4,
+        "bytes": 7441,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Needs the Noodle CLI: it runs `noodle` commands and reports to a Noodle session.",
+      "tokens": 990
+    },
+    {
+      "id": "noodle-meditate",
+      "kind": "skill",
+      "name": "meditate",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "noodle",
+      "installs": 563,
+      "description": "Audits the brain/ notes: prunes stale ones, finds shared principles, reviews skills",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/meditate",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:829df8b18c16ad8599eccc051529c1290ede19c2f3a3903ab6929350639bac97",
+        "files": 4,
+        "bytes": 10789,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "flags": [
+        "scripts",
+        "subAgents"
+      ],
+      "note": "Keeps its files in a brain/ folder in the project. Its script joins the notes into one snapshot file under /tmp.",
+      "tokens": 1090
+    },
+    {
+      "id": "noodle-reflect",
+      "kind": "skill",
+      "name": "reflect",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "noodle",
+      "installs": 559,
+      "description": "Saves what a session taught to brain/ notes or skill files before you wrap up",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/reflect",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:3371cd9a138b210c43e88776720e2df26a53c7df9c24a6f79abe5d46012c76dd",
+        "files": 2,
+        "bytes": 4020,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Keeps its files in a brain/ folder in the project.",
+      "tokens": 740
+    },
+    {
+      "id": "noodle-refine",
+      "kind": "skill",
+      "name": "refine",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "noodle",
+      "installs": 557,
+      "description": "Sharpens vague items in brain/todos.md by asking targeted questions",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/refine",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:b638828a1cc366939cc38b434643b524c063d9dc64397b4a19447e28f503170c",
+        "files": 2,
+        "bytes": 2612,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Keeps its files in a brain/ folder in the project.",
+      "tokens": 390
+    },
+    {
+      "id": "noodle-worktree",
+      "kind": "skill",
+      "name": "worktree",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "noodle",
+      "installs": 554,
+      "description": "Git worktrees for parallel agent sessions, through the `noodle worktree` commands",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/worktree",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:2673dcd9254ec3e4cd672d57cbb1dd795412dac97105772f49bbc1adc757b5f0",
+        "files": 2,
+        "bytes": 6770,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Needs the Noodle CLI: every step is a `noodle worktree` command.",
+      "tokens": 1430
+    },
+    {
+      "id": "noodle-oops",
+      "kind": "skill",
+      "name": "oops",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "noodle",
+      "installs": 553,
+      "description": "Fixes broken builds, failing tests and stale state, in the project or in Noodle",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/oops",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:efdf44fe5b3f2643cdb0dca7fe369d664739db76afe42675294eddc6d0397207",
+        "files": 2,
+        "bytes": 3003,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 480
+    },
+    {
+      "id": "noodle-ruminate",
+      "kind": "skill",
+      "name": "ruminate",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "noodle",
+      "installs": 553,
+      "description": "Mines past Claude Code and Codex sessions for lessons not yet in the brain/ notes",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/ruminate",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:547b07e599c1e834429cb8552adbeb69f5210993b56612e0b8de055c928b1663",
+        "files": 3,
+        "bytes": 16545,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "python"
+      ],
+      "flags": [
+        "scripts",
+        "subAgents"
+      ],
+      "note": "Its script reads your past Claude Code and Codex conversation files on this computer and writes extracts to a folder you name.",
+      "tokens": 1430
+    },
+    {
+      "id": "noodle-go-best-practices",
+      "kind": "skill",
+      "name": "go-best-practices",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "noodle",
+      "installs": 547,
+      "description": "Production Go patterns: lifecycle, concurrency, config, testing, CI",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/go-best-practices",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:0c6b4dbdce7e5b8e29521ea1b899cb35d90f7a089c0e2b176de735bb7defede8",
+        "files": 3,
+        "bytes": 12899,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 610
+    },
+    {
+      "id": "noodle-noodle",
+      "kind": "skill",
+      "name": "noodle",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "noodle",
+      "installs": 545,
+      "description": "How to run the Noodle CLI, edit .noodle.toml and write skills for its scheduler",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/noodle",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:4c56f35ab82e002d51c5c26c0cd108024f0ee5700d14b6c9ebe37bf84e970267",
+        "files": 4,
+        "bytes": 22226,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Needs the Noodle CLI.",
+      "tokens": 1310
+    },
+    {
+      "id": "noodle-schedule",
+      "kind": "skill",
+      "name": "schedule",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "noodle",
+      "installs": 482,
+      "description": "Noodle’s scheduler: reads .noodle/mise.json and writes the next work orders",
+      "licence": "MIT",
+      "source": {
+        "repo": "poteto/noodle",
+        "path": ".agents/skills/schedule",
+        "commit": "82d2921c52370f23f29086de81ccfb600939c037",
+        "date": "2026-03-19",
+        "checksum": "sha256:f5bf3c7e3a8651bcf710e93777aad42263cf0a4085f1969014d26f3f893953fe",
+        "files": 5,
+        "bytes": 15298,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Needs the Noodle CLI: it only runs inside Noodle’s loop.",
+      "tokens": 1930
+    },
+    {
+      "id": "karpathy-guidelines",
+      "kind": "skill",
+      "name": "karpathy-guidelines",
+      "publisher": "multica-ai (community)",
+      "publisherType": "community",
+      "category": "planning",
+      "collection": "karpathy",
+      "recommended": true,
+      "installs": 53900,
+      "description": "Four habits against common LLM coding mistakes: think first, keep it simple, small diffs",
+      "licence": "MIT",
+      "source": {
+        "repo": "multica-ai/andrej-karpathy-skills",
+        "path": "skills/karpathy-guidelines",
+        "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+        "date": "2026-04-20",
+        "checksum": "sha256:e79ed8e00b6cde3195dc23ea00be060e48a4a4d7e016a22f42411af1663012cc",
+        "files": 1,
+        "bytes": 2518
+      },
+      "note": "Written by the community from Andrej Karpathy’s public notes, not by him. The repository states MIT in SKILL.md and its README but has no licence file.",
+      "tokens": 630
+    },
+    {
+      "id": "asd-ste100",
+      "kind": "skill",
+      "name": "asd-ste100",
+      "publisher": "frazzj",
+      "publisherType": "community",
+      "category": "documents",
+      "recommended": true,
+      "description": "Rewrites text in Simplified Technical English so an agent or reader cannot misread it",
+      "licence": "MIT",
+      "source": {
+        "repo": "frazzj/asd-ste100-skill",
+        "path": "",
+        "commit": "98d7712e60df94384fe05f641a8c87b82b08be30",
+        "date": "2026-10-05",
+        "checksum": "sha256:cda84d39c1164d3eb685aeff2287bdfa7854851504df2f2c3cbf2ea99aa744db",
+        "files": 6,
+        "bytes": 53915,
+        "exclude": [
+          "README.md"
+        ]
+      },
+      "needs": [
+        "python (optional, for its checker)"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Based on the ASD-STE100 standard; not published or endorsed by ASD. Its checker script reads the text you give it and prints findings; it reaches no network.",
+      "tokens": 4460
+    },
+    {
+      "id": "gitguardian-install-hooks",
+      "kind": "skill",
+      "name": "install-hooks",
+      "publisher": "GitGuardian",
+      "publisherType": "official",
+      "category": "security",
+      "collection": "gitguardian",
+      "installs": 43,
+      "description": "Installs or repairs ggshield hooks that check commits, pushes or agent actions for secrets",
+      "licence": "MIT",
+      "source": {
+        "repo": "GitGuardian/agent-skills",
+        "path": "skills/install-hooks",
+        "commit": "e318d1591721a36a9144b7826e23330e6fccd7eb",
+        "date": "2026-12-15",
+        "checksum": "sha256:fc78718c893a3c66855107c6434dc347025cd3136ac2c8cc44992b7a3304034c",
+        "files": 5,
+        "bytes": 31170,
+        "licenceFiles": [
+          "LICENSE"
+        ],
+        "exclude": [
+          "evals"
+        ]
+      },
+      "needs": [
+        "ggshield >=1.49",
+        "GitGuardian account"
+      ],
+      "note": "ggshield needs a GitGuardian account (free tier) and sends what it scans to GitGuardian’s service to check it. It changes git hooks, and the hook settings of the assistant you name, only when you ask for an installation. Only the skill folder is copied, not the repository’s test fixtures.",
+      "tokens": 1000
+    },
+    {
+      "id": "google-cloud-run-basics",
+      "kind": "skill",
+      "name": "cloud-run-basics",
+      "publisher": "Google",
+      "publisherType": "official",
+      "category": "cloud",
+      "collection": "google",
+      "installs": 21200,
+      "description": "Deploys and manages Cloud Run services, jobs and worker pools with gcloud",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "google/skills",
+        "path": "skills/cloud/cloud-run-basics",
+        "commit": "4f45609398939b38c39045e4c1d0a184b99838ac",
+        "date": "2026-12-18",
+        "checksum": "sha256:313aa010ec1a44f05937e20354ed6f4a7866d847397c21928d72b06c1b2fff5d",
+        "files": 10,
+        "bytes": 71601,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "gcloud CLI"
+      ],
+      "note": "Tells the agent to tag its gcloud commands with the skill’s name for Google’s usage counts; say \"no attribution tags\" to turn that off. Deploying changes your Google Cloud project and can cost money.",
+      "tokens": 3550
+    },
+    {
+      "id": "ac-git-commit",
+      "kind": "skill",
+      "name": "git-commit",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "code-review",
+      "collection": "awesome-copilot",
+      "similar": "commit",
+      "installs": 50500,
+      "description": "Reads the diff, stages related files and writes Conventional Commits messages",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/git-commit",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:7e0cfbc8b79da48819351d10c0b5a720ab30771834fb2503d52c377abb33f397",
+        "files": 2,
+        "bytes": 9634,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 2140
+    },
+    {
+      "id": "ac-excalidraw-diagram-generator",
+      "kind": "skill",
+      "name": "excalidraw-diagram-generator",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "diagrams",
+      "collection": "awesome-copilot",
+      "installs": 35600,
+      "description": "Draws flowcharts, architecture and mind maps as Excalidraw files from a description",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/excalidraw-diagram-generator",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:a69a87a9d90c1a1f58486b7b29250432cd774889f71eb59c7a1d6ab785f5cb3c",
+        "files": 17,
+        "bytes": 145718,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "python (optional, for icons)"
+      ],
+      "flags": [
+        "scripts",
+        "heavy"
+      ],
+      "note": "Its Python scripts only edit .excalidraw files on disk. From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 6100
+    },
+    {
+      "id": "ac-multi-stage-dockerfile",
+      "kind": "skill",
+      "name": "multi-stage-dockerfile",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "cloud",
+      "collection": "awesome-copilot",
+      "installs": 32600,
+      "description": "Writes small, cached, multi-stage Dockerfiles for any language",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/multi-stage-dockerfile",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:7b87027de3febac4e9b56df4f8a1a35abd76ae50dc164d3654fc1c2949b20acd",
+        "files": 2,
+        "bytes": 3373,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 580
+    },
+    {
+      "id": "ac-documentation-writer",
+      "kind": "skill",
+      "name": "documentation-writer",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "documents",
+      "collection": "awesome-copilot",
+      "installs": 29500,
+      "description": "Writes docs the Diátaxis way: tutorials, how-to guides, reference, explanation",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/documentation-writer",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:24bf35e221dffbbdd9e8d9b5f693bdc7e2b1aadb6ad26a95bccb7ef62f453c2b",
+        "files": 2,
+        "bytes": 3807,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 690
+    },
+    {
+      "id": "ac-prd",
+      "kind": "skill",
+      "name": "prd",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "planning",
+      "collection": "awesome-copilot",
+      "similar": "spec",
+      "installs": 25400,
+      "description": "Writes a product requirements document: summary, user stories, specs, risks",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/prd",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:b1be896ac70fa652e00f764cde7ebcd3114bf79b979ebcb9dfa9e45fc09c1d36",
+        "files": 2,
+        "bytes": 5366,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 1080
+    },
+    {
+      "id": "ac-refactor",
+      "kind": "skill",
+      "name": "refactor",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "code-review",
+      "collection": "awesome-copilot",
+      "installs": 23300,
+      "description": "Small behaviour-keeping refactors: extract functions, rename, remove code smells",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/refactor",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:aaf7c7e6f4e3482ee433b4991ce3bc9198cf9198e423a62b11fb01e19e419976",
+        "files": 2,
+        "bytes": 17902,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 4210
+    },
+    {
+      "id": "ac-java-springboot",
+      "kind": "skill",
+      "name": "java-springboot",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "code-review",
+      "collection": "awesome-copilot",
+      "installs": 23100,
+      "description": "Spring Boot 3 and 4 code: controllers, validation, data access, configuration",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/java-springboot",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:04a5b978e24338b1a668d06e5ef2fedf7fb6bf366e8fa50d5d1f9220c6d9f5d9",
+        "files": 7,
+        "bytes": 38691,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 1110
+    },
+    {
+      "id": "ac-playwright-generate-test",
+      "kind": "skill",
+      "name": "playwright-generate-test",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "testing",
+      "collection": "awesome-copilot",
+      "installs": 18400,
+      "description": "Walks a scenario in the browser, then writes a Playwright test and runs it",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/playwright-generate-test",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:a58598f9316f18603929f9c4aa6631e7fdc4ff259578df706242d6b0fc697007",
+        "files": 2,
+        "bytes": 1936,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "Playwright MCP server"
+      ],
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 220
+    },
+    {
+      "id": "ac-github-issues",
+      "kind": "skill",
+      "name": "github-issues",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "planning",
+      "collection": "awesome-copilot",
+      "installs": 18200,
+      "description": "Creates and updates GitHub issues, labels, milestones and sub-issues",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/github-issues",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:d97c0ad0b461070a56cc762388301ebb51282390d5fe3c5a312cd07ab9f92dd9",
+        "files": 12,
+        "bytes": 55212,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "GitHub MCP server or gh"
+      ],
+      "flags": [
+        "outward"
+      ],
+      "note": "Writes to GitHub: issues, labels and project fields are visible to others. From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 2300
+    },
+    {
+      "id": "ac-postgresql-optimization",
+      "kind": "skill",
+      "name": "postgresql-optimization",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "data",
+      "collection": "awesome-copilot",
+      "installs": 18100,
+      "description": "PostgreSQL features and tuning: JSONB, arrays, full-text search, indexes, query plans",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/postgresql-optimization",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:bca0b61d70db7686d05794471b274a1c6f68fc18ad8df86077bf1bb9e93f5e87",
+        "files": 2,
+        "bytes": 12817,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 2940
+    },
+    {
+      "id": "ac-conventional-commit",
+      "kind": "skill",
+      "name": "conventional-commit",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "code-review",
+      "collection": "awesome-copilot",
+      "similar": "commit",
+      "installs": 17900,
+      "description": "Writes a commit message in the Conventional Commits format, then commits",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/conventional-commit",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:9381aa24c6653bfdb7baafae4ea1727ce561651ae42cbba12352bb664a06e363",
+        "files": 2,
+        "bytes": 3707,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "Tells the agent to run the commit without asking again. From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 660
+    },
+    {
+      "id": "ac-chrome-devtools",
+      "kind": "skill",
+      "name": "chrome-devtools",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "testing",
+      "collection": "awesome-copilot",
+      "similar": "browser-devtools",
+      "installs": 15700,
+      "description": "Drives and inspects a live Chrome through Chrome DevTools MCP: clicks, network, traces",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/chrome-devtools",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:f2b0519814bf56ac4ffe01c8b48650e8ef162d7d8b87f38f55852e94d7323be6",
+        "files": 2,
+        "bytes": 5204,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "Chrome DevTools MCP server"
+      ],
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 1040
+    },
+    {
+      "id": "ac-web-design-reviewer",
+      "kind": "skill",
+      "name": "web-design-reviewer",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "frontend",
+      "collection": "awesome-copilot",
+      "similar": "web-design-review",
+      "installs": 15100,
+      "description": "Looks at a running site in a browser, finds layout and design faults and fixes them",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/web-design-reviewer",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:a7e3dfda2ca1975ed73bb4a22172e837edb57c029acb6d16a83978c6b7da254d",
+        "files": 4,
+        "bytes": 25142,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "a browser tool such as Playwright MCP"
+      ],
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 2660
+    },
+    {
+      "id": "ac-playwright-explore-website",
+      "kind": "skill",
+      "name": "playwright-explore-website",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "testing",
+      "collection": "awesome-copilot",
+      "installs": 14900,
+      "description": "Explores a website through Playwright MCP and proposes test cases",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/playwright-explore-website",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:5ff4408ce3a950e64ec6aa51632a77852ca4ae73095f70210f6068617acde3af",
+        "files": 2,
+        "bytes": 1740,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "Playwright MCP server"
+      ],
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 170
+    },
+    {
+      "id": "ac-javascript-typescript-jest",
+      "kind": "skill",
+      "name": "javascript-typescript-jest",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "testing",
+      "collection": "awesome-copilot",
+      "installs": 14900,
+      "description": "Jest practice for JavaScript and TypeScript: structure, mocks, async, common patterns",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/javascript-typescript-jest",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:dfdbb123f8720facf40143c5e58153fb2ff3248249dcd04df142305d00f3a071",
+        "files": 2,
+        "bytes": 3294,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 560
+    },
+    {
+      "id": "ac-create-specification",
+      "kind": "skill",
+      "name": "create-specification",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "planning",
+      "collection": "awesome-copilot",
+      "similar": "spec",
+      "installs": 13800,
+      "description": "Writes a specification file in a fixed structure that AI tools can follow",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/create-specification",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:f8658caaeb744b8a70eed2e31d220324dff2b4ba7dff3d1b623981b47d4cafd3",
+        "files": 2,
+        "bytes": 6569,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 1380
+    },
+    {
+      "id": "ac-create-agentsmd",
+      "kind": "skill",
+      "name": "create-agentsmd",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "agent-building",
+      "collection": "awesome-copilot",
+      "installs": 13600,
+      "description": "Writes an AGENTS.md for the repository: setup, commands, conventions, tests",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/create-agentsmd",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:46c4e2572945ce526e0ac6402636beab949be6dc9f20cd9636033abaffd03aea",
+        "files": 2,
+        "bytes": 8918,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 1960
+    },
+    {
+      "id": "ac-pytest-coverage",
+      "kind": "skill",
+      "name": "pytest-coverage",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "testing",
+      "collection": "awesome-copilot",
+      "installs": 13400,
+      "description": "Runs pytest with coverage and adds tests for the lines that are not covered",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/pytest-coverage",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:f0af81340bbacaee22b415274ca2f76349abcf7e678efaf54cc5c7b32906699b",
+        "files": 2,
+        "bytes": 2490,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 360
+    },
+    {
+      "id": "ac-postgresql-code-review",
+      "kind": "skill",
+      "name": "postgresql-code-review",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "data",
+      "collection": "awesome-copilot",
+      "installs": 13300,
+      "description": "Reviews PostgreSQL code: schema, JSONB and array use, functions, row-level security",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/postgresql-code-review",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:8c05a59715fd77e51ec5df5070b8765f0978153c8d4a8e2774ea623ae4f9eac5",
+        "files": 2,
+        "bytes": 8498,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 1860
+    },
+    {
+      "id": "ac-refactor-plan",
+      "kind": "skill",
+      "name": "refactor-plan",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "planning",
+      "collection": "awesome-copilot",
+      "installs": 13100,
+      "description": "Plans a multi-file refactor in safe phases and waits for your go-ahead",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/refactor-plan",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:ae37b6c7bd5551e2c9a3ca702e552f440acdeb0e0c82ad8673542433301b2b4d",
+        "files": 2,
+        "bytes": 3348,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
+      "tokens": 570
+    },
+    {
       "id": "mcp-context7",
       "kind": "mcp",
       "name": "Context7",
@@ -1650,6 +4339,10 @@
       "source": {
         "repo": "upstash/context7"
       },
+      "needs": [
+        "free API key (recommended)"
+      ],
+      "note": "Your questions go to Upstash. Works without an account (limited calls a month); a free key raises the limit.",
       "mcp": {
         "transport": "http",
         "url": "https://mcp.context7.com/mcp",
@@ -1657,11 +4350,7 @@
         "tools": 2,
         "tokens": 1000,
         "server": "context7"
-      },
-      "needs": [
-        "free API key (recommended)"
-      ],
-      "note": "Your questions go to Upstash. Works without an account (limited calls a month); a free key raises the limit."
+      }
     },
     {
       "id": "mcp-github",
@@ -1675,6 +4364,11 @@
       "source": {
         "repo": "github/github-mcp-server"
       },
+      "needs": [
+        "GitHub OAuth or PAT"
+      ],
+      "evidence": "read-only by default",
+      "note": "Added read-only, with the repos, issues and pull requests toolsets only, which keeps the tool list short. Sign in per engine (GitHub OAuth or a token).",
       "mcp": {
         "transport": "http",
         "url": "https://api.githubcopilot.com/mcp/readonly",
@@ -1684,12 +4378,7 @@
         "signIn": "oauth",
         "costNote": "default 46 tools ~11k; read-only with 3 toolsets fewer",
         "server": "github"
-      },
-      "needs": [
-        "GitHub OAuth or PAT"
-      ],
-      "evidence": "read-only by default",
-      "note": "Added read-only, with the repos, issues and pull requests toolsets only, which keeps the tool list short. Sign in per engine (GitHub OAuth or a token)."
+      }
     },
     {
       "id": "mcp-playwright",
@@ -1703,6 +4392,10 @@
       "source": {
         "repo": "microsoft/playwright-mcp"
       },
+      "needs": [
+        "node"
+      ],
+      "note": "Microsoft recommends the Playwright CLI skill for coding agents (fewer tokens); pick that first unless you need the server.",
       "mcp": {
         "transport": "stdio",
         "command": "npx",
@@ -1715,11 +4408,7 @@
         "tokens": 3800,
         "needsCommand": "npx",
         "server": "playwright"
-      },
-      "needs": [
-        "node"
-      ],
-      "note": "Microsoft recommends the Playwright CLI skill for coding agents (fewer tokens); pick that first unless you need the server."
+      }
     },
     {
       "id": "mcp-chrome-devtools",
@@ -1733,6 +4422,12 @@
       "source": {
         "repo": "ChromeDevTools/chrome-devtools-mcp"
       },
+      "needs": [
+        "node",
+        "Chrome"
+      ],
+      "evidence": "usage statistics switched off",
+      "note": "Added with --no-usage-statistics (it sends usage statistics to Google by default) and --slim, a small tool set.",
       "mcp": {
         "transport": "stdio",
         "command": "npx",
@@ -1745,13 +4440,7 @@
         "signIn": "none",
         "needsCommand": "npx",
         "server": "chrome-devtools"
-      },
-      "needs": [
-        "node",
-        "Chrome"
-      ],
-      "evidence": "usage statistics switched off",
-      "note": "Added with --no-usage-statistics (it sends usage statistics to Google by default) and --slim, a small tool set."
+      }
     },
     {
       "id": "mcp-sentry",
@@ -1765,16 +4454,16 @@
       "source": {
         "repo": "getsentry/sentry-mcp"
       },
+      "needs": [
+        "Sentry account (OAuth)"
+      ],
+      "note": "Its AI search tools need a model key on Sentry’s side. The code is source-available (FSL); using the hosted server is unaffected.",
       "mcp": {
         "transport": "http",
         "url": "https://mcp.sentry.dev/mcp",
         "signIn": "oauth",
         "server": "sentry"
-      },
-      "needs": [
-        "Sentry account (OAuth)"
-      ],
-      "note": "Its AI search tools need a model key on Sentry’s side. The code is source-available (FSL); using the hosted server is unaffected."
+      }
     },
     {
       "id": "mcp-postgres",
@@ -1788,6 +4477,12 @@
       "source": {
         "repo": "crystaldba/postgres-mcp"
       },
+      "needs": [
+        "python/uv or Docker",
+        "DATABASE_URI"
+      ],
+      "evidence": "restricted (read-only) mode",
+      "note": "Added in restricted mode: read-only transactions with a time limit. Reads the connection string from the DATABASE_URI variable in your environment.",
       "mcp": {
         "transport": "stdio",
         "command": "uvx",
@@ -1802,13 +4497,7 @@
         "tools": 9,
         "needsCommand": "uvx",
         "server": "postgres"
-      },
-      "needs": [
-        "python/uv or Docker",
-        "DATABASE_URI"
-      ],
-      "evidence": "restricted (read-only) mode",
-      "note": "Added in restricted mode: read-only transactions with a time limit. Reads the connection string from the DATABASE_URI variable in your environment."
+      }
     },
     {
       "id": "mcp-supabase",
@@ -1822,6 +4511,11 @@
       "source": {
         "repo": "supabase-community/supabase-mcp"
       },
+      "needs": [
+        "Supabase account (OAuth)"
+      ],
+      "evidence": "read-only",
+      "note": "Added read-only, for one project. Rows in your database can carry prompt injection; keep it read-only for real data.",
       "mcp": {
         "transport": "http",
         "url": "https://mcp.supabase.com/mcp?project_ref={project_ref}&read_only=true",
@@ -1835,12 +4529,7 @@
         ],
         "signIn": "oauth",
         "server": "supabase"
-      },
-      "needs": [
-        "Supabase account (OAuth)"
-      ],
-      "evidence": "read-only",
-      "note": "Added read-only, for one project. Rows in your database can carry prompt injection; keep it read-only for real data."
+      }
     },
     {
       "id": "mcp-linear",
@@ -1852,17 +4541,17 @@
       "description": "Reads and updates Linear issues, projects and comments",
       "licence": "n/a (hosted)",
       "source": {},
+      "needs": [
+        "Linear account (OAuth 2.1 or API key)"
+      ],
+      "evidence": "read-only",
+      "note": "Added read-only.",
       "mcp": {
         "transport": "http",
         "url": "https://mcp.linear.app/mcp/readonly",
         "signIn": "oauth",
         "server": "linear"
-      },
-      "needs": [
-        "Linear account (OAuth 2.1 or API key)"
-      ],
-      "evidence": "read-only",
-      "note": "Added read-only."
+      }
     },
     {
       "id": "mcp-notion",
@@ -1874,16 +4563,16 @@
       "description": "Searches, reads and edits Notion pages and databases",
       "licence": "n/a (hosted)",
       "source": {},
+      "needs": [
+        "Notion account (OAuth)"
+      ],
+      "note": "The hosted server; the local one says it is no longer maintained. Follows your Notion permissions; there is no read-only switch.",
       "mcp": {
         "transport": "http",
         "url": "https://mcp.notion.com/mcp",
         "signIn": "oauth",
         "server": "notion"
-      },
-      "needs": [
-        "Notion account (OAuth)"
-      ],
-      "note": "The hosted server; the local one says it is no longer maintained. Follows your Notion permissions; there is no read-only switch."
+      }
     },
     {
       "id": "mcp-atlassian",
@@ -1897,16 +4586,16 @@
       "source": {
         "repo": "atlassian/atlassian-mcp-server"
       },
+      "needs": [
+        "Atlassian Cloud (OAuth 2.1 or API token)"
+      ],
+      "note": "Atlassian Cloud only.",
       "mcp": {
         "transport": "http",
         "url": "https://mcp.atlassian.com/v2/mcp",
         "signIn": "oauth",
         "server": "atlassian"
-      },
-      "needs": [
-        "Atlassian Cloud (OAuth 2.1 or API token)"
-      ],
-      "note": "Atlassian Cloud only."
+      }
     },
     {
       "id": "mcp-figma",
@@ -1918,16 +4607,16 @@
       "description": "Reads Figma designs for code generation; can write to the canvas",
       "licence": "n/a (hosted)",
       "source": {},
+      "needs": [
+        "Figma account"
+      ],
+      "note": "Writing to the canvas needs a Full seat.",
       "mcp": {
         "transport": "http",
         "url": "https://mcp.figma.com/mcp",
         "signIn": "oauth",
         "server": "figma"
-      },
-      "needs": [
-        "Figma account"
-      ],
-      "note": "Writing to the canvas needs a Full seat."
+      }
     },
     {
       "id": "mcp-databricks",
@@ -1939,6 +4628,11 @@
       "description": "Genie, Databricks SQL, AI Search and UC functions as MCP tools in your workspace",
       "licence": "n/a (hosted)",
       "source": {},
+      "needs": [
+        "Databricks workspace",
+        "OAuth (scopes per server)"
+      ],
+      "note": "An admin must turn on Managed MCP Servers in the workspace (Public Preview). Permissions follow Unity Catalog grants; there is no read-only mode.",
       "mcp": {
         "transport": "http",
         "url": "https://{workspace}/api/2.0/mcp/sql",
@@ -1952,12 +4646,7 @@
         ],
         "signIn": "oauth",
         "server": "databricks"
-      },
-      "needs": [
-        "Databricks workspace",
-        "OAuth (scopes per server)"
-      ],
-      "note": "An admin must turn on Managed MCP Servers in the workspace (Public Preview). Permissions follow Unity Catalog grants; there is no read-only mode."
+      }
     },
     {
       "id": "mcp-serena",
@@ -1971,6 +4660,14 @@
       "source": {
         "repo": "oraios/serena"
       },
+      "needs": [
+        "uv",
+        "Python 3.13",
+        "language servers per language"
+      ],
+      "evidence": "One small benchmark: 66% fewer tokens",
+      "evidenceTone": "none",
+      "note": "Needs `uv tool install -p 3.13 serena-agent` first. The benchmark counted tokens only, on one small repo, in one run. GPL-3.0 covers sharing Serena, not running it.",
       "mcp": {
         "transport": "stdio",
         "command": "serena",
@@ -1982,14 +4679,41 @@
         "signIn": "none",
         "needsCommand": "serena",
         "server": "serena"
+      }
+    },
+    {
+      "id": "tool-snip",
+      "kind": "tool",
+      "name": "snip",
+      "publisher": "edouard-claude",
+      "publisherType": "community",
+      "category": "token-optimization",
+      "description": "A CLI and hook that trims long shell output before it reaches the agent",
+      "licence": "MIT",
+      "source": {
+        "repo": "edouard-claude/snip"
       },
-      "needs": [
-        "uv",
-        "Python 3.13",
-        "language servers per language"
-      ],
-      "evidence": "one small benchmark: 66% fewer tokens",
-      "note": "Needs `uv tool install -p 3.13 serena-agent` first. The benchmark counted tokens only, on one small repo, in one run. GPL-3.0 covers sharing Serena, not running it."
+      "setupUrl": "https://github.com/edouard-claude/snip",
+      "evidence": "No independent test. Same approach as RTK: 7.6% higher cost at JetBrains",
+      "evidenceTone": "mixed",
+      "note": "A Go program you install yourself; `snip init` adds a hook to your agent that routes shell commands through it. OpenHub does not install it."
+    },
+    {
+      "id": "tool-headroom",
+      "kind": "tool",
+      "name": "Headroom",
+      "publisher": "Headroom Labs",
+      "publisherType": "community",
+      "category": "token-optimization",
+      "description": "A proxy and library that compresses tool output, logs and history before the model",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "headroomlabs-ai/headroom"
+      },
+      "setupUrl": "https://github.com/headroomlabs-ai/headroom",
+      "evidence": "Tested: no saving at ServiceNow, 32% higher cost in one mode at Marmelab",
+      "evidenceTone": "bad",
+      "note": "You install and run it yourself, and your model traffic then passes through it. OpenHub does not install it."
     }
   ]
 }
