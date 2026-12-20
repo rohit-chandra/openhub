@@ -38,6 +38,15 @@ const targets = [
     target: 'node18',
   },
   {
+    // The secret check before an agent pushes: what OpenHub's pre-push hook runs (see src/core/prePush.ts). Plain Node, no vscode.
+    ...common,
+    entryPoints: ['src/core/prePush.ts'],
+    outfile: 'dist/prePush.js',
+    platform: 'node',
+    format: 'cjs',
+    target: 'node18',
+  },
+  {
     ...common,
     entryPoints: ['webview/src/main.tsx'],
     outfile: 'dist/webview.js',

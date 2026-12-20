@@ -27,10 +27,12 @@ export interface GuardOptions {
   extra?: string[];
   /** Protected file patterns: a command that reads one is flagged too. */
   protectedPatterns?: string[];
+  /** The secret check before a push is on (`opencodeHub.git.secretCheckBeforePush`): a push that skips it is flagged. */
+  pushCheck?: boolean;
 }
 
 /** The rules' names, for the line under the card. */
-export const GUARD_RULES = ['delete outside the project', 'force push', 'reset --hard', 'clean -fdx', 'drop table', 'curl | sh', 'chmod -R 777', 'disk wipes', 'printing the environment', 'reading protected files'];
+export const GUARD_RULES = ['delete outside the project', 'force push', 'reset --hard', 'clean -fdx', 'drop table', 'curl | sh', 'chmod -R 777', 'disk wipes', 'printing the environment', 'reading protected files', 'push without the secret check'];
 
 /** The line under a dangerous command's card. */
 export const RULES_LINE = 'Rules: delete outside the project, force push, reset --hard, drop table, curl | sh…';
@@ -222,6 +224,27 @@ function envDanger(w: string[], raw: string): CommandDanger | undefined {
   return undefined;
 }
 
+const SKIPS_PUSH_CHECK = { rule: 'push without the secret check', reason: "Pushes without OpenHub's secret check: the commits would go to the remote unchecked.", emphasis: "without OpenHub's secret check" };
+
+/**
+ * A push that would not run OpenHub's `pre-push` hook: `--no-verify`, another hooks folder for
+ * this one command (`-c core.hooksPath=…`), or the variables that point git at the hooks taken
+ * away on the same command line. Only while the check is on.
+ */
+function pushCheckDanger(w: string[]): CommandDanger | undefined {
+  if (base(w[0] ?? '') !== 'git') return undefined;
+  let i = 1;
+  let hooksPath = false;
+  while (i < w.length && w[i].startsWith('-')) {
+    const two = /^-(C|c)$/.test(w[i]) || w[i] === '--git-dir' || w[i] === '--work-tree';
+    if ((w[i] === '-c' && /^core\.hookspath=/i.test(w[i + 1] ?? '')) || /^--config-env=core\.hookspath=/i.test(w[i])) hooksPath = true;
+    i += two ? 2 : 1;
+  }
+  if (w[i] !== 'push') return undefined;
+  if (hooksPath || w.slice(i + 1).includes('--no-verify')) return SKIPS_PUSH_CHECK;
+  return undefined;
+}
+
 function gitDanger(w: string[]): CommandDanger | undefined {
   if (base(w[0] ?? '') !== 'git') return undefined;
   // Global options before the subcommand (-C dir, -c k=v).
@@ -274,16 +297,30 @@ function extraDanger(raw: string, extra: string[] | undefined): CommandDanger | 
   return undefined;
 }
 
+/**
+ * `unset GIT_CONFIG_COUNT; git push`, `GIT_CONFIG_COUNT=0 git push`, `env -i git push` and the like:
+ * the variables that point git at OpenHub's hooks are changed or taken away on a command line that pushes.
+ */
+function unsetsPushCheck(raw: string): CommandDanger | undefined {
+  if (!/\bgit\b[^\n;|&]*\bpush\b/.test(raw)) return undefined;
+  const VARS = '(?:GIT_CONFIG_(?:COUNT|KEY_\\d+|VALUE_\\d+|PARAMETERS)|OPENHUB_PUSH_CHECK)';
+  if (new RegExp(`(?:^|[\\s;&|(])${VARS}=`).test(raw)) return SKIPS_PUSH_CHECK;
+  if (new RegExp(`\\bunset\\s+(?:-\\w+\\s+)*[^\\n;|&]*\\b${VARS}\\b`).test(raw)) return SKIPS_PUSH_CHECK;
+  if (new RegExp(`\\benv\\s+(?:[^\\n;|&]*\\s)?(?:-i\\b|--ignore-environment\\b|-u\\s*${VARS}|--unset=${VARS})`).test(raw)) return SKIPS_PUSH_CHECK;
+  if (new RegExp(`(?:Remove-Item|ri|rm|del)\\s+env:\\\\?${VARS}|\\$env:${VARS}\\s*=`, 'i').test(raw)) return SKIPS_PUSH_CHECK;
+  return undefined;
+}
+
 /** Whether `command` is dangerous, and why; undefined when it looks like ordinary work. */
 export function checkCommand(command: string, options: GuardOptions = {}, depth = 0): CommandDanger | undefined {
   const raw = command.trim();
   if (!raw) return undefined;
-  const whole = wholeDanger(raw) ?? extraDanger(raw, options.extra);
+  const whole = wholeDanger(raw) ?? extraDanger(raw, options.extra) ?? (options.pushCheck ? unsetsPushCheck(raw) : undefined);
   if (whole) return whole;
   for (const seg of segments(raw)) {
     const w = stripWrappers(words(seg));
     if (w.length === 0) continue;
-    const found = deleteDanger(w, options) ?? gitDanger(w) ?? otherDanger(w, seg) ?? envDanger(w, seg) ?? readsProtected(w, seg, options);
+    const found = deleteDanger(w, options) ?? gitDanger(w) ?? (options.pushCheck ? pushCheckDanger(w) : undefined) ?? otherDanger(w, seg) ?? envDanger(w, seg) ?? readsProtected(w, seg, options);
     if (found) return found;
     // `bash -c "…"`, `pwsh -Command "…"`: the command inside counts.
     const shell = base(w[0]);

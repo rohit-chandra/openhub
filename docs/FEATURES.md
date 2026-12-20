@@ -665,7 +665,18 @@ A quiet line under the turn names the commit the hook cleaned. When an agent's p
 <img src="images/features/ai-coauthor-pr-card.png" alt="Under a turn: Commit 3f2a91c, removed Co-Authored-By: Claude Sonnet 5.5 struck through, and a card Pull request #42 has an AI line with the Generated with Claude Code line struck through, Remove it, Keep it and Don't check pull requests">
 
 </td>
-<td></td>
+<td width="50%" valign="top">
+
+#### Secret check before an agent pushes
+<sub>Since v0.36 · <a href="GUIDE.md#secret-check-before-an-agent-pushes">In the guide</a></sub>
+
+Before an agent's `git push` leaves this computer, OpenHub reads the commits being pushed and stops the push when they add a token, key or password. The agent sees why and what to do; your own pushes are never checked. On by default, under **Pushes** in `/` → **AI co-author**.
+
+<img src="images/features/push-check-sheet.png" alt="Commits and pull requests: under the heading Pushes, the ticked box Check for secrets before an agent pushes, which stops the push when its commits add a token, key or password, checked on this computer">
+
+<img src="images/features/push-check-blocked.png" alt="A reply where git push origin main is a failed command: OpenHub stopped this push, its secret check found what looks like a secret in config/example.env line 3 (a password, masked), nothing was pushed, and what to do next">
+
+</td>
 </tr>
 </table>
 
@@ -1197,9 +1208,9 @@ Every MCP server with its status, its tool count and a toggle each. A server tha
 #### Skills and MCP servers, set up once
 <sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
-An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. Token savers are ticked for everyone, a role pre-ticks a small bundle, and each item shows its publisher, licence and token cost. Missing something? Request it as a GitHub issue.
+An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue. Since v0.36 the sheet has the tabs Start here, Browse all and Installed, 170 entries, and OpenHub's own secret check before a push as the first of the essentials.
 
-<img src="images/features/agent-setup.png" alt="Set up your agents: role chips, All my projects or This project, the Safety in OpenHub card, and the Token saving group with token-efficiency, caveman and ponytail ticked">
+<img src="images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all 170 and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first and each skill's category at the right">
 
 </td>
 <td width="50%" valign="top">
@@ -1207,11 +1218,11 @@ An optional sheet installs skills and MCP servers for every engine at once, from
 #### What each engine sees, and what OpenHub installed
 <sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
-Each skill is checked against its pinned checksum, scanned, and installed once in `~/.agents/skills` (linked for Claude Code). The result says what each engine now sees and what still needs you. **Manage** lists what OpenHub installed, reviewed updates, and the skills it found but never touches.
+Each skill is checked against its pinned checksum, scanned, and installed once in `~/.agents/skills` (linked for Claude Code). The result says what each engine now sees and what still needs you. The **Installed** tab lists what OpenHub installed by cost, reviewed updates, and the skills it found but never touches.
 
 <img src="images/features/agent-setup-result.png" alt="Your agents are set up: 6 skills and 1 MCP server installed, a line per engine, and Serena under Needs you with Run in terminal">
 
-<img src="images/features/agent-setup-manage.png" alt="Skills and MCP servers: caveman with Update · reviewed, ponytail and Context7 with the engines that see them, and two skills found on this computer, one with Link to Claude Code">
+<img src="images/features/agent-setup-manage.png" alt="The Installed tab: about 5.3k tokens before your first message with the meter on Heavy, then what OpenHub installed sorted by cost with Update, Show and Remove, and two skills that say they do the same job">
 
 </td>
 </tr>

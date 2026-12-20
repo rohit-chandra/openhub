@@ -35,23 +35,42 @@ Because that workflow commits to `main`, pull before you push after a Monday (`g
 
 ### Skills catalog
 
-Agent setup installs skills and MCP servers from `src/core/harnessCatalog.json`, which ships with each release. Every copied skill is pinned to a commit and a checksum of its files, so users get exactly what a maintainer read.
+Agent setup installs skills and MCP servers from `src/core/harnessCatalog.json`, which ships with each release (155 skills, 13 MCP servers and 2 tools on 19 Dec 2026). Every copied skill is pinned to a commit and a checksum of its files, so users get exactly what a maintainer read.
+
+**What an entry holds, besides its pin.**
+
+| Field | Rule |
+|---|---|
+| `category` | One of the 11 ids of `CATEGORY_LABELS` (`src/shared/agentSetup.ts`). Every entry is in exactly one |
+| `collection` | The publisher's set, an id of `COLLECTIONS`. Leave it out for a single skill. Add a collection only when a publisher has several entries |
+| `recommended` | The top pick of its category. At most two per category; security has three, because the essentials name a secret scan, a review and hardening (`RECOMMENDED_LIMITS` in `src/core/harnessCatalog.ts`) |
+| `similar` | A group id shared by entries that do the same job (`tdd`, `debugging`, `code-review`, `security-review`, `frontend-design`, `spec`, `planning-breakdown`, `commit`, `plain-writing`, `interview`, `typescript`, `skill-creator`, `browser-devtools`, `web-design-review`). At most one `recommended` per group. Two skills with the same `name` land in the same folder, so they are accepted only inside one group and from different collections (pstack's and Noodle's `unslop`): installing one replaces the other, and both entries say so in `note` |
+| `installs`, and `installsDate` on the catalog | Installs as skills.sh counted them on that day, a whole number. skills.sh rounds above 1,000 (`50.5K` is stored as 50500). Refresh them together and set the date; leave `installs` out when no tracker lists the skill |
+| `evidence`, `evidenceTone` | Token savers only: one line of at most 90 characters on what independent tests found, and `good`, `mixed`, `none` (no independent test) or `bad` |
+| `requires` | Entries the skill cannot work without, added with it. Skills it only mentions go into `note` |
+| `flags`, `needs`, `note` | From reading the files: `scripts`, `subAgents`, `outward` (posts or pushes), `manual` (runs only when asked: `disable-model-invocation` in its front matter), `heavy` (SKILL.md of about 6,000 tokens or more); programs and accounts it needs; what it sends where |
+
+A **tool** (`kind: "tool"`) is a program users install themselves, such as a proxy or a CLI that adds hooks (Headroom, snip). Its entry has `source.repo`, a `licence`, an https `setupUrl` and the evidence line, and no path, pin, checksum or tokens: OpenHub shows the link and never installs or runs it.
+
+A skill whose SKILL.md is at the top of its repository has `"path": ""` (asd-ste100); name what is not part of the skill in `source.exclude` (`README.md`). When the licence file is neither in the skill's folder nor at the repository root, name it with its folder in `source.licenceFiles` before pinning (`"pstack/LICENSE"` for cursor/plugins); the pin script keeps it and adds the root's licence files itself.
 
 **Weekly pins.** The **Skills catalog** workflow (`.github/workflows/catalog.yml`, Tuesdays) runs `npm run catalog:pin`, which checks every pinned folder at its repository's newest commit (`scripts/catalog-pin.mjs`: one shallow, sparse clone at a time; nothing from the repositories is run). A folder whose files changed gets the new commit, date, checksum, sizes and the number of lines the checks before install flag, and the workflow opens a pull request listing each change with a compare link and those lines. It never merges. Before merging, for each changed skill:
 
 1. Read the diff on GitHub (the compare link). SKILL.md and every script: anything that runs commands, reaches the network, posts or pushes, or reads files outside the project needs a note in the entry (`note`, and `flags`: `scripts`, `outward`, `subAgents`, `manual`, `heavy`).
 2. Check the licence has not changed (the licence file in the folder or the repository root).
 3. Read the flagged lines in the pull request. They are usually examples in reference files; they are pinned as reviewed (`source.findings`), and an install that finds more holds the skill back.
-4. Merge. Users see **Update · reviewed** in *Manage* once a release ships the new pin.
+4. Merge. Users see **Update · reviewed** on the *Installed* tab once a release ships the new pin.
 
 To re-pin by hand: `npm run catalog:pin -- --only id,id`.
 
 **Requests.** "Request a skill or MCP server" in the app opens the **Skill or MCP server for the catalog** issue form (`.github/ISSUE_TEMPLATE/catalog-request.yml`, label `catalog-request`). To add one:
 
-1. Licence: an open-source licence that allows redistribution (MIT, Apache-2.0, BSD, CC-BY, CC-BY-SA with attribution kept). "Use only with our service" licences (Databricks) are not mirrored: add them with `install: 'databricks-cli'` or a similar hand-over to the vendor's installer. No licence, non-commercial or "internal use only": decline.
-2. Read SKILL.md and every script, and run it once in a throw-away folder. Note what it needs (`needs`), what it sends where, and what it does outside the project.
-3. Add the entry to `harnessCatalog.json` (id, kind, name, publisher, publisherType, category, a description of at most 90 characters, licence, `source.repo` and `source.path`; leave out test fixtures with `source.exclude`; for MCP: the server name, transport, URL or command in its safest mode, `inputs`, `envVars`, `signIn`), then `npm run catalog:pin -- --only <id>` to pin it.
-4. `npx vitest run test/unit/agentSetup.test.ts` checks the schema. Open a pull request that links the request.
+1. Licence: an open-source licence that allows redistribution (MIT, Apache-2.0, BSD, CC-BY, CC-BY-SA with attribution kept). "Use only with our service" licences (Databricks) are not mirrored: add them with `install: 'databricks-cli'` or a similar hand-over to the vendor's installer. No licence, non-commercial or "internal use only": decline. A repository without a licence file is accepted only when it states the licence itself in SKILL.md's front matter and its README (karpathy-guidelines: MIT in both); say so in `note`.
+2. Read SKILL.md and every script, and run it once in a throw-away folder. Note what it needs (`needs`), what it sends where, and what it does outside the project. Decline a skill that tells the agent to fetch and follow or install things no pin covers. Declined for that on 19 Dec 2026: google/skills `firebase-basics` (it must install the other Firebase skills with `npx skills add … --yes` and add an MCP server that runs `firebase-tools@latest`), awesome-copilot `create-readme` (fetches four files from other people's repositories as a model), and pstack `no-comments` (needs a sub-agent that only the Cursor plugin ships). The unit test keeps them out.
+3. Add the entry to `harnessCatalog.json` (id, kind, name as in SKILL.md's front matter, publisher, publisherType, category, a description of at most 90 characters written from reading the skill, licence, `source.repo` and `source.path`, and the fields of the table above; leave out test fixtures with `source.exclude`; for MCP: the server name, transport, URL or command in its safest mode, `inputs`, `envVars`, `signIn`), then `npm run catalog:pin -- --only <id>` to pin it.
+4. `npx vitest run test/unit/agentSetup.test.ts` checks the schema (`catalogProblems`), the categories and collections, the recommended and similar rules, the ids the sheet's essentials and packs name, and the count of skills. Open a pull request that links the request.
+
+From a publisher with many skills, take the most used ones (skills.sh lists installs per repository, for example `skills.sh/github/awesome-copilot`) that are about AI or general software development; the choices of 19 Dec 2026 took the top 20 of Awesome GitHub Copilot without Azure, .NET, Microsoft-product, marketing and office skills.
 
 ## Pictures in the docs
 
@@ -68,7 +87,8 @@ The README is also the Marketplace page, so its pictures are what people see bef
 | `changes-card`, `changes-undo-all` in the feature gallery (since v0.30) | `test/ui/suites/changes.mjs` (`c-*`: `c-03-partly-kept-dark`, `c-05-undo-confirm-dark`), framed the same way; `sources.json` has the slices. `85-changes-card` and `86-changes-undo-all` from `run.mjs` no longer feed a picture |
 | The v0.31 cells of the feature gallery (`dictation-recording`, `dictation-addon`, `dictation-model`, `dictation-settings`) | `test/ui/suites/dictation.mjs` (`d-*`: `d-06-recording-loud`, `d-02-offer-card-400`, `d-03-model-card`, `d-09-settings-local`), framed the same way; `sources.json` has the slices. The suite also takes the states the gallery does not show (downloading, stopped by itself, microphone denied, your own key, narrow, light theme, reduce motion) |
 | `ai-coauthor-sheet`, `ai-coauthor-pr-card` in the feature gallery | `test/ui/suites/gitAttribution.mjs` (`ga-*`: `ga-02-sheet-400-dark`, `ga-04-chat-card-400-dark`; every board also at 300 px and in the light theme), framed the same way; `sources.json` has the slices |
-| `agent-setup`, `agent-setup-result`, `agent-setup-manage` in the feature gallery | `test/ui/suites/agentSetup.mjs` (`as-*`: `as-b-setup-400-dark`, `as-g-result`, `as-h-manage`), framed the same way; `sources.json` has the slices. The suite also takes the welcome line, the `/` menu row, details, progress, the request form and 300 px light and dark |
+| `agent-setup`, `agent-setup-result`, `agent-setup-manage` in the feature gallery | `test/ui/suites/agentSetup.mjs` (`as-*`: `as-b-setup-400-dark`, `as-g-result`, `as-h-manage`), framed the same way; `sources.json` has the slices. The suite runs on the shipped catalog and also takes the welcome line, the `/` menu row, details, progress, the request form, and every state of the sheet at 680 and 300 px, light and dark (`as-z-*`) |
+| `push-check-sheet`, `push-check-blocked` in the feature gallery (since v0.36) | `test/ui/suites/pushCheck.mjs` (`pc-*`: `pc-01-sheet-pushes-400-dark`, `pc-02-blocked-push-400-dark`), framed the same way; `sources.json` has the slices. The stopped push shows `test/fixtures/push-blocked.txt`, which a unit test keeps equal to what `blockMessage` prints for one invented finding |
 | `readme/agent-smith.png` | Crops of `70-roamer-standing`, `75-roamer-strolling`, `71-roamer-carried` and `72-roamer-falling` |
 | `commands.png`, `excited.png`, `sad.png` in `docs/images/` | UI test screenshots as they are (`04-slash-popup-dark`, `03b-excited-dark`, `03c-sad-dark`) |
 | `moods.png` | `18-moods-buddy` from the UI tests, which is `test/ui/gallery.html`. Take it again until no mood is caught mid-move |

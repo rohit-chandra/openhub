@@ -239,7 +239,7 @@ export class SkillInstaller {
    */
   async fetchSkill(entry: CatalogEntry, signal?: AbortSignal): Promise<ArchiveFile[]> {
     const s = entry.source;
-    if (!s.repo || !s.path || !s.commit || !s.checksum) throw new InstallError(`${entry.name} has no pin in this OpenHub.`, 'archive');
+    if (!s.repo || s.path === undefined || !s.commit || !s.checksum) throw new InstallError(`${entry.name} has no pin in this OpenHub.`, 'archive');
     let gz: Uint8Array;
     try {
       gz = await this.archive(s.repo, s.commit, signal);
@@ -248,7 +248,7 @@ export class SkillInstaller {
     }
     let files: ArchiveFile[];
     try {
-      files = skillFiles(readTarGz(gz), { path: s.path, licenceFiles: s.licenceFiles });
+      files = skillFiles(readTarGz(gz), { path: s.path, licenceFiles: s.licenceFiles, exclude: s.exclude });
     } catch (err) {
       throw new InstallError(`The download of ${s.repo} could not be read: ${err instanceof Error ? err.message : String(err)}`, 'archive');
     }
@@ -296,7 +296,8 @@ export class SkillInstaller {
 
     const item: ManifestSkill = { id: entry.id, kind: 'skill', scope, project: scope === 'project' ? this.env.cwd : undefined, name, folder, commit: entry.source.commit ?? '', checksum: entry.source.checksum ?? installed, claude, installedAt: Date.now() };
     await this.updateManifest((m) => {
-      m.items = m.items.filter((i) => !(i.kind === 'skill' && i.id === entry.id && i.scope === scope && (scope === 'user' || i.project === item.project)));
+      // Also the record of another entry that had this folder (two skills of one name, such as the two `unslop`): this one replaced it.
+      m.items = m.items.filter((i) => !(i.kind === 'skill' && (i.id === entry.id || path.resolve(i.folder) === path.resolve(folder)) && i.scope === scope && (scope === 'user' || i.project === item.project)));
       m.items.push(item);
     });
     return item;

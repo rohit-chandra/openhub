@@ -9,7 +9,11 @@ import type { KeptVar, RemovedVar } from './cleanEnv';
 import type { Logger } from './engine';
 import { attributionMode } from '../shared/gitAttribution';
 import type { AttributionMode } from '../shared/gitAttribution';
-import { ensureHooks, gitHookEnv } from './gitHooks';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { PUSH_CHECK_ENV, ensureHooks, gitHookEnv, pushCheckStatePath } from './gitHooks';
+import type { PushCheckProgram } from './gitHooks';
+import { pushCheckStateText } from './pushCheck';
 
 /** Workspace-scoped storage (VS Code's `workspaceState`), so the allow list is per project and never committed. */
 export interface SafetyStore {
@@ -29,6 +33,11 @@ export interface SafetyHost {
    * are written there (`src/core/gitHooks.ts`). Without it no hook is set.
    */
   storageDir?: string;
+  /**
+   * The program of the secret check before a push (`dist/prePush.js`) and the Node that runs it.
+   * Without it the `pre-push` hook checks nothing.
+   */
+  pushCheck?: PushCheckProgram;
 }
 
 /** What an engine was started without, for the notice at the top of a session. */
@@ -109,16 +118,66 @@ export class Safety {
     return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
   }
 
+  /** `opencodeHub.git.secretCheckBeforePush`: on (the default) checks the commits an agent pushes for secrets first. */
+  secretCheckBeforePush(): boolean {
+    return this.host.config<boolean>('git.secretCheckBeforePush', true) !== false;
+  }
+
   /**
-   * With attribution off, git in this process (and every process it starts) runs OpenHub's hooks,
-   * which remove AI lines from commit messages and then run the repository's own hooks.
+   * Which hooks a process started now gets: `strip` (attribution off: AI lines are removed, and the
+   * push check is there to be switched on and off), `plain` (attribution on, push check on: only the
+   * push check) or `none`. A process keeps what it was started with, so a change of this needs a
+   * restart; a change of the push check alone, while attribution is off, does not.
+   */
+  gitHooksKind(): 'strip' | 'plain' | 'none' {
+    if (!this.host.storageDir) return 'none';
+    if (this.attribution() === 'off') return 'strip';
+    return this.host.pushCheck && this.secretCheckBeforePush() ? 'plain' : 'none';
+  }
+
+  private pushCheckWritten = new Map<string, string>();
+
+  /**
+   * Write what the `pre-push` hook reads when a push happens: whether the check is on, and the
+   * user's own patterns and ignored values of the message check (`opencodeHub.secrets.*`). One
+   * file per workspace folder in OpenHub's storage. Engines get its path in their environment
+   * once; the file is written again when a setting changes, so running engines follow without a
+   * restart. Returns the path, or undefined when there is nowhere to write it.
+   */
+  syncPushCheck(): string | undefined {
+    if (!this.host.storageDir || !this.host.pushCheck) return undefined;
+    const file = pushCheckStatePath(this.host.storageDir, this.host.cwd());
+    const list = (key: string) => {
+      const v = this.host.config<unknown>(key, []);
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    };
+    const text = pushCheckStateText({ check: this.secretCheckBeforePush(), extraPatterns: list('secrets.extraPatterns'), ignore: list('secrets.ignore') });
+    if (this.pushCheckWritten.get(file) === text && fs.existsSync(file)) return file;
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text, { encoding: 'utf8', mode: 0o600 });
+      this.pushCheckWritten.set(file, text);
+    } catch (err) {
+      this.host.log.warn(`Could not write the state of the secret check before a push: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    return file;
+  }
+
+  /**
+   * Git in this process (and every process it starts) runs OpenHub's hooks: with attribution off
+   * they remove AI lines from commit messages; the `pre-push` hook checks an agent's push for
+   * secrets while that setting is on; every hook then runs the repository's own.
    */
   private withGitHooks(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    if (this.attribution() !== 'off' || !this.host.storageDir) return env;
+    const kind = this.gitHooksKind();
+    if (kind === 'none' || !this.host.storageDir) return env;
     try {
-      return gitHookEnv(env, ensureHooks(this.host.storageDir, this.attributionPatterns()));
+      gitHookEnv(env, ensureHooks(this.host.storageDir, this.attributionPatterns(), { strip: kind === 'strip', push: this.host.pushCheck }));
+      const state = this.syncPushCheck();
+      if (state) env[PUSH_CHECK_ENV] = state;
+      return env;
     } catch (err) {
-      this.host.log.warn(`Could not write the git hooks that remove AI co-author lines: ${err instanceof Error ? err.message : String(err)}`);
+      this.host.log.warn(`Could not write OpenHub's git hooks (they remove AI co-author lines and check a push for secrets): ${err instanceof Error ? err.message : String(err)}`);
       return env;
     }
   }
@@ -227,7 +286,7 @@ export class Safety {
 
   guardOptions(directory?: string): GuardOptions {
     const extra = this.host.config<string[]>('commandGuard.extraPatterns', []);
-    return { ...this.paths(directory), extra: Array.isArray(extra) ? extra : [], protectedPatterns: this.activePatterns() };
+    return { ...this.paths(directory), extra: Array.isArray(extra) ? extra : [], protectedPatterns: this.activePatterns(), pushCheck: this.gitHooksKind() !== 'none' && !!this.host.pushCheck && this.secretCheckBeforePush() };
   }
 
   /** Whether a command is dangerous; undefined when it is not or the guard is off. */

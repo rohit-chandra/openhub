@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.36.0 - 2026-12-19
+
+Set up your agents, reorganised: one list of categories, a small set of essentials, 97 more entries, and a secret check before an agent pushes.
+
+- **Start here, Browse all, Installed.** The setup sheet has three tabs and a search box on each. Every skill and MCP server is in exactly one of 11 categories (Token optimization, Security, Code review and PRs, Planning and tracking, Testing and debugging, Architecture and diagrams, Frontend and design, Data and SQL, Cloud and DevOps, Agent building, Documents and writing) and appears once; the "Token saving" group no longer shows twice.
+- **Essentials, recommended for everyone** (ticked; untick what you do not want): ponytail, karpathy-guidelines, grill-me, scan-secrets, security-review, security-and-hardening, code-review, diagnosing-bugs, archify and asd-ste100, about 1.2k tokens in every session. caveman and token-efficiency are no longer ticked for you. Below it, packs you add with one tick: more token optimization, security review, architecture diagrams, Anthropic, OpenAI, Google, Matt Pocock, pstack and Noodle, Databricks, and the role bundles.
+- **170 entries, up from 73**: all 26 of Addy Osmani's Agent Skills, 21 from pstack and 24 from Noodle (Lauren Tan), 20 more from Awesome GitHub Copilot (AI and general software development only), Karpathy Guidelines, ASD-STE100, GitGuardian's hook installer and Google's Cloud Run skill. Each was read and pinned like the rest.
+- **Filter by type and by collection.** A collection (Anthropic Skills, Addy Osmani's Agent Skills, pstack …) lists every skill of that publisher, most installed first, with the install count skills.sh showed on the day the catalog was refreshed.
+- **Recommended** marks the one or two top picks of a category. **Token optimization shows what independent tests found**, not the project's own claim: ponytail lowered cost in two tests; caveman is mixed; Headroom and snip are listed as external tools with their results and a link to their setup steps. OpenHub does not install them.
+- **Similar skills.** Skills that do the same job (three tdd skills, four code reviews) fold under the recommended one. Ticking a second one asks **Swap to this one** or **Keep both**. Two skills that install into the same folder (the two `unslop`) can only be swapped.
+- **What it costs.** The footer adds up the tokens your selection puts into every session, with a meter: Light, OK or Heavy. **Installed** lists what you have, largest first, and says when two installed skills do the same job.
+- **Secret check before an agent pushes** (on by default). When an agent runs `git push` from OpenHub, the commits it would send are checked for tokens, keys and passwords first, and the push is stopped when one is found. The message names the commit, file and line, never the value. Checked on your computer: Betterleaks or gitleaks when installed, else OpenHub's own patterns; nothing is sent anywhere. Your repository's own pre-push hook still runs, and your own pushes are never checked. Turn it off with **Check for secrets before an agent pushes** in *Commits and pull requests*, in the Essentials card, or `opencodeHub.git.secretCheckBeforePush`. It cannot see a push made through the GitHub API or an MCP tool (see the guide).
+- A line with a `gitleaks:allow` or `betterleaks:allow` comment is not reported.
+- Command guard: `git push --no-verify` and other pushes that would skip the check are asked about while it is on.
+- With AI co-author **On**, OpenHub's hooks folder now stays in place for the push check (it removes nothing from commit messages).
+- Fixed: the GitGuardian scan-secrets skill could not be installed, because the files its pin leaves out were not left out at install.
+- The secret card over the message box shows fewer than four characters of a short value.
+
 ## v0.35.0 - 2026-12-19
 
 Dictation that is easy on your laptop, and a choice of how hard it may work. Needs OpenHub Voice 0.2.0, which VS Code updates by itself.

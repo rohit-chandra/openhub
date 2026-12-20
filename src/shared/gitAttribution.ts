@@ -306,6 +306,8 @@ export interface GitAttributionView {
   /** The setting is set for this workspace (not the user's one for every workspace). */
   workspaceScoped: boolean;
   checkPullRequests: boolean;
+  /** `opencodeHub.git.secretCheckBeforePush`: an agent's push is checked for secrets first. */
+  secretCheckBeforePush: boolean;
   /** "Also keep it off when I run Claude Code or Codex in a terminal". */
   outside: boolean;
   /** Lines the hook removed from commits in this workspace's repositories. */
@@ -317,15 +319,16 @@ export interface GitAttributionView {
   notes: GitNote[];
 }
 
-export const GIT_ATTRIBUTION_DEFAULT: GitAttributionView = { mode: 'off', workspaceScoped: false, checkPullRequests: true, outside: false, removed: 0, userPatterns: [], notes: [] };
+export const GIT_ATTRIBUTION_DEFAULT: GitAttributionView = { mode: 'off', workspaceScoped: false, checkPullRequests: true, secretCheckBeforePush: true, outside: false, removed: 0, userPatterns: [], notes: [] };
 
 /** Actions of the sheet and the chat's card. */
 export type GitAction =
   | { kind: 'setMode'; mode: AttributionMode }
   | { kind: 'checkPullRequests'; on: boolean }
+  | { kind: 'secretCheckBeforePush'; on: boolean }
   | { kind: 'outside'; on: boolean }
   | { kind: 'workspaceSettings' }
-  | { kind: 'openSetting'; key: 'git.addAICoAuthor' | 'opencodeHub.git.attributionPatterns' }
+  | { kind: 'openSetting'; key: 'git.addAICoAuthor' | 'opencodeHub.git.attributionPatterns' | 'opencodeHub.git.secretCheckBeforePush' }
   | { kind: 'refresh' }
   | { kind: 'prRemove'; id: string }
   | { kind: 'prKeep'; id: string }

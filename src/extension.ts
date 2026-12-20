@@ -81,7 +81,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
 
   // The clean environment, protected files and the command guard: one instance for the engines and the chat.
   const projectState = folderScopedState(context.globalState, context.workspaceState, cwd);
-  const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd, storageDir: context.globalStorageUri.fsPath });
+  const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd, storageDir: context.globalStorageUri.fsPath, pushCheck: { script: path.join(context.extensionUri.fsPath, 'dist', 'prePush.js') } });
 
   const engineContext: EngineContext = {
     safety,

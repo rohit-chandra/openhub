@@ -131,10 +131,13 @@ export function safeRelative(rel: string): string | undefined {
 /**
  * The files of one folder of the archive. GitHub's and `git archive --prefix`'s archives put
  * everything under one top folder (`repo-<sha>/`), which is dropped first. Only plain files.
+ * An empty folder path means the repository root: a skill whose SKILL.md sits at the top.
  */
 export function folderFiles(entries: TarEntry[], folder: string): ArchiveFile[] {
-  const want = safeRelative(folder);
-  if (!want) throw new Error(`Bad folder path: ${folder}`);
+  const atRoot = folder === '';
+  const want = atRoot ? '' : safeRelative(folder);
+  if (want === undefined) throw new Error(`Bad folder path: ${folder}`);
+  const prefix = atRoot ? '' : `${want}/`;
   const out: ArchiveFile[] = [];
   let total = 0;
   for (const e of entries) {
@@ -143,8 +146,8 @@ export function folderFiles(entries: TarEntry[], folder: string): ArchiveFile[] 
     const slash = name.indexOf('/');
     if (slash < 0) continue;
     const inRepo = name.slice(slash + 1);
-    if (!inRepo.startsWith(`${want}/`)) continue;
-    const rel = safeRelative(inRepo.slice(want.length + 1));
+    if (!inRepo.startsWith(prefix)) continue;
+    const rel = safeRelative(inRepo.slice(prefix.length));
     if (!rel) throw new Error(`The archive has a path that leaves the skill folder: ${inRepo}`);
     total += e.data.length;
     if (total > MAX_FOLDER_BYTES) throw new Error('The skill folder is larger than OpenHub accepts.');
@@ -164,7 +167,7 @@ export const LICENCE_FILE = /^(LICEN[CS]E|COPYING|NOTICE)([.-][\w.-]+)?$/i;
 export function skillFiles(entries: TarEntry[], source: { path: string; licenceFiles?: readonly string[]; exclude?: readonly string[] }): ArchiveFile[] {
   const skip = (source.exclude ?? []).map((x) => safeRelative(x)).filter((x): x is string => !!x);
   const files = folderFiles(entries, source.path).filter((f) => !skip.some((x) => f.path === x || f.path.startsWith(`${x}/`)));
-  if (!files.some((f) => f.path === 'SKILL.md')) throw new Error(`There is no SKILL.md in ${source.path}.`);
+  if (!files.some((f) => f.path === 'SKILL.md')) throw new Error(`There is no SKILL.md in ${source.path || 'the repository root'}.`);
   for (const lic of source.licenceFiles ?? []) {
     const want = safeRelative(lic);
     if (!want) continue;

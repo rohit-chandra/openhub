@@ -15,6 +15,10 @@
 //
 // The catalog workflow (.github/workflows/catalog.yml) runs this weekly and opens a pull request
 // with the changes for a person to review (docs/MAINTAINING.md, "Skills catalog").
+//
+// An entry may name two things by hand that the script keeps: `source.exclude` (paths not installed)
+// and a licence file outside the skill folder and the repository root in `source.licenceFiles`
+// ("pstack/LICENSE"). An empty `source.path` is a skill at the repository root.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
@@ -38,7 +42,7 @@ const summaryFile = arg('--summary');
 mkdirSync(work, { recursive: true });
 
 const catalog = JSON.parse(readFileSync(file, 'utf8'));
-const pinned = catalog.entries.filter((e) => e.kind === 'skill' && !e.install && e.source?.repo && (!only || only.includes(e.id)));
+const pinned = catalog.entries.filter((e) => e.kind === 'skill' && !e.install && e.source?.repo && typeof e.source.path === 'string' && (!only || only.includes(e.id)));
 const byRepo = new Map();
 for (const e of pinned) byRepo.set(e.source.repo, [...(byRepo.get(e.source.repo) ?? []), e]);
 
@@ -52,17 +56,22 @@ for (const [repo, entries] of byRepo) {
   try {
     // Hooks never run on clone; no checkout of the whole tree, only the folders we pin.
     git(work, ['clone', '--quiet', '--depth', '1', '--filter=blob:none', '--no-checkout', `https://github.com/${repo}`, dir]);
-    git(dir, ['sparse-checkout', 'set', '--no-cone', ...entries.map((e) => `/${e.source.path}/`)]);
+    // An empty path is a skill at the repository root: the whole tree.
+    // A licence file that is neither in the skill folder nor at the repository root (cursor/plugins keeps
+    // pstack's in pstack/LICENSE) is named by hand in the entry's licenceFiles, with its folder.
+    const nested = (e) => (e.source.licenceFiles ?? []).filter((f) => f.includes('/') && !f.includes('..'));
+    const nestedAll = [...new Set(entries.flatMap(nested))];
+    git(dir, ['sparse-checkout', 'set', '--no-cone', ...entries.map((e) => (e.source.path ? `/${e.source.path}/` : '/*')), ...nestedAll.map((f) => `/${f}`)]);
     git(dir, ['checkout', '--quiet']);
     const commit = git(dir, ['rev-parse', 'HEAD']).toString().trim();
     const date = git(dir, ['show', '-s', '--format=%cs', 'HEAD']).toString().trim();
     const rootFiles = git(dir, ['ls-tree', '--name-only', 'HEAD']).toString().split('\n').filter(Boolean);
-    const tar = git(dir, ['archive', '--format=tar', `--prefix=${repo.split('/')[1]}-${commit}/`, 'HEAD', '--', ...entries.map((e) => e.source.path), ...rootFiles.filter((f) => LICENCE_FILE.test(f))]);
+    const tar = git(dir, ['archive', '--format=tar', `--prefix=${repo.split('/')[1]}-${commit}/`, 'HEAD', '--', ...entries.map((e) => e.source.path || '.'), ...rootFiles.filter((f) => LICENCE_FILE.test(f)), ...nestedAll]);
     const archive = parseTar(new Uint8Array(tar));
     for (const e of entries) {
       try {
-        const inFolder = archive.some((t) => new RegExp(`^[^/]+/${e.source.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[^/]+$`).test(t.name) && LICENCE_FILE.test(t.name.split('/').pop()));
-        const licenceFiles = inFolder ? undefined : rootFiles.filter((f) => LICENCE_FILE.test(f));
+        const inFolder = archive.some((t) => new RegExp(`^[^/]+/${e.source.path ? `${e.source.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/` : ''}[^/]+$`).test(t.name) && LICENCE_FILE.test(t.name.split('/').pop()));
+        const licenceFiles = inFolder ? undefined : [...rootFiles.filter((f) => LICENCE_FILE.test(f)), ...nested(e)];
         const exclude = e.source.exclude;
         const files = skillFiles(archive, { path: e.source.path, licenceFiles, exclude });
         const checksum = folderChecksum(files);
