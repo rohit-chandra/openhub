@@ -4,8 +4,8 @@ import { MAX_ISSUE_URL, prefilledIssueUrl } from './feedback';
 /**
  * Optional agent setup: skills and MCP servers from OpenHub's own pinned catalog
  * (`src/core/harnessCatalog.json`). Shared by the host (`src/ui/agentSetup.ts`) and the webview
- * (`webview/src/components/AgentSetup.tsx`): the catalog's types, the role bundles, the pills,
- * the token arithmetic and the link that asks for something missing. No Node, no vscode.
+ * (`webview/src/components/AgentSetup.tsx`): the catalog's types, the essentials, packs and role
+ * bundles, the filters of the browse view, the pills, the token arithmetic and its budget and the link that asks for something missing. No Node, no vscode.
  */
 
 export type PublisherType = 'official' | 'maintainer' | 'community';
@@ -167,9 +167,43 @@ export function collectionOf(e: Pick<CatalogEntry, 'collection'>): Collection | 
 
 const CATEGORY_ORDER = Object.keys(CATEGORY_LABELS);
 
-/** The token savers, ticked for everyone (Serena is listed with them, not ticked). */
-export const TOKEN_SAVERS = ['token-efficiency', 'caveman', 'ponytail'];
-export const TOKEN_SAVING_GROUP = [...TOKEN_SAVERS, 'mcp-serena'];
+/** Ticked for everyone, in this order: one top pick per everyday job. An id the catalog does not have (yet) is skipped. */
+export const ESSENTIALS = ['ponytail', 'karpathy-guidelines', 'mp-grill-me', 'gitguardian-scan-secrets', 'sentry-security-review', 'addy-security-and-hardening', 'mp-code-review', 'mp-diagnosing-bugs', 'archify', 'asd-ste100'];
+
+export interface Pack {
+  id: string;
+  label: string;
+  picks: string[];
+  /** Who is behind it, when the label does not say. */
+  by?: string;
+}
+
+/**
+ * The most used pstack skills for the "pstack and Noodle" pack ("PSTACK_PACK" in the catalog builder's notes).
+ * COORDINATOR: extend or change this list when the catalog's pstack picks change.
+ */
+export const PSTACK_PACK = ['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect'];
+
+/** Sets to add on top of the essentials, none ticked. An entry is in one pack at most. */
+export const PACKS: Pack[] = [
+  { id: 'token-optimization', label: 'More token optimization', picks: ['caveman', 'token-efficiency'] },
+  { id: 'security-review', label: 'Security review', picks: ['tob-differential-review', 'gitguardian-install-hooks', 'sentry-gha-security-review'] },
+  { id: 'diagrams', label: 'Architecture diagrams', picks: ['archify-pr', 'mermaid-diagrams'] },
+  { id: 'anthropic', label: 'Anthropic Skills', picks: ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf'] },
+  { id: 'openai', label: 'OpenAI Skills', picks: ['openai-gh-fix-ci', 'openai-gh-address-comments', 'openai-jupyter-notebook'] },
+  { id: 'google', label: 'Google Skills', picks: ['google-bigquery-basics', 'google-cloud-run-basics'] },
+  { id: 'matt-pocock', label: 'Matt Pocock Skills', picks: ['mp-tdd', 'mp-to-spec', 'mp-to-tickets', 'mp-handoff', 'mp-pr'] },
+  { id: 'pstack-noodle', label: 'pstack and Noodle', by: 'Lauren Tan (poteto)', picks: [...PSTACK_PACK, 'noodle-adversarial-review'] },
+  { id: 'databricks', label: 'Databricks', picks: ['databricks-core', 'databricks-data-discovery', 'databricks-dbsql', 'databricks-jobs', 'databricks-mlflow-evaluation', 'mcp-databricks'] },
+];
+
+/** New in this release: a "New" tag on the row and on the collection. Keep it short; clear it with the next release. */
+export const NEW_COLLECTIONS = ['addy-osmani', 'pstack', 'noodle', 'karpathy'];
+export const NEW_ENTRIES = ['asd-ste100', 'tool-snip', 'tool-headroom', 'gitguardian-install-hooks', 'google-cloud-run-basics'];
+
+export function isNewEntry(e: Pick<CatalogEntry, 'id' | 'collection'>): boolean {
+  return NEW_ENTRIES.includes(e.id) || (!!e.collection && NEW_COLLECTIONS.includes(e.collection));
+}
 
 export interface SetupRole {
   id: string;
@@ -210,19 +244,37 @@ export function byCategory(entries: readonly CatalogEntry[]): { id: string; labe
   return [...map.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([id, list]) => ({ id, label: categoryLabel(id), entries: list }));
 }
 
-/** The ids to tick for these roles: the token savers plus each role's picks. */
-export function defaultSelection(roles: readonly string[]): string[] {
-  const out = new Set(TOKEN_SAVERS);
-  for (const r of ROLES) if (roles.includes(r.id)) r.picks.forEach((p) => out.add(p));
-  return [...out];
+/** A tool is set up by the user from its own page: never ticked, never installed by OpenHub. */
+export function selectable(e: Pick<CatalogEntry, 'kind'>): boolean {
+  return e.kind !== 'tool';
 }
 
-/** The selection with what each entry needs added (setup for code-review, archify for archify-pr …). */
+/** These ids as entries, in the same order: what the catalog does not have is skipped, and so are tools. */
+export function entriesOf(ids: readonly string[], catalog: readonly CatalogEntry[]): CatalogEntry[] {
+  const by = new Map(catalog.map((e) => [e.id, e]));
+  return [...new Set(ids)].map((id) => by.get(id)).filter((e): e is CatalogEntry => !!e && selectable(e));
+}
+
+/** The ids to tick at the start: the essentials plus each chosen role's picks. With a catalog, only what it has. */
+export function defaultSelection(roles: readonly string[] = [], catalog?: readonly CatalogEntry[]): string[] {
+  const out = new Set(ESSENTIALS);
+  for (const r of ROLES) if (roles.includes(r.id)) r.picks.forEach((p) => out.add(p));
+  return catalog ? entriesOf([...out], catalog).map((e) => e.id) : [...out];
+}
+
+/** all: every pick is ticked; some: a few; none. Picks the catalog does not have do not count. */
+export function tickState(picks: readonly string[], picked: ReadonlySet<string>, catalog: readonly CatalogEntry[]): 'all' | 'some' | 'none' {
+  const there = entriesOf(picks, catalog);
+  const on = there.filter((e) => picked.has(e.id)).length;
+  return on === 0 ? 'none' : on === there.length ? 'all' : 'some';
+}
+
+/** The selection with what each entry needs added (setup for code-review, archify for archify-pr …). Unknown ids and tools drop out. */
 export function withRequires(ids: readonly string[], catalog: readonly CatalogEntry[]): string[] {
   const by = new Map(catalog.map((e) => [e.id, e]));
   const out: string[] = [];
   const add = (id: string) => {
-    if (out.includes(id) || !by.has(id)) return;
+    if (out.includes(id) || !by.has(id) || by.get(id)?.kind === 'tool') return;
     for (const r of by.get(id)?.requires ?? []) add(r);
     out.push(id);
   };
@@ -244,6 +296,7 @@ export interface SelectionCost {
 export function selectionCost(entries: readonly CatalogEntry[]): SelectionCost {
   const c: SelectionCost = { skills: 0, servers: 0, always: 0, whenUsed: 0, unknownServers: 0 };
   for (const e of entries) {
+    if (e.kind === 'tool') continue;
     if (e.kind === 'mcp') {
       c.servers++;
       if (e.mcp?.tokens) c.always += e.mcp.tokens;
@@ -266,6 +319,7 @@ export function kTokens(n: number): string {
 
 /** The cost line under an entry. */
 export function costLine(e: CatalogEntry): string {
+  if (e.kind === 'tool') return 'set up outside OpenHub';
   if (e.kind === 'mcp') {
     const m = e.mcp;
     if (m?.costNote) return `${m.costNote} every session`;
@@ -273,6 +327,239 @@ export function costLine(e: CatalogEntry): string {
     return 'cost measured when added';
   }
   return `~${SKILL_LISTING_TOKENS} every session · ${kTokens(e.tokens ?? 0)} when used`;
+}
+
+/** What one entry adds to every session: a skill's listing, a server's tool definitions when measured. */
+export function alwaysTokens(e: CatalogEntry | undefined, kind: CatalogEntry['kind'] = 'skill'): number | undefined {
+  const k = e?.kind ?? kind;
+  if (k === 'tool') return 0;
+  if (k === 'mcp') return e?.mcp?.tokens;
+  return SKILL_LISTING_TOKENS;
+}
+
+/** The cost at the right of a row: "~100", "~3.8k"; empty when it is not known yet or there is none. */
+export function rowCost(e: CatalogEntry): string {
+  const n = alwaysTokens(e);
+  return e.kind === 'tool' || n === undefined ? '' : `~${kTokens(n)}`;
+}
+
+/* ------------------------------------------------------------- the budget */
+
+/** Tokens in every session: under this is Light. */
+export const BUDGET_OK = 1000;
+/** From this on it is Heavy. */
+export const BUDGET_HEAVY = 3000;
+/** From this on all four steps of the meter are lit. */
+export const BUDGET_FULL = 6000;
+
+export type BudgetLevel = 'light' | 'ok' | 'heavy';
+export const BUDGET_LABELS: Record<BudgetLevel, string> = { light: 'Light', ok: 'OK', heavy: 'Heavy' };
+
+export function budgetLevel(tokens: number): BudgetLevel {
+  return tokens < BUDGET_OK ? 'light' : tokens < BUDGET_HEAVY ? 'ok' : 'heavy';
+}
+
+/** How many of the meter's four steps are lit: none for nothing, one for Light, two for OK, three or four for Heavy. */
+export function budgetSteps(tokens: number): 0 | 1 | 2 | 3 | 4 {
+  if (tokens <= 0) return 0;
+  return tokens < BUDGET_OK ? 1 : tokens < BUDGET_HEAVY ? 2 : tokens < BUDGET_FULL ? 3 : 4;
+}
+
+/* ------------------------------------------------------- browse and search */
+
+export type TypeFilter = 'all' | 'skill' | 'mcp';
+export const TYPE_LABELS: Record<TypeFilter, string> = { all: 'All', skill: 'Skills', mcp: 'MCP servers' };
+/** The collection filter's value for entries of no collection. */
+export const OTHER_COLLECTION = 'other';
+
+export interface EntryFilter {
+  type?: TypeFilter;
+  /** A `COLLECTIONS` id, `OTHER_COLLECTION`, or nothing for all. */
+  collection?: string;
+  category?: string;
+  query?: string;
+}
+
+/** The label after a row's name: its collection, or its publisher when it is in none. */
+export function collectionLabel(e: Pick<CatalogEntry, 'collection' | 'publisher'>): string {
+  return collectionOf(e)?.label ?? e.publisher;
+}
+
+const words = (q: string | undefined): string[] => (q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+
+/** Every word of the query is in the name, the publisher, the collection, the description or the category. */
+export function matchesQuery(e: CatalogEntry, query: string | undefined): boolean {
+  const w = words(query);
+  if (!w.length) return true;
+  const text = `${e.name} ${e.publisher} ${collectionOf(e)?.label ?? ''} ${e.description} ${categoryLabel(e.category)} ${e.kind === 'mcp' ? 'mcp server' : e.kind}`.toLowerCase();
+  return w.every((x) => text.includes(x));
+}
+
+export function filterEntries(entries: readonly CatalogEntry[], f: EntryFilter): CatalogEntry[] {
+  return entries.filter((e) => {
+    if (f.type && f.type !== 'all' && e.kind !== f.type) return false;
+    if (f.collection === OTHER_COLLECTION ? !!collectionOf(e) : f.collection ? e.collection !== f.collection : false) return false;
+    if (f.category && e.category !== f.category) return false;
+    return matchesQuery(e, f.query);
+  });
+}
+
+/** Search results: a match in the name first, then recommended, otherwise the catalog's order. */
+export function searchEntries(entries: readonly CatalogEntry[], f: EntryFilter): CatalogEntry[] {
+  const w = words(f.query);
+  const rank = (e: CatalogEntry) => (w.some((x) => e.name.toLowerCase().includes(x)) ? 0 : 2) + (e.recommended ? 0 : 1);
+  return filterEntries(entries, { ...f, category: undefined })
+    .map((e, i) => ({ e, i, r: rank(e) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.e);
+}
+
+/** A text cut at what the query matches, to mark the hits. */
+export function highlight(text: string, query: string | undefined): { text: string; hit: boolean }[] {
+  const w = words(query).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!w.length || !text) return [{ text, hit: false }];
+  const out: { text: string; hit: boolean }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(new RegExp(w.join('|'), 'gi'))) {
+    if (!m[0]) continue;
+    if (m.index > last) out.push({ text: text.slice(last, m.index), hit: false });
+    out.push({ text: m[0], hit: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), hit: false });
+  return out;
+}
+
+/** The category list with how many entries each has: the eleven, then any the list does not know. */
+export function categoryCounts(entries: readonly CatalogEntry[]): { id: string; label: string; count: number }[] {
+  const n = new Map<string, number>();
+  for (const e of entries) n.set(e.category, (n.get(e.category) ?? 0) + 1);
+  const ids = [...CATEGORY_ORDER, ...[...n.keys()].filter((c) => !CATEGORY_ORDER.includes(c)).sort()];
+  return ids.map((id) => ({ id, label: categoryLabel(id), count: n.get(id) ?? 0 }));
+}
+
+/** The collection filter: every collection that has entries with its count, and what is in none. */
+export function collectionCounts(entries: readonly CatalogEntry[]): { collections: { collection: Collection; count: number }[]; other: { count: number; publishers: string[] } } {
+  const collections = COLLECTIONS.map((collection) => ({ collection, count: entries.filter((e) => e.collection === collection.id).length })).filter((c) => c.count > 0);
+  const rest = entries.filter((e) => !collectionOf(e));
+  return { collections, other: { count: rest.length, publishers: [...new Set(rest.map((e) => e.publisher))] } };
+}
+
+/** "Cloudflare, Google, AWS and 9 more". */
+export function someNames(names: readonly string[], show = 3): string {
+  if (names.length <= show + 1) return names.join(', ');
+  return `${names.slice(0, show).join(', ')} and ${names.length - show} more`;
+}
+
+/** A category's list: the recommended ones first, otherwise the catalog's order. */
+export function recommendedFirst(entries: readonly CatalogEntry[]): CatalogEntry[] {
+  return [...entries.filter((e) => e.recommended), ...entries.filter((e) => !e.recommended)];
+}
+
+export interface SimilarRow {
+  entry: CatalogEntry;
+  /** Entries of this list that do the same job, folded under it. */
+  similar: CatalogEntry[];
+}
+
+/** A list with entries that do the same job folded under the recommended one of them (or the first). */
+export function similarRows(entries: readonly CatalogEntry[]): SimilarRow[] {
+  const groups = new Map<string, CatalogEntry[]>();
+  for (const e of entries) if (e.similar) groups.set(e.similar, [...(groups.get(e.similar) ?? []), e]);
+  const head = (g: CatalogEntry[]) => g.find((e) => e.recommended) ?? g[0];
+  const rows: SimilarRow[] = [];
+  for (const e of entries) {
+    const g = e.similar ? groups.get(e.similar)! : [e];
+    // The group stands where its first entry stood, led by the recommended one.
+    if (g[0] !== e) continue;
+    const h = head(g);
+    rows.push({ entry: h, similar: g.filter((x) => x !== h) });
+  }
+  return rows;
+}
+
+/** An entry already picked (or installed) that does the same job as this one. */
+export function similarPicked(id: string, picked: Iterable<string>, catalog: readonly CatalogEntry[]): CatalogEntry | undefined {
+  const by = new Map(catalog.map((e) => [e.id, e]));
+  const group = by.get(id)?.similar;
+  if (!group) return undefined;
+  for (const p of picked) if (p !== id && by.get(p)?.similar === group) return by.get(p);
+  return undefined;
+}
+
+/**
+ * Two skills of one similar group with the same name install into the same folder (pstack's and
+ * Noodle's `unslop`): the installer replaces one with the other, so only one of them can be picked.
+ */
+export function sameFolder(a: Pick<CatalogEntry, 'name' | 'similar' | 'kind'>, b: Pick<CatalogEntry, 'name' | 'similar' | 'kind'>): boolean {
+  return !!a.similar && a.similar === b.similar && a.name === b.name && a.kind === 'skill' && b.kind === 'skill';
+}
+
+export type CollectionSort = 'installs' | 'name';
+export const SORT_LABELS: Record<CollectionSort, string> = { installs: 'Most used', name: 'Name' };
+
+/** One collection's entries: most installed first, then by name; or by name alone. */
+export function sortCollection(entries: readonly CatalogEntry[], sort: CollectionSort = 'installs'): CatalogEntry[] {
+  const name = (a: CatalogEntry, b: CatalogEntry) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+  return [...entries].sort((a, b) => (sort === 'installs' ? (b.installs ?? 0) - (a.installs ?? 0) : 0) || name(a, b));
+}
+
+/** The entry that gets "Most used": the most installed one, when installs are known at all. */
+export function mostUsed(entries: readonly CatalogEntry[]): string | undefined {
+  const top = sortCollection(entries)[0];
+  return top?.installs ? top.id : undefined;
+}
+
+/** The one warning a row shows; the rest is in its details. */
+export function warnPill(e: CatalogEntry): Pill | undefined {
+  const all = pills(e);
+  return ['Posts or pushes', 'Has scripts', 'Heavy'].map((l) => all.find((p) => p.label === l)).find((p) => !!p);
+}
+
+/* ---------------------------------------------------------- what is installed */
+
+export interface InstalledCost {
+  item: InstalledItem;
+  /** Tokens it adds to every session; undefined for a server that was not measured. */
+  tokens?: number;
+  /** Another installed entry that does the same job. */
+  sameJobAs?: string;
+}
+
+/** What OpenHub installed, largest cost first (then by name), each with what it adds to every session. */
+export function installedByCost(installed: readonly InstalledItem[], catalog: readonly CatalogEntry[]): InstalledCost[] {
+  const by = new Map(catalog.map((e) => [e.id, e]));
+  const ids = [...new Set(installed.map((i) => i.id))];
+  return installed
+    .map((item) => ({ item, tokens: alwaysTokens(by.get(item.id), item.kind), sameJobAs: similarPicked(item.id, ids, catalog)?.name }))
+    .sort((a, b) => (b.tokens ?? 0) - (a.tokens ?? 0) || a.item.name.localeCompare(b.item.name, 'en', { sensitivity: 'base' }));
+}
+
+export interface InstalledTotal {
+  skills: number;
+  servers: number;
+  /** Skills on this computer that OpenHub did not install: each one's listing loads too. */
+  found: number;
+  tokens: number;
+  unknownServers: number;
+}
+
+/** What loads before the first message: every installed skill's listing, the measured servers, and the skills found elsewhere. */
+export function installedTotal(installed: readonly InstalledItem[], found: readonly FoundSkill[], catalog: readonly CatalogEntry[]): InstalledTotal {
+  const t: InstalledTotal = { skills: 0, servers: 0, found: found.length, tokens: found.length * SKILL_LISTING_TOKENS, unknownServers: 0 };
+  for (const c of installedByCost(installed, catalog)) {
+    if (c.item.kind === 'mcp') {
+      t.servers++;
+      if (c.tokens === undefined) t.unknownServers++;
+    } else t.skills++;
+    t.tokens += c.tokens ?? 0;
+  }
+  return t;
+}
+
+/** "3 skills and 1 MCP server". */
+export function countWords(skills: number, servers: number): string {
+  return [skills ? (skills === 1 ? '1 skill' : `${skills} skills`) : '', servers ? (servers === 1 ? '1 MCP server' : `${servers} MCP servers`) : ''].filter(Boolean).join(' and ') || 'nothing';
 }
 
 export interface Pill {
@@ -286,6 +573,7 @@ export function pills(e: CatalogEntry): Pill[] {
   const f = new Set(e.flags ?? []);
   p.push(e.publisherType === 'official' ? { label: 'Official', tone: 'official', title: `Published by ${e.publisher}` } : e.publisherType === 'maintainer' ? { label: 'Maintainer', title: 'A well-known individual maintainer' } : { label: 'Community', title: 'A community project' });
   if (e.kind === 'mcp') p.push({ label: 'MCP server' });
+  if (e.kind === 'tool') p.push({ label: 'External tool', title: 'A program you set up yourself. OpenHub links to its setup steps and installs nothing.' });
   if (f.has('scripts')) p.push({ label: 'Has scripts', tone: 'warn', title: 'Comes with scripts the agent may run. OpenHub runs nothing on install.' });
   if (f.has('subAgents')) p.push({ label: 'Needs sub-agents', title: 'Works in engines with sub-agents: opencode, Claude Code, Codex' });
   if (f.has('outward')) p.push({ label: 'Posts or pushes', tone: 'warn', title: 'Can post to GitHub or your tracker: comments, issues or pushes' });
@@ -411,6 +699,8 @@ export interface AgentSetupView {
   offer: boolean;
   /** The catalog, sent once the sheet opens. */
   catalog?: CatalogEntry[];
+  /** YYYY-MM-DD: when the catalog's `installs` were read. */
+  installsDate?: string;
   /** The scope the sheet starts with (the default is all projects). */
   scope: SetupScope;
   /** A folder is open, so "This project" can be chosen. */
@@ -421,15 +711,18 @@ export interface AgentSetupView {
   /** Programs a catalog entry needs, found on PATH or not: node, git, python, uv, gh, databricks … */
   tools: Record<string, boolean>;
   run?: SetupRun;
-  /** Which view the sheet opens on, with a nonce so the same one can open again. */
-  open?: { view: 'setup' | 'manage'; nonce: number };
+  /** Which tab the sheet opens on, with a nonce so the same one can open again. */
+  open?: { view: SetupOpenView; nonce: number };
 }
+
+/** setup: Start here; manage: Installed; servers: Browse all, MCP servers only. */
+export type SetupOpenView = 'setup' | 'manage' | 'servers';
 
 export const NO_AGENT_SETUP: AgentSetupView = { offer: false, scope: 'user', hasProject: false, engines: [], installed: [], found: [], tools: {} };
 
 /** Webview → host. */
 export type AgentSetupAction =
-  | { kind: 'open'; view: 'setup' | 'manage' }
+  | { kind: 'open'; view: SetupOpenView }
   | { kind: 'offer'; answer: 'later' | 'never' }
   | { kind: 'install'; ids: string[]; scope: SetupScope; inputs?: Record<string, Record<string, string>>; acceptFindings?: string[] }
   | { kind: 'remove'; id: string; scope: SetupScope }
@@ -437,6 +730,8 @@ export type AgentSetupAction =
   | { kind: 'linkClaude'; folder: string }
   | { kind: 'openFolder'; folder?: string; scope?: SetupScope }
   | { kind: 'readSkill'; id: string }
+  /** Open a tool's page with its setup steps (the host looks the link up in its own catalog). */
+  | { kind: 'setupSteps'; id: string }
   | { kind: 'request'; name: string; link: string; purpose: string; engines: string }
   | { kind: 'runCommand'; id: string }
   | { kind: 'refresh' }

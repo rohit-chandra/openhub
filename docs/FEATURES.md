@@ -1197,9 +1197,9 @@ Every MCP server with its status, its tool count and a toggle each. A server tha
 #### Skills and MCP servers, set up once
 <sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
-An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. Token savers are ticked for everyone, a role pre-ticks a small bundle, and each item shows its publisher, licence and token cost. Missing something? Request it as a GitHub issue.
+An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue.
 
-<img src="images/features/agent-setup.png" alt="Set up your agents: role chips, All my projects or This project, the Safety in OpenHub card, and the Token saving group with token-efficiency, caveman and ponytail ticked">
+<img src="images/features/agent-setup.png" alt="Set up your agents: the Start here tab with the Essentials ticked, the built-in secret check before push, packs to add, and the footer with the selection, its tokens and the meter">
 
 </td>
 <td width="50%" valign="top">
@@ -1207,11 +1207,11 @@ An optional sheet installs skills and MCP servers for every engine at once, from
 #### What each engine sees, and what OpenHub installed
 <sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
-Each skill is checked against its pinned checksum, scanned, and installed once in `~/.agents/skills` (linked for Claude Code). The result says what each engine now sees and what still needs you. **Manage** lists what OpenHub installed, reviewed updates, and the skills it found but never touches.
+Each skill is checked against its pinned checksum, scanned, and installed once in `~/.agents/skills` (linked for Claude Code). The result says what each engine now sees and what still needs you. The **Installed** tab lists what OpenHub installed by cost, reviewed updates, and the skills it found but never touches.
 
 <img src="images/features/agent-setup-result.png" alt="Your agents are set up: 6 skills and 1 MCP server installed, a line per engine, and Serena under Needs you with Run in terminal">
 
-<img src="images/features/agent-setup-manage.png" alt="Skills and MCP servers: caveman with Update · reviewed, ponytail and Context7 with the engines that see them, and two skills found on this computer, one with Link to Claude Code">
+<img src="images/features/agent-setup-manage.png" alt="The Installed tab: tokens before your first message with the meter, what OpenHub installed sorted by cost with Update, Show and Remove, and two skills found on this computer, one with Link to Claude Code">
 
 </td>
 </tr>

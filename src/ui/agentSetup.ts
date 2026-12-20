@@ -8,7 +8,7 @@ import { SkillInstaller, scopeDirs } from '../core/skillInstaller';
 import type { InstallerEnv, ManifestServer } from '../core/skillInstaller';
 import type { KeyValueStore } from '../core/usageLedger';
 import { NO_AGENT_SETUP, catalogRequestUrl, scopeFolder, sourceUrl, withRequires } from '../shared/agentSetup';
-import type { AgentSetupAction, AgentSetupView, CatalogEntry, EngineReach, EngineResult, Finding, InstalledItem, NeedsYou, ProgressRow, SetupRun, SetupScope } from '../shared/agentSetup';
+import type { AgentSetupAction, AgentSetupView, CatalogEntry, EngineReach, EngineResult, Finding, InstalledItem, NeedsYou, ProgressRow, SetupOpenView, SetupRun, SetupScope } from '../shared/agentSetup';
 import { repoSlug } from '../shared/feedback';
 import type { ViewState } from '../shared/protocol';
 import { ENGINE_LABELS } from '../shared/types';
@@ -80,6 +80,12 @@ export class AgentSetup {
     return { ...NO_AGENT_SETUP, hasProject: !!this.c.host.cwd() };
   }
 
+  /** A tool's own page with its setup steps: the link comes from the catalog, never from the message. */
+  private async setupSteps(id: string): Promise<void> {
+    const e = this.entry(id);
+    if (e?.kind === 'tool' && e.setupUrl && /^https:\/\//.test(e.setupUrl)) await this.c.host.openExternal(e.setupUrl);
+  }
+
   dispose(): void {
     this.running?.abort();
   }
@@ -138,6 +144,8 @@ export class AgentSetup {
         return this.openFolder(a.folder, a.scope);
       case 'readSkill':
         return this.readSkill(a.id);
+      case 'setupSteps':
+        return this.setupSteps(a.id);
       case 'request':
         return this.request(a);
       case 'runCommand': {
@@ -154,9 +162,10 @@ export class AgentSetup {
     }
   }
 
-  /** Open the sheet on the setup or the manage view, with the catalog and what is there now. */
-  async open(view: 'setup' | 'manage'): Promise<void> {
-    this.c.set({ catalog: this.entries, open: { view, nonce: Date.now() }, offer: false, hasProject: !!this.c.host.cwd() });
+  /** Open the sheet on Start here, Installed or the MCP servers of Browse all, with the catalog and what is there now. */
+  async open(view: SetupOpenView): Promise<void> {
+    const tab: SetupOpenView = view === 'manage' || view === 'servers' ? view : 'setup';
+    this.c.set({ catalog: this.entries, installsDate: this.system?.catalog ? undefined : CATALOG.installsDate, open: { view: tab, nonce: Date.now() }, offer: false, hasProject: !!this.c.host.cwd() });
     this.c.openSheet();
     await this.refresh();
   }
@@ -244,7 +253,10 @@ export class AgentSetup {
     const inst = this.skills();
     if (!inst) return this.c.notify('error', 'Agent setup is not available in this window: OpenHub has no storage folder here.');
     if (scope === 'project' && !this.c.host.cwd()) return this.c.notify('warn', 'Open a folder first: "This project" installs into its .agents/skills.');
-    const entries = withRequires(ids, this.entries).map((id) => this.entry(id)).filter((e): e is CatalogEntry => !!e);
+    // A tool is set up by the user from its own page: OpenHub installs none, whatever the message asks for.
+    const tools = ids.map((id) => this.entry(id)).filter((e) => e?.kind === 'tool');
+    const entries = withRequires(ids, this.entries).map((id) => this.entry(id)).filter((e): e is CatalogEntry => !!e && e.kind !== 'tool');
+    if (tools.length) this.c.notify('warn', `${tools.map((e) => e!.name).join(', ')}: OpenHub does not install external tools. Open ${tools.length === 1 ? 'its' : 'their'} setup steps instead.`);
     if (!entries.length) return;
     const run: SetupRun = { scope, done: false, rows: entries.map((e) => ({ id: e.id, name: e.name, state: 'waiting', note: 'waiting' })) };
     this.setRun(run);
@@ -423,6 +435,7 @@ export class AgentSetup {
     const item = this.v.installed.find((i) => i.id === id && i.folder);
     if (item?.folder) return this.c.host.openFile(path.join(item.folder, 'SKILL.md'));
     const e = this.entry(id);
+    if (e?.kind === 'tool') return this.setupSteps(id);
     const url = e && (e.kind === 'skill' ? sourceUrl(e) : e.source.repo ? `https://github.com/${e.source.repo}` : undefined);
     if (url) await this.c.host.openExternal(url);
   }
