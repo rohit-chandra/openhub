@@ -22,12 +22,12 @@
   "agent-setup": {
     "screenshot": "as-b-setup-400-dark",
     "from": 0.027,
-    "to": 0.6
+    "to": 0.655
   },
   "agent-setup-manage": {
     "screenshot": "as-h-manage",
-    "from": 0.038,
-    "to": 0.72
+    "from": 0.035,
+    "to": 0.8
   },
   "agent-setup-result": {
     "screenshot": "as-g-result",

@@ -846,6 +846,14 @@
   margin: 8px 0 0 25px;
   border-top: 1px solid var(--oh-border);
 }
+.as-helpers {
+  margin: 0;
+  padding: 7px 0 2px 25px;
+  border-top: 1px solid var(--oh-border);
+  color: var(--oh-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .as-packs-head {
   margin: 14px 0 6px;
 }

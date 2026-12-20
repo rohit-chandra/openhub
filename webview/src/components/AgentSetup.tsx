@@ -633,6 +633,10 @@ export function AgentSetupSheet({ s, onClose }: { s: ViewState; onClose: () => v
     const essentials = entriesOf(ESSENTIALS, catalog);
     const essCost = selectionCost(entriesOf(withRequires(ESSENTIALS, catalog), catalog));
     const essOpen = openCards.has('essentials');
+    // Skills an essential cannot work without are installed with it and counted in the footer: name them here.
+    const helpers = entriesOf(withRequires(ESSENTIALS, catalog), catalog)
+      .filter((e) => !ESSENTIALS.includes(e.id))
+      .map((e) => ({ name: e.name, by: essentials.find((x) => x.requires?.includes(e.id))?.name ?? 'another' }));
     const packCard = (p: { id: string; label: string; picks: string[]; by?: string }) => {
       const items = entriesOf(p.picks, catalog);
       if (!items.length) return null;
@@ -693,6 +697,11 @@ export function AgentSetupSheet({ s, onClose }: { s: ViewState; onClose: () => v
                 </span>
               </button>
               {essentials.map((e) => row(e, { right: 'category', plain: true }))}
+              {helpers.length > 0 && (
+                <p class="as-helpers">
+                  Plus {helpers.length === 1 ? '1 helper' : `${helpers.length} helpers`} these need: {helpers.map((h) => `${h.name} (for ${h.by})`).join(', ')}
+                </p>
+              )}
             </div>
           )}
         </section>

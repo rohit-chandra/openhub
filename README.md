@@ -322,12 +322,12 @@ A new chat shows your recent sessions of this project, from every engine. One cl
 <td valign="top">
 
 #### Skills and MCP servers for every engine, if you want them
-Optional: pick skills and MCP servers from a short catalog the maintainers read and pinned, and one install works in opencode, Claude Code, Codex, Copilot and your own endpoint. Token savers come ticked, a role pre-ticks a small bundle, and every item shows its licence and token cost. Each skill is checked against its pin before anything is written; MCP servers start read-only where they can. Missing something? Request it in one click.
+Optional: pick skills and MCP servers from a short catalog the maintainers read and pinned, and one install works in opencode, Claude Code, Codex, Copilot and your own endpoint. The essentials come ticked, packs and roles add more, and Browse all lists every entry once by category, with a meter for what your selection adds to every session. Each skill is checked against its pin before anything is written; MCP servers start read-only where they can. Missing something? Request it in one click.
 
 </td>
 <td valign="top">
 
-<img src="docs/images/features/agent-setup.png" alt="Set up your agents: role chips, All my projects or This project, the Safety in OpenHub card, and the Token saving group with three skills ticked">
+<img src="docs/images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first">
 
 </td>
 </tr>

@@ -5,49 +5,42 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../../..');
-const shipped = JSON.parse(readFileSync(path.join(root, 'src/core/harnessCatalog.json'), 'utf8')).entries;
-
-// What the catalog builder adds on its own branch, as far as the sheet needs it here: the essentials and
-// pack ids that are still to come, a tool, the evidence tones, installs, similar groups, collections.
-const pin = { commit: 'a'.repeat(40), date: '2026-12-19', checksum: `sha256:${'b'.repeat(64)}`, files: 2, bytes: 4096 };
-const skill = (id, name, collection, category, description, more = {}) => ({ id, kind: 'skill', name, publisher: more.publisher ?? collection, publisherType: 'maintainer', category, collection, description, licence: 'MIT', source: { repo: more.repo ?? 'example/skills', path: `skills/${name}`, ...pin }, tokens: 480, ...more });
-const tool = (id, name, publisher, description, evidence, evidenceTone, setupUrl) => ({ id, kind: 'tool', name, publisher, publisherType: 'community', category: 'token-optimization', description, licence: 'MIT', source: { repo: setupUrl.replace('https://github.com/', '') }, evidence, evidenceTone, setupUrl });
-const over = {
-  ponytail: { recommended: true, evidence: 'Tested: JetBrains 10.3% lower cost, Marmelab lower cost in 4 of 4 tasks', evidenceTone: 'good' },
-  caveman: { evidence: 'Mixed: JetBrains 8.5% fewer output tokens, Marmelab cost went up', evidenceTone: 'mixed' },
-  'token-efficiency': { evidence: 'No independent test yet', evidenceTone: 'none' },
-  'caveman-compress': { evidence: 'Maintainer\u2019s figure only: 33% smaller memory files', evidenceTone: 'none' },
-  'mcp-serena': { evidence: 'One small benchmark: 66% fewer tokens', evidenceTone: 'none' },
-  'mp-tdd': { similar: 'tdd', recommended: true, installs: 5200 },
-  'mp-diagnosing-bugs': { similar: 'debugging', recommended: true, installs: 4100 },
-  'mp-code-review': { similar: 'code-review', recommended: true, installs: 6100 },
-  'mp-grill-me': { installs: 9800 },
-  'sentry-security-review': { recommended: true },
-  'gitguardian-scan-secrets': { recommended: true },
+const catalog = JSON.parse(readFileSync(path.join(root, 'src/core/harnessCatalog.json'), 'utf8')).entries;
+const entry = (id) => catalog.find((e) => e.id === id);
+// What the tests expect is worked out here from the catalog the page is given, apart from the sheet's own code.
+/** The selection with what each entry requires, the way an install sends it. */
+const withRequires = (ids, list = catalog) => {
+  const out = [];
+  const add = (id) => {
+    const e = list.find((x) => x.id === id);
+    if (!e || e.kind === 'tool' || out.includes(id)) return;
+    (e.requires ?? []).forEach(add);
+    out.push(id);
+  };
+  ids.forEach(add);
+  return out;
 };
-const extra = [
-  skill('karpathy-guidelines', 'karpathy-guidelines', 'karpathy', 'planning', 'Think first, keep it simple, change only what the task needs, check the result', { publisher: 'multica-ai', recommended: true }),
-  skill('asd-ste100', 'asd-ste100', undefined, 'documents', 'Rewrites dense text in Simplified Technical English so it cannot be misread', { publisher: 'frazzj' }),
-  skill('addy-security-and-hardening', 'security-and-hardening', 'addy-osmani', 'security', 'OWASP Top 10 prevention, auth, secrets, dependency audit', { publisher: 'Addy Osmani', installs: 2400 }),
-  skill('addy-test-driven-development', 'test-driven-development', 'addy-osmani', 'testing', 'Red-green-refactor loop with the test pyramid', { publisher: 'Addy Osmani', similar: 'tdd', installs: 3900 }),
-  skill('addy-debugging-and-error-recovery', 'debugging-and-error-recovery', 'addy-osmani', 'testing', 'Reproduce, localise, fix and guard against a failure', { publisher: 'Addy Osmani', similar: 'debugging', installs: 3100 }),
-  skill('addy-code-review-and-quality', 'code-review-and-quality', 'addy-osmani', 'code-review', 'Five-axis review with severity labels, before merging', { publisher: 'Addy Osmani', similar: 'code-review', installs: 4400 }),
-  skill('pstack-unslop', 'unslop', 'pstack', 'documents', 'Strips AI writing patterns from prose, comments and commit messages', { publisher: 'Lauren Tan (poteto)', similar: 'unslop', installs: 2100 }),
-  skill('pstack-blast-radius', 'blast-radius', 'pstack', 'code-review', 'Lists what a change can break before it is made', { publisher: 'Lauren Tan (poteto)', installs: 1500 }),
-  skill('pstack-how', 'how', 'pstack', 'planning', 'Explains how a part of the codebase works, with the files to read', { publisher: 'Lauren Tan (poteto)', installs: 1300 }),
-  skill('pstack-tdd', 'tdd', 'pstack', 'testing', 'Only when you ask for TDD or a regression test', { publisher: 'Lauren Tan (poteto)', similar: 'tdd', installs: 640 }),
-  skill('noodle-adversarial-review', 'adversarial-review', 'noodle', 'code-review', 'A second model challenges the work: Claude asks Codex, Codex asks Claude', { publisher: 'Lauren Tan (poteto)', installs: 1680 }),
-  skill('noodle-unslop', 'unslop', 'noodle', 'documents', 'Removes AI writing patterns from docs and READMEs', { publisher: 'Lauren Tan (poteto)', similar: 'unslop', installs: 1129 }),
-  skill('noodle-ts-best-practices', 'ts-best-practices', 'noodle', 'frontend', 'Type-safe TypeScript patterns for writing and review', { publisher: 'Lauren Tan (poteto)', installs: 419 }),
-  skill('noodle-debugging', 'debugging', 'noodle', 'testing', 'Root-cause debugging method for any failure', { publisher: 'Lauren Tan (poteto)', similar: 'debugging', installs: 368 }),
-  skill('noodle-commit', 'commit', 'noodle', 'code-review', 'Writes conventional commit messages', { publisher: 'Lauren Tan (poteto)', installs: 365, flags: ['outward'] }),
-  skill('noodle-ast-grep', 'ast-grep', 'noodle', 'testing', 'Searches code by structure, not text', { publisher: 'Lauren Tan (poteto)' }),
-  skill('gitguardian-install-hooks', 'install-hooks', 'gitguardian', 'security', 'Adds ggshield as a pre-commit and pre-push hook', { publisher: 'GitGuardian', flags: ['scripts'] }),
-  skill('google-cloud-run-basics', 'cloud-run-basics', 'google', 'cloud', 'Deploys and debugs a service on Cloud Run', { publisher: 'Google' }),
-  tool('tool-snip', 'snip', 'edouard-claude', 'Filters shell output through a hook before the agent sees it', 'No independent test. Same approach as RTK: 7.6% higher cost at JetBrains', 'mixed', 'https://github.com/edouard-claude/snip'),
-  tool('tool-headroom', 'Headroom', 'Headroom Labs', 'Local proxy that compresses tool output and history', 'Tested: no saving at ServiceNow, 32% higher cost in one mode at Marmelab', 'bad', 'https://github.com/headroomlabs-ai/headroom'),
-];
-const catalog = [...shipped.filter((e) => !extra.some((x) => x.id === e.id)).map((e) => ({ ...e, ...over[e.id] })), ...extra];
+const kTokens = (n) => (n < 1000 ? String(n) : `${(Math.round(n / 100) / 10).toFixed(1).replace(/\.0$/, '')}k`);
+/** "12 selected~1.2k tokens in every session": every skill counts 100, a measured server its tools. */
+const selected = (ids) => {
+  const all = withRequires(ids).map(entry);
+  return `${all.length} selected~${kTokens(all.reduce((n, e) => n + (e.kind === 'mcp' ? (e.mcp.tokens ?? 0) : 100), 0))} tokens in every session`;
+};
+const recommendedFirst = (list) => [...list.filter((e) => e.recommended), ...list.filter((e) => !e.recommended)];
+/** A category as Browse all shows it: each similar group under its recommended (or first) entry. */
+const folded = (category, list = catalog) => {
+  const entries = recommendedFirst(list.filter((e) => e.category === category));
+  const rows = [];
+  for (const e of entries) {
+    const group = e.similar ? entries.filter((x) => x.similar === e.similar) : [e];
+    if (group[0] !== e) continue;
+    const head = group.find((x) => x.recommended) ?? group[0];
+    rows.push({ head: head.id, similar: group.filter((x) => x !== head).map((x) => x.id), group: e.similar });
+  }
+  return rows;
+};
+const byInstalls = (list) => [...list].sort((a, b) => (b.installs ?? 0) - (a.installs ?? 0) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id));
+const CATEGORY = { 'token-optimization': 'Token optimization', security: 'Security', 'code-review': 'Code review and PRs', planning: 'Planning and tracking', testing: 'Testing and debugging', diagrams: 'Architecture and diagrams', frontend: 'Frontend and design', data: 'Data and SQL', cloud: 'Cloud and DevOps', 'agent-building': 'Agent building', documents: 'Documents and writing' };
 const ESSENTIALS = ['ponytail', 'karpathy-guidelines', 'mp-grill-me', 'gitguardian-scan-secrets', 'sentry-security-review', 'addy-security-and-hardening', 'mp-code-review', 'mp-diagnosing-bugs', 'archify', 'asd-ste100'];
 
 export default async function ({ test, open, sleep, slashMenu, assert, fixtures }) {
@@ -166,7 +159,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       // The essentials are ticked for everyone, in the contract's order; caveman and token-efficiency are not any more.
       assert.deepEqual(await ticked(t, '[data-pack="essentials"]'), ESSENTIALS);
       assert.deepEqual(await ticked(t), ESSENTIALS);
-      assert.match(await t.text('[data-pack="essentials"] .as-pack-open'), /^EssentialsRecommended for everyoneOne top pick per everyday job: 10 skills across 7 categories, ~1\.2k tokens in every session$/);
+      assert.match(await t.text('[data-pack="essentials"] .as-pack-open'), new RegExp(`^EssentialsRecommended for everyoneOne top pick per everyday job: 10 skills across ${new Set(ESSENTIALS.map((id) => entry(id).category)).size} categories, ~1\\.2k tokens in every session$`));
       assert.equal(await t.page.$eval('[data-pack="essentials"] > .as-pack-head > .as-box', (b) => b.getAttribute('aria-checked')), 'true');
       // Each one with its category at the right.
       assert.equal(await t.text('.as-item[data-entry="ponytail"] .as-cat'), 'Token optimization');
@@ -179,11 +172,17 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       assert.equal(await t.text('[data-pack="token-optimization"] .as-pack-names'), 'caveman, token-efficiency');
       assert.equal(await t.text('[data-pack="token-optimization"] .as-pack-meta'), '2 skills · ~200 tokens');
       assert.equal(await t.text('[data-pack="databricks"] .as-pack-meta'), '5 skills and 1 MCP server · ~500 tokens');
-      assert.equal(await t.text('[data-pack="pstack-noodle"] .as-pack-meta'), 'Lauren Tan (poteto) · 4 skills · ~400 tokens');
+      // A pack says how many skills it has itself and what those add: 100 tokens each.
+      const pstack = (await t.text('[data-pack="pstack-noodle"] .as-pack-names')).split(', ');
+      assert.ok(pstack.length >= 2 && pstack.includes('unslop') && pstack.at(-1) === 'adversarial-review', `pstack and Noodle: ${pstack}`);
+      assert.equal(await t.text('[data-pack="pstack-noodle"] .as-pack-meta'), `Lauren Tan (poteto) · ${pstack.length} skills · ~${pstack.length * 100} tokens`);
+      // What the essentials need besides is named, so the count in the footer is no surprise.
+      assert.equal(await t.text('[data-pack="essentials"] .as-helpers'), 'Plus 2 helpers these need: grilling (for grill-me), setup-matt-pocock-skills (for code-review)');
       // Two columns of packs, one when the panel is narrow.
       const cols = await t.page.$$eval('.as-packs > .as-pack', (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
       assert.equal(cols, width >= 460 ? 2 : 1);
       // The footer: what is selected (with what those skills need), its cost in every session, the meter.
+      assert.equal(withRequires(ESSENTIALS).length, 12);
       assert.equal(await footer(t), '12 selected~1.2k tokens in every sessionOK');
       assert.deepEqual(await t.page.$eval('.as-footer .as-meter', (m) => [m.className, m.querySelectorAll('i.lit').length, m.querySelectorAll('i').length, m.getAttribute('aria-label')]), ['as-meter ok', 2, 4, 'OK: about 1.2k tokens in every session']);
       assert.deepEqual(await t.page.$$eval('.as-footer .as-actions > button, .as-footer .as-dd-btn', (els) => els.map((b) => b.textContent)), ['Install selected', 'Skip', 'Read every SKILL.md first', 'Install forAll my projects']);
@@ -195,6 +194,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
         await clickText(t, '.as-footer button', 'Install selected');
         const [install] = (await actions(t)).filter((a) => a.kind === 'install');
         assert.deepEqual(install.ids, ['ponytail', 'karpathy-guidelines', 'mp-grilling', 'mp-grill-me', 'gitguardian-scan-secrets', 'sentry-security-review', 'addy-security-and-hardening', 'mp-setup', 'mp-code-review', 'mp-diagnosing-bugs', 'archify', 'asd-ste100']);
+        assert.deepEqual(install.ids, withRequires(ESSENTIALS));
         assert.equal(install.scope, 'user');
       }
       assert.deepEqual(t.consoleErrors, []);
@@ -253,11 +253,15 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
   await test('agent setup: a pack ticks and unticks all its skills, opens to show them, and skips what the catalog does not have', async () => {
     const t = await open('dark', 680, 1300);
     // Without the skills that are still to come: the essentials and packs show what there is, and nothing breaks.
-    await openSheet(t, base({ catalog: shipped }));
+    // A catalog without some of the skills the essentials and packs name: they show what there is, and nothing breaks.
+    const less = catalog.filter((e) => !['pstack', 'noodle', 'karpathy'].includes(e.collection) && !['google-cloud-run-basics', 'gitguardian-install-hooks', 'asd-ste100'].includes(e.id));
+    await openSheet(t, base({ catalog: less }));
     await t.page.waitForSelector('.as-item[data-entry]');
-    assert.deepEqual(await ticked(t), ESSENTIALS.filter((id) => shipped.some((e) => e.id === id)));
+    assert.deepEqual(await ticked(t), ESSENTIALS.filter((id) => id !== 'karpathy-guidelines' && id !== 'asd-ste100'));
+    assert.match(await t.text('[data-pack="essentials"] .as-pack-open'), /One top pick per everyday job: 8 skills across /);
     assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => e.dataset.pack)), ['token-optimization', 'security-review', 'diagrams', 'anthropic', 'openai', 'google', 'matt-pocock', 'databricks', 'roles']);
     assert.equal(await t.text('[data-pack="google"] .as-pack-names'), 'bigquery-basics');
+    assert.equal(await t.text('[data-pack="google"] .as-pack-meta'), '1 skill · ~100 tokens');
     assert.equal(await t.text('[data-pack="security-review"] .as-pack-names'), 'differential-review, gha-security-review');
     await t.host({ type: 'patch', patch: { agentSetup: base().agentSetup } });
     await t.page.waitForSelector('[data-pack="pstack-noodle"]');
@@ -267,10 +271,12 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     const packBox = '[data-pack="anthropic"] > .as-pack-head > .as-box';
     await t.page.click(packBox);
     assert.equal(await t.page.$eval(packBox, (b) => b.getAttribute('aria-checked')), 'true');
-    assert.match(await footer(t), /^16 selected~1\.6k tokens in every sessionOK$/);
+    const anthropic = ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf'];
+    assert.equal(await footer(t), `${selected([...ESSENTIALS, ...anthropic])}OK`);
+    assert.match(await footer(t), /^16 selected~1\.6k /);
     // Open it: the four, each ticked, each with its category at the right.
     await t.page.click('[data-pack="anthropic"] .as-pack-open');
-    assert.deepEqual(await ticked(t, '[data-pack="anthropic"]'), ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf']);
+    assert.deepEqual(await ticked(t, '[data-pack="anthropic"]'), anthropic);
     assert.equal(await t.text('[data-pack="anthropic"] .as-item[data-entry="anthropic-pdf"] .as-cat'), 'Documents and writing');
     await t.shot('as-n-pack-open');
     // Untick one inside: the pack's box is mixed; a click on it ticks all again, the next unticks all.
@@ -286,6 +292,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.deepEqual(await t.page.$$eval('[data-pack="roles"] [data-role] .as-item-name', (els) => els.map((e) => e.textContent)), ['Software developer', 'AI engineer', 'ML engineer', 'Data engineer', 'Data analyst', 'Lead or reviewer', 'Manager', 'Security-minded']);
     await t.page.click('[data-role="lead"] > .as-box');
     assert.equal(await t.page.$eval('[data-role="lead"] > .as-box', (b) => b.getAttribute('aria-checked')), 'true');
+    // Two of the four picks for a lead are essentials already; the other two are added.
+    assert.match(await footer(t), new RegExp(`^${selected([...ESSENTIALS, 'mp-to-tickets', 'mermaid-diagrams'])}`));
     assert.match(await footer(t), /^14 selected/);
     await t.shot('as-o-by-role');
     await t.page.click('[data-role="lead"] > .as-box');
@@ -317,9 +325,14 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.equal(await t.page.$('[data-dd="category"] .as-dd-btn').then((b) => b.isVisible()), false);
     // Token optimization: what independent tests found, coloured by how it went; tools have no tick box.
     await t.page.click('.as-rail [data-category="token-optimization"]');
-    assert.equal(await t.text('.as-main .as-list-head'), 'Token optimization 7tokens in every session');
+    const savers = recommendedFirst(catalog.filter((e) => e.category === 'token-optimization'));
+    assert.equal(await t.text('.as-main .as-list-head'), `Token optimization ${savers.length}tokens in every session`);
     assert.equal(await t.text('.as-evidence-head'), "Each one shows what independent tests found, not the project's own claim.");
-    assert.deepEqual(await t.page.$$eval('.as-main .as-item[data-entry]', (els) => els.map((e) => [e.dataset.entry, e.querySelector('.as-evidence')?.className.replace('as-evidence ', '') ?? ''])), [['ponytail', 'good'], ['caveman', 'mixed'], ['caveman-compress', 'none'], ['token-efficiency', 'none'], ['mcp-serena', 'none'], ['tool-snip', 'mixed'], ['tool-headroom', 'bad']]);
+    assert.deepEqual(await t.page.$$eval('.as-main .as-item[data-entry]', (els) => els.map((e) => [e.dataset.entry, e.querySelector('.as-evidence')?.className.replace('as-evidence ', '') ?? ''])), savers.map((e) => [e.id, e.evidenceTone]));
+    // The recommended one leads, and the catalog has an entry of every tone to show.
+    assert.equal(savers[0].id, 'ponytail');
+    assert.deepEqual(['ponytail', 'caveman', 'token-efficiency', 'tool-headroom'].map((id) => entry(id).evidenceTone), ['good', 'mixed', 'none', 'bad']);
+    assert.equal(await t.text('.as-item[data-entry="tool-headroom"] .as-evidence'), entry('tool-headroom').evidence);
     const tones = await t.page.$$eval('.as-main .as-evidence', (els) => Object.fromEntries(els.map((e) => [e.className.replace('as-evidence ', ''), getComputedStyle(e).color])));
     assert.equal(new Set(Object.values(tones)).size, 4, 'four tones, four colours');
     assert.equal(await t.text('.as-item[data-entry="ponytail"] .as-line'), 'ponytailDietrichGebertRecommended~100');
@@ -341,8 +354,14 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.match(await footer(t), /^12 selected/);
     // A row: at most New, Recommended and one warning; the rest is in the details.
     await t.page.click('.as-rail [data-category="security"]');
-    assert.equal(await t.text('.as-item[data-entry="gitguardian-install-hooks"] .as-line'), 'install-hooksGitGuardian Agent SkillsNewHas scripts~100');
-    assert.equal(await t.text('.as-item[data-entry="addy-security-and-hardening"] .as-line'), 'security-and-hardeningAddy Osmani\u2019s Agent SkillsNew~100');
+    assert.equal(await t.text('.as-item[data-entry="gitguardian-install-hooks"] .as-line'), 'install-hooksGitGuardian Agent SkillsNew~100');
+    assert.equal(await t.text('.as-item[data-entry="addy-security-and-hardening"] .as-line'), 'security-and-hardeningAddy Osmani\u2019s Agent SkillsNewRecommended~100');
+    // Of several warnings only one is on the row: a skill that posts and has scripts says that it posts.
+    const loud = catalog.find((e) => e.flags?.includes('outward') && e.flags.includes('scripts')) ?? catalog.find((e) => e.flags?.includes('scripts') && e.flags.includes('heavy'));
+    await t.page.click(`.as-rail [data-category="${loud.category}"]`);
+    await t.page.$$eval('.as-similar', (els) => els.forEach((b) => b.getAttribute('aria-expanded') === 'false' && b.click()));
+    assert.deepEqual(await t.page.$$eval(`.as-item[data-entry="${loud.id}"] .as-line .as-pill`, (els) => els.map((e) => e.textContent)), [loud.flags.includes('outward') ? 'Posts or pushes' : 'Has scripts']);
+    await t.page.click('.as-rail [data-category="security"]');
     assert.equal(await t.page.$('.as-main .as-meta'), null);
     await t.shot('as-d-browse-security');
     // Type: MCP servers only, and the counts follow.
@@ -360,9 +379,11 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.waitForSelector('[data-dd="collection"] .as-dd-pop');
     const options = await t.page.$$eval('[data-dd="collection"] [role="option"]', (els) => els.map((b) => [b.querySelector('.as-dd-name').textContent, b.querySelector('.as-dd-hint').textContent]));
     assert.deepEqual(options[0], ['All', String(catalog.length)]);
-    assert.deepEqual(options[1], ['Anthropic Skills', 'anthropics/skills · 8']);
-    assert.ok(options.some((o) => o[0] === 'pstackNew' && o[1] === 'cursor/plugins · 4'));
-    assert.ok(options.some((o) => o[0] === 'Noodle skillsNew' && o[1] === 'poteto/noodle · 6'));
+    const inCollection = (id) => catalog.filter((e) => e.collection === id).length;
+    assert.deepEqual(options[1], ['Anthropic Skills', `anthropics/skills · ${inCollection('anthropic')}`]);
+    assert.ok(options.some((o) => o[0] === 'pstackNew' && o[1] === `cursor/plugins · ${inCollection('pstack')}`));
+    assert.ok(options.some((o) => o[0] === 'Noodle skillsNew' && o[1] === `poteto/noodle · ${inCollection('noodle')}`));
+    assert.ok(options.some((o) => o[0] === 'Matt Pocock Skills'), 'a collection that is not new has no tag');
     assert.match(options.at(-1).join('|'), /^Other publishers\|.* and \d+ more · \d+$/);
     assert.equal(options.slice(1).reduce((n, o) => n + Number(o[1].split(' · ').at(-1)), 0), catalog.length);
     await fits(t, 'the collection list');
@@ -394,17 +415,16 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.equal(await t.page.$('.as-rail'), null);
     assert.equal(await t.text('.as-collection .as-line'), 'Noodle skillsLauren Tan (poteto) · MIT · poteto/noodleOpen on GitHub');
     assert.match(await t.text('.as-collection .as-sub'), /most installed first\. Noodle itself is an agent orchestrator you install separately; a few skills only work with it\.$/);
-    assert.equal(await t.text('.as-main .as-list-head'), '6 skillsSortMost usedinstalls');
-    assert.deepEqual(await t.page.$$eval('.as-main .as-item[data-entry]', (els) => els.map((e) => [e.dataset.entry, e.querySelector('.as-installs').textContent, e.querySelector('.as-cat').textContent])), [
-      ['noodle-adversarial-review', '1,680', 'Code review and PRs'],
-      ['noodle-unslop', '1,129', 'Documents and writing'],
-      ['noodle-ts-best-practices', '419', 'Frontend and design'],
-      ['noodle-debugging', '368', 'Testing and debugging'],
-      ['noodle-commit', '365', 'Code review and PRs'],
-      ['noodle-ast-grep', '', 'Testing and debugging'],
-    ]);
+    const noodle = byInstalls(catalog.filter((e) => e.collection === 'noodle'));
+    assert.equal(await t.text('.as-main .as-list-head'), `${noodle.length} skillsSortMost usedinstalls`);
+    // Most installed first, ties and those without a count by name; the count and the category at the right.
+    assert.deepEqual(await t.page.$$eval('.as-main .as-item[data-entry]', (els) => els.map((e) => [e.dataset.entry, e.querySelector('.as-installs').textContent, e.querySelector('.as-cat').textContent])), noodle.map((e) => [e.id, e.installs ? e.installs.toLocaleString('en-US') : '', CATEGORY[e.category]]));
+    assert.ok(noodle[0].installs > noodle.at(-1).installs, 'the collection has install counts to sort by');
+    assert.equal(noodle[0].id, 'noodle-adversarial-review');
+    assert.equal(await t.text('.as-item[data-entry="noodle-adversarial-review"] .as-installs'), '1,900');
     assert.deepEqual(await t.page.$$eval('.as-main .as-item .as-rec', (els) => els.map((e) => [e.closest('.as-item').dataset.entry, e.textContent])), [['noodle-adversarial-review', 'Most used']]);
-    assert.equal(await t.text('.as-item[data-entry="noodle-commit"] .as-pill'), 'Posts or pushes');
+    // The header names the collection, so the rows do not repeat it.
+    assert.equal(await t.page.$('.as-main .as-item[data-entry] .as-pub'), null);
     assert.equal(await t.page.$eval('.as-main .as-col', (el) => el.title), 'Installs counted by skills.sh on 2026-12-19');
     await fits(t, 'one collection');
     await t.shot('as-r-collection');
@@ -413,13 +433,19 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.deepEqual(await t.posted('openExternal'), [{ type: 'openExternal', url: 'https://github.com/poteto/noodle' }]);
     // By name: no "Most used" then.
     await choose(t, 'sort', 'Name');
-    assert.deepEqual(await shown(t), ['noodle-adversarial-review', 'noodle-ast-grep', 'noodle-commit', 'noodle-debugging', 'noodle-ts-best-practices', 'noodle-unslop']);
-    assert.equal(await t.page.$('.as-main .as-item .as-rec'), null);
+    const names = await t.page.$$eval('.as-main .as-item[data-entry] .as-name-btn', (els) => els.map((e) => e.textContent));
+    assert.equal(names.length, noodle.length);
+    assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
+    assert.notDeepEqual(await shown(t), noodle.map((e) => e.id));
+    // Its recommended entries carry that tag again instead.
+    assert.deepEqual(await t.page.$$eval('.as-main .as-item .as-rec', (els) => els.map((e) => [e.closest('.as-item').dataset.entry, e.textContent])), noodle.filter((e) => e.recommended).sort((a, b) => a.name.localeCompare(b.name)).map((e) => [e.id, 'Recommended']));
     // A collection without install counts has no "Most used" either.
-    await choose(t, 'collection', 'Anthropic Skills');
+    const plain = catalog.filter((e) => e.collection === 'databricks');
+    assert.ok(plain.length > 0 && plain.every((e) => !e.installs));
+    await choose(t, 'collection', 'Databricks Agent Skills');
     await choose(t, 'sort', 'Most used');
-    assert.equal(await t.page.$('.as-main .as-item .as-rec'), null);
-    assert.equal((await shown(t)).length, 8);
+    assert.deepEqual(await t.page.$$eval('.as-main .as-item .as-rec', (els) => els.map((e) => e.textContent).filter((x) => x === 'Most used')), []);
+    assert.deepEqual(await shown(t), byInstalls(plain).map((e) => e.id));
     // Back to all collections: the rail is there again.
     await choose(t, 'collection', 'All collections');
     assert.ok(await t.page.$('.as-rail'));
@@ -443,7 +469,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.ok(inName[0] && inName.lastIndexOf(true) < inName.indexOf(false), 'matches in the name come before matches in the description');
     assert.ok(catalog.find((e) => e.id === found[0]).recommended);
     assert.equal(await t.text('.as-item[data-entry="mp-code-review"] .as-line'), 'code-reviewMatt Pocock SkillsRecommendedCode review and PRs');
-    assert.deepEqual(await t.page.$$eval('.as-item[data-entry="addy-code-review-and-quality"] mark', (els) => els.map((m) => m.textContent)), ['review', 'review']);
+    assert.deepEqual(await t.page.$$eval('.as-item[data-entry="addy-code-review-and-quality"] .as-name-btn mark', (els) => els.map((m) => m.textContent)), ['review']);
+    assert.ok((await t.page.$$('.as-main .as-sub mark')).length > 0, 'a match in a description is marked too');
     assert.equal(await t.text('.as-item[data-entry="noodle-adversarial-review"] .as-cat'), 'Code review and PRs');
     assert.equal(await t.text('.as-main .as-request'), 'Not here? Request a skill');
     assert.match(await footer(t), /^12 selected/);
@@ -461,6 +488,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     // A tick from the results counts like any other.
     await t.page.click(box('noodle-adversarial-review'));
     assert.match(await footer(t), /^13 selected/);
+    assert.equal(withRequires([...ESSENTIALS, 'noodle-adversarial-review']).length, 13);
     // Nothing found: say so, and offer the request form.
     await search(t, 'kubernetes-zzz');
     assert.equal(await t.text('.as-main .as-list-head'), '0 results');
@@ -488,11 +516,17 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.waitForSelector('.as-item[data-entry]');
     await tab(t, 'browse');
     await t.page.click('.as-rail [data-category="testing"]');
-    // The recommended one leads; the others are one click away.
-    assert.deepEqual(await shown(t), ['mp-tdd', 'mp-diagnosing-bugs', 'playwright-cli', 'tob-property-based-testing', 'mcp-playwright', 'mcp-chrome-devtools', 'mcp-sentry', 'noodle-ast-grep']);
-    assert.deepEqual(await t.page.$$eval('.as-similar', (els) => els.map((b) => [b.dataset.similar, b.textContent, b.getAttribute('aria-expanded')])), [['tdd', '2 similar skills', 'false'], ['debugging', '2 similar skills', 'false']]);
+    // The recommended one of a group leads; the others are one click away. Each entry is there once.
+    const rows = folded('testing');
+    assert.deepEqual(await shown(t), rows.map((r) => r.head));
+    const groups = rows.filter((r) => r.similar.length);
+    assert.deepEqual(await t.page.$$eval('.as-similar', (els) => els.map((b) => [b.dataset.similar, b.textContent, b.getAttribute('aria-expanded')])), groups.map((r) => [r.group, r.similar.length === 1 ? '1 similar skill' : `${r.similar.length} similar skills`, 'false']));
+    assert.deepEqual(rows.find((r) => r.group === 'tdd'), { head: 'mp-tdd', similar: ['addy-test-driven-development'], group: 'tdd' });
+    assert.deepEqual(rows.find((r) => r.group === 'debugging'), { head: 'mp-diagnosing-bugs', similar: ['addy-debugging-and-error-recovery', 'noodle-debugging'], group: 'debugging' });
+    assert.equal(rows.reduce((n, r) => n + 1 + r.similar.length, 0), catalog.filter((e) => e.category === 'testing').length);
     await t.page.click('.as-similar[data-similar="tdd"]');
-    assert.deepEqual((await shown(t)).slice(0, 3), ['mp-tdd', 'addy-test-driven-development', 'pstack-tdd']);
+    assert.deepEqual((await shown(t)).slice(0, 2), ['mp-tdd', 'addy-test-driven-development']);
+    assert.ok(await t.page.$eval('.as-item[data-entry="addy-test-driven-development"]', (el) => el.classList.contains('nested')));
     // One of a group: no note.
     await t.page.click(box('mp-tdd'));
     assert.equal(await t.page.$('.as-note'), null);
@@ -506,19 +540,23 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     // Swap: the first one is unticked, this one stays.
     await clickText(t, '.as-note .btn', 'Swap to this one');
     assert.equal(await t.page.$('.as-note'), null);
-    assert.deepEqual((await ticked(t)).filter((id) => id.includes('tdd') || id.includes('test-driven')), ['addy-test-driven-development']);
+    const tdd = async () => (await ticked(t)).filter((id) => entry(id).similar === 'tdd');
+    assert.deepEqual(await tdd(), ['addy-test-driven-development']);
     assert.match(await footer(t), /^13 selected/);
-    // Keep both: both stay ticked and the note goes.
-    await t.page.click(box('pstack-tdd'));
-    assert.match(await t.text('.as-note'), /^Same job as test-driven-development from Addy Osmani\u2019s Agent Skills, which you already picked\./);
+    // Tick the first again: the note is now on that row. Keep both: both stay ticked and the note goes.
+    await t.page.click(box('mp-tdd'));
+    assert.match(await t.text('.as-item[data-entry="mp-tdd"] .as-note'), /^Same job as test-driven-development from Addy Osmani\u2019s Agent Skills, which you already picked\..*Swap to this oneKeep both$/);
     await clickText(t, '.as-note .btn', 'Keep both');
     assert.equal(await t.page.$('.as-note'), null);
-    assert.deepEqual((await ticked(t)).filter((id) => id.includes('tdd') || id.includes('test-driven')), ['addy-test-driven-development', 'pstack-tdd']);
+    assert.deepEqual(await tdd(), ['mp-tdd', 'addy-test-driven-development']);
+    assert.match(await footer(t), /^14 selected/);
     // Unticking the one that was asked about takes its note with it.
     await t.page.click(box('mp-tdd'));
-    assert.match(await t.text('.as-item[data-entry="mp-tdd"] .as-note'), /Both install into the folder tdd, so only one of the two can be installed\.Swap to this oneCancel$/);
+    await t.page.click(box('mp-tdd'));
+    assert.ok(await t.page.$('.as-item[data-entry="mp-tdd"] .as-note'));
     await t.page.click(box('mp-tdd'));
     assert.equal(await t.page.$('.as-note'), null);
+    assert.deepEqual(await tdd(), ['addy-test-driven-development']);
     // From the search results: diagnosing-bugs is an essential, so a second debugging skill asks too.
     await search(t, 'debugging');
     await t.page.click(box('noodle-debugging'));
@@ -527,22 +565,21 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     // A folded group opens by itself while one of its folded skills is ticked.
     await search(t, '');
     assert.equal(await t.page.$eval('.as-similar[data-similar="debugging"]', (b) => b.getAttribute('aria-expanded')), 'true');
-    assert.ok(await t.page.$(box('noodle-debugging')));
-    // From a pack: Matt Pocock's pack has tdd, and pstack's tdd is ticked already. The pack opens to show the note.
-    // Both are named tdd and would install into one folder, so the choice is to swap or to cancel.
+    assert.equal(await t.page.$eval(box('noodle-debugging'), (b) => b.getAttribute('aria-checked')), 'true');
+    // From a pack: Matt Pocock's pack has tdd, and Addy's is ticked already. The pack opens to show the note.
     await tab(t, 'start');
     assert.equal(await t.page.$('[data-pack="matt-pocock"] .as-pack-items'), null);
     await t.page.click('[data-pack="matt-pocock"] > .as-pack-head > .as-box');
-    assert.equal(await t.text('[data-pack="matt-pocock"] .as-item[data-entry="mp-tdd"] .as-note'), 'Same job as tdd from pstack, which you already picked. Both install into the folder tdd, so only one of the two can be installed.Swap to this oneCancel');
+    assert.match(await t.text('[data-pack="matt-pocock"] .as-item[data-entry="mp-tdd"] .as-note'), /^Same job as test-driven-development from Addy Osmani\u2019s Agent Skills, which you already picked\. Both would load in every session/);
+    assert.equal((await t.page.$$('[data-pack="matt-pocock"] .as-note')).length, 1);
     await t.page.$eval('[data-pack="matt-pocock"] .as-note', (el) => el.scrollIntoView({ block: 'center' }));
     await t.shot('as-u-similar-from-pack');
     await clickText(t, '[data-pack="matt-pocock"] .as-note .btn', 'Swap to this one');
-    const now = await t.page.evaluate(() => [...document.querySelectorAll('[data-pack="matt-pocock"] .as-item[data-entry]')].filter((e) => e.querySelector('.as-box.on')).map((e) => e.dataset.entry));
-    assert.deepEqual(now, ['mp-tdd', 'mp-to-spec', 'mp-to-tickets', 'mp-handoff', 'mp-pr']);
+    assert.deepEqual(await ticked(t, '[data-pack="matt-pocock"]'), ['mp-tdd', 'mp-to-spec', 'mp-to-tickets', 'mp-handoff', 'mp-pr']);
     await tab(t, 'browse');
-    assert.equal(await t.page.$eval(box('pstack-tdd'), (b) => b.getAttribute('aria-checked')), 'false');
-    assert.equal(await t.page.$eval(box('addy-test-driven-development'), (b) => b.getAttribute('aria-checked')), 'true');
+    assert.equal(await t.page.$eval(box('addy-test-driven-development'), (b) => b.getAttribute('aria-checked')), 'false');
     // Two skills of one group with the same name install into one folder: swap or cancel, never both.
+    assert.deepEqual([entry('pstack-unslop'), entry('noodle-unslop')].map((e) => [e.name, e.similar]), [['unslop', 'plain-writing'], ['unslop', 'plain-writing']]);
     await search(t, 'unslop');
     await t.page.click(box('noodle-unslop'));
     assert.equal(await t.page.$('.as-note'), null);
@@ -561,7 +598,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.click('[data-pack="pstack-noodle"] .as-item[data-entry="pstack-unslop"] > .as-box');
     await clickText(t, `${note} .btn`, 'Swap to this one');
     await search(t, 'unslop');
-    assert.deepEqual(await ticked(t, '.as-main'), ['pstack-unslop']);
+    assert.deepEqual((await ticked(t, '.as-main')).filter((id) => entry(id).name === 'unslop'), ['pstack-unslop']);
+    assert.ok(!(await t.page.$eval('.as-footer .btn.primary', (b) => b.disabled)));
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });
@@ -575,6 +613,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     // Fewer than 1k: Light, one step.
     for (const id of ['karpathy-guidelines', 'asd-ste100', 'archify']) await t.page.click(box(id));
     assert.equal(await footer(t), '9 selected~900 tokens in every sessionLight');
+    assert.equal(withRequires(ESSENTIALS.filter((id) => !['karpathy-guidelines', 'asd-ste100', 'archify'].includes(id))).length, 9);
     assert.deepEqual(await meter(), ['Light', 1, 'light']);
     // A measured MCP server takes it past 3k: Heavy, three steps, in the warning colour.
     await tab(t, 'browse');
@@ -605,7 +644,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       await fits(t, 'browse all');
       await t.page.click('[data-dd="category"] .as-dd-btn');
       await t.page.waitForSelector('[data-dd="category"] .as-dd-pop');
-      assert.equal((await t.page.$$('[data-dd="category"] [role="option"]')).length, 12);
+      assert.deepEqual(await t.page.$$eval('[data-dd="category"] [role="option"]', (els) => els.map((b) => b.textContent)), [`All${catalog.length}`, ...Object.entries(CATEGORY).map(([id, label]) => `${label}${catalog.filter((e) => e.category === id).length}`)]);
       await fits(t, 'the category list');
       await choose(t, 'category', 'Security');
       assert.equal(await t.text('[data-dd="category"] .as-dd-btn'), 'CategorySecurity');
@@ -627,7 +666,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       await choose(t, 'category', 'Testing and debugging');
       await t.page.click('.as-similar[data-similar="tdd"]');
       await t.page.click(box('mp-tdd'));
-      await t.page.click(box('pstack-tdd'));
+      await t.page.click(box('addy-test-driven-development'));
       await t.page.waitForSelector('.as-note');
       await fits(t, 'the similar note');
       await t.shot(`as-w-narrow-similar-${theme}`);
@@ -721,7 +760,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await clickText(t, '.as-footer button', 'Read every SKILL.md first');
     await t.page.waitForSelector('.sheet-back');
     assert.equal(await t.text('.sheet-head h2'), 'Read before you install');
-    assert.equal((await t.page.$$('.as-main .as-item')).length, 13);
+    assert.equal((await t.page.$$('.as-main .as-item')).length, withRequires([...ESSENTIALS, 'mcp-supabase']).length);
+    assert.deepEqual(await t.page.$$eval('.as-main .as-item .as-item-name', (els) => els.map((e) => e.textContent)), withRequires([...ESSENTIALS, 'mcp-supabase']).map((id) => entry(id).name));
     await sleep(300);
     await t.shot('as-x-read-first');
     await clickText(t, '.as-main .btn', 'Read SKILL.md');
@@ -754,7 +794,9 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     const t = await open('dark', 400, 1250);
     await openSheet(t, base());
     await t.page.waitForSelector('.as-item[data-entry]');
+    // It is folded under the recommended security review in Browse all; the search finds it directly.
     await tab(t, 'browse');
+    await search(t, 'security-audit');
     await clickText(t, '.as-name-btn', 'security-audit');
     await t.page.waitForSelector('.as-dl');
     await sleep(400);
@@ -865,7 +907,14 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     // Nothing that was deferred: no usage counts, no "Only when asked".
     assert.doesNotMatch(await t.text('.as-main'), /sessions|Only when asked|last 30 days/);
     await fits(t, 'installed');
+    await t.shot('as-h-installed-680');
+    // The picture in the feature gallery (docs/images/features/agent-setup-manage.png) is the side bar's width.
+    await t.page.setViewport({ width: 400, height: 1100, deviceScaleFactor: 2 });
+    await sleep(550);
+    await fits(t, 'installed at 400');
     await t.shot('as-h-manage');
+    await t.page.setViewport({ width: 680, height: 990, deviceScaleFactor: 2 });
+    await sleep(100);
     await t.clearPosted();
     await clickText(t, '[data-found="frontend-design"] .btn', 'Link to Claude Code');
     await clickText(t, '[data-found="my-release-notes"] .btn', 'Show');
@@ -924,38 +973,52 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.close();
   });
 
-  for (const theme of ['dark', 'light']) {
-    await test(`agent setup: pictures of every state in a wide view, ${theme}`, async () => {
-      const t = await open(theme, 680, 990);
+  // The whole catalog as a user sees it, wide and narrow, in both themes: nothing may run out of its box.
+  for (const [theme, width] of [['dark', 680], ['light', 680], ['dark', 300], ['light', 300]]) {
+    await test(`agent setup: every state with the whole catalog at ${width} px, ${theme}`, async () => {
+      const t = await open(theme, width, 990);
+      const name = (what) => `as-z-${what}-${width}-${theme}`;
+      const category = async (id) => (width >= 560 ? t.page.click(`.as-rail [data-category="${id}"]`) : choose(t, 'category', id === 'all' ? 'All' : CATEGORY[id]));
       await openSheet(t, base({ hasProject: true, installsDate: '2026-12-19' }));
       await t.page.waitForSelector('.as-item[data-entry]');
+      await fits(t, 'start here');
+      await t.shot(name('start'));
       await tab(t, 'browse');
-      await t.page.click('.as-rail [data-category="token-optimization"]');
-      await fits(t, 'token optimization');
-      await t.shot(`as-z-browse-token-optimization-${theme}`);
-      await t.page.click('.as-rail [data-category="all"]');
       await fits(t, 'all');
-      await t.shot(`as-z-browse-all-${theme}`);
-      await t.page.click('[data-dd="collection"] .as-dd-btn');
-      await t.page.waitForSelector('[data-dd="collection"] .as-dd-pop');
-      await t.shot(`as-z-collections-${theme}`);
-      await t.page.keyboard.press('Escape');
-      await choose(t, 'collection', 'Noodle skills');
-      await t.shot(`as-z-collection-${theme}`);
+      await t.shot(name('browse-all'));
+      await category('token-optimization');
+      await fits(t, 'token optimization');
+      await t.shot(name('token-optimization'));
+      await category('planning');
+      assert.equal(await t.text('.as-main .as-list-head b'), 'Planning and tracking');
+      assert.deepEqual(await shown(t), folded('planning').map((r) => r.head));
+      await t.page.$$eval('.as-similar', (els) => els.forEach((b) => b.click()));
+      assert.equal((await shown(t)).length, catalog.filter((e) => e.category === 'planning').length);
+      await fits(t, 'planning');
+      await t.page.$$eval('.as-similar', (els) => els.forEach((b) => b.click()));
+      await t.shot(name('planning'));
+      await choose(t, 'collection', 'Addy Osmani\u2019s Agent Skills');
+      const addy = byInstalls(catalog.filter((e) => e.collection === 'addy-osmani'));
+      assert.deepEqual(await shown(t), addy.map((e) => e.id));
+      assert.equal(await t.text(`.as-item[data-entry="${addy[0].id}"] .as-rec`), 'Most used');
+      await fits(t, 'the Addy Osmani collection');
+      await t.shot(name('collection-addy'));
       await choose(t, 'collection', 'All collections');
-      await t.page.click('.as-rail [data-category="testing"]');
+      await category('testing');
       await t.page.click('.as-similar[data-similar="tdd"]');
       await t.page.click(box('mp-tdd'));
       await t.page.click(box('addy-test-driven-development'));
       await t.page.waitForSelector('.as-note');
-      await t.shot(`as-z-similar-${theme}`);
+      await fits(t, 'the similar note');
+      await t.shot(name('similar'));
       await search(t, 'review');
       await fits(t, 'search');
-      await t.shot(`as-z-search-${theme}`);
+      await t.shot(name('search'));
       await t.host({ type: 'patch', patch: { agentSetup: { ...base({ installed, found }).agentSetup, open: undefined } } });
       await tab(t, 'installed');
       await t.page.waitForSelector('[data-installed]');
-      await t.shot(`as-z-installed-${theme}`);
+      await fits(t, 'installed');
+      await t.shot(name('installed'));
       assert.deepEqual(t.consoleErrors, []);
       await t.page.close();
     });

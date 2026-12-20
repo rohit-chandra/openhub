@@ -59,7 +59,7 @@ A skill whose SKILL.md is at the top of its repository has `"path": ""` (asd-ste
 1. Read the diff on GitHub (the compare link). SKILL.md and every script: anything that runs commands, reaches the network, posts or pushes, or reads files outside the project needs a note in the entry (`note`, and `flags`: `scripts`, `outward`, `subAgents`, `manual`, `heavy`).
 2. Check the licence has not changed (the licence file in the folder or the repository root).
 3. Read the flagged lines in the pull request. They are usually examples in reference files; they are pinned as reviewed (`source.findings`), and an install that finds more holds the skill back.
-4. Merge. Users see **Update · reviewed** in *Manage* once a release ships the new pin.
+4. Merge. Users see **Update · reviewed** on the *Installed* tab once a release ships the new pin.
 
 To re-pin by hand: `npm run catalog:pin -- --only id,id`.
 
@@ -87,7 +87,7 @@ The README is also the Marketplace page, so its pictures are what people see bef
 | `changes-card`, `changes-undo-all` in the feature gallery (since v0.30) | `test/ui/suites/changes.mjs` (`c-*`: `c-03-partly-kept-dark`, `c-05-undo-confirm-dark`), framed the same way; `sources.json` has the slices. `85-changes-card` and `86-changes-undo-all` from `run.mjs` no longer feed a picture |
 | The v0.31 cells of the feature gallery (`dictation-recording`, `dictation-addon`, `dictation-model`, `dictation-settings`) | `test/ui/suites/dictation.mjs` (`d-*`: `d-06-recording-loud`, `d-02-offer-card-400`, `d-03-model-card`, `d-09-settings-local`), framed the same way; `sources.json` has the slices. The suite also takes the states the gallery does not show (downloading, stopped by itself, microphone denied, your own key, narrow, light theme, reduce motion) |
 | `ai-coauthor-sheet`, `ai-coauthor-pr-card` in the feature gallery | `test/ui/suites/gitAttribution.mjs` (`ga-*`: `ga-02-sheet-400-dark`, `ga-04-chat-card-400-dark`; every board also at 300 px and in the light theme), framed the same way; `sources.json` has the slices |
-| `agent-setup`, `agent-setup-result`, `agent-setup-manage` in the feature gallery | `test/ui/suites/agentSetup.mjs` (`as-*`: `as-b-setup-400-dark`, `as-g-result`, `as-h-manage`), framed the same way; `sources.json` has the slices. The suite also takes the welcome line, the `/` menu row, details, progress, the request form and 300 px light and dark |
+| `agent-setup`, `agent-setup-result`, `agent-setup-manage` in the feature gallery | `test/ui/suites/agentSetup.mjs` (`as-*`: `as-b-setup-400-dark`, `as-g-result`, `as-h-manage`), framed the same way; `sources.json` has the slices. The suite runs on the shipped catalog and also takes the welcome line, the `/` menu row, details, progress, the request form, and every state of the sheet at 680 and 300 px, light and dark (`as-z-*`) |
 | `readme/agent-smith.png` | Crops of `70-roamer-standing`, `75-roamer-strolling`, `71-roamer-carried` and `72-roamer-falling` |
 | `commands.png`, `excited.png`, `sad.png` in `docs/images/` | UI test screenshots as they are (`04-slash-popup-dark`, `03b-excited-dark`, `03c-sad-dark`) |
 | `moods.png` | `18-moods-buddy` from the UI tests, which is `test/ui/gallery.html`. Take it again until no mood is caught mid-move |

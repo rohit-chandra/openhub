@@ -1199,7 +1199,7 @@ Every MCP server with its status, its tool count and a toggle each. A server tha
 
 An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue.
 
-<img src="images/features/agent-setup.png" alt="Set up your agents: the Start here tab with the Essentials ticked, the built-in secret check before push, packs to add, and the footer with the selection, its tokens and the meter">
+<img src="images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all 170 and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first and each skill's category at the right">
 
 </td>
 <td width="50%" valign="top">
@@ -1211,7 +1211,7 @@ Each skill is checked against its pinned checksum, scanned, and installed once i
 
 <img src="images/features/agent-setup-result.png" alt="Your agents are set up: 6 skills and 1 MCP server installed, a line per engine, and Serena under Needs you with Run in terminal">
 
-<img src="images/features/agent-setup-manage.png" alt="The Installed tab: tokens before your first message with the meter, what OpenHub installed sorted by cost with Update, Show and Remove, and two skills found on this computer, one with Link to Claude Code">
+<img src="images/features/agent-setup-manage.png" alt="The Installed tab: about 5.3k tokens before your first message with the meter on Heavy, then what OpenHub installed sorted by cost with Update, Show and Remove, and two skills that say they do the same job">
 
 </td>
 </tr>
