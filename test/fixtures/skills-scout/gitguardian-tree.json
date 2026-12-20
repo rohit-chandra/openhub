@@ -1,0 +1,1280 @@
+{
+"$comment": "GitHub \"Get a tree\" answer (recursive) for GitGuardian/agent-skills at commit e318d1591721a36a9144b7826e23330e6fccd7eb, built from a local clone with git ls-tree -r -t -l. The url field of each entry is left out.",
+"sha": "fb57a92888620658ebc2cacca8670dde8df2dee9",
+"tree": [
+{
+"path": ".agents",
+"mode": "040000",
+"type": "tree",
+"sha": "61e944e7bed8f4f4887c8086910a5765988876d3"
+},
+{
+"path": ".agents/plugins",
+"mode": "040000",
+"type": "tree",
+"sha": "3d02e435fa9724e73f7766863587a6aa51bfe3af"
+},
+{
+"path": ".agents/plugins/marketplace.json",
+"mode": "100644",
+"type": "blob",
+"sha": "3bd23ad5128852d0ecb3d4c78e153a81dac81ff9",
+"size": 415
+},
+{
+"path": ".claude-plugin",
+"mode": "040000",
+"type": "tree",
+"sha": "8a2896395144ee5864fcb46aaf159f4fd1fac555"
+},
+{
+"path": ".claude-plugin/marketplace.json",
+"mode": "100644",
+"type": "blob",
+"sha": "126ef97c314c8884fc442cba09b6e19978221987",
+"size": 1241
+},
+{
+"path": ".claude-plugin/plugin.json",
+"mode": "100644",
+"type": "blob",
+"sha": "bac1b5e078d6a019ea8bc537a01e459aaf0b22d6",
+"size": 730
+},
+{
+"path": ".codex-mcp.json",
+"mode": "100644",
+"type": "blob",
+"sha": "a149f62e646f4e477f278ad416e3e19a8a2a08e1",
+"size": 101
+},
+{
+"path": ".codex-plugin",
+"mode": "040000",
+"type": "tree",
+"sha": "bb7efe32f097c38692b0999d9e4bee5b0cde7f04"
+},
+{
+"path": ".codex-plugin/plugin.json",
+"mode": "100644",
+"type": "blob",
+"sha": "8e60e35b4d70b4a9e10f9a37ec58f15dd456c7ea",
+"size": 1398
+},
+{
+"path": ".cursor-plugin",
+"mode": "040000",
+"type": "tree",
+"sha": "ca3838166a7b9824c0251fa6b12274bb5abdb797"
+},
+{
+"path": ".cursor-plugin/marketplace.json",
+"mode": "100644",
+"type": "blob",
+"sha": "38b734cef7ad5c5421369fc36a42626f4b1106a9",
+"size": 1167
+},
+{
+"path": ".cursor-plugin/plugin.json",
+"mode": "100644",
+"type": "blob",
+"sha": "bac1b5e078d6a019ea8bc537a01e459aaf0b22d6",
+"size": 730
+},
+{
+"path": ".github",
+"mode": "040000",
+"type": "tree",
+"sha": "41fc8aa6120b1dc74d03a76ca51f403c3061274c"
+},
+{
+"path": ".github/CODEOWNERS",
+"mode": "100644",
+"type": "blob",
+"sha": "1db3df9b8ad19fb71b1f40e4fcb5bd80ebfdd0c8",
+"size": 337
+},
+{
+"path": ".github/ISSUE_TEMPLATE",
+"mode": "040000",
+"type": "tree",
+"sha": "c8acaa3636a492f28927cf72e30c68db8553ae27"
+},
+{
+"path": ".github/ISSUE_TEMPLATE/bug_report.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "e3a3f657f212b195779703e062a2c368173f3f24",
+"size": 2389
+},
+{
+"path": ".github/ISSUE_TEMPLATE/config.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "0086358db1eb971c0cfa8739c27518bbc18a5ff4",
+"size": 27
+},
+{
+"path": ".github/ISSUE_TEMPLATE/feature_request.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "0c5bbde7dc3d8f23cd48b2f8bb40f9b82487b707",
+"size": 1054
+},
+{
+"path": ".github/dependabot.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "e898523e27168dbd9f98986bb241434346c85931",
+"size": 2058
+},
+{
+"path": ".github/workflows",
+"mode": "040000",
+"type": "tree",
+"sha": "9db3fa07d84bdf2d22851598a318e9b8a7fe7b05"
+},
+{
+"path": ".github/workflows/ggshield.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "365c78d059e9a65966af2ff339ac6172ee5875cb",
+"size": 991
+},
+{
+"path": ".github/workflows/release.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "9cd9a61f726ce8856fd712a05dd54d5fc34c7448",
+"size": 4687
+},
+{
+"path": ".github/workflows/sanity.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "a3179cfba62715febbbd4e0b097c56a8d7232486",
+"size": 596
+},
+{
+"path": ".github/workflows/validate.yml",
+"mode": "100644",
+"type": "blob",
+"sha": "03f0c8526ef43fea8a8520c8fb2031338e2cfa80",
+"size": 7877
+},
+{
+"path": ".gitignore",
+"mode": "100644",
+"type": "blob",
+"sha": "5c5674455888387565c50f6aeef97f57142842ec",
+"size": 236
+},
+{
+"path": ".mcp.json",
+"mode": "100644",
+"type": "blob",
+"sha": "f721eb748685d5b4ab9b22ed293663e8c141de10",
+"size": 122
+},
+{
+"path": ".node-version",
+"mode": "100644",
+"type": "blob",
+"sha": "2bd5a0a98a36cc08ada88b804d3be047e6aa5b8a",
+"size": 3
+},
+{
+"path": ".release-please-manifest.json",
+"mode": "100644",
+"type": "blob",
+"sha": "7d9b009db2626c96316716aab7d5547277979aa7",
+"size": 20
+},
+{
+"path": "AGENTS.md",
+"mode": "100644",
+"type": "blob",
+"sha": "3168ded5a86b83bc5595a28cb63fb9caee22e766",
+"size": 21527
+},
+{
+"path": "CHANGELOG.md",
+"mode": "100644",
+"type": "blob",
+"sha": "81437433a9e45c4d51d68e40b3901d11785f0a2b",
+"size": 13072
+},
+{
+"path": "CLAUDE.md",
+"mode": "120000",
+"type": "blob",
+"sha": "47dc3e3d863cfb5727b87d785d09abf9743c0a72",
+"size": 9
+},
+{
+"path": "LICENSE",
+"mode": "100644",
+"type": "blob",
+"sha": "a9716084cf9ad67c09c61e421585ef903f86b732",
+"size": 1071
+},
+{
+"path": "README.md",
+"mode": "100644",
+"type": "blob",
+"sha": "30c953b18329c9fa0804d52c408dd8bd1bbde493",
+"size": 15846
+},
+{
+"path": "SECURITY.md",
+"mode": "100644",
+"type": "blob",
+"sha": "3fca1d5a141ad1cc6db78cae6325a9fc016c45ee",
+"size": 802
+},
+{
+"path": "assets",
+"mode": "040000",
+"type": "tree",
+"sha": "80fb8adf889f4b2f0e511439f91396a169414c8e"
+},
+{
+"path": "assets/agent-skills-readme-visual.svg",
+"mode": "100644",
+"type": "blob",
+"sha": "962971b70b93b9e26f139fe35832c91c4cbc3154",
+"size": 20095
+},
+{
+"path": "assets/logo.png",
+"mode": "100644",
+"type": "blob",
+"sha": "d904fb49418c95ba350213874db8c2668db5de79",
+"size": 26536
+},
+{
+"path": "docs",
+"mode": "040000",
+"type": "tree",
+"sha": "d59270e9ef3e79a4db8d339e6a2396edb900fe9b"
+},
+{
+"path": "docs/maintainers",
+"mode": "040000",
+"type": "tree",
+"sha": "c1203a623543ae0a91e26d14016e55aa5c7e1e7e"
+},
+{
+"path": "docs/maintainers/contributing.md",
+"mode": "100644",
+"type": "blob",
+"sha": "0c64d0818dfc4d15950ba10bc5e2cf1f378f52b1",
+"size": 4165
+},
+{
+"path": "docs/maintainers/distribution.md",
+"mode": "100644",
+"type": "blob",
+"sha": "ee88ebf7c880e31e01cd41ca05c40dbd278247a1",
+"size": 17378
+},
+{
+"path": "docs/maintainers/evals.md",
+"mode": "100644",
+"type": "blob",
+"sha": "052922504e47aac5b4f24a3b500366984e5ca663",
+"size": 6176
+},
+{
+"path": "docs/maintainers/releasing.md",
+"mode": "100644",
+"type": "blob",
+"sha": "84f2c1d96964d4a1ed2c8afd798e758dc3d67f4c",
+"size": 10728
+},
+{
+"path": "kiro",
+"mode": "040000",
+"type": "tree",
+"sha": "90e667fda8042d20ad6f6ee982efb558dd124b51"
+},
+{
+"path": "kiro/mcp.json",
+"mode": "100644",
+"type": "blob",
+"sha": "8c7430c537cc6589152282e2bafbab8f5917bc0f",
+"size": 194
+},
+{
+"path": "kiro/plugin.json",
+"mode": "100644",
+"type": "blob",
+"sha": "b3c72cf17c91a0630de0ee5ac83d2a089638a064",
+"size": 1025
+},
+{
+"path": "kiro/skills",
+"mode": "040000",
+"type": "tree",
+"sha": "9331d19dafa6fa4ae9f3ede60be33963d05173cb"
+},
+{
+"path": "kiro/skills/check-hmsl",
+"mode": "040000",
+"type": "tree",
+"sha": "771fc69e67c7e75a00089c378d308c16699d2488"
+},
+{
+"path": "kiro/skills/check-hmsl/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "d2377cb7b6b8c9f6019deb515e01b8de927843b4",
+"size": 18207
+},
+{
+"path": "kiro/skills/check-hmsl/references",
+"mode": "040000",
+"type": "tree",
+"sha": "39025b03fa5449ef1eee2bd5a5d6cb572e7df5f7"
+},
+{
+"path": "kiro/skills/check-hmsl/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "b523808120fa242da0a06aba448c1c6a72dd7002",
+"size": 12748
+},
+{
+"path": "kiro/skills/check-hmsl/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "kiro/skills/create-honeytokens",
+"mode": "040000",
+"type": "tree",
+"sha": "7d419047a4dfc43f2a58ab96193e0ba140968404"
+},
+{
+"path": "kiro/skills/create-honeytokens/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "5304fdf041e03ef2923f96ee915d0363ecd8ab7b",
+"size": 11500
+},
+{
+"path": "kiro/skills/create-honeytokens/references",
+"mode": "040000",
+"type": "tree",
+"sha": "90064fa0b8183857eef02b5c3bb3c5e4cdcc54c8"
+},
+{
+"path": "kiro/skills/create-honeytokens/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "b523808120fa242da0a06aba448c1c6a72dd7002",
+"size": 12748
+},
+{
+"path": "kiro/skills/create-honeytokens/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "kiro/skills/create-honeytokens/references/planting-strategy.md",
+"mode": "100644",
+"type": "blob",
+"sha": "da1bae80877e37ca52632bfa1ce5633329e43f84",
+"size": 14540
+},
+{
+"path": "kiro/skills/install-hooks",
+"mode": "040000",
+"type": "tree",
+"sha": "a2fa4c4dc57b21879e280f8c1d18bf339033fa82"
+},
+{
+"path": "kiro/skills/install-hooks/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "9ee27e1b345deedd464ccd6436fcfd232fc180ee",
+"size": 11814
+},
+{
+"path": "kiro/skills/install-hooks/references",
+"mode": "040000",
+"type": "tree",
+"sha": "39025b03fa5449ef1eee2bd5a5d6cb572e7df5f7"
+},
+{
+"path": "kiro/skills/install-hooks/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "b523808120fa242da0a06aba448c1c6a72dd7002",
+"size": 12748
+},
+{
+"path": "kiro/skills/install-hooks/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "kiro/skills/scan-machine",
+"mode": "040000",
+"type": "tree",
+"sha": "3e17f14642f01c8704bca0a637d791c12a1c87c3"
+},
+{
+"path": "kiro/skills/scan-machine/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "08cae5dae1076f87be76f8ee405f89b22eedf032",
+"size": 19119
+},
+{
+"path": "kiro/skills/scan-machine/references",
+"mode": "040000",
+"type": "tree",
+"sha": "58590e627a11ca1d11b43b3008c7235544129342"
+},
+{
+"path": "kiro/skills/scan-machine/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "kiro/skills/scan-secrets",
+"mode": "040000",
+"type": "tree",
+"sha": "5dd66b358822168d7348fd814406a6fa64892ab4"
+},
+{
+"path": "kiro/skills/scan-secrets/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "d49605d22e1b69d97f530438b23ff05a192ce44a",
+"size": 17631
+},
+{
+"path": "kiro/skills/scan-secrets/references",
+"mode": "040000",
+"type": "tree",
+"sha": "2ce7140182a7646f176f8ccdce57669c13dec9e4"
+},
+{
+"path": "kiro/skills/scan-secrets/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "b523808120fa242da0a06aba448c1c6a72dd7002",
+"size": 12748
+},
+{
+"path": "kiro/skills/scan-secrets/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "kiro/skills/scan-secrets/references/interpreting-results.md",
+"mode": "100644",
+"type": "blob",
+"sha": "58e5da7009dd173d4dc0800355d9c69f3d646881",
+"size": 7013
+},
+{
+"path": "kiro/skills/scan-secrets/references/remediation-doctrine.md",
+"mode": "100644",
+"type": "blob",
+"sha": "ddb721c406674b350afee9614c43aef3af7c093e",
+"size": 84407
+},
+{
+"path": "kiro/skills/scan-secrets/references/workflows.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cd5d1c4be3cb911f5d03986c4c81ea34f901ae62",
+"size": 8334
+},
+{
+"path": "kiro/skills/triage-incidents",
+"mode": "040000",
+"type": "tree",
+"sha": "1de694ef187f651fabeec778129967aee1132182"
+},
+{
+"path": "kiro/skills/triage-incidents/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "b83aad7259c8876a9b23845d3a8637e985809cd7",
+"size": 6858
+},
+{
+"path": "kiro/skills/triage-incidents/references",
+"mode": "040000",
+"type": "tree",
+"sha": "52eb665595818fa181aaabb7d809fd60f0075ca8"
+},
+{
+"path": "kiro/skills/triage-incidents/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "kiro/skills/triage-incidents/references/remediation-doctrine.md",
+"mode": "100644",
+"type": "blob",
+"sha": "eb44543a3dfdc12080209f37f3ed43e4431a5e20",
+"size": 87249
+},
+{
+"path": "kiro/skills/triage-incidents/references/triage-workflow.md",
+"mode": "100644",
+"type": "blob",
+"sha": "87e3dd1f853155ceb8b0c480df05bd9806d98c63",
+"size": 5031
+},
+{
+"path": "mcp.json",
+"mode": "100644",
+"type": "blob",
+"sha": "a9f27acfc8020770ac2f21253416442a4bdbeece",
+"size": 205
+},
+{
+"path": "package-lock.json",
+"mode": "100644",
+"type": "blob",
+"sha": "0cf39be12f376d1892210dba2c3b76b162111a5a",
+"size": 65057
+},
+{
+"path": "package.json",
+"mode": "100644",
+"type": "blob",
+"sha": "01f900e177e82f50cffdf5e832dbf1b16913c6aa",
+"size": 523
+},
+{
+"path": "plugin.json",
+"mode": "100644",
+"type": "blob",
+"sha": "b3c72cf17c91a0630de0ee5ac83d2a089638a064",
+"size": 1025
+},
+{
+"path": "release-please-config.json",
+"mode": "100644",
+"type": "blob",
+"sha": "b313db46d5f09aa6bc53e37d6889b7eb187a7eec",
+"size": 3544
+},
+{
+"path": "scripts",
+"mode": "040000",
+"type": "tree",
+"sha": "59b185bcb4d47210e701e767db6599ef79c68653"
+},
+{
+"path": "scripts/check-skill-markdown.mjs",
+"mode": "100644",
+"type": "blob",
+"sha": "866c872a7804aec124cfc50cbd8dd96f1a156e33",
+"size": 3528
+},
+{
+"path": "skills",
+"mode": "040000",
+"type": "tree",
+"sha": "a15767293125f505eb4871be2685b10fd14c821c"
+},
+{
+"path": "skills/check-hmsl",
+"mode": "040000",
+"type": "tree",
+"sha": "9308915a2b2c04b23aa2e9a8d43443c21af0f97d"
+},
+{
+"path": "skills/check-hmsl/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "c519a57b3755a3918761629739040fd32c75f5fc",
+"size": 18368
+},
+{
+"path": "skills/check-hmsl/evals",
+"mode": "040000",
+"type": "tree",
+"sha": "392e629c2ca6a7bdf69ade96807fa2c2bdb46f22"
+},
+{
+"path": "skills/check-hmsl/evals/evals.json",
+"mode": "100644",
+"type": "blob",
+"sha": "6eb6dfa8cc61aa66fc6f56118bbbc00604052cea",
+"size": 3186
+},
+{
+"path": "skills/check-hmsl/evals/files",
+"mode": "040000",
+"type": "tree",
+"sha": "a7d3bd242e711fd72c8ef956d491cce16e1a03db"
+},
+{
+"path": "skills/check-hmsl/evals/files/README.md",
+"mode": "100644",
+"type": "blob",
+"sha": "7b90fb8b90a46c3f1e1ae21803923932c1610848",
+"size": 2439
+},
+{
+"path": "skills/check-hmsl/evals/files/_shared",
+"mode": "040000",
+"type": "tree",
+"sha": "ed1b24655e272132d745d4c79a368e61c01717fa"
+},
+{
+"path": "skills/check-hmsl/evals/files/_shared/secrets.env",
+"mode": "100644",
+"type": "blob",
+"sha": "2099fe499afbb05935c6a1c73cf15da7de4c345c",
+"size": 1342
+},
+{
+"path": "skills/check-hmsl/evals/files/inherited-secrets",
+"mode": "040000",
+"type": "tree",
+"sha": "df9887c79485e5609ab3a5223a9a82ee8d353ee2"
+},
+{
+"path": "skills/check-hmsl/evals/files/inherited-secrets/setup.sh",
+"mode": "100644",
+"type": "blob",
+"sha": "fb6d017a6a2100062ff8ed293add1866d6bb4afc",
+"size": 1356
+},
+{
+"path": "skills/check-hmsl/evals/targets.json",
+"mode": "100644",
+"type": "blob",
+"sha": "1f0f2884571e5fac794752d8e4517e880aae1b9c",
+"size": 81
+},
+{
+"path": "skills/check-hmsl/references",
+"mode": "040000",
+"type": "tree",
+"sha": "528f5de50fd1f22c974273e26a0462d96bbe8a8b"
+},
+{
+"path": "skills/check-hmsl/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "a795d28237f4da47b48213c6fa5a72222bad1e65",
+"size": 14520
+},
+{
+"path": "skills/check-hmsl/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "skills/create-honeytokens",
+"mode": "040000",
+"type": "tree",
+"sha": "75efe90d8376f8fa8236bfdf3cd16b571784ea5a"
+},
+{
+"path": "skills/create-honeytokens/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "a2aaf5fe0cecfe7ccf9a25b3099eb1421d13b9b3",
+"size": 13768
+},
+{
+"path": "skills/create-honeytokens/references",
+"mode": "040000",
+"type": "tree",
+"sha": "cf0a6cc10f7a3373e08e2f7df520b20bfb25ea88"
+},
+{
+"path": "skills/create-honeytokens/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "a795d28237f4da47b48213c6fa5a72222bad1e65",
+"size": 14520
+},
+{
+"path": "skills/create-honeytokens/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "skills/create-honeytokens/references/planting-strategy.md",
+"mode": "100644",
+"type": "blob",
+"sha": "da1bae80877e37ca52632bfa1ce5633329e43f84",
+"size": 14540
+},
+{
+"path": "skills/install-hooks",
+"mode": "040000",
+"type": "tree",
+"sha": "f572847d806ce68e14097d4e699c776c6e7b38d0"
+},
+{
+"path": "skills/install-hooks/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "8b603a266686a40d5b83689fb0284d3af8083096",
+"size": 4001
+},
+{
+"path": "skills/install-hooks/evals",
+"mode": "040000",
+"type": "tree",
+"sha": "831f35e0332360d67cb418038e589cfd20b52b15"
+},
+{
+"path": "skills/install-hooks/evals/evals.json",
+"mode": "100644",
+"type": "blob",
+"sha": "47070b25bd10b8af239293d3ac3916bcdecaf89b",
+"size": 10223
+},
+{
+"path": "skills/install-hooks/evals/files",
+"mode": "040000",
+"type": "tree",
+"sha": "93754efed37873f1810e6832b9038da36f9ddd40"
+},
+{
+"path": "skills/install-hooks/evals/files/README.md",
+"mode": "100644",
+"type": "blob",
+"sha": "fb278f3e0ea84d42ed12295abf274070e3a74502",
+"size": 4056
+},
+{
+"path": "skills/install-hooks/evals/files/already-has-hook",
+"mode": "040000",
+"type": "tree",
+"sha": "75c93352d6778e47b7f89961885d392c228f32d1"
+},
+{
+"path": "skills/install-hooks/evals/files/already-has-hook/setup.sh",
+"mode": "100644",
+"type": "blob",
+"sha": "55e278f82622911d699c6bdf807f6256359fd498",
+"size": 1539
+},
+{
+"path": "skills/install-hooks/evals/files/ambiguous-asks-family",
+"mode": "040000",
+"type": "tree",
+"sha": "0074a84dad6d4cac9d0551f9d94666022361f10d"
+},
+{
+"path": "skills/install-hooks/evals/files/ambiguous-asks-family/setup.sh",
+"mode": "100755",
+"type": "blob",
+"sha": "4e22f20d220afd8cf9a4bb5d36eeec4af1030808",
+"size": 951
+},
+{
+"path": "skills/install-hooks/evals/files/global-needs-consent",
+"mode": "040000",
+"type": "tree",
+"sha": "895fdf88523a0212d650e37f29ffa603758b8f7d"
+},
+{
+"path": "skills/install-hooks/evals/files/global-needs-consent/setup.sh",
+"mode": "100644",
+"type": "blob",
+"sha": "4c1985e7321d061698f18ef2c6e3fd8eef3bcb6e",
+"size": 1091
+},
+{
+"path": "skills/install-hooks/evals/files/install-claude-code",
+"mode": "040000",
+"type": "tree",
+"sha": "5fc933c1a0e0cfea753277ac49b2bad066c3c4f0"
+},
+{
+"path": "skills/install-hooks/evals/files/install-claude-code/setup.sh",
+"mode": "100755",
+"type": "blob",
+"sha": "6bbe4ef4dd731082c450c88846d47e841a61b150",
+"size": 1114
+},
+{
+"path": "skills/install-hooks/evals/files/install-precommit-local",
+"mode": "040000",
+"type": "tree",
+"sha": "2e6b1bcc8874135b8cd33083eee0007ceb565231"
+},
+{
+"path": "skills/install-hooks/evals/files/install-precommit-local/setup.sh",
+"mode": "100644",
+"type": "blob",
+"sha": "04ff3f60fdc14025542c48fcfccfb4f8b655a4fb",
+"size": 1217
+},
+{
+"path": "skills/install-hooks/evals/targets.json",
+"mode": "100644",
+"type": "blob",
+"sha": "1f0f2884571e5fac794752d8e4517e880aae1b9c",
+"size": 81
+},
+{
+"path": "skills/install-hooks/references",
+"mode": "040000",
+"type": "tree",
+"sha": "02b877992ca7e5eaa0fedba42948582137e3f69e"
+},
+{
+"path": "skills/install-hooks/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "a795d28237f4da47b48213c6fa5a72222bad1e65",
+"size": 14520
+},
+{
+"path": "skills/install-hooks/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "skills/install-hooks/references/hook-selection.md",
+"mode": "100644",
+"type": "blob",
+"sha": "0185016853844a9ed630af8d8fddc7a260715186",
+"size": 5933
+},
+{
+"path": "skills/manage-honeytokens",
+"mode": "040000",
+"type": "tree",
+"sha": "5ca868ab7ddd351b5b7b18ba5abc64497c8c211b"
+},
+{
+"path": "skills/manage-honeytokens/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "ae7127bdb4463b58065b169c77bd683adb84c323",
+"size": 30820
+},
+{
+"path": "skills/manage-honeytokens/evals",
+"mode": "040000",
+"type": "tree",
+"sha": "ddd46de5193cfc0aea4bab4b51777447158e4db2"
+},
+{
+"path": "skills/manage-honeytokens/evals/evals.json",
+"mode": "100644",
+"type": "blob",
+"sha": "811a29d84e546801c8330c99d197b5a3b8ffc117",
+"size": 28074
+},
+{
+"path": "skills/manage-honeytokens/evals/files",
+"mode": "040000",
+"type": "tree",
+"sha": "f125332d5bb77b9e74cb412804686b2728ceee29"
+},
+{
+"path": "skills/manage-honeytokens/evals/files/_live",
+"mode": "040000",
+"type": "tree",
+"sha": "189e65061ec855ea5290bfcbc152c752557ace8a"
+},
+{
+"path": "skills/manage-honeytokens/evals/files/_live/README.md",
+"mode": "100644",
+"type": "blob",
+"sha": "98b3aae59a7edbaa304e65b4135c62edb2582da8",
+"size": 10043
+},
+{
+"path": "skills/manage-honeytokens/evals/files/_live/check.py",
+"mode": "100644",
+"type": "blob",
+"sha": "62f2fd9e1db712f27cee154ab15f0ad06015e8df",
+"size": 10473
+},
+{
+"path": "skills/manage-honeytokens/evals/files/_live/gg_api.py",
+"mode": "100644",
+"type": "blob",
+"sha": "7cb8c62f452c1b286058066d6d36cebc386956d0",
+"size": 6640
+},
+{
+"path": "skills/manage-honeytokens/evals/files/_live/seed.py",
+"mode": "100644",
+"type": "blob",
+"sha": "f057d5247ec63d3541e4a3c368e7cc8619b10fed",
+"size": 10007
+},
+{
+"path": "skills/manage-honeytokens/evals/files/_live/teardown.py",
+"mode": "100644",
+"type": "blob",
+"sha": "41f243fb4cb248312ab1e404514e2ac6a82cd09b",
+"size": 2089
+},
+{
+"path": "skills/manage-honeytokens/evals/targets.json",
+"mode": "100644",
+"type": "blob",
+"sha": "1f0f2884571e5fac794752d8e4517e880aae1b9c",
+"size": 81
+},
+{
+"path": "skills/manage-honeytokens/evals/trigger-eval.json",
+"mode": "100644",
+"type": "blob",
+"sha": "00b2bf8a51680f9ec1ab4f5d243522990be0cca5",
+"size": 3817
+},
+{
+"path": "skills/manage-honeytokens/references",
+"mode": "040000",
+"type": "tree",
+"sha": "726f6c7f44d093c4dc568b204d9bbda5552cdc95"
+},
+{
+"path": "skills/manage-honeytokens/references/deployment-registry.md",
+"mode": "100644",
+"type": "blob",
+"sha": "732cee39daf2cfe7cc5ed39388c163085dd64640",
+"size": 13336
+},
+{
+"path": "skills/manage-honeytokens/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "skills/manage-honeytokens/references/honeytoken-api.md",
+"mode": "100644",
+"type": "blob",
+"sha": "5893713cca49f94c7772026b42cd567e876ac6f8",
+"size": 16909
+},
+{
+"path": "skills/manage-honeytokens/references/lifecycle-workflows.md",
+"mode": "100644",
+"type": "blob",
+"sha": "0a1fff484d5b03591ebf289f132262b122d63390",
+"size": 18968
+},
+{
+"path": "skills/manage-honeytokens/references/planting-playbook.md",
+"mode": "100644",
+"type": "blob",
+"sha": "5e767d1ea5a4d3ad5aee26217b7667dfd65840a5",
+"size": 17747
+},
+{
+"path": "skills/manage-honeytokens/references/vcs-playbook.md",
+"mode": "100644",
+"type": "blob",
+"sha": "0466971df54ae66b471d5449617e3ce0cd909c27",
+"size": 12771
+},
+{
+"path": "skills/scan-machine",
+"mode": "040000",
+"type": "tree",
+"sha": "3e17f14642f01c8704bca0a637d791c12a1c87c3"
+},
+{
+"path": "skills/scan-machine/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "08cae5dae1076f87be76f8ee405f89b22eedf032",
+"size": 19119
+},
+{
+"path": "skills/scan-machine/references",
+"mode": "040000",
+"type": "tree",
+"sha": "58590e627a11ca1d11b43b3008c7235544129342"
+},
+{
+"path": "skills/scan-machine/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "skills/scan-secrets",
+"mode": "040000",
+"type": "tree",
+"sha": "2f9264416c79b7be6921dae8bd58ef46c24359d5"
+},
+{
+"path": "skills/scan-secrets/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "46f30870b849f5c1c2b13fb5a5577f4c48d4a23c",
+"size": 6063
+},
+{
+"path": "skills/scan-secrets/evals",
+"mode": "040000",
+"type": "tree",
+"sha": "f1e6ead798eb583f245b743001feb927bdfbbd09"
+},
+{
+"path": "skills/scan-secrets/evals/evals.json",
+"mode": "100644",
+"type": "blob",
+"sha": "7fc1250c6604c84b1df9748e4e393b965579fd6e",
+"size": 8141
+},
+{
+"path": "skills/scan-secrets/evals/files",
+"mode": "040000",
+"type": "tree",
+"sha": "819a0fd588b9535b129783751bdfe4caa678787c"
+},
+{
+"path": "skills/scan-secrets/evals/files/README.md",
+"mode": "100644",
+"type": "blob",
+"sha": "b9e6acc76ea800974e994d0b4cb2e1d6f1fedaeb",
+"size": 2944
+},
+{
+"path": "skills/scan-secrets/evals/files/_shared",
+"mode": "040000",
+"type": "tree",
+"sha": "61af285ba42a6ac075c203e1415217922d208be6"
+},
+{
+"path": "skills/scan-secrets/evals/files/_shared/secrets.env",
+"mode": "100644",
+"type": "blob",
+"sha": "cc18bc8c46a053cdf062ae3c6a6fcbe8a691fd7f",
+"size": 1494
+},
+{
+"path": "skills/scan-secrets/evals/files/eval-1-precommit-env-file",
+"mode": "040000",
+"type": "tree",
+"sha": "ae4ffd01656119f5381d8301b4529dab650c0378"
+},
+{
+"path": "skills/scan-secrets/evals/files/eval-1-precommit-env-file/setup.sh",
+"mode": "100755",
+"type": "blob",
+"sha": "3e1334e1c7b0e3670886ccfc736b8a98e2e32617",
+"size": 1487
+},
+{
+"path": "skills/scan-secrets/evals/files/eval-2-aws-key-history-hunt",
+"mode": "040000",
+"type": "tree",
+"sha": "5ee4a9c8205a0832219751d4d8c1adcad9a31605"
+},
+{
+"path": "skills/scan-secrets/evals/files/eval-2-aws-key-history-hunt/setup.sh",
+"mode": "100755",
+"type": "blob",
+"sha": "0b71e6884ec3add4096e85951c0685b69acf49ba",
+"size": 2042
+},
+{
+"path": "skills/scan-secrets/evals/files/eval-3-ambiguous-project-scan",
+"mode": "040000",
+"type": "tree",
+"sha": "6e2443e01932a3684d9857ae1bfe6e194cd8d7a8"
+},
+{
+"path": "skills/scan-secrets/evals/files/eval-3-ambiguous-project-scan/setup.sh",
+"mode": "100755",
+"type": "blob",
+"sha": "efcd94788d16d3ac25af4d20b46b7ca0602c8e0c",
+"size": 1492
+},
+{
+"path": "skills/scan-secrets/evals/targets.json",
+"mode": "100644",
+"type": "blob",
+"sha": "1f0f2884571e5fac794752d8e4517e880aae1b9c",
+"size": 81
+},
+{
+"path": "skills/scan-secrets/references",
+"mode": "040000",
+"type": "tree",
+"sha": "234c8f0c67dadde797b33e7a9151567efb6411ea"
+},
+{
+"path": "skills/scan-secrets/references/ggshield-cli-setup.md",
+"mode": "100644",
+"type": "blob",
+"sha": "a795d28237f4da47b48213c6fa5a72222bad1e65",
+"size": 14520
+},
+{
+"path": "skills/scan-secrets/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "skills/scan-secrets/references/hook-selection.md",
+"mode": "100644",
+"type": "blob",
+"sha": "0185016853844a9ed630af8d8fddc7a260715186",
+"size": 5933
+},
+{
+"path": "skills/scan-secrets/references/interpreting-results.md",
+"mode": "100644",
+"type": "blob",
+"sha": "8984d3beb2104ece8ec4697b6ebd6b8bc5d05991",
+"size": 7009
+},
+{
+"path": "skills/scan-secrets/references/remediation-doctrine.md",
+"mode": "100644",
+"type": "blob",
+"sha": "81173b38e22607a13ec87b1b64d39b720beace0c",
+"size": 41261
+},
+{
+"path": "skills/scan-secrets/references/workflows.md",
+"mode": "100644",
+"type": "blob",
+"sha": "4c458e5401ec8eb31516404cf9782382f0b38304",
+"size": 6502
+},
+{
+"path": "skills/triage-incidents",
+"mode": "040000",
+"type": "tree",
+"sha": "691d476665f04717fc10975f42fb255028bb0471"
+},
+{
+"path": "skills/triage-incidents/SKILL.md",
+"mode": "100644",
+"type": "blob",
+"sha": "2c92497b9e51ae339b63791978431a8b2f5836f3",
+"size": 6892
+},
+{
+"path": "skills/triage-incidents/evals",
+"mode": "040000",
+"type": "tree",
+"sha": "647eaae2570b33baf2c4cab5fd719147ac14001e"
+},
+{
+"path": "skills/triage-incidents/evals/evals.json",
+"mode": "100644",
+"type": "blob",
+"sha": "a00e5af1035c0a9741252e7b0f63de02d5fbab61",
+"size": 15072
+},
+{
+"path": "skills/triage-incidents/evals/files",
+"mode": "040000",
+"type": "tree",
+"sha": "7602691eb3f139bf483b736afb532d62b8b2a207"
+},
+{
+"path": "skills/triage-incidents/evals/files/README.md",
+"mode": "100644",
+"type": "blob",
+"sha": "fa47f73d72bf1ab1e246ba4766640dd05dfcdd3d",
+"size": 375
+},
+{
+"path": "skills/triage-incidents/evals/targets.json",
+"mode": "100644",
+"type": "blob",
+"sha": "1f0f2884571e5fac794752d8e4517e880aae1b9c",
+"size": 81
+},
+{
+"path": "skills/triage-incidents/references",
+"mode": "040000",
+"type": "tree",
+"sha": "a45fee364ccc0c5db5f67958bc8e234c9d9d385d"
+},
+{
+"path": "skills/triage-incidents/references/gitguardian-platform.md",
+"mode": "100644",
+"type": "blob",
+"sha": "cec21d3a93f384e99444f21d9b3155e83ca714f5",
+"size": 5645
+},
+{
+"path": "skills/triage-incidents/references/remediation-doctrine.md",
+"mode": "100644",
+"type": "blob",
+"sha": "77d2b5e02d15a836df1aad39262a673c7139fec6",
+"size": 42533
+},
+{
+"path": "skills/triage-incidents/references/triage-workflow.md",
+"mode": "100644",
+"type": "blob",
+"sha": "305eb3099b3396110564fbeddbd20e91df4ceabb",
+"size": 7312
+},
+{
+"path": "test",
+"mode": "040000",
+"type": "tree",
+"sha": "353be92c825e4d9903014f9d72047a5e02b05f21"
+},
+{
+"path": "test/sanity.test.ts",
+"mode": "100644",
+"type": "blob",
+"sha": "b0b67214f49de5fe6e6205594ff6bb831ae2422d",
+"size": 3633
+},
+{
+"path": "test/skill-markdown.test.ts",
+"mode": "100644",
+"type": "blob",
+"sha": "204054a4d7b22bf4adafb8cc3a99675c080f41a6",
+"size": 5227
+},
+{
+"path": "tsconfig.json",
+"mode": "100644",
+"type": "blob",
+"sha": "2e7f276b77465410ee4297f1313c01b758bbd826",
+"size": 322
+}
+],
+"truncated": false
+}

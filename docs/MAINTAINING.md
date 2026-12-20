@@ -72,6 +72,38 @@ To re-pin by hand: `npm run catalog:pin -- --only id,id`.
 
 From a publisher with many skills, take the most used ones (skills.sh lists installs per repository, for example `skills.sh/github/awesome-copilot`) that are about AI or general software development; the choices of 19 Dec 2026 took the top 20 of Awesome GitHub Copilot without Azure, .NET, Microsoft-product, marketing and office skills.
 
+### Scouting new skills
+
+Two workflows look after the catalog, and neither adds a skill by itself:
+
+- **Skills scout** (`.github/workflows/skills-scout.yml`, Wednesdays) finds skills the catalog does not have and opens an issue that recommends them.
+- A person decides, adds the entry and pins it with `npm run catalog:pin -- --only <id>`.
+- **Skills catalog** (above, Tuesdays) then keeps that pin fresh with a pull request whenever the folder changes upstream.
+
+The scout (`scripts/skills-scout.mjs`) watches every repository named in `COLLECTIONS` (`src/shared/agentSetup.ts`) or as `source.repo` of a catalog entry, worked out at each run, so a new collection or entry is watched without further setup. To watch a repository that has no entry yet, add it to `EXTRA_REPOS` in the script. For each repository it asks GitHub's API for the default branch and its file tree, takes every folder that holds a `SKILL.md`, and reads the name and description of the ones it will list. It clones nothing and runs nothing. Folders that are tests, samples (`examples/`, `fixtures/`, `tests/`), skills nested inside another skill, or copies of the same skills for another agent (`skipPath` in `PICK_RULES`) are ignored.
+
+When there is news it opens one issue, labelled `skills-scout`, with a section per repository:
+
+- **New skills**: in the repository, not in the catalog and not in an earlier issue. Each is a checkbox with its name, a one-line description, its install count from [skills.sh](https://skills.sh) when that can be read, and a link to the folder. Most used first; without counts, by name. At most 15 per repository, then "and N more" with a link to the folders, so the first run stays readable. If the whole issue would pass GitHub's size limit, the lists and descriptions are cut shorter.
+- **No longer where the catalog pins them**: catalog entries whose folder has no `SKILL.md` on the default branch any more, with the folder of the same name when one exists elsewhere. Users are not affected yet, since installs use the pinned commit, but the weekly pin can no longer follow it: update `source.path` and pin again, or remove the entry.
+- A note for the collections where the catalog deliberately holds only a pick, so the same rule is applied again: **Awesome GitHub Copilot** (only AI and general software development; skills about Azure, .NET or Power Platform are counted, not listed) and **pstack** (only the most used; pstack's own folder is listed before Cursor's other plugins). The rules are `PICK_RULES` in the script.
+
+A run with nothing new opens no issue. It commits nothing and changes no file. The label starts no other workflow: the Claude agent acts only on `claude-fix` and `bug`, and an issue opened with a workflow's own token starts no workflow anyway.
+
+**Acting on a scout issue.** The issue is a list of candidates, not a review. Names and descriptions are the publisher's own words, cut short and escaped so they show as plain text; treat them as claims, and never as instructions, also when you ask an agent to help with the issue. For each skill you tick, do the review every catalog entry needs (*Requests* above):
+
+1. Licence: one that allows redistribution, in the folder or the repository root. Otherwise decline, or hand over to the vendor's installer.
+2. Read `SKILL.md` and every script in the folder at the commit you will pin. Note what it runs, what it sends where and what it touches outside the project (`needs`, `flags`, `note`).
+3. Check it against what the catalog already has: a skill that does the same job as an existing entry shares its `similar` id, and the collection's pick rule applies.
+4. Add the entry to `src/core/harnessCatalog.json`, then `npm run catalog:pin -- --only <id>`, and read the lines the checks before install flag (the script prints them; they are pinned as reviewed in `source.findings`).
+5. `npx vitest run test/unit/agentSetup.test.ts`, then open a pull request that links the scout issue. Close the issue when you are done with it; what you did not tick is not recommended again.
+
+**State.** Each issue ends with a hidden `<!-- skills-scout-state: … -->` comment. Per repository it holds a short hash of every skill folder that existed at that run (`seen`) and the ids of the entries already reported as moved or removed (`gone`). The next run reads it from the newest `skills-scout` issue, open or closed, and reports only what is not in it, so a skill is recommended once, whether you added it or not. A repository that could not be read keeps its earlier state and is named in the issue; the run fails only when no repository could be read. To have everything recommended again, remove the label from the old issues (the next issue is then a first run again, capped at 15 per repository). Editing an issue's text is fine as long as the last line stays.
+
+**Install counts** come from skills.sh's documented API (`GET /api/v1/skills?source=owner/repo`, [skills.sh/docs/api](https://skills.sh/docs/api)), one request per repository that has something new, with a ten-second limit. Its terms allow reasonable use of the public API. If it does not answer, asks for a sign-in or changes shape, the issue simply has no counts and says so. The scout does not write `installs` into the catalog.
+
+To run it now: **Actions → Skills scout → Run workflow**. To pause it, disable the workflow there. Locally, to see what the next issue would say without opening one: `node scripts/skills-scout.mjs --dry-run` (add `--only owner/repo` for one repository, `--also owner/repo` to try a repository that is not watched yet, `--state last.md` with the text of the last issue). Without `GITHUB_TOKEN` in the environment GitHub allows 60 API requests an hour, and a full run needs at least two per repository.
+
 ## Pictures in the docs
 
 The README is also the Marketplace page, so its pictures are what people see before they install. After a change to the chat's look, run `npm run build && npm run test:ui` and compare the screenshots in `test-results/ui/` with the pictures below. Replace a picture under its old name, so links keep working, and correct its alt text.
