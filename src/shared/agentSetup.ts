@@ -9,6 +9,8 @@ import { MAX_ISSUE_URL, prefilledIssueUrl } from './feedback';
  */
 
 export type PublisherType = 'official' | 'maintainer' | 'community';
+/** What independent tests of a token saver found: good (lower bill), mixed, none (no test), bad (no saving or a higher bill). */
+export type EvidenceTone = 'good' | 'mixed' | 'none' | 'bad';
 export type EntryFlag = 'scripts' | 'subAgents' | 'outward' | 'manual' | 'heavy' | 'bestOnClaude';
 
 export interface CatalogSource {
@@ -63,11 +65,24 @@ export interface CatalogMcp {
 
 export interface CatalogEntry {
   id: string;
-  kind: 'skill' | 'mcp';
+  /** tool: a program the user installs themselves (a proxy, a CLI with hooks); OpenHub links to its setup steps and installs nothing. */
+  kind: 'skill' | 'mcp' | 'tool';
   name: string;
   publisher: string;
   publisherType: PublisherType;
   category: string;
+  /** A `COLLECTIONS` id: the publisher's set this entry belongs to. */
+  collection?: string;
+  /** One of the one or two top picks of its category. */
+  recommended?: boolean;
+  /** Entries that do the same job share this id (tdd, debugging, code-review …); the sheet folds them under the recommended one and warns on a second pick. */
+  similar?: string;
+  /** Installs counted by skills.sh when the catalog was last refreshed (`Catalog.installsDate`); sorts a collection, most used first. */
+  installs?: number;
+  /** One line, at most 90 characters, saying what `evidence` rests on is good, mixed, absent or bad. */
+  evidenceTone?: EvidenceTone;
+  /** kind tool: the page with its setup steps. */
+  setupUrl?: string;
   /** One line, at most 90 characters. */
   description: string;
   licence: string;
@@ -89,6 +104,8 @@ export interface CatalogEntry {
 
 export interface Catalog {
   version: number;
+  /** YYYY-MM-DD: when `installs` were last read. */
+  installsDate?: string;
   entries: CatalogEntry[];
 }
 
@@ -98,26 +115,56 @@ export const SCOPE_LABELS: Record<SetupScope, string> = { user: 'All my projects
 /** Every skill costs its name and description in every session, before it is used. */
 export const SKILL_LISTING_TOKENS = 100;
 
+/** One list of categories: every entry is in exactly one. */
 export const CATEGORY_LABELS: Record<string, string> = {
-  'token-saving': 'Token saving',
+  'token-optimization': 'Token optimization',
   security: 'Security',
-  'code-review': 'Code review and pull requests',
-  workflow: 'Workflow and debugging',
-  planning: 'Planning',
-  diagrams: 'Diagrams',
-  testing: 'Testing and browsers',
-  frontend: 'Front end',
-  'ai-engineering': 'AI engineering',
-  data: 'Data',
-  documents: 'Documents',
-  management: 'Managers and leads',
-  cloud: 'Cloud',
-  docs: 'Docs',
-  'code-hosting': 'Code hosting',
-  observability: 'Errors and monitoring',
-  'project-tracking': 'Project tracking',
-  design: 'Design',
+  'code-review': 'Code review and PRs',
+  planning: 'Planning and tracking',
+  testing: 'Testing and debugging',
+  diagrams: 'Architecture and diagrams',
+  frontend: 'Frontend and design',
+  data: 'Data and SQL',
+  cloud: 'Cloud and DevOps',
+  'agent-building': 'Agent building',
+  documents: 'Documents and writing',
 };
+
+export interface Collection {
+  id: string;
+  /** The publisher's own name for its set of skills. */
+  label: string;
+  /** owner/repo on GitHub. */
+  repo: string;
+  /** Who is behind it, when the label does not say. */
+  by?: string;
+  note?: string;
+}
+
+/** Sets of skills by one publisher: a filter and the grey label on a row, never a second grouping. */
+export const COLLECTIONS: Collection[] = [
+  { id: 'anthropic', label: 'Anthropic Skills', repo: 'anthropics/skills' },
+  { id: 'openai', label: 'OpenAI Skills', repo: 'openai/skills', note: 'OpenAI archived the repository; these are pinned copies.' },
+  { id: 'google', label: 'Google Skills', repo: 'google/skills' },
+  { id: 'databricks', label: 'Databricks Agent Skills', repo: 'databricks/databricks-agent-skills', note: 'Installed by the Databricks CLI.' },
+  { id: 'addy-osmani', label: 'Addy Osmani\u2019s Agent Skills', repo: 'addyosmani/agent-skills' },
+  { id: 'matt-pocock', label: 'Matt Pocock Skills', repo: 'mattpocock/skills' },
+  { id: 'pstack', label: 'pstack', repo: 'cursor/plugins', by: 'Lauren Tan (poteto)', note: 'Written for Cursor; the skills are plain SKILL.md folders.' },
+  { id: 'noodle', label: 'Noodle skills', repo: 'poteto/noodle', by: 'Lauren Tan (poteto)', note: 'Noodle itself is an agent orchestrator you install separately; a few skills only work with it.' },
+  { id: 'karpathy', label: 'Karpathy Guidelines', repo: 'multica-ai/andrej-karpathy-skills', note: 'Made by the community from Andrej Karpathy\u2019s notes, not by him.' },
+  { id: 'gitguardian', label: 'GitGuardian Agent Skills', repo: 'GitGuardian/agent-skills', note: 'Needs a GitGuardian account; ggshield scans through GitGuardian\u2019s service.' },
+  { id: 'sentry', label: 'Sentry Skills', repo: 'getsentry/skills' },
+  { id: 'trail-of-bits', label: 'Trail of Bits Skills', repo: 'trailofbits/skills' },
+  { id: 'awesome-copilot', label: 'Awesome GitHub Copilot', repo: 'github/awesome-copilot' },
+  { id: 'vercel', label: 'Vercel Agent Skills', repo: 'vercel-labs/agent-skills' },
+  { id: 'cloudflare', label: 'Cloudflare Skills', repo: 'cloudflare/skills' },
+  { id: 'owasp', label: 'OWASP', repo: 'OWASP/secure-agent-playbook' },
+];
+
+export function collectionOf(e: Pick<CatalogEntry, 'collection'>): Collection | undefined {
+  return COLLECTIONS.find((c) => c.id === e.collection);
+}
+
 const CATEGORY_ORDER = Object.keys(CATEGORY_LABELS);
 
 /** The token savers, ticked for everyone (Serena is listed with them, not ticked). */
@@ -280,7 +327,8 @@ export interface EngineReach {
 /** One thing OpenHub installed, from its manifest. */
 export interface InstalledItem {
   id: string;
-  kind: 'skill' | 'mcp';
+  /** tool: a program the user installs themselves (a proxy, a CLI with hooks); OpenHub links to its setup steps and installs nothing. */
+  kind: 'skill' | 'mcp' | 'tool';
   name: string;
   publisher: string;
   scope: SetupScope;

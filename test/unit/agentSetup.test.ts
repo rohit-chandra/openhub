@@ -10,7 +10,7 @@ import { dirChecksum, folderChecksum, folderFiles, parseTar, readTarGz, safeRela
 import { checkSkillFiles } from '../../src/core/skillChecks';
 import { SkillInstaller, linkFolder, skillDescription, skillName } from '../../src/core/skillInstaller';
 import { SKILL_TOOL_EXPOSED, SkillLoader } from '../../src/core/skillLoader';
-import { CATALOG_REQUEST_TEMPLATE, ROLES, TOKEN_SAVERS, byCategory, catalogRequestUrl, costLine, defaultSelection, kTokens, pills, selectionCost, withRequires } from '../../src/shared/agentSetup';
+import { CATALOG_REQUEST_TEMPLATE, CATEGORY_LABELS, ROLES, TOKEN_SAVERS, byCategory, catalogRequestUrl, costLine, defaultSelection, kTokens, pills, selectionCost, withRequires } from '../../src/shared/agentSetup';
 import type { CatalogEntry } from '../../src/shared/agentSetup';
 import { makeTar, makeTarGz } from '../helpers/tarball';
 
@@ -80,7 +80,8 @@ describe('the shipped catalog', () => {
     const ids = new Set(CATALOG.entries.map((e) => e.id));
     for (const r of ROLES) for (const p of r.picks) expect(ids.has(p), `${r.id}: ${p}`).toBe(true);
     const groups = byCategory(CATALOG.entries);
-    expect(groups[0].label).toBe('Token saving');
+    expect(groups[0].label).toBe('Token optimization');
+    expect(groups.every((g) => g.id in CATEGORY_LABELS), 'every entry is in one of the listed categories').toBe(true);
     expect(groups.reduce((n, g) => n + g.entries.length, 0)).toBe(CATALOG.entries.length);
   });
 });

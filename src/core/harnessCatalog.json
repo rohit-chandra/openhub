@@ -9,6 +9,7 @@
       "publisher": "Cloudflare",
       "publisherType": "official",
       "category": "security",
+      "collection": "cloudflare",
       "description": "Audits a codebase or one change for security defects, with a second check per finding",
       "licence": "MIT",
       "source": {
@@ -43,6 +44,7 @@
       "publisher": "Sentry",
       "publisherType": "official",
       "category": "security",
+      "collection": "sentry",
       "description": "Reviews code for injection, XSS, auth and crypto issues and reports by confidence",
       "licence": "Apache-2.0 (reference files CC-BY-SA-4.0, from OWASP)",
       "source": {
@@ -65,6 +67,7 @@
       "publisher": "Sentry",
       "publisherType": "official",
       "category": "code-review",
+      "collection": "sentry",
       "description": "Looks for bugs, security holes and quality issues in the current branch's changes",
       "licence": "Apache-2.0",
       "source": {
@@ -88,6 +91,7 @@
       "publisher": "Sentry",
       "publisherType": "official",
       "category": "security",
+      "collection": "sentry",
       "description": "Checks GitHub Actions workflows for injection, pwn-request and secret-theft risks",
       "licence": "Apache-2.0",
       "source": {
@@ -113,6 +117,7 @@
       "publisher": "Sentry",
       "publisherType": "official",
       "category": "security",
+      "collection": "sentry",
       "description": "Scans an agent skill for prompt injection, risky scripts and secret leaks before use",
       "licence": "Apache-2.0",
       "source": {
@@ -145,6 +150,7 @@
       "publisher": "Sentry",
       "publisherType": "official",
       "category": "code-review",
+      "collection": "sentry",
       "description": "Loops on a PR until CI passes and review comments are addressed",
       "licence": "Apache-2.0",
       "source": {
@@ -178,6 +184,7 @@
       "publisher": "Trail of Bits",
       "publisherType": "official",
       "category": "security",
+      "collection": "trail-of-bits",
       "description": "Security review of a diff or PR, with blast radius and git history",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -205,6 +212,7 @@
       "publisher": "Trail of Bits",
       "publisherType": "official",
       "category": "security",
+      "collection": "trail-of-bits",
       "description": "Finds error-prone APIs, unsafe defaults and footgun configs",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -230,6 +238,7 @@
       "publisher": "Trail of Bits",
       "publisherType": "official",
       "category": "security",
+      "collection": "trail-of-bits",
       "description": "Audits npm, PyPI and Go dependencies for advisories, dead upstreams and install scripts",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -263,6 +272,7 @@
       "publisher": "GitGuardian",
       "publisherType": "official",
       "category": "security",
+      "collection": "gitguardian",
       "description": "Scans files, commits, history or images for hard-coded secrets with ggshield",
       "licence": "MIT",
       "source": {
@@ -295,6 +305,7 @@
       "publisher": "OWASP",
       "publisherType": "official",
       "category": "security",
+      "collection": "owasp",
       "description": "Checks agent setups (CLAUDE.md, MCP configs) for excess permissions and injection paths",
       "licence": "CC-BY-4.0",
       "source": {
@@ -319,6 +330,7 @@
       "publisher": "OWASP",
       "publisherType": "official",
       "category": "security",
+      "collection": "owasp",
       "description": "Reviews an MCP server's code or config for over-permission, injection and data exposure",
       "licence": "CC-BY-4.0",
       "source": {
@@ -427,7 +439,8 @@
       "name": "setup-matt-pocock-skills",
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
-      "category": "workflow",
+      "category": "planning",
+      "collection": "matt-pocock",
       "description": "One-time per-repo setup: issue tracker, triage labels and doc folder for the other skills",
       "licence": "MIT",
       "source": {
@@ -452,6 +465,7 @@
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
       "category": "planning",
+      "collection": "matt-pocock",
       "description": "Interviews you about a plan until every branch of the decision is settled",
       "licence": "MIT",
       "source": {
@@ -482,6 +496,7 @@
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
       "category": "planning",
+      "collection": "matt-pocock",
       "description": "The question-by-question interview that grill-me runs",
       "licence": "MIT",
       "source": {
@@ -508,7 +523,8 @@
       "name": "tdd",
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
-      "category": "workflow",
+      "category": "testing",
+      "collection": "matt-pocock",
       "description": "Test-first loop: red, green, refactor, with guidance on mocks and integration tests",
       "licence": "MIT",
       "source": {
@@ -531,7 +547,8 @@
       "name": "diagnosing-bugs",
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
-      "category": "workflow",
+      "category": "testing",
+      "collection": "matt-pocock",
       "description": "A step-by-step diagnosis loop for hard bugs and slowdowns",
       "licence": "MIT",
       "source": {
@@ -559,6 +576,7 @@
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
       "category": "code-review",
+      "collection": "matt-pocock",
       "description": "Reviews changes against repo standards and the original spec, side by side",
       "licence": "MIT",
       "source": {
@@ -589,6 +607,7 @@
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
       "category": "code-review",
+      "collection": "matt-pocock",
       "description": "Writes a clear PR description",
       "licence": "MIT",
       "source": {
@@ -612,6 +631,7 @@
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
       "category": "planning",
+      "collection": "matt-pocock",
       "description": "Turns the current conversation into a spec and files it in your issue tracker",
       "licence": "MIT",
       "source": {
@@ -643,6 +663,7 @@
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
       "category": "planning",
+      "collection": "matt-pocock",
       "description": "Breaks a plan into small tickets with blocking links and files them",
       "licence": "MIT",
       "source": {
@@ -673,7 +694,8 @@
       "name": "handoff",
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
-      "category": "workflow",
+      "category": "planning",
+      "collection": "matt-pocock",
       "description": "Compacts the chat into a handoff note for the next session or agent",
       "licence": "MIT",
       "source": {
@@ -700,7 +722,8 @@
       "name": "writing-for-agents",
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
-      "category": "ai-engineering",
+      "category": "agent-building",
+      "collection": "matt-pocock",
       "description": "Guidance for writing skills and AGENTS.md / CLAUDE.md files",
       "licence": "MIT",
       "source": {
@@ -724,6 +747,7 @@
       "publisher": "Matt Pocock",
       "publisherType": "maintainer",
       "category": "code-review",
+      "collection": "matt-pocock",
       "description": "Finds places to simplify module boundaries and shows them in an HTML report",
       "licence": "MIT",
       "source": {
@@ -752,6 +776,7 @@
       "publisher": "OpenAI",
       "publisherType": "official",
       "category": "code-review",
+      "collection": "openai",
       "description": "Reads failing GitHub Actions checks on a PR, summarises them and proposes a fix",
       "licence": "Apache-2.0",
       "source": {
@@ -780,6 +805,7 @@
       "publisher": "OpenAI",
       "publisherType": "official",
       "category": "code-review",
+      "collection": "openai",
       "description": "Fetches review comments on the current branch's PR and helps address them",
       "licence": "Apache-2.0",
       "source": {
@@ -808,6 +834,7 @@
       "publisher": "OpenAI",
       "publisherType": "official",
       "category": "data",
+      "collection": "openai",
       "description": "Creates or edits Jupyter notebooks from clean experiment and tutorial templates",
       "licence": "Apache-2.0",
       "source": {
@@ -835,7 +862,7 @@
       "name": "caveman",
       "publisher": "Julius Brussee",
       "publisherType": "maintainer",
-      "category": "token-saving",
+      "category": "token-optimization",
       "description": "Makes replies terse: answer first, no filler, technical facts kept",
       "licence": "Apache-2.0 (older releases MIT)",
       "source": {
@@ -862,7 +889,7 @@
       "name": "caveman-compress",
       "publisher": "Julius Brussee",
       "publisherType": "maintainer",
-      "category": "token-saving",
+      "category": "token-optimization",
       "description": "Rewrites a memory file (AGENTS.md, CLAUDE.md) shorter, keeping a backup",
       "licence": "Apache-2.0",
       "source": {
@@ -897,7 +924,7 @@
       "name": "ponytail",
       "publisher": "DietrichGebert",
       "publisherType": "maintainer",
-      "category": "token-saving",
+      "category": "token-optimization",
       "description": "Steers the agent to the smallest change that solves the task, keeping tests and safety",
       "licence": "MIT",
       "source": {
@@ -945,7 +972,7 @@
       "name": "token-efficiency",
       "publisher": "undefdev (Tarek Sabet)",
       "publisherType": "maintainer",
-      "category": "token-saving",
+      "category": "token-optimization",
       "description": "Teaches the agent to filter output (rg, jq, git --stat) before reading it",
       "licence": "MIT",
       "source": {
@@ -999,6 +1026,7 @@
       "publisher": "Databricks",
       "publisherType": "official",
       "category": "data",
+      "collection": "databricks",
       "description": "Databricks CLI basics: auth, profiles and bundles; entry point for the others",
       "licence": "Databricks License (source-available)",
       "source": {
@@ -1021,6 +1049,7 @@
       "publisher": "Databricks",
       "publisherType": "official",
       "category": "data",
+      "collection": "databricks",
       "description": "Finds tables and answers data questions through Genie from the CLI",
       "licence": "Databricks License (source-available)",
       "source": {
@@ -1043,6 +1072,7 @@
       "publisher": "Databricks",
       "publisherType": "official",
       "category": "data",
+      "collection": "databricks",
       "description": "Databricks SQL warehouse features and advanced SQL",
       "licence": "Databricks License (source-available)",
       "source": {
@@ -1065,6 +1095,7 @@
       "publisher": "Databricks",
       "publisherType": "official",
       "category": "data",
+      "collection": "databricks",
       "description": "Creates and debugs Lakeflow Jobs: tasks, triggers, schedules, retries",
       "licence": "Databricks License (source-available)",
       "source": {
@@ -1090,6 +1121,7 @@
       "publisher": "Databricks",
       "publisherType": "official",
       "category": "data",
+      "collection": "databricks",
       "description": "MLflow GenAI evaluation: scorers, datasets, judges, monitoring",
       "licence": "Databricks License (source-available)",
       "source": {
@@ -1112,6 +1144,7 @@
       "publisher": "Anthropic",
       "publisherType": "official",
       "category": "documents",
+      "collection": "anthropic",
       "description": "Creates and edits Word documents, including tracked changes",
       "licence": "Apache-2.0",
       "source": {
@@ -1142,6 +1175,7 @@
       "publisher": "Anthropic",
       "publisherType": "official",
       "category": "documents",
+      "collection": "anthropic",
       "description": "Creates and edits spreadsheets with formulas, charts and formatting",
       "licence": "Apache-2.0",
       "source": {
@@ -1170,6 +1204,7 @@
       "publisher": "Anthropic",
       "publisherType": "official",
       "category": "documents",
+      "collection": "anthropic",
       "description": "Reads, fills, merges, splits and creates PDF files",
       "licence": "Apache-2.0",
       "source": {
@@ -1197,6 +1232,7 @@
       "publisher": "Anthropic",
       "publisherType": "official",
       "category": "documents",
+      "collection": "anthropic",
       "description": "Creates and edits PowerPoint decks",
       "licence": "Apache-2.0",
       "source": {
@@ -1225,7 +1261,8 @@
       "name": "internal-comms",
       "publisher": "Anthropic",
       "publisherType": "official",
-      "category": "management",
+      "category": "documents",
+      "collection": "anthropic",
       "description": "Writes status reports, leadership updates, incident reports and FAQs",
       "licence": "Apache-2.0",
       "source": {
@@ -1246,7 +1283,8 @@
       "name": "mcp-builder",
       "publisher": "Anthropic",
       "publisherType": "official",
-      "category": "ai-engineering",
+      "category": "agent-building",
+      "collection": "anthropic",
       "description": "Guides building a good MCP server in TypeScript or Python",
       "licence": "Apache-2.0",
       "source": {
@@ -1273,7 +1311,8 @@
       "name": "skill-creator",
       "publisher": "Anthropic",
       "publisherType": "official",
-      "category": "ai-engineering",
+      "category": "agent-building",
+      "collection": "anthropic",
       "description": "Creates skills and measures them with with/without-skill evals",
       "licence": "Apache-2.0",
       "source": {
@@ -1304,6 +1343,7 @@
       "publisher": "Anthropic",
       "publisherType": "official",
       "category": "frontend",
+      "collection": "anthropic",
       "description": "Pushes UI work toward a deliberate visual style instead of template defaults",
       "licence": "Apache-2.0",
       "source": {
@@ -1325,6 +1365,7 @@
       "publisher": "Vercel",
       "publisherType": "official",
       "category": "frontend",
+      "collection": "vercel",
       "description": "React and Next.js performance rules from Vercel engineering",
       "licence": "MIT",
       "source": {
@@ -1346,6 +1387,7 @@
       "publisher": "Vercel",
       "publisherType": "official",
       "category": "frontend",
+      "collection": "vercel",
       "description": "Reviews UI code against Vercel's web interface guidelines",
       "licence": "MIT",
       "source": {
@@ -1367,6 +1409,7 @@
       "publisher": "Cloudflare",
       "publisherType": "official",
       "category": "cloud",
+      "collection": "cloudflare",
       "description": "Reviews and writes Cloudflare Workers code against current platform guidance",
       "licence": "Apache-2.0",
       "source": {
@@ -1392,6 +1435,7 @@
       "publisher": "Google",
       "publisherType": "official",
       "category": "data",
+      "collection": "google",
       "description": "BigQuery basics: datasets, queries, CLI, client libraries, IAM",
       "licence": "Apache-2.0",
       "source": {
@@ -1446,7 +1490,7 @@
       "name": "context-optimization",
       "publisher": "Murat Can Koylan",
       "publisherType": "maintainer",
-      "category": "ai-engineering",
+      "category": "agent-building",
       "description": "How to design agents that use context well: budgets, masking, KV-cache, partitioning",
       "licence": "MIT",
       "source": {
@@ -1474,7 +1518,7 @@
       "name": "context-compression",
       "publisher": "Murat Can Koylan",
       "publisherType": "maintainer",
-      "category": "ai-engineering",
+      "category": "agent-building",
       "description": "How to compress long agent sessions into summaries that keep decisions and next steps",
       "licence": "MIT",
       "source": {
@@ -1502,6 +1546,7 @@
       "publisher": "awesome-copilot contributors",
       "publisherType": "community",
       "category": "data",
+      "collection": "awesome-copilot",
       "description": "Tunes SQL: execution plans, indexes, pagination, batch work across major databases",
       "licence": "MIT",
       "source": {
@@ -1526,6 +1571,7 @@
       "publisher": "awesome-copilot contributors",
       "publisherType": "community",
       "category": "data",
+      "collection": "awesome-copilot",
       "description": "Reviews SQL for injection, access control and anti-patterns",
       "licence": "MIT",
       "source": {
@@ -1549,7 +1595,8 @@
       "name": "meeting-minutes",
       "publisher": "awesome-copilot contributors",
       "publisherType": "community",
-      "category": "management",
+      "category": "documents",
+      "collection": "awesome-copilot",
       "description": "Writes short meeting minutes with decisions and owned, dated action items",
       "licence": "MIT",
       "source": {
@@ -1574,6 +1621,7 @@
       "publisher": "Trail of Bits",
       "publisherType": "official",
       "category": "testing",
+      "collection": "trail-of-bits",
       "description": "Writes and reviews property-based tests (Hypothesis, fast-check, proptest)",
       "licence": "CC-BY-SA-4.0",
       "source": {
@@ -1596,7 +1644,7 @@
       "name": "Context7",
       "publisher": "Upstash",
       "publisherType": "official",
-      "category": "docs",
+      "category": "agent-building",
       "description": "Fetches current library docs and code examples on demand",
       "licence": "MIT",
       "source": {
@@ -1621,7 +1669,7 @@
       "name": "GitHub MCP Server",
       "publisher": "GitHub",
       "publisherType": "official",
-      "category": "code-hosting",
+      "category": "code-review",
       "description": "Reads and acts on repos, issues, PRs and Actions",
       "licence": "MIT",
       "source": {
@@ -1711,7 +1759,7 @@
       "name": "Sentry MCP",
       "publisher": "Sentry",
       "publisherType": "official",
-      "category": "observability",
+      "category": "testing",
       "description": "Looks up Sentry issues, errors, traces and releases",
       "licence": "FSL-1.1-Apache-2.0 (source-available; hosted use is fine)",
       "source": {
@@ -1800,7 +1848,7 @@
       "name": "Linear MCP",
       "publisher": "Linear",
       "publisherType": "official",
-      "category": "project-tracking",
+      "category": "planning",
       "description": "Reads and updates Linear issues, projects and comments",
       "licence": "n/a (hosted)",
       "source": {},
@@ -1822,7 +1870,7 @@
       "name": "Notion MCP",
       "publisher": "Notion",
       "publisherType": "official",
-      "category": "docs",
+      "category": "documents",
       "description": "Searches, reads and edits Notion pages and databases",
       "licence": "n/a (hosted)",
       "source": {},
@@ -1843,7 +1891,7 @@
       "name": "Atlassian Rovo MCP",
       "publisher": "Atlassian",
       "publisherType": "official",
-      "category": "project-tracking",
+      "category": "planning",
       "description": "Reads and updates Jira, Confluence and Compass",
       "licence": "n/a (hosted; repo docs Apache-2.0)",
       "source": {
@@ -1866,7 +1914,7 @@
       "name": "Figma MCP",
       "publisher": "Figma",
       "publisherType": "official",
-      "category": "design",
+      "category": "frontend",
       "description": "Reads Figma designs for code generation; can write to the canvas",
       "licence": "n/a (hosted)",
       "source": {},
@@ -1917,7 +1965,7 @@
       "name": "Serena",
       "publisher": "Oraios AI",
       "publisherType": "community",
-      "category": "token-saving",
+      "category": "token-optimization",
       "description": "Symbol-level code search and edits via language servers, so the agent reads less code",
       "licence": "GPL-3.0-or-later (SolidLSP part MIT)",
       "source": {
