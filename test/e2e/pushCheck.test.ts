@@ -317,7 +317,12 @@ describe.skipIf(!hasGit || process.platform === 'win32')('secret check before a 
     const r = l.git('push', 'origin', 'main');
     expect(r.status).not.toBe(0);
     expect(r.err).toContain('betterleaks found what looks like a secret');
-    expect(readFileSync(bl, 'utf8')).toContain('--log-opts=--no-walk ');
+    // Betterleaks 2: the commits come from a file, and never `-v`, which there means "ask the provider's API".
+    const args = readFileSync(bl, 'utf8').trim().split('\n');
+    expect(args[0]).toBe('git');
+    expect(args[1]).toBe('--commit-list-file');
+    expect(args.slice(3)).toEqual(['--redact', '--no-banner', '--no-color', '--exit-code', '42', '.']);
+    expect(args).not.toContain('-v');
     expect(existsSync(gl)).toBe(false);
   });
 

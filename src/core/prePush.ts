@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { addedLines, blockMessage, newBranchArgs, outgoingArgs, parsePushCheckState, parsePushInput, partialLine, scanAdded, scannerBlockMessage } from './pushCheck';
 import type { Finding, PushCheckState, ScanLimits } from './pushCheck';
@@ -87,14 +88,34 @@ function outgoing(io: PrePushIo, max: number): { shas: string[]; unknown: number
 }
 
 /**
- * gitleaks or Betterleaks over exactly these commits: `git --log-opts="--no-walk <commits>"`
- * (the scanner hands `--log-opts` to `git log -p`), values redacted in what it prints.
+ * gitleaks or Betterleaks over exactly these commits, values redacted in what it prints.
+ * gitleaks: `git --log-opts="--no-walk <commits>"` (it hands `--log-opts` to `git log -p`).
+ * Betterleaks 2 has no `--log-opts`: it takes the commits from `--commit-list-file`. Its `-v` means
+ * `--validate` (ask the provider's API whether a found credential is live), so it is never passed,
+ * and the variables that turn validation or analysis on are removed: this check sends nothing anywhere.
  * `undefined`: it could not be run or did not understand the call, so OpenHub's patterns are used.
  */
 function runScanner(name: string, file: string, shas: string[], io: PrePushIo, timeout: number): { found: boolean; output: string } | undefined {
   // A .cmd or .bat shim cannot be started without a shell; there the own patterns are used.
   if (/\.(cmd|bat)$/i.test(file)) return undefined;
-  const r = exec(file, ['git', `--log-opts=--no-walk ${shas.join(' ')}`, '--redact', '--no-banner', '--no-color', '--exit-code', String(SCANNER_FOUND), '-v', '.'], io, 16 * 1024 * 1024, timeout);
+  const common = ['--redact', '--no-banner', '--no-color', '--exit-code', String(SCANNER_FOUND)];
+  let r: Run;
+  if (name === 'betterleaks') {
+    let dir: string | undefined;
+    try {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openhub-push-'));
+      const list = path.join(dir, 'commits');
+      fs.writeFileSync(list, shas.join('\n') + '\n');
+      const env = Object.fromEntries(Object.entries(io.env).filter(([k]) => !/^BETTERLEAKS_(VALIDATE|ANALYZE)$/i.test(k)));
+      r = exec(file, ['git', '--commit-list-file', list, ...common, '.'], { ...io, env }, 16 * 1024 * 1024, timeout);
+    } catch {
+      return undefined;
+    } finally {
+      if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  } else {
+    r = exec(file, ['git', `--log-opts=--no-walk ${shas.join(' ')}`, ...common, '-v', '.'], io, 16 * 1024 * 1024, timeout);
+  }
   if (r.failed) return undefined;
   if (r.code === 0) return { found: false, output: '' };
   if (r.code === SCANNER_FOUND) return { found: true, output: `${r.out}\n${r.err}` };
