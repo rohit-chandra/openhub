@@ -310,8 +310,9 @@ export function scopeFolder(scope: SetupScope): string {
 export function sourceUrl(e: CatalogEntry, file = 'SKILL.md'): string | undefined {
   const s = e.source;
   if (!s.repo) return undefined;
-  if (!s.path) return `https://github.com/${s.repo}`;
-  return `https://github.com/${s.repo}/blob/${s.commit ?? 'HEAD'}/${s.path}/${file}`;
+  // No path: an MCP server or a tool. An empty path: a skill at the repository root.
+  if (s.path === undefined || (!s.path && !s.commit)) return `https://github.com/${s.repo}`;
+  return `https://github.com/${s.repo}/blob/${s.commit ?? 'HEAD'}/${s.path ? `${s.path}/` : ''}${file}`;
 }
 
 /* ---------------------------------------------------------------- the view */
