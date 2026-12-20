@@ -33,7 +33,9 @@ import { COLLECTIONS } from '../../src/shared/agentSetup';
 import catalog from '../../src/core/harnessCatalog.json';
 
 const root = join(__dirname, '..', '..');
-const fixture = (name: string) => readFileSync(join(root, 'test/fixtures/skills-scout', name), 'utf8');
+// Git for Windows may check text files out with CRLF line endings.
+const lf = (text: string) => text.replace(/\r\n/g, '\n');
+const fixture = (name: string) => lf(readFileSync(join(root, 'test/fixtures/skills-scout', name), 'utf8'));
 // GitHub's "Get a tree" answer for GitGuardian/agent-skills, recorded from a clone (see its $comment).
 const ggTree = JSON.parse(fixture('gitguardian-tree.json')) as Required<TreeAnswer>;
 const ggSkillMd = (JSON.parse(fixture('gitguardian-skill-md.json')) as { files: Record<string, string> }).files;
@@ -424,7 +426,7 @@ describe('skills scout: the run and the issue', () => {
 });
 
 describe('skills scout: the workflow', () => {
-  const read = (f: string) => readFileSync(join(root, '.github/workflows', f), 'utf8');
+  const read = (f: string) => lf(readFileSync(join(root, '.github/workflows', f), 'utf8'));
   const wf = read('skills-scout.yml');
 
   it('can only read the repository and write issues', () => {
