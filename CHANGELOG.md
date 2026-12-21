@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.36.1 - 2026-12-21
+
+### Changed
+
+- Cost estimates: the list prices that ship with the extension were refreshed. 11 new models (google/gemini-helium, huggingface/CohereLabs/c4ai-command-r-08-2024, huggingface/meta-models/Muse-Glimmer-1.5-30B, huggingface/mistralai/NemoChonk-Flash-422B-A24B-Preview, huggingface/mistralai/NemoChonk-Nano-95B-A7B-Preview, huggingface/PrimeIntellect/INTELLECT-4, …), 24 changed prices, 11 retired models removed. Copilot's prices were refreshed from GitHub's published list.
+
 ## v0.36.0 - 2026-12-19
 
 Set up your agents, reorganised: one list of categories, a small set of essentials, 97 more entries, and a secret check before an agent pushes.
