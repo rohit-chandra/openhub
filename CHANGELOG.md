@@ -24,6 +24,7 @@ Prompt caching on for every engine, local models that say what fits your compute
 ### Fixed
 
 - Prices you set for a Direct BYOK provider on your own computer, and the price of Codex's **Default** model, were missing from the model details.
+- With two windows open on the same folder, a reply could now and then show no changes and offer no Undo.
 - A file over 5 MB was left out without a word. The chat now says so.
 - Dictation: a problem with the network, a proxy or a certificate is named, with **Open proxy settings** where that is the fix. Needs OpenHub Voice 0.2.2 for the exact cause.
 - The empty part of the effort slider was white in dark themes with some accents.
