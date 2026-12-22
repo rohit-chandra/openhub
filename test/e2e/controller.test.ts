@@ -1875,6 +1875,6 @@ describe('ChatController: uncommitted changes on the welcome screen', () => {
     await new Promise((r) => setTimeout(r, 2200));
     expect(u.host.view!.workspaceChanges).toBeUndefined();
     await u.end();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }, 40_000);
 });

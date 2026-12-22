@@ -173,12 +173,14 @@ export class Voice {
       }
       if (!this.session) this.rest();
     }
+    await this.saving;
     const speed = this.speedNotes();
     return { version: this.o.version, platform: process.platform, arch: process.arch, supported: this.o.supported, mic: this.mic, models: this.o.store.list(), warm: true, ...(speed.length ? { speed } : {}) };
   }
 
   /** "Measure again": forget what was measured on this computer; the next recording measures afresh. */
   async forgetSpeed(): Promise<Result> {
+    await this.saving;
     await fsp.rm(this.speedFile(), { force: true });
     return { ok: true };
   }
@@ -369,6 +371,7 @@ export class Voice {
     if (!installed.has(model)) return fail('not_installed', `${MODELS[model].name} is not downloaded yet.`);
     if (!languageFits(model, args.language)) return fail('language', `${MODELS[model].name} does not understand ${args.language}. Choose Nemotron (all languages) for it.`);
     if (MODELS[model].heavy && args.level && moveAbove < Infinity) {
+      await this.saving;
       const note = this.speedNotes().find((n) => n.model === model && n.threads === threads);
       const light = note && note.workPerSecond > moveAbove ? lighterModel(args.language, installed, this.o.store.hasVad()) : undefined;
       if (note && light) {
@@ -555,7 +558,7 @@ export class Voice {
     const work = decodeSec / audioSec;
     // OpenHub before levels knows only Moonshine as the light model.
     const to = d !== 'switch' ? undefined : s.level ? lighterModel(s.args.language, this.o.store.installed(), this.o.store.hasVad()) : this.o.store.isInstalled('moonshine-en') && this.o.store.hasVad() ? 'moonshine-en' : undefined;
-    if (s.level) void this.saveSpeed({ model: from, workPerSecond: Math.round(work * 100) / 100, threads: s.threads, level: s.level, ...(to ? { movedTo: to } : {}), at: new Date().toISOString() });
+    if (s.level) this.saving = this.saveSpeed({ model: from, workPerSecond: Math.round(work * 100) / 100, threads: s.threads, level: s.level, ...(to ? { movedTo: to } : {}), at: new Date().toISOString() });
     if (!to) return;
     s.model = to;
     if (this.loaded) this.loaded.extra = true;
@@ -566,6 +569,9 @@ export class Voice {
 
   // -------------------------------------------------------------------------------------------
   // What was measured on this computer, newest first: one note per model and thread count.
+
+  /** The note being written: whoever reads or clears the notes waits for it. */
+  private saving: Promise<void> = Promise.resolve();
 
   private speedFile(): string {
     return path.join(this.o.root, 'speed.json');

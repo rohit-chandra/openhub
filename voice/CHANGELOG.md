@@ -6,6 +6,7 @@ OpenHub Voice versions are released on their own, as `voice-vX.Y.Z`. OpenHub's o
 
 ### Fixed
 - **A network problem is named.** When a download or your own speech service cannot be reached, the message says whether it was the connection, the address, a proxy or a certificate, instead of "fetch failed". The error also carries a `cause`, which OpenHub 0.38 uses to offer the right fix.
+- What was measured about a model's speed is used by the very next recording, and stays forgotten after **Measure again**, also on a slow disk.
 
 ## v0.2.1 - 2026-12-22
 
