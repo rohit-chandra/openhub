@@ -574,14 +574,15 @@ kbd {
 }
 .md ul,
 .md ol {
-  padding-left: 1.4em;
+  padding: 0;
+  padding-inline-start: 1.4em;
 }
 .md li + li {
   margin-top: 2px;
 }
 .md blockquote {
   padding: 1px 10px;
-  border-left: 3px solid var(--vscode-textBlockQuote-border, var(--oh-border));
+  border-inline-start: 3px solid var(--vscode-textBlockQuote-border, var(--oh-border));
   color: var(--oh-muted);
 }
 .md [data-href] {
@@ -608,7 +609,7 @@ kbd {
 .md td {
   border: 1px solid var(--oh-border);
   padding: 3px 8px;
-  text-align: left;
+  text-align: start;
 }
 .md hr {
   border: 0;
@@ -4027,8 +4028,23 @@ button.agent-node.selected {
   width: 100%;
   height: 16px;
   margin: 0;
-  accent-color: var(--oh-accent);
+  background: none;
+  appearance: none;
   cursor: pointer;
+}
+/* Drawn here, because Chromium paints the empty part white next to a light accent. */
+.effort-range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(var(--oh-accent), var(--oh-accent)) 0 / var(--at, 0%) 100% no-repeat, color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+}
+.effort-range::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--oh-accent);
+  appearance: none;
 }
 .effort-stops {
   display: flex;

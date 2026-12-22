@@ -181,6 +181,8 @@ interface OcModel {
   tool_call?: boolean;
   status?: string;
   variants?: unknown;
+  /** The AI SDK package that talks to the provider. */
+  api?: { npm?: string };
 }
 
 /**
@@ -206,7 +208,7 @@ export interface OcProvider {
   /** Where opencode found the provider's credentials: `env`, `config`, `custom` or `api` (a saved login). */
   source?: string;
   models?: Record<string, OcModel>;
-  options?: { baseURL?: unknown };
+  options?: { baseURL?: unknown; setCacheKey?: unknown };
   api?: unknown;
 }
 

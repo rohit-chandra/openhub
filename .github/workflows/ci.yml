@@ -190,6 +190,29 @@ jobs:
           VOICE_MODELS: ${{ env.ASSETS }}/models
           VOICE_ARCHIVES: ${{ env.ASSETS }}
 
+  local-models:
+    # The Local models sheet and a chat against a real Ollama with a real, small model (270 MB).
+    # Informational: a download that fails is no reason to hold a release back.
+    name: Local models with a real Ollama
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    env:
+      OLLAMA_MODEL: smollm2:135m
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Install Ollama and the model
+        run: |
+          curl -fsSL --retry 3 https://ollama.com/install.sh | sh
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          ollama pull "$OLLAMA_MODEL"
+      - run: npx vitest run --config vitest.e2e.config.mts test/e2e/localModels.test.ts
+
   package:
     name: Package .vsix
     needs: [check, e2e, ui, integration, voice]

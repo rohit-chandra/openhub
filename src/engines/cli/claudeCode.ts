@@ -1,3 +1,5 @@
+import { CLAUDE_CACHE_VARS, KEEP_ON_KEY, claudeSwitchesFor, isOn, keepOnEntry, keepsOn } from '../../shared/promptCache';
+import type { CacheOff } from '../../shared/promptCache';
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { VAULT_LIST_TOOL, VAULT_SERVER, VAULT_TOOL } from '../../shared/vault';
 import { claudeAllSessions, claudeHome, claudeSession, claudeSessions, heads, readClaudeSession, rememberHeads } from './cliHistory';
@@ -174,8 +176,46 @@ export class ClaudeCodeEngine extends LocalEngine {
   private async runEnv(): Promise<NodeJS.ProcessEnv> {
     const mode = this.account.mode();
     const env = claudeEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
+    if (this.cacheAlways()) for (const name of CLAUDE_CACHE_VARS) delete env[name];
     // Without secrets Claude Code does not sign in with (see `src/core/cleanEnv.ts`).
     return this.ctx.safety ? this.ctx.safety.env('claude-code', env, { signIn: { ...(await configVars('claude-code', env, this.ctx.cwd())), ...signInVars('claude-code', env, mode) } }) : env;
+  }
+
+  /* ---------------------------------------------------------- prompt caching */
+
+  /** `opencodeHub.promptCaching.keepOn` overrides a switch that turned it off, for OpenHub only. */
+  private cacheAlways(): boolean {
+    return keepsOn(this.ctx.config<unknown>(KEEP_ON_KEY, []), keepOnEntry('claude-code'));
+  }
+
+  /**
+   * The switches that are on, with where each is set: the environment, then `env` in Claude Code's
+   * settings files, where a later file wins over an earlier one and over the environment.
+   */
+  private async cacheSwitches(): Promise<Map<string, string>> {
+    const env = this.env();
+    const on = new Map<string, string>();
+    for (const name of CLAUDE_CACHE_VARS) if (isOn(env[name])) on.set(name, 'where Claude Code starts');
+    const cwd = this.ctx.cwd();
+    const files: [string, string][] = [[path.join(claudeHome(env), 'settings.json'), "in Claude Code's own settings.json"]];
+    if (cwd) files.push([path.join(cwd, '.claude', 'settings.json'), "in this project's .claude/settings.json"], [path.join(cwd, '.claude', 'settings.local.json'), "in this project's .claude/settings.local.json"]);
+    for (const [file, where] of files) {
+      let vars: Record<string, unknown> = {};
+      try {
+        vars = ((JSON.parse(await fs.readFile(file, 'utf8')) as { env?: Record<string, unknown> }).env ?? {});
+      } catch {
+        // No such file, or one Claude Code cannot read either.
+      }
+      for (const name of CLAUDE_CACHE_VARS) if (name in vars) (isOn(vars[name]) ? on.set(name, where) : on.delete(name));
+    }
+    return on;
+  }
+
+  async promptCacheOff(model: ModelInfo): Promise<CacheOff | undefined> {
+    if (this.cacheAlways()) return undefined;
+    const on = await this.cacheSwitches();
+    const names = claudeSwitchesFor([...on.keys()], model.resolvedId ?? model.modelId);
+    return names.length ? { names, where: on.get(names[0])!, keepOn: keepOnEntry('claude-code') } : undefined;
   }
 
   /**
@@ -191,6 +231,10 @@ export class ClaudeCodeEngine extends LocalEngine {
     const settings: Record<string, unknown> = {};
     Object.assign(settings, await this.projectOffSettings());
     if (patterns.length) settings.permissions = { deny: claudeDenyRules(patterns) };
+    if (this.cacheAlways()) {
+      const on = [...(await this.cacheSwitches()).keys()];
+      if (on.length) settings.env = Object.fromEntries(on.map((name) => [name, '0']));
+    }
     if (noAttribution) Object.assign(settings, { attribution: { commit: '', pr: '' }, includeCoAuthoredBy: false });
     const args: string[] = [];
     if (Object.keys(settings).length) {

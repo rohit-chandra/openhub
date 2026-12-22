@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanDoc } from '../../../src/shared/plan';
 import type { PermissionRequest, QuestionRequest } from '../../../src/shared/types';
+import { IconShield } from '../icons';
 import { send } from '../store';
 import { McpFormCard } from './McpForm';
 import { PlanCard } from './Plan';
@@ -69,6 +70,11 @@ function Permission({ request: p, first }: { request: PermissionRequest; first: 
     <div class="request" role="alertdialog" aria-label={p.title}>
       <div class="request-title">{p.title}</div>
       {p.detail && <pre class="request-detail">{p.detail}</pre>}
+      {p.readOnlyServer && (
+        <p class="request-note">
+          <IconShield size={13} /> {p.readOnlyServer} says this tool only reads.
+        </p>
+      )}
       <div class="request-actions">
         {REPLIES.map((r) => (
           <button
@@ -86,6 +92,20 @@ function Permission({ request: p, first }: { request: PermissionRequest; first: 
         <button type="button" class="btn quiet auto-switch" title="Approve this and everything after it without asking (/ask switches back)" onClick={() => send({ type: 'setApprovals', mode: 'auto' })}>
           Switch to Auto
         </button>
+        {p.readOnlyServer && (
+          <button
+            type="button"
+            class="btn"
+            title={`Run every tool that ${p.readOnlyServer} marks read only without asking. Change it under MCP servers.`}
+            onClick={(e) => {
+              if (e.detail === 0 && Date.now() - shownAt.current < ARM_MS) return;
+              send({ type: 'mcpReadOnly', name: p.readOnlyServer!, on: true });
+              answer(p.id, 'once');
+            }}
+          >
+            Always allow reading from {p.readOnlyServer}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -148,7 +168,7 @@ function Question({ request }: { request: QuestionRequest }) {
     <div class="request question-card" role="dialog" aria-label="Question from the agent" ref={card}>
       {(total > 1 || q.header) && (
         <div class="question-top">
-          {q.header && <span class="question-header">{q.header}</span>}
+          {q.header && <span class="question-header" dir="auto">{q.header}</span>}
           {total > 1 && (
             <span class="question-progress" aria-live="polite">
               Question {step + 1} of {total}
@@ -156,7 +176,7 @@ function Question({ request }: { request: QuestionRequest }) {
           )}
         </div>
       )}
-      <div class="request-title">{q.question}</div>
+      <div class="request-title" dir="auto">{q.question}</div>
       {q.multiple && q.options.length > 0 && <div class="question-hint">Choose any that apply.</div>}
       {q.options.length > 0 && (
         <div class="options" role={q.multiple ? 'group' : 'radiogroup'} aria-label={q.question}>
@@ -164,8 +184,8 @@ function Question({ request }: { request: QuestionRequest }) {
             const on = picked[step].includes(o.label);
             return (
               <button type="button" key={o.label} class={`option ${on ? 'selected' : ''}`} role={q.multiple ? 'checkbox' : 'radio'} aria-checked={on} onClick={() => choose(o.label)}>
-                <span class="option-label">{o.label}</span>
-                {o.description && <span class="option-desc">{o.description}</span>}
+                <span class="option-label" dir="auto">{o.label}</span>
+                {o.description && <span class="option-desc" dir="auto">{o.description}</span>}
               </button>
             );
           })}
@@ -177,6 +197,7 @@ function Question({ request }: { request: QuestionRequest }) {
           key={step}
           class="question-input"
           type="text"
+          dir="auto"
           value={typed[step]}
           placeholder={q.options.length === 0 ? 'Type your answer' : q.multiple ? 'Add an answer of your own' : 'Or type your own answer'}
           aria-label="Your own answer"

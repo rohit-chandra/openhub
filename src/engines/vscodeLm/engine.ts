@@ -92,6 +92,10 @@ export class VscodeLmEngine extends LocalEngine {
 
   private missingServers = new MissingNotices();
 
+  async setMcpReadOnly(name: string, on: boolean): Promise<void> {
+    await this.mcp.setReadOnlyFree(name, on);
+  }
+
   override async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     await this.mcp.setEnabled(name, enabled);
   }
@@ -285,8 +289,8 @@ export class VscodeLmEngine extends LocalEngine {
           }
           // A dangerous command is asked about even after "Always allow" for its tool.
           const dangerous = !!this.ctx.safety?.requestDanger({ kind: 'mcp' }, call.input, this.cwdOf(session));
-          if ((!tool.builtin && !this.allowed.has(tool.name)) || dangerous) {
-            const answer = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(call.input, null, 2), callId: call.id }, signal);
+          if ((!tool.builtin && !this.allowed.has(tool.name) && !this.mcp.readsFreely(tool)) || dangerous) {
+            const answer = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(call.input, null, 2), callId: call.id, ...(tool.readOnly && !dangerous ? { readOnlyServer: tool.server } : {}) }, signal);
             if (signal.aborted) return;
             if (answer === 'reject') {
               done('The user declined this tool call.', true);

@@ -1,4 +1,5 @@
 import { VAULT_SERVER } from '../../shared/vault';
+import { KEEP_ON_KEY, keptOpencodeProviders } from '../../shared/promptCache';
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
@@ -112,6 +113,7 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
   // Saved secrets: OpenHub's tool server, added to the config opencode reads from the environment
   // (OpenCode 1 and 2 both read OPENCODE_CONFIG_CONTENT), only while a secret is saved.
   await turnOff(ctx, exe, env);
+  await cacheKeyOn(ctx, exe, env);
   const vault = ctx.vaultServer?.('opencode');
   const config = vault ? withVaultServer(env.OPENCODE_CONFIG_CONTENT, vault) : undefined;
   if (config) env.OPENCODE_CONFIG_CONTENT = config;
@@ -266,6 +268,29 @@ async function turnOff(ctx: EngineContext, exe: string, env: NodeJS.ProcessEnv):
     if (off.skills) env.OPENCODE_PERMISSION = JSON.stringify({ ...(env.OPENCODE_PERMISSION ? (JSON.parse(env.OPENCODE_PERMISSION) as object) : {}), skill: { '*': 'deny' } });
   } catch (err) {
     ctx.log.warn(`opencode: could not turn off what this project does not need (${err instanceof Error ? err.message : String(err)}).`);
+  }
+}
+
+/**
+ * Prompt caching stays on for the providers in `opencodeHub.promptCaching.keepOn`, whatever the
+ * user's own opencode config says: the switch is set back in the config opencode reads from the
+ * environment, which goes over the files. OpenCode 1 calls it `setCacheKey`, OpenCode 2
+ * `supportsPromptCacheKey`.
+ */
+async function cacheKeyOn(ctx: EngineContext, exe: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const ids = keptOpencodeProviders(ctx.config<unknown>(KEEP_ON_KEY, []));
+  if (!ids.length) return;
+  const res = await runCapture(exe, ['--version'], { env, timeoutMs: 15_000 }).catch(() => undefined);
+  const v2 = majorOf((res?.stdout ?? '').trim().split(/\s+/).pop() ?? '') >= 2;
+  const [list, field, on] = v2 ? (['providers', 'compatibility', { supportsPromptCacheKey: true }] as const) : (['provider', 'options', { setCacheKey: true }] as const);
+  const obj = (x: unknown) => (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+  try {
+    const own = env.OPENCODE_CONFIG_CONTENT ? obj(JSON.parse(env.OPENCODE_CONFIG_CONTENT)) : {};
+    const providers = { ...obj(own[list]) };
+    for (const id of ids) providers[id] = { ...obj(providers[id]), [field]: { ...obj(obj(providers[id])[field]), ...on } };
+    env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, [list]: providers });
+  } catch (err) {
+    ctx.log.warn(`Prompt caching: could not turn it on for opencode (${err instanceof Error ? err.message : String(err)}).`);
   }
 }
 

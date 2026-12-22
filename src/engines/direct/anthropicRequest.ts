@@ -4,6 +4,8 @@
  * request that is refused for one of them is mended (`repair`) and the refusal is remembered.
  */
 
+import { isContextOverflow } from './context';
+
 type Body = Record<string, unknown>;
 interface Block {
   type?: string;
@@ -55,6 +57,11 @@ function unmark(body: Body): boolean {
 /** `address model` pairs that refused the marks, in this window. */
 const noCache = new Set<string>();
 const keyOf = (baseUrl: string, model: string) => `${baseUrl} ${model}`;
+
+/** Refused with the marks and taken without them: do not send them again in this window. */
+export function noteCacheRefused(baseUrl: string, model: string): void {
+  noCache.add(keyOf(baseUrl, model));
+}
 
 export function refusesCache(baseUrl: string, model: string): boolean {
   return noCache.has(keyOf(baseUrl, model));
@@ -132,9 +139,9 @@ export function repair(body: Body, error: string, baseUrl: string): 'cache' | 'm
     return 'max';
   }
   if (/cache_control|cache control|prompt.?caching/i.test(error) || (Array.isArray(body.system) && /\bsystem\b/i.test(error) && /string/i.test(error))) {
-    if (!unmark(body)) return undefined;
-    noCache.add(key);
-    return 'cache';
+    return unmark(body) ? 'cache' : undefined;
   }
+  // A gateway or another vendor's server may refuse the marks in words of its own.
+  if (!isAnthropicHost(baseUrl) && !isContextOverflow(error) && unmark(body)) return 'cache';
   return undefined;
 }

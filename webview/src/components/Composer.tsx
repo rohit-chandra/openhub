@@ -28,6 +28,7 @@ import type { SecretDecision } from '../../../src/shared/vault';
 import { useRunOptions } from './RunOptions';
 import { compact, contextAfter } from '../format';
 import { useFitRow, useStoreValue } from '../hooks';
+import { MAX_ATTACHMENT_BYTES, shrinkImage } from '../shrinkImage';
 import { send, store } from '../store';
 
 /** A pause this long in typing after an @ starts the search for files. */
@@ -36,10 +37,17 @@ const SEARCH_PAUSE_MS = 120;
 type Popup = { kind: 'slash'; items: SlashCommand[]; index: number } | { kind: 'file'; items: { path: string; relative: string }[]; index: number; start: number; query: string } | undefined;
 
 
-/** A pasted or dropped file as an attachment that carries its content. Over 5 MB: none. */
-export function fileToAttachment(file: File): Promise<Attachment | undefined> {
+/**
+ * A pasted or dropped file as an attachment that carries its content. A large picture is made
+ * smaller first; what is still over 5 MB is not attached, and the user is told.
+ */
+export async function fileToAttachment(original: File): Promise<Attachment | undefined> {
+  const file = await shrinkImage(original);
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    send({ type: 'attachProblem', text: `${original.name || 'The pasted file'} is larger than 5 MB and was not attached.` });
+    return undefined;
+  }
   return new Promise((resolve) => {
-    if (file.size > 5 * 1024 * 1024) return resolve(undefined);
     const reader = new FileReader();
     const image = file.type.startsWith('image/');
     reader.onerror = () => resolve(undefined);
@@ -594,6 +602,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
         {menu === 'options' && <NextMessageSheet s={s} run={runOptions.run} busy={busy} empty={nothingToSend} onRun={runOptions.set} onLater={later} onClose={closeMenu} />}
         <textarea
           ref={input}
+          dir="auto"
           rows={1}
           value={text}
           readOnly={dict.recording}

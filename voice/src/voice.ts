@@ -88,6 +88,8 @@ interface Session {
   model?: ModelId;
   finalText: string;
   partial: string;
+  /** Why a request with the user's own key failed, when a fix can be offered. */
+  cause?: ByokError['reason'];
   startedAt: number;
   stopping: boolean;
   silenceTimer?: NodeJS.Timeout;
@@ -218,7 +220,7 @@ export class Voice {
       try {
         await this.o.ensureVad?.();
       } catch (e) {
-        return fail('download', `Could not fetch the pause detector BYOK dictation needs: ${e instanceof Error ? e.message : String(e)}`);
+        return fail('download', `The pause detector that dictation with your own key needs could not be fetched. ${e instanceof Error ? e.message : String(e)}`);
       }
       if (!this.o.store.hasVad()) return fail('not_installed', 'The pause detector (silero_vad.onnx) is missing.');
     }
@@ -612,6 +614,7 @@ export class Voice {
       b.results.delete(b.next);
       b.next++;
       if (r instanceof Error) {
+        if (r instanceof ByokError) s.cause = r.reason;
         if (!s.stopping || !(r instanceof ByokError && r.message === 'Cancelled.')) void this.end(s, 'error', true, r.message);
         return;
       }
@@ -695,7 +698,7 @@ export class Voice {
       reason = 'error';
       message = 'The speech model did not load in time, so what you said could not be turned into text.';
     }
-    this.emit({ sessionId: s.sessionId, type: 'stopped', reason, ...(message ? { message } : {}) });
+    this.emit({ sessionId: s.sessionId, type: 'stopped', reason, ...(message ? { message } : {}), ...(reason === 'error' && s.cause ? { cause: s.cause } : {}) });
   }
 }
 

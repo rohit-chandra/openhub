@@ -119,6 +119,8 @@ export const base = {
   replyTools: { run: { depth: 'normal', time: 'none', tests: 'agent', keep: false }, prompt: undefined, promptOffer: undefined, opinions: [], backup: { target: undefined, cards: [] } },
   workspaceChanges: undefined,
   menuUse: {},
+  advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
+  localModels: { state: 'idle', machine: undefined, runtimes: [], models: [], busy: undefined, error: undefined, remote: undefined },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

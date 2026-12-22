@@ -126,12 +126,14 @@ describe('streamAnthropic: cache marks and repairs', () => {
   });
 
   it('gives any other refusal, or a second one of the same kind, to the caller', async () => {
-    const a = await endpoint(['messages: something else']);
+    // A gateway gets one more try without the marks, in case it refused them in words of its own.
+    const a = await endpoint(['messages: something else', 'messages: something else']);
     await expect(streamAnthropic(request(a.baseUrl), none)).rejects.toThrow(/\(400\): messages: something else/);
-    expect(a.bodies).toHaveLength(1);
+    expect(a.bodies).toHaveLength(2);
+    expect(JSON.stringify(a.bodies[1])).not.toContain('cache_control');
     close?.();
-    const b = await endpoint(['max_tokens is not valid', 'max_tokens is not valid']);
+    const b = await endpoint(['max_tokens is not valid', 'max_tokens is not valid', 'max_tokens is not valid']);
     await expect(streamAnthropic(request(b.baseUrl), none)).rejects.toThrow(/max_tokens is not valid/);
-    expect(b.bodies.map((x) => x.max_tokens)).toEqual([32_000, 8192]);
+    expect(b.bodies.map((x) => x.max_tokens)).toEqual([32_000, 8192, 8192]);
   });
 });

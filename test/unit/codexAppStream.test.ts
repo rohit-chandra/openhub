@@ -56,6 +56,39 @@ describe('codex app-server notifications', () => {
     expect(log).toEqual(['text:one', 'break', 'text:two', 'break']);
   });
 
+  it('shows pictures it looked at, hooks, other tools and what an MCP server says it is doing', () => {
+    const { on, tools } = setup();
+    on('item/completed', { item: { type: 'imageView', id: 'v', path: '/work/design.png' } });
+    on('item/completed', { item: { type: 'hookPrompt', id: 'h', fragments: [{ text: 'Use tabs.', hookRunId: 'r' }, { text: 'No emoji.', hookRunId: 'r' }] } });
+    on('item/completed', { item: { type: 'dynamicToolCall', id: 'd', namespace: 'app', tool: 'lookup', arguments: {}, status: 'failed', success: false } });
+    const mcp = { type: 'mcpToolCall', id: 'm', server: 'figma', tool: 'get_file', arguments: {}, status: 'inProgress' };
+    on('item/started', { item: mcp });
+    on('item/mcpToolCall/progress', { itemId: 'm', message: 'Reading frame 12 of 40' });
+    expect(tools.get('v')).toMatchObject({ tool: 'view_image', title: '/work/design.png', status: 'completed' });
+    expect(tools.get('h')).toMatchObject({ tool: 'hook', output: 'Use tabs.\n\nNo emoji.' });
+    expect(tools.get('d')).toMatchObject({ tool: 'app.lookup', status: 'error' });
+    expect(tools.get('m')).toMatchObject({ tool: 'figma › get_file', title: 'Reading frame 12 of 40', status: 'running' });
+    on('item/completed', { item: { ...mcp, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } } });
+    expect(tools.get('m')).toMatchObject({ title: '', status: 'completed', output: 'ok' });
+  });
+
+  it('shows an agent that was interrupted as stopped', () => {
+    const { on, tools } = setup();
+    const call = (id: string, tool: string, more: object) => ({ item: { type: 'collabAgentToolCall', id, tool, status: 'completed', receiverThreadIds: ['a1'], agentsStates: {}, ...more } });
+    on('item/completed', call('s', 'spawnAgent', { prompt: 'look around' }));
+    on('item/completed', call('i', 'interruptAgent', { agentsStates: { a1: { status: 'interrupted', message: null } } }));
+    expect(tools.get('s')).toMatchObject({ sub: { status: 'stopped' } });
+  });
+
+  it('names a step it does not know once, and nothing of what it holds', () => {
+    const names: string[] = [];
+    const t = new CodexAppTranslator({ text() {}, reasoning() {}, breakText() {}, tool() {}, hasTool: () => false, notice() {}, setUsage() {} }, T, undefined, (k) => names.push(k));
+    t.turnId = 'turn-1';
+    for (const id of ['1', '2']) t.handle('item/completed', { threadId: T, turnId: 'turn-1', item: { type: 'teleport', id, secret: 'x' } });
+    for (const type of ['plan', 'contextCompaction', 'imageGeneration', 'subAgentActivity']) t.handle('item/completed', { threadId: T, turnId: 'turn-1', item: { type, id: type } });
+    expect(names).toEqual(['teleport']);
+  });
+
   it('does not cut a message in two when a background command reports during it', () => {
     const { on, log } = setup();
     on('item/started', command('inProgress'));

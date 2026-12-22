@@ -1,3 +1,4 @@
+import type { CacheOff } from '../shared/promptCache';
 import type { FormReply } from '../shared/elicitation';
 import type { PlanReply } from '../shared/plan';
 import type { BackgroundState } from '../shared/turnStatus';
@@ -13,6 +14,7 @@ import type {
   EngineId,
   EngineStatus,
   McpServerInfo,
+  ModelInfo,
   ModelRef,
   PermissionReply,
   PromptInput,
@@ -220,8 +222,17 @@ export interface Engine {
    */
   prepare?(sessionId: string | undefined, input: Pick<PromptInput, 'model' | 'effort'>): Promise<void>;
 
+  /**
+   * Why prompt caching is off for a model, when a switch turned it off. Every engine caches by
+   * default; engines without this method have no such switch (Codex and Copilot). For those the
+   * chat goes by the tokens that were billed (`cacheLooksOff`).
+   */
+  promptCacheOff?(model: ModelInfo): Promise<CacheOff | undefined>;
+
   listMcp(): Promise<McpServerInfo[]>;
   setMcpEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Let a server's read-only tools run without asking, or ask again. Only engines whose MCP tools OpenHub runs itself. */
+  setMcpReadOnly?(name: string, on: boolean): Promise<void>;
   /** What `EngineContext.projectOff` really turns off in this engine now, and when. Absent: nothing. */
   projectSwitches?(): ProjectSwitches;
   /** The project's switches changed: engines that read them with every message leave this out. */

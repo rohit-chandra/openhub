@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -901,7 +901,7 @@
               },
               "promptCaching": {
                 "type": "boolean",
-                "description": "Anthropic wire format only: mark the conversation for the prompt cache, so follow-up messages are faster and cheaper. Default: on at api.anthropic.com, off elsewhere. Turn it on for a gateway that passes requests on to Anthropic."
+                "description": "Set to false to stop asking for prompt caching where a request has to ask for it: Anthropic's wire format, and Claude and Qwen models through OpenRouter. On by default; follow-up messages are faster and cheaper with it. A provider that refuses it gets the request again without it."
               },
               "pricing": {
                 "type": "object",
@@ -961,9 +961,32 @@
               "enabled": {
                 "type": "boolean",
                 "default": true
+              },
+              "readOnlyWithoutAsking": {
+                "type": "boolean",
+                "default": false,
+                "description": "In Ask mode, run the tools this server marks read only without asking. The mark is the server's own claim: turn it on only for servers you trust. Protected files and dangerous commands are still stopped."
               }
             }
           }
+        },
+        "opencodeHub.promptCaching.keepOn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true,
+          "default": [],
+          "markdownDescription": "Prompt caching is on for every engine: the provider keeps what a conversation repeats and charges a fraction for reading it again. When something on your computer switches it off, the chat says so, and **Turn caching on** adds the engine here, so that it stays on in OpenHub whatever the switch says: `claude-code`, `opencode/<provider>` or `direct/<provider>`. Your own settings files are not changed."
+        },
+        "opencodeHub.localModels.contextLength": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 512
+          },
+          "markdownDescription": "How many tokens of context to load a local model with, by `ollama/<model>` or `lmstudio/<model>`. Easiest to set under **Local models** in the `/` menu. A model without an entry is loaded the way Ollama or LM Studio does it."
         },
         "opencodeHub.avatar.enabled": {
           "type": "boolean",
