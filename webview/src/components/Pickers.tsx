@@ -52,6 +52,7 @@ export function EffortSlider({ s, model, id }: { s: ViewState; model: ModelInfo 
       <input
         type="range"
         class="effort-range"
+        style={{ '--at': `${(at / (stops.length - 1)) * 100}%` }}
         aria-label="Effort"
         aria-valuetext={current}
         min={0}

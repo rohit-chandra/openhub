@@ -1,3 +1,4 @@
+import { NO_LOCAL_MODELS } from '../../src/shared/localModels';
 import type { HostToWebview, ViewState, WebviewToHost } from '../../src/shared/protocol';
 import { applyPatch } from '../../src/shared/patch';
 import { applyMessageEvent, joinDeltas } from '../../src/shared/reducer';
@@ -97,6 +98,8 @@ const EMPTY: ViewState = {
   replyTools: NO_REPLY_TOOLS,
   workspaceChanges: undefined,
   menuUse: {},
+  advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
+  localModels: NO_LOCAL_MODELS,
 };
 
 /** A side question as the sheet shows it. */

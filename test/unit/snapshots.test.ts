@@ -58,7 +58,7 @@ describe.skipIf(!hasGit)('Snapshots', () => {
     snaps = new Snapshots({ storageDir: path.join(root, 'storage'), cwd: work, log, git: 'git' });
   });
   afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const write = (f: string, s: string) => fs.mkdir(path.dirname(path.join(work, f)), { recursive: true }).then(() => fs.writeFile(path.join(work, f), s));
   const read = (f: string) => fs.readFile(path.join(work, f), 'utf8');
@@ -175,6 +175,31 @@ describe.skipIf(!hasGit)('Snapshots', () => {
     await write('a.ts', 'four\n');
     await fs.writeFile(lock, '');
     expect(await snaps.snapshot(300)).toBeUndefined();
+  });
+
+  it('tries again when the other window let go of the index right after git was refused', async () => {
+    await write('a.ts', 'one\n');
+    await snaps.snapshot();
+    const store = path.join(root, 'storage', 'snapshots');
+    const lock = path.join(store, (await fs.readdir(store))[0], 'index.lock');
+    await write('a.ts', 'two\n');
+    await fs.writeFile(lock, '');
+    // The real git is refused by the lock, which is gone by the time OpenHub looks for it.
+    const inner = snaps as unknown as { run(args: string[], opts: object): Promise<{ code: number | null }> };
+    const run = inner.run.bind(snaps);
+    const adds: (number | null)[] = [];
+    inner.run = async (args, opts) => {
+      const r = await run(args, opts);
+      if (args[0] === 'add') {
+        adds.push(r.code);
+        await fs.rm(lock, { force: true });
+      }
+      return r;
+    };
+    const tree = await snaps.snapshot();
+    expect(adds).toEqual([128, 0]);
+    expect(tree).toBeTruthy();
+    expect((await snaps.show(tree!, 'a.ts'))!.toString()).toBe('two\n');
   });
 
   it('never answers from an earlier snapshot: every change shows, also after preparing and with another window', async () => {

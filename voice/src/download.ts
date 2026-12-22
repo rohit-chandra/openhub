@@ -10,6 +10,8 @@ import { createReadStream, createWriteStream, promises as fsp } from 'node:fs';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import type { Asset } from './models';
+import { connectionProblem, statusProblem } from './netErrors';
+import type { NetCause } from './netErrors';
 
 export interface DownloadOptions {
   signal?: AbortSignal;
@@ -22,6 +24,8 @@ export class DownloadError extends Error {
   constructor(
     message: string,
     readonly code: 'size' | 'checksum' | 'http' | 'network' | 'cancelled',
+    /** What to offer a fix for, when it is known. */
+    readonly reason?: NetCause,
   ) {
     super(message);
   }
@@ -55,7 +59,12 @@ function get(url: URL, headers: Record<string, string>, signal: AbortSignal | un
       }
       resolve(res);
     });
-    req.on('error', (e) => reject(e.name === 'AbortError' ? new DownloadError('Cancelled.', 'cancelled') : new DownloadError(`Could not download: ${(e as NodeJS.ErrnoException).code ?? e.message}.`, 'network')));
+    req.on('error', (e) => {
+      if (e.name === 'AbortError') return reject(new DownloadError('Cancelled.', 'cancelled'));
+      const code = (e as NodeJS.ErrnoException).code;
+      const known = connectionProblem(code, url.host);
+      reject(new DownloadError(known ? `${known.text}.` : `Could not download: ${code ?? e.message}.`, 'network', known?.cause));
+    });
   });
 }
 
@@ -84,7 +93,8 @@ export async function downloadAsset(url: string, dest: string, asset: Asset, opt
       throw new DownloadError('The partial download did not match the file on the server; it was removed. Try again.', 'size');
     } else if (status !== 200 && status !== 206) {
       res.resume();
-      throw new DownloadError(`The download server answered HTTP ${status}.`, 'http');
+      const known = statusProblem(status, new URL(url).host);
+      throw new DownloadError(known ? `${known.text}.` : `The download server answered HTTP ${status}.`, 'http', known?.cause);
     }
     const announced = Number(res.headers['content-length']);
     if (Number.isFinite(announced) && announced > 0 && size + announced !== asset.sizeBytes) {

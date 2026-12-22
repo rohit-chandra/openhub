@@ -18,6 +18,10 @@ concurrency:
 env:
   NODE_VERSION: '22'
 
+# macOS runs on GitHub's Intel machines. `macos-latest` is Apple silicon, and since late 2026 those are
+# so short that jobs are cancelled after 15 minutes without having started, which also stops a release.
+# GitHub retires the Intel image one day: go back to `macos-latest` when its jobs start again.
+
 jobs:
   check:
     name: Lint, types, unit tests, build
@@ -40,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -59,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -113,7 +117,7 @@ jobs:
         # Oldest supported version (engines.vscode) and the current release.
         vscode: ['1.98.2', 'stable']
         include:
-          - os: macos-latest
+          - os: macos-15-intel
             vscode: stable
           - os: windows-latest
             vscode: stable
@@ -189,6 +193,29 @@ jobs:
         env:
           VOICE_MODELS: ${{ env.ASSETS }}/models
           VOICE_ARCHIVES: ${{ env.ASSETS }}
+
+  local-models:
+    # The Local models sheet and a chat against a real Ollama with a real, small model (270 MB).
+    # Informational: a download that fails is no reason to hold a release back.
+    name: Local models with a real Ollama
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    env:
+      OLLAMA_MODEL: smollm2:135m
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Install Ollama and the model
+        run: |
+          curl -fsSL --retry 3 https://ollama.com/install.sh | sh
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          ollama pull "$OLLAMA_MODEL"
+      - run: npx vitest run --config vitest.e2e.config.mts test/e2e/localModels.test.ts
 
   package:
     name: Package .vsix

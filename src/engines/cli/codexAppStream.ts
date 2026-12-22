@@ -38,8 +38,8 @@ export class CodexAppTranslator {
   /** Sub-agents of this turn: thread → the turn it is working on, if any. */
   private readonly agents = new Map<string, string | undefined>();
 
-  constructor(private readonly sink: TurnSink, private readonly threadId: string, private before?: CodexTotals) {
-    this.base = new CodexStreamTranslator(sink);
+  constructor(private readonly sink: TurnSink, private readonly threadId: string, private before?: CodexTotals, onUnknown?: (kind: string) => void) {
+    this.base = new CodexStreamTranslator(sink, undefined, onUnknown);
   }
 
   /** Whether the turn started agents: they are conversations of their own and work on without it. */
@@ -68,6 +68,11 @@ export class CodexAppTranslator {
         return this.write('reasoning', String(p.itemId), String(p.delta ?? ''));
       case 'item/commandExecution/outputDelta':
         return this.onOutput(String(p.itemId), String(p.delta ?? ''));
+      case 'item/mcpToolCall/progress': {
+        const call = this.running.get(String(p.itemId));
+        if (call && typeof p.message === 'string') this.step({ ...call, progress: p.message }, false);
+        return;
+      }
       case 'item/fileChange/patchUpdated':
         return this.step({ type: 'file_change', id: String(p.itemId), changes: changesOf(p.changes), status: 'in_progress' }, false);
       case 'item/started':
@@ -248,7 +253,27 @@ function execItem(item: Json): Json | undefined {
         receiver_thread_ids: item.receiverThreadIds,
         agents_states: Object.fromEntries(Object.entries((item.agentsStates ?? {}) as Record<string, { status?: string; message?: string | null }>).map(([k, v]) => [k, { status: snake(v?.status), message: v?.message }])),
       };
-    default:
+    case 'imageView':
+      return { ...base, type: 'image_view', text: String(item.path ?? '') };
+    case 'dynamicToolCall':
+      return { ...base, type: 'tool_call', tool: [item.namespace, item.tool].filter(Boolean).join('.'), status: item.success === false ? 'failed' : base.status };
+    case 'sleep':
+      return { ...base, type: 'tool_call', tool: 'sleep' };
+    case 'hookPrompt':
+      return { ...base, type: 'hook_prompt', text: (Array.isArray(item.fragments) ? (item.fragments as { text?: string }[]) : []).map((f) => f.text ?? '').filter(Boolean).join('\n\n') };
+    // Known, with nothing to show: the user's own message, a plan (it comes as `turn/plan/updated`),
+    // review mode, pictures (they get a step of their own once their files are there), and what `CodexStreamTranslator` leaves out too.
+    case 'userMessage':
+    case 'plan':
+    case 'enteredReviewMode':
+    case 'exitedReviewMode':
+    case 'contextCompaction':
+    case 'functionCallOutput':
+    case 'subAgentActivity':
+    case 'imageGeneration':
       return undefined;
+    default:
+      // Left to the translator, which notes its name in the log once.
+      return { ...base, type: snake(item.type) };
   }
 }

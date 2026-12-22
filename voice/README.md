@@ -53,7 +53,7 @@ On macOS the first recording asks for microphone permission for Visual Studio Co
 
 ## For OpenHub: the contract
 
-Commands work across the local and remote extension hosts; extension exports do not. Every command returns a JSON value and never throws; a failure is `{ ok: false, error: { code, message } }` with `code` one of `bad_args`, `unknown_model`, `not_installed`, `language`, `busy`, `no_session`, `no_openhub`, `unsupported`, `mic`, `download`, `internal`. Types: `voice/src/contract.ts`.
+Commands work across the local and remote extension hosts; extension exports do not. Every command returns a JSON value and never throws; a failure is `{ ok: false, error: { code, message, cause? } }` (`cause`: what went wrong with the network, for example a proxy or a certificate) with `code` one of `bad_args`, `unknown_model`, `not_installed`, `language`, `busy`, `no_session`, `no_openhub`, `unsupported`, `mic`, `download`, `internal`. Types: `voice/src/contract.ts`.
 
 | Command | Argument | Returns |
 |---|---|---|

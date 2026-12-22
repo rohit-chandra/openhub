@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { UsageLedger } from '../../src/core/usageLedger';
 import type { Engine } from '../../src/core/engine';
@@ -78,6 +78,46 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     await engine?.dispose();
     await mock?.close();
     ctx?.cleanup();
+  });
+
+  it('asks for the prompt cache, says what switched it off, and overrules that only when told to', async () => {
+    const marks = async (text: string) => {
+      const rec = record(engine);
+      const session = await engine.createSession();
+      await engine.sendPrompt(session.id, { text, attachments: [], model: { providerId: 'claude-code', modelId: 'sonnet' } });
+      await rec.waitIdle(session.id, 100_000);
+      const body = mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes(text)).at(-1)!.body;
+      return (JSON.stringify(body).match(/"cache_control"/g) ?? []).length;
+    };
+    const model = { providerId: 'claude-code', modelId: 'sonnet', name: 'Sonnet', resolvedId: 'claude-sonnet-5-6' };
+    const settings = path.join(ctx.env!.HOME!, '.claude', 'settings.json');
+    try {
+      expect(await engine.promptCacheOff(model)).toBeUndefined();
+      expect(await marks('cache probe one')).toBeGreaterThan(0);
+      ctx.env!.DISABLE_PROMPT_CACHING_OPUS = '1';
+      expect(await engine.promptCacheOff(model)).toBeUndefined();
+      ctx.env!.DISABLE_PROMPT_CACHING = '1';
+      expect(await engine.promptCacheOff(model)).toEqual({ names: ['DISABLE_PROMPT_CACHING'], where: 'where Claude Code starts', keepOn: 'claude-code' });
+      expect(await marks('cache probe two')).toBe(0);
+      ctx.settings['promptCaching.keepOn'] = ['claude-code'];
+      expect(await engine.promptCacheOff(model)).toBeUndefined();
+      expect(await marks('cache probe three')).toBeGreaterThan(0);
+      // The same switch in Claude Code's own settings file, which it reads after its environment.
+      ctx.settings['promptCaching.keepOn'] = ['direct/gw', 'opencode/openai'];
+      delete ctx.env!.DISABLE_PROMPT_CACHING;
+      mkdirSync(path.dirname(settings), { recursive: true });
+      writeFileSync(settings, JSON.stringify({ env: { DISABLE_PROMPT_CACHING: 'true' } }));
+      expect(await engine.promptCacheOff(model)).toEqual({ names: ['DISABLE_PROMPT_CACHING'], where: "in Claude Code's own settings.json", keepOn: 'claude-code' });
+      expect(await marks('cache probe four')).toBe(0);
+      ctx.settings['promptCaching.keepOn'] = ['claude-code'];
+      expect(await marks('cache probe five')).toBeGreaterThan(0);
+      expect(JSON.parse(readFileSync(settings, 'utf8'))).toEqual({ env: { DISABLE_PROMPT_CACHING: 'true' } });
+    } finally {
+      delete ctx.settings['promptCaching.keepOn'];
+      delete ctx.env!.DISABLE_PROMPT_CACHING;
+      delete ctx.env!.DISABLE_PROMPT_CACHING_OPUS;
+      rmSync(settings, { force: true });
+    }
   });
 
   it('streams a reply with thinking, usage and cost, and learns the real model name', async () => {

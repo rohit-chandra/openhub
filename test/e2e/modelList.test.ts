@@ -209,7 +209,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { clearTime
       await sleep(300);
       project?.cleanup();
       ctx?.cleanup();
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     });
 
     it('says that the start is slow, and when it ran out of time "Try again" brings the models without a reload', async () => {

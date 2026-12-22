@@ -86,6 +86,7 @@ function makeEngine(models: FakeModel[], tools: McpTool[] = [], calls: unknown[]
       return { text: 'tool says 42', isError: false };
     },
     setEnabled: async () => undefined,
+    readsFreely: () => false,
   } as unknown as McpManager;
   return { ctx, engine: new VscodeLmEngine(ctx, lm, mcp) };
 }

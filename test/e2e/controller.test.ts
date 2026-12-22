@@ -497,7 +497,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'send', text: '/model mock-small' });
   });
 
-  it('effort: chosen in the picker or with /effort, sent with the message, kept per engine', async () => {
+  it('effort: chosen in the picker or with /effort, sent with the message, kept per model', async () => {
     const sent = () => mock.log.filter((l) => l.path === '/chat/completions' && JSON.stringify(l.body.messages).includes('effort probe')).map((l) => l.body.reasoning_effort);
     // mock-large has two levels (opencode calls them variants); mock-small has none.
     await controller.handleMessage({ type: 'setModel', model: { providerId: 'mock', modelId: 'mock-large' } });
@@ -505,7 +505,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.view!.effort).toBeUndefined();
     await controller.handleMessage({ type: 'setEffort', effort: 'high' });
     expect(host.view!.effort).toBe('high');
-    expect(host.state.get('effort.opencode')).toBe('high');
+    expect(host.state.get('efforts.opencode')).toEqual({ 'mock/mock-large': 'high' });
     await controller.handleMessage({ type: 'send', text: 'effort probe one' });
     await host.until((s) => s.activity === 'idle' && s.messages.some((m) => m.role === 'assistant' && !!m.completedAt && texts(m.parts).join('').includes('effort probe one')));
     expect(sent().at(-1)).toBe('high');
@@ -1875,6 +1875,6 @@ describe('ChatController: uncommitted changes on the welcome screen', () => {
     await new Promise((r) => setTimeout(r, 2200));
     expect(u.host.view!.workspaceChanges).toBeUndefined();
     await u.end();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }, 40_000);
 });

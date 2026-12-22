@@ -156,6 +156,7 @@ export function stepPhrase(kind: StepKind, tool: string, state: StepState, about
   const words = (done: string, running: string, failed: string) => (state === 'done' ? done : state === 'running' ? running : failed);
   switch (kind) {
     case 'read':
+      if (/^view_?image$/i.test(tool)) return words('Looked at an image', 'Looking at an image', 'Could not open the image');
       return words('Read', 'Reading', 'Read failed');
     case 'search':
       return about ? words('Searched for', 'Searching for', 'Search failed') : words('Searched', 'Searching', 'Search failed');

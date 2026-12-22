@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.38.0 - 2026-12-22
+
+Prompt caching on for every engine, local models that say what fits your computer, and MCP tools that only read without asking each time.
+
+### Added
+
+- **Local models** (`/` menu): the models Ollama and LM Studio have on this computer, whether each one fits your memory and graphics card, and a slider for how much context to load it with. Load, unload and use a model from there. OpenHub asks the two programs only when you open the sheet or use one of their models.
+- **A card when prompt caching is off**, for the engine it is off for. Caching is on by default with every engine, so normally you see nothing. When something switches it off (`DISABLE_PROMPT_CACHING` for Claude Code, `setCacheKey: false` on a provider in opencode's config, `promptCaching: false` on a Direct BYOK provider), the chat says what it is, where it is set and what it costs. **Turn caching on** does that for this engine in OpenHub and leaves your files alone; **Keep it off** is remembered. New setting `opencodeHub.promptCaching.keepOn`.
+- **When caching looks off**: with any engine, also Codex, Copilot and gateways, the chat says so when three long replies in a row read nothing from the cache.
+- **Read-only MCP tools without asking** (Direct BYOK and Copilot): a switch per server, off by default, and **Always allow reading** on the approval card. "Read only" is what the server says about its own tools, so turn it on only for servers you trust. Protected files and dangerous commands are still stopped.
+- **Your Claude sign-in ends soon**: a reminder in the last three days, with **Sign in again** and **Remind me tomorrow**. It appears when the Claude Code CLI reports the date.
+- **Right-to-left text**: messages, replies, lists and session names in Hebrew, Arabic and other such scripts read from the right. Code stays left to right.
+- **More of what Codex does**: pictures it looks at, instructions a hook adds, other tools, and what an MCP server says while it works. An agent that was interrupted says so.
+
+### Changed
+
+- **Prompt caching is on for every provider of Direct BYOK**, not only Anthropic's own address: gateways that speak Anthropic's format, and Claude and Qwen models through OpenRouter, which have to be asked for it. A provider that refuses gets the request again without it.
+- **Effort is remembered per model** instead of per engine. Claude 5.6 models start at their own default (medium) until you choose a level.
+- Prices for Claude Opus 5.6 and Sonnet 5.6, and the other models that changed.
+- A picture you paste, drop or pick is made smaller before it is sent (at most 2000 pixels on its longer side), so large screenshots no longer fail.
+
+### Fixed
+
+- Prices you set for a Direct BYOK provider on your own computer, and the price of Codex's **Default** model, were missing from the model details.
+- With two windows open on the same folder, a reply could now and then show no changes and offer no Undo.
+- A file over 5 MB was left out without a word. The chat now says so.
+- Dictation: a problem with the network, a proxy or a certificate is named, with **Open proxy settings** where that is the fix. Needs OpenHub Voice 0.2.2 for the exact cause.
+- The empty part of the effort slider was white in dark themes with some accents.
+
 ## v0.37.0 - 2026-12-22
 
 Replies that start sooner, Codex word by word, long chats that open at once, and new tools: live visuals, a second opinion, a backup model, a view of what slows your replies, and a calmer screen.

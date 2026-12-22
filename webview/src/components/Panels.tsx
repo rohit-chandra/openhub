@@ -14,6 +14,7 @@ import { folderName, otherProjects } from '../../../src/shared/projects';
 import { drawMessage } from '../olderMessages';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
+import { NewTag, seenFeature } from './NewTag';
 import { AttentionMark, attentionKey } from './Attention';
 import { HISTORY_TABS, markKey, rowFlag, tabCounts, tabRows } from '../../../src/shared/sessionStates';
 import type { HistoryTab, MarkAction, RowFlag, SessionMark } from '../../../src/shared/sessionStates';
@@ -21,7 +22,7 @@ import type { EngineId, SessionInfo } from '../../../src/shared/types';
 import { IconAsked, IconDone, IconHold, IconResume, IconStar, IconTriangle } from '../sessionIcons';
 import '../styles/sessions.css';
 
-export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize';
+export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize' | 'localModels';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -251,7 +252,7 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
               {g.sessions.map((x) => (
                 <li key={`${x.engine}|${x.id}`} class="row session elsewhere">
                   <button type="button" class="row-main" title={`Read this session of ${g.name}. It continues in its own folder.`} onClick={() => (send({ type: 'peekSession', sessionId: x.id, engine: x.engine }), onClose())}>
-                    <span class="row-title">{x.title}</span>
+                    <span class="row-title" dir="auto">{x.title}</span>
                     <span class="row-sub">
                       <span class={`engine-tag ${s.providerColors ? 'tinted' : ''}`} style={s.providerColors ? { '--oh-tag': engineBrand(x.engine).color } : undefined}>
                         {ENGINE_LABELS[x.engine]}
@@ -382,13 +383,14 @@ export function McpPanel({ s, onClose }: { s: ViewState; onClose: () => void }) 
       </p>
       <ul class="list">
         {s.mcp.map((m) => (
-          <li key={m.name} class="row mcp">
+          <li key={m.name}>
+           <div class="row mcp">
             <span class={`dot ${m.status}`} />
             <span class="row-main static">
               <span class="row-title">{m.name}</span>
               <span class={`row-sub ${m.status === 'failed' ? 'bad' : ''}`}>
                 {m.status === 'failed' && m.error ? m.error : MCP_STATUS[m.status]}
-                {m.status === 'connected' && m.toolCount !== undefined ? `, ${m.toolCount} tool${m.toolCount === 1 ? '' : 's'}` : ''}
+                {m.status === 'connected' && m.toolCount !== undefined ? `, ${m.toolCount} tool${m.toolCount === 1 ? '' : 's'}${m.readOnlyTools ? `, ${m.readOnlyTools} read only` : ''}` : ''}
                 {m.source && m.status !== 'failed' ? `, ${m.source}` : ''}
               </span>
             </span>
@@ -403,9 +405,34 @@ export function McpPanel({ s, onClose }: { s: ViewState; onClose: () => void }) 
             >
               <span class="knob" />
             </button>
+           </div>
+           {m.status === 'connected' && !!m.readOnlyTools && (
+             <div class="mcp-free">
+               <span class="mcp-free-text" id={`free-${m.name}`}>
+                 Run its read-only tools without asking
+                 <NewTag id="mcpReadOnly" />
+               </span>
+               <button
+                 type="button"
+                 role="switch"
+                 class={`switch ${m.readOnlyFree ? 'on' : ''}`}
+                 aria-checked={!!m.readOnlyFree}
+                 aria-label={`Run read-only tools of ${m.name} without asking`}
+                 onClick={() => {
+                   seenFeature('mcpReadOnly', s.newFeatures);
+                   send({ type: 'mcpReadOnly', name: m.name, on: !m.readOnlyFree });
+                 }}
+               >
+                 <span class="knob" />
+               </button>
+             </div>
+           )}
           </li>
         ))}
       </ul>
+      {s.mcp.some((m) => m.readOnlyTools) && (
+        <p class="sheet-foot">"Read only" is what a server says about its own tools, and OpenHub cannot check it. Turn it on only for servers you trust. Protected files and dangerous commands are still stopped.</p>
+      )}
       {s.mcp.length > 0 && <p class="sheet-foot">{MCP_HELP[s.engine]}</p>}
       <div class="mcp-actions">
         <button type="button" class="btn small" onClick={() => send({ type: 'agentSetup', action: { kind: 'open', view: 'servers' } })}>

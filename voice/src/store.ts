@@ -7,10 +7,11 @@ import { existsSync, promises as fsp } from 'node:fs';
 import * as path from 'node:path';
 import type { ModelId, ModelStatus } from './contract';
 import { DownloadError, downloadAsset } from './download';
+import type { NetCause } from './netErrors';
 import { ASSET_BASE_URL, INSTALLED_MARKER, MODELS, VAD_ASSET, modelDir, vadPath } from './models';
 import { MODEL_IDS } from './contract';
 
-export type DownloadEvent = { type: 'download'; id: ModelId; received: number; total: number; done?: boolean; error?: string };
+export type DownloadEvent = { type: 'download'; id: ModelId; received: number; total: number; done?: boolean; error?: string; cause?: NetCause };
 
 export interface StoreOptions {
   root: string;
@@ -135,7 +136,7 @@ export class ModelStore {
       await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
       const cancelled = signal.aborted || (e instanceof DownloadError && e.code === 'cancelled');
       const message = cancelled ? 'Cancelled.' : e instanceof Error ? e.message : String(e);
-      this.o.onEvent({ type: 'download', id, received: 0, total, error: message });
+      this.o.onEvent({ type: 'download', id, received: 0, total, error: message, ...(e instanceof DownloadError && e.reason ? { cause: e.reason } : {}) });
     }
   }
 

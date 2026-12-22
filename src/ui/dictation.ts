@@ -22,6 +22,7 @@ import {
   micSettingsUrl,
   modelFor,
   sizeLabel,
+  downloadFailedLine,
   stoppedLine,
 } from '../shared/voice';
 import type { ByokProvider, DictationAction, DictationSettings, DictationView, StopRequestReason, VoiceCommand, VoiceEvent, VoiceModelId, VoiceResult, VoiceStartArgs, VoiceStatus, VoiceTestResult, VoiceWarmArgs } from '../shared/voice';
@@ -492,7 +493,7 @@ export class Dictation {
       const moved = this.v.line?.fix?.label === 'Dictation settings' ? this.v.line : undefined;
       this.c.set({ ...this.v, recording: undefined, line: undefined });
       if (e.reason !== 'mic' && e.reason !== 'error') {
-        this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform) ?? moved });
+        this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform, e.cause) ?? moved });
         // What the add-on measured during this recording, for the settings.
         if (this.v.settings.source === 'local') void this.refreshStatus();
         return;
@@ -500,7 +501,7 @@ export class Dictation {
       // Whether the microphone is not allowed or missing is in the add-on's status as it is now, not
       // as it was before the recording.
       void this.refreshStatus().then(() => {
-        if (!this.disposed && !this.v.recording) this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform) });
+        if (!this.disposed && !this.v.recording) this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform, e.cause) });
       });
     }
   }
@@ -508,7 +509,7 @@ export class Dictation {
   private downloadEvent(e: Extract<VoiceEvent, { type: 'download' }>): void {
     if (e.error) {
       this.pendingStart = false;
-      this.c.set({ ...this.v, download: undefined, line: { level: 'error', text: `Could not get the speech model: ${e.error.replace(/\.$/, '')}.`, fix: { kind: 'settings', label: 'Try again in Dictation settings' } } });
+      this.c.set({ ...this.v, download: undefined, line: downloadFailedLine(e.error, e.cause) });
       return;
     }
     if (e.done) {
@@ -636,6 +637,7 @@ export class Dictation {
     const f = this.v.line?.fix;
     if (!f) return;
     if (f.kind === 'settings') return this.c.openSheet();
+    if (f.kind === 'proxySettings') return this.c.host.openSettings('http.proxy');
     if (f.kind === 'marketplace') return this.c.host.openExternal(VOICE_MARKETPLACE_URL);
     const url = micSettingsUrl(this.v.status?.platform);
     if (url) await this.c.host.openExternal(url);

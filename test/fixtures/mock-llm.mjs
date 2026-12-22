@@ -138,6 +138,8 @@ function readBody(req) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function createMockLlm({ delayMs = 2 } = {}) {
+  /** Token counts of every reply. `cached` is part of `prompt`; 0 plays a provider that reads nothing from its cache. */
+  const counts = { ...USAGE };
   /** Requests received by this instance (path, auth headers, parsed body). */
   const log = [];
   /** What `GET /models` lists. Tests add and remove ids to play a provider releasing or retiring a model. */
@@ -205,7 +207,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const slow = lastUserText(messages).includes('[[slow]]'); // stream slowly enough to be stopped
       const pl = plan(body, messages, (body.tools || []).map((t) => t.function?.name));
       if (await titleReply(pl, messages, body, res)) return;
-      const usage = { prompt_tokens: USAGE.prompt, completion_tokens: USAGE.completion, total_tokens: USAGE.prompt + USAGE.completion, prompt_tokens_details: { cached_tokens: USAGE.cached }, completion_tokens_details: { reasoning_tokens: pl.think ? USAGE.reasoning : 0 } };
+      const usage = { prompt_tokens: counts.prompt, completion_tokens: counts.completion, total_tokens: counts.prompt + counts.completion, prompt_tokens_details: { cached_tokens: counts.cached }, completion_tokens_details: { reasoning_tokens: pl.think ? counts.reasoning : 0 } };
       const id = 'chatcmpl-mock' + Date.now();
       if (!body.stream) {
         const message = pl.kind === 'tool'
@@ -244,7 +246,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const pl = plan(body, messages, (body.tools || []).map((t) => t.name));
       if (await titleReply(pl, messages, body, res)) return;
       const slowly = lastUserText(messages).includes('[[slow]]'); // stream slowly enough to be stopped
-      const usage = { input_tokens: USAGE.prompt - USAGE.cached, output_tokens: USAGE.completion, cache_read_input_tokens: USAGE.cached, cache_creation_input_tokens: 0 };
+      const usage = { input_tokens: counts.prompt - counts.cached, output_tokens: counts.completion, cache_read_input_tokens: counts.cached, cache_creation_input_tokens: 0 };
       const id = 'msg_mock' + Date.now();
       if (!body.stream) {
         const content = pl.kind === 'tool' ? pl.calls.map((c) => ({ type: 'tool_use', id: `toolu_${c.id}`, name: c.name, input: JSON.parse(c.args) })) : [{ type: 'text', text: pl.text }];
@@ -289,7 +291,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       if (await titleReply(pl, input, body, res)) return;
       const slowly = lastUserText(input).includes('[[slow]]'); // stream slowly enough to be stopped
       if (lastUserText(input).includes('[[error]]')) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'mock failure', type: 'invalid_request_error' } })); return; }
-      const usage = { input_tokens: USAGE.prompt, input_tokens_details: { cached_tokens: USAGE.cached }, output_tokens: USAGE.completion, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: USAGE.prompt + USAGE.completion };
+      const usage = { input_tokens: counts.prompt, input_tokens_details: { cached_tokens: counts.cached }, output_tokens: counts.completion, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: counts.prompt + counts.completion };
       const id = 'resp_mock' + Date.now();
       const base = { id, object: 'response', created_at: Math.floor(Date.now() / 1000), model: body.model, status: 'in_progress', output: [] };
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -336,6 +338,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     models,
     titles,
     nextTasks,
+    counts,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),
   };

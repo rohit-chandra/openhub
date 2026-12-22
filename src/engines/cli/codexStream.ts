@@ -20,6 +20,8 @@ interface CodexItem {
   error?: { message?: string } | null;
   query?: string;
   items?: { text: string; completed: boolean }[];
+  /** What an MCP server says it is doing while its call runs. */
+  progress?: string;
   // collab_tool_call (sub-agents)
   prompt?: string | null;
   receiver_thread_ids?: string[];
@@ -27,7 +29,7 @@ interface CodexItem {
 }
 
 /**
- * Translates `codex exec --json` JSONL events. Format verified against codex-cli 0.170:
+ * Translates `codex exec --json` JSONL events. Format verified against codex-cli 0.179:
  *   thread.started, turn.started, item.started|updated|completed, turn.completed (usage),
  *   turn.failed, error.
  * Codex reports whole items rather than token deltas.
@@ -45,7 +47,15 @@ export class CodexStreamTranslator {
   /** The `spawn_agent` call that started each sub-agent thread. */
   private agentCalls = new Map<string, string>();
 
-  constructor(private readonly sink: TurnSink, private readonly before?: CodexTotals) {}
+  /** `onUnknown`: told once per kind of event or step this class does not know, by its name only. */
+  constructor(private readonly sink: TurnSink, private readonly before?: CodexTotals, private readonly onUnknown?: (kind: string) => void) {}
+
+  private readonly unknown = new Set<string>();
+  private skip(kind: string): void {
+    if (this.unknown.has(kind)) return;
+    this.unknown.add(kind);
+    this.onUnknown?.(kind);
+  }
 
   get finished(): boolean {
     return this.done;
@@ -77,14 +87,17 @@ export class CodexStreamTranslator {
       case 'error':
         this.error = (ev.message as string | undefined) ?? 'Codex error';
         return;
-      default:
+      case 'turn.started':
         return;
+      default:
+        return this.skip(String(ev.type).slice(0, 60));
     }
   }
 
   private onItem(item: CodexItem | undefined, completed: boolean): void {
     if (!item?.id) return;
-    const failed = item.status === 'failed' || item.status === 'declined';
+    const interrupted = item.status === 'interrupted';
+    const failed = item.status === 'failed' || item.status === 'declined' || interrupted;
     switch (item.type) {
       case 'agent_message':
         if (completed && item.text) {
@@ -126,6 +139,8 @@ export class CodexStreamTranslator {
         const out = (item.result?.content ?? []).map((c) => c.text ?? `[${c.type}]`).join('\n') || (item.result?.structured_content ? JSON.stringify(item.result.structured_content) : '');
         this.sink.tool(item.id, {
           tool: `${item.server ?? 'mcp'} › ${item.tool ?? 'tool'}`,
+          // What the server says it is doing, while it does it.
+          title: completed ? '' : item.progress ? oneLine(item.progress) : undefined,
           input: item.arguments,
           status: !completed ? 'running' : failed || item.error ? 'error' : 'completed',
           output: completed && !failed && !item.error ? out : undefined,
@@ -148,11 +163,25 @@ export class CodexStreamTranslator {
       case 'collab_tool_call':
         this.onCollab(item, completed, failed);
         return;
+      // A tool Codex gives no details of: only its name is known, and whether it is done.
+      case 'tool_call':
+        // Pictures get a step of their own once their files are there (`codex.ts`).
+        if (item.tool === 'image_generation') return;
+        return this.sink.tool(item.id, { tool: item.tool ?? 'tool', status: !completed ? 'running' : failed ? 'error' : 'completed', output: completed && !failed ? (item.text ?? '') : undefined, error: completed && failed ? 'The call failed.' : undefined });
+      case 'image_view':
+        return this.sink.tool(item.id, { tool: 'view_image', title: item.text, input: item.text ? { path: item.text } : undefined, status: completed ? 'completed' : 'running', output: completed ? '' : undefined });
+      case 'hook_prompt':
+        return this.sink.tool(item.id, { tool: 'hook', title: 'Your hook added instructions', status: completed ? 'completed' : 'running', output: completed ? (item.text ?? '') : undefined });
       case 'error':
         if (completed && item.message) this.sink.notice('warn', item.message);
         return;
-      default:
+      // Known, with nothing to show: the result of a call that has its own step, and an agent's
+      // activity without saying which agent.
+      case 'function_call_output':
+      case 'sub_agent_activity':
         return;
+      default:
+        return this.skip(String(item.type).slice(0, 60));
     }
   }
 
@@ -182,7 +211,7 @@ export class CodexStreamTranslator {
     for (const [thread, state] of Object.entries(item.agents_states ?? {})) {
       const callId = this.agentCalls.get(thread);
       if (!callId || callId === item.id) continue;
-      const status = state.status === 'completed' || state.status === 'shutdown' ? 'completed' : state.status === 'errored' || state.status === 'not_found' ? 'error' : undefined;
+      const status = state.status === 'completed' || state.status === 'shutdown' ? 'completed' : state.status === 'errored' || state.status === 'not_found' ? 'error' : state.status === 'interrupted' ? 'stopped' : undefined;
       if (status) this.sink.tool(callId, { sub: { status, result: state.message ?? undefined } });
     }
   }

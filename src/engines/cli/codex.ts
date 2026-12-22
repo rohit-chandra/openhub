@@ -245,7 +245,7 @@ export class CodexEngine extends LocalEngine {
     const current = configuredName ?? defaultName;
     // "Default" runs the configured (or the plan's) model, so it has that model's effort levels.
     const behindDefault = found.find((m) => m.modelId === (configured ?? this.defaultModelId));
-    const models: ModelInfo[] = [{ providerId: 'codex', modelId: 'default', name: current ? `Default (${current})` : 'Default (from ~/.codex/config.toml)', description: configured ? 'The model set in ~/.codex/config.toml' : 'The recommended model for your plan', supportsImages: true, supportsTools: true, efforts: behindDefault?.efforts, defaultEffort: behindDefault?.defaultEffort }, ...found];
+    const models: ModelInfo[] = [{ providerId: 'codex', modelId: 'default', name: current ? `Default (${current})` : 'Default (from ~/.codex/config.toml)', description: configured ? 'The model set in ~/.codex/config.toml' : 'The recommended model for your plan', supportsImages: true, supportsTools: true, efforts: behindDefault?.efforts, defaultEffort: behindDefault?.defaultEffort, ...(behindDefault?.pricing ? { pricing: behindDefault.pricing, pricingSource: behindDefault.pricingSource } : {}) }, ...found];
     for (const id of Array.isArray(extra) ? extra : []) {
       if (typeof id === 'string' && !models.some((m) => m.modelId === id)) models.push({ providerId: 'codex', modelId: id, name: id, supportsImages: true, supportsTools: true });
     }
@@ -390,6 +390,14 @@ export class CodexEngine extends LocalEngine {
     }
     return { text, usage };
   }
+
+  private readonly unknownSteps = new Set<string>();
+  /** A newer Codex reports something OpenHub does not show: its name goes to the log once, never what it holds. */
+  private readonly unknownStep = (kind: string): void => {
+    if (this.unknownSteps.has(kind)) return;
+    this.unknownSteps.add(kind);
+    this.ctx.log.info(`Codex ${this.version ?? ''} reported "${kind}", which this version of OpenHub does not show.`);
+  };
 
   protected async runTurn(turn: Turn): Promise<void> {
     if (!this.exe) throw new EngineError('Codex CLI not found.');
@@ -560,7 +568,7 @@ export class CodexEngine extends LocalEngine {
       if (signal.aborted) return true;
 
       // What the thread had reached is reported when it is loaded; the kept figure is for a Codex that does not say.
-      translator = new CodexAppTranslator(assistant, id, threadId ? this.usageSoFar(session) : undefined);
+      translator = new CodexAppTranslator(assistant, id, threadId ? this.usageSoFar(session) : undefined, this.unknownStep);
       for (const [method, params] of early) translator.handle(method, params);
       const start = server.request<{ turn?: { id?: string } }>('turn/start', {
         threadId: id,
@@ -639,7 +647,7 @@ export class CodexEngine extends LocalEngine {
 
     // Codex reports a resumed thread's tokens from its first turn on; what the thread had
     // reached is kept with the session, so each reply is given only its own.
-    const translator = new CodexStreamTranslator(assistant, threadId ? this.usageSoFar(session) : undefined);
+    const translator = new CodexStreamTranslator(assistant, threadId ? this.usageSoFar(session) : undefined, this.unknownStep);
     const { code, stderr } = await runJsonl({
       file: this.exe!,
       args,

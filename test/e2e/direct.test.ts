@@ -47,6 +47,10 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
         const servers = ctx.settings['mcp.servers'] as Record<string, McpServerConfig>;
         ctx.settings['mcp.servers'] = { ...servers, [name]: { ...servers[name], enabled } };
       },
+      writeReadOnly: async (name, on) => {
+        const servers = ctx.settings['mcp.servers'] as Record<string, McpServerConfig>;
+        ctx.settings['mcp.servers'] = { ...servers, [name]: { ...servers[name], readOnlyWithoutAsking: on } };
+      },
     });
     engine = new DirectEngine(ctx, mcp);
     expect((await engine.start()).state).toBe('ready');
@@ -250,13 +254,47 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
     }
   });
 
-  it('marks an Anthropic conversation for the prompt cache where the provider is set to, and not elsewhere', async () => {
-    const ant = { id: 'cachedant', name: 'Gateway', type: 'anthropic', baseUrl: `http://127.0.0.1:${port}`, models: ['claude-sonnet-5-6'], promptCaching: true };
+  it('runs a read-only tool of a trusted server without asking, and still asks for the others', async () => {
+    const run = async (tool: string) => {
+      const rec = record(engine);
+      let asked: Record<string, unknown> | undefined;
+      const off = engine.onEvent((e) => {
+        if (e.type !== 'permission.asked') return;
+        asked = e.request as unknown as Record<string, unknown>;
+        void engine.replyPermission(e.request.sessionId, e.request.id, 'once');
+      });
+      const session = await engine.createSession();
+      await engine.sendPrompt(session.id, { text: `use [[tool:mockmcp__${tool}]]`, attachments: [], model: { providerId: 'mockoai', modelId: 'mock-small' } });
+      await rec.waitIdle(session.id);
+      off.dispose();
+      return asked;
+    };
+    const add = 'add {"a":2,"b":3}';
+    const echo = 'echo {"text":"hi"}';
+    await mcp.sync();
+    expect(mcp.list()[0]).toMatchObject({ toolCount: 3, readOnlyTools: 1, readOnlyFree: false });
+    // Off by default: asked, with the offer for a tool that only reads.
+    expect(await run(add)).toMatchObject({ readOnlyServer: 'mockmcp' });
+    expect(await run(echo)).toMatchObject({ title: 'Allow mockmcp › echo?' });
+    expect((await run(echo))!.readOnlyServer).toBeUndefined();
+    await engine.setMcpReadOnly('mockmcp', true);
+    expect(mcp.list()[0].readOnlyFree).toBe(true);
+    expect(await run(add)).toBeUndefined();
+    expect(await run(echo)).toBeDefined();
+    await engine.setMcpReadOnly('mockmcp', false);
+    expect(await run(add)).toBeDefined();
+  });
+
+  it('marks an Anthropic conversation for the prompt cache, unless the provider says not to and nothing overrules it', async () => {
+    const ant = { id: 'cachedant', name: 'Gateway', type: 'anthropic', baseUrl: `http://127.0.0.1:${port}`, models: ['claude-sonnet-5-6'], promptCaching: false };
     const providers = ctx.settings.providers as { id: string }[];
     ctx.settings.providers = [...providers, ant];
     await ctx.secrets.set(secretKeyFor('cachedant'), 'k');
     try {
-      for (const [providerId, modelId, marks] of [['cachedant', 'claude-sonnet-5-6', true], ['mockant', 'claude-mock', false]] as const) {
+      for (const [providerId, modelId, marks] of [['mockant', 'claude-mock', true], ['cachedant', 'claude-sonnet-5-6', false], ['cachedant', 'claude-sonnet-5-6', 'always']] as const) {
+        ctx.settings['promptCaching.keepOn'] = marks === 'always' ? ['direct/cachedant'] : ['direct/other', 'claude-code'];
+        const off = await engine.promptCacheOff({ providerId, modelId, name: modelId });
+        expect(off).toEqual(marks === false ? { names: ['promptCaching: false'], where: 'for Gateway in opencodeHub.providers', keepOn: 'direct/cachedant' } : undefined);
         const session = await engine.createSession();
         for (const text of ['one', 'two']) {
           const rec = record(engine);
@@ -268,9 +306,10 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
         if (marks) expect(count).toBeGreaterThanOrEqual(3);
         else expect(count).toBe(0);
         expect(count).toBeLessThanOrEqual(4);
-        expect(body.max_tokens).toBe(marks ? 32_000 : 8192);
+        expect(body.max_tokens).toBe(modelId === 'claude-mock' ? 8192 : 32_000);
       }
     } finally {
+      delete ctx.settings['promptCaching.keepOn'];
       ctx.settings.providers = providers;
     }
   });
@@ -303,7 +342,7 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
     expect(content[0].text).toContain('<attachment name="notes.txt">\nalpha\nbeta\ngamma');
     expect(content[0].text).toContain('<attachment name="notes.txt:2-2">\nbeta\n</attachment>');
     expect(content.find((c) => c.type === 'image')!.source!.data).toBe(png);
-    expect(typeof req.body.system).toBe('string');
+    expect(req.body.system).toMatchObject([{ type: 'text', cache_control: { type: 'ephemeral' } }]);
   });
 
   it('runs MCP tools after the user approves, and feeds the result back to the model', async () => {

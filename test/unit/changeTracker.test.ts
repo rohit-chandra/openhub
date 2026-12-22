@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +30,12 @@ describe.skipIf(!hasGit)('ChangeTracker: never a wrong Undo', { timeout: 60_000 
   let tracker: ChangeTracker;
   /** Makes the next snapshots take this long before git looks at the files. */
   let slow: number[];
+  /** The next snapshots are too late for the message, for certain; all others are waited for, however slow the computer. */
+  const late = (...ms: number[]) => {
+    slow = ms;
+    tracker.waitMs = 300 * SLOWER;
+  };
+  const inTime = () => (tracker.waitMs = 30_000);
   const file = (f: string) => path.join(cwd, f);
   const write = (f: string, s: string) => writeFileSync(file(f), s);
   const user = (id: string): ChatMessage => ({ id, sessionId: 's', role: 'user', createdAt: 0, parts: [] });
@@ -46,18 +53,19 @@ describe.skipIf(!hasGit)('ChangeTracker: never a wrong Undo', { timeout: 60_000 
       return real.call(this, ms);
     });
     tracker = new ChangeTracker({ log, storageDir: path.join(root, 'storage'), cwd: () => cwd, openDiff: async () => undefined, deleteFile: async (f) => rmSync(f), reviewStatus: () => undefined, notify: () => undefined, changed: (_e, _s, c) => (view = c), turnNumber: () => 1 });
-    tracker.waitMs = 300 * SLOWER;
+    inTime();
     await tracker.show('direct', 's');
   });
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
-    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    // Not the `Sync` one: it would hold up a late snapshot that is still writing here.
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   it('a snapshot that came after the agent began is no baseline: the turn says so and offers no Undo', async () => {
     write('a.ts', 'mine\n');
     mkdirSync(file('.git'));
-    slow = [600];
+    late(600);
     await tracker.begin('direct', 's', []);
     write('a.ts', 'mine\nagent, early\n');
     await sleep(600); // the late snapshot is done now, with the agent's line in it
@@ -75,11 +83,11 @@ describe.skipIf(!hasGit)('ChangeTracker: never a wrong Undo', { timeout: 60_000 
     write('a.ts', '1\n');
     await tracker.begin('direct', 's', []);
     await tracker.end('direct', 's', async () => [user('u0')]);
-    slow = [500];
+    late(500);
     await tracker.begin('direct', 's', [user('u0')]);
     await tracker.end('direct', 's', async () => [user('u0'), user('u1')]);
     expect(view).toBeUndefined();
-    slow = [500];
+    late(500);
     await tracker.begin('direct', 's', [user('u0'), user('u1')]);
     write('a.ts', '2\n');
     await tracker.end('direct', 's', async () => [user('u0'), user('u1'), user('u2')]);
@@ -90,7 +98,7 @@ describe.skipIf(!hasGit)('ChangeTracker: never a wrong Undo', { timeout: 60_000 
     write('a.ts', '1\n');
     await tracker.begin('direct', 's', []);
     write('a.ts', '2\n');
-    slow = [900, 900];
+    late(900, 900);
     const ending = tracker.end('direct', 's', async () => [user('u1')]);
     await tracker.begin('direct', 's', [user('u1')]); // leaves after 300 ms
     write('b.ts', 'made by the second turn\n');
@@ -103,7 +111,7 @@ describe.skipIf(!hasGit)('ChangeTracker: never a wrong Undo', { timeout: 60_000 
     await tracker.begin('direct', 's', []);
     write('a.ts', '2\n');
     await tracker.end('direct', 's', async () => [user('u1')]);
-    slow = [500];
+    late(500);
     await tracker.begin('direct', 's', [user('u1')]);
     write('b.ts', 'untracked\n');
     await tracker.end('direct', 's', async () => [user('u1'), user('u2')]);

@@ -1,3 +1,7 @@
+import { KEEP_ON_KEY, keptOpencodeProviders } from '../shared/promptCache';
+import { Advice } from './advice';
+import { LocalModels } from './localModels';
+import { NO_LOCAL_MODELS } from '../shared/localModels';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { MAX_IMAGE_BYTES, isImageMime, mimeForPath } from '../core/attachments';
@@ -42,7 +46,8 @@ import { TurnTimer, doctorTimingLine, stagesLine, timingLine } from '../core/tur
 import { REPLY_TIMINGS_KEEP } from '../shared/replyTiming';
 import type { TurnTiming } from '../core/turnTiming';
 import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../shared/feedback';
-import { effortLabel, isCostlyEffort, matchEffort, resolveEffort } from '../shared/effort';
+import { effortKey, effortLabel, isCostlyEffort, matchEffort, resolveEffort, savedEffort } from '../shared/effort';
+import type { SavedEfforts } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
 import type { AvatarStyle, FileLinkMode, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
 import { FILE_LINK_MODES } from '../shared/protocol';
@@ -404,6 +409,37 @@ export class ChatController {
       notify: (level, text) => this.notify(level, text),
     });
     this.tools = this.makeReplyTools(host);
+    this.advice = new Advice({
+      log: host.log,
+      state: host.state,
+      updateConfig: (k, v) => host.updateConfig(k, v),
+      config: (k, f) => host.config(k, f),
+      open: () => ({ engine: this.engine, model: this.currentModel(), auth: this.state.auth, messages: this.state.messages }),
+      changed: () => this.onCachingConfigChanged(),
+      view: () => this.state.advice,
+      set: (patch) => this.set({ advice: { ...this.state.advice, ...patch } }),
+      notify: (level, text) => this.notify(level, text),
+    });
+    this.localModels = new LocalModels({
+      log: host.log,
+      config: (k, f) => host.config(k, f),
+      updateConfig: (k, v) => host.updateConfig(k, v),
+      secret: (k) => host.secrets.get(k),
+      env: () => host.agentSystem?.env ?? process.env,
+      remote: () => host.environment().remote,
+      view: () => this.state.localModels,
+      set: (patch) => this.set({ localModels: { ...this.state.localModels, ...patch } }),
+      openPanel: () => this.openPanel('localModels'),
+      closePanel: () => this.openPanel('none'),
+      openExternal: (url) => host.openExternal(url),
+      useModel: async (model, added) => {
+        if (this.state.engine !== 'direct') await this.setEngine('direct');
+        else if (added) await this.restartEngine();
+        else await this.refreshCatalog();
+        await this.setModel(model);
+      },
+      notify: (level, text) => this.notify(level, text),
+    });
     this.marks = new SessionMarks({
       log: host.log,
       state: host.state,
@@ -483,6 +519,8 @@ export class ChatController {
       dictation: this.dictation.initial(),
       agentSetup: this.agentSetup.initial(),
       replyTools: this.tools.initial(),
+      advice: this.advice.initial(),
+      localModels: NO_LOCAL_MODELS,
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
       git: this.git.initial(),
       workspaceChanges: undefined,
@@ -490,6 +528,7 @@ export class ChatController {
     };
     this.state.secrets = this.secretsView();
     this.gitModeStarted = this.gitHooksStarted();
+    this.opencodeCacheKept = this.opencodeCacheWanted();
     let had = this.vault.size > 0;
     this.subscriptions.push(
       this.vault.onDidChange(() => {
@@ -729,6 +768,33 @@ export class ChatController {
   }
 
   /* ------------------------------------------------- what the agent changed */
+
+  /** Prompt caching that is off, and the sign-in reminder (see `advice.ts`). */
+  private advice!: Advice;
+  /** Ollama and LM Studio on this computer (see `localModels.ts`). */
+  private localModels!: LocalModels;
+
+  /** The opencode providers the running server was told to keep caching on for. */
+  private opencodeCacheKept: string | undefined;
+  private opencodeCacheWanted(): string {
+    return keptOpencodeProviders(this.host.config<unknown>(KEEP_ON_KEY, [])).sort().join(',');
+  }
+
+  /**
+   * `opencodeHub.promptCaching.keepOn` or a provider's own switch changed. The opencode server
+   * reads its config when it starts, so it starts again: now, or once the reply and the messages
+   * waiting behind it are done.
+   */
+  onCachingConfigChanged(): void {
+    if (this.engine.id === 'opencode' && this.opencodeCacheKept !== this.opencodeCacheWanted()) return this.keepOpencodeCaching();
+    void this.advice.refresh();
+  }
+
+  private keepOpencodeCaching(): void {
+    const wanted = this.opencodeCacheWanted();
+    if (wanted === this.opencodeCacheKept || this.engine.id !== 'opencode' || this.engine.status().state !== 'ready' || this.state.activity !== 'idle' || this.state.scheduled.some((m) => m.queued)) return;
+    void this.restartEngine();
+  }
 
   /** Workspace snapshots per turn and the review of what changed (see `changeTracker.ts`). */
   private changeTracker!: ChangeTracker;
@@ -1009,6 +1075,9 @@ export class ChatController {
     if (otherSession && this.changeTracker) this.refreshChanges();
     if (otherSession && this.workflow) this.workflow.viewChanged();
     if (otherSession && !this.state.sessionId) this.uncommitted?.shown();
+    // Also after each reply: a switch may have been set meanwhile, and what was billed shows whether the cache works.
+    if (this.advice && (otherSession || 'engine' in patch || 'model' in patch || 'providers' in patch || 'auth' in patch || ('activity' in patch && patch.activity === 'idle' && !wasIdle))) this.debounce('advice', 150, () => void this.advice.refresh());
+    if ('engine' in patch || 'scheduled' in patch || ('activity' in patch && patch.activity === 'idle' && !wasIdle)) this.debounce('opencode-cache', 1000, () => this.keepOpencodeCaching());
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
       this.busySince = patch.activity === 'idle' ? undefined : Date.now();
       this.debounce('awake', 50, () => void this.awakeTick());
@@ -1284,7 +1353,7 @@ export class ChatController {
     // Claude Code's list is already in that order and means more than a sort can know: the account's
     // current models as the CLI names them, then the earlier versions, newest first.
     if (engineId !== 'claude-code') providers = providers.map((p) => ({ ...p, models: newestFirst(p.models) }));
-    this.set({ providers, agents, commands: mergeCommands(commands), model, effort: resolveEffort(this.host.state.get<string>(`effort.${engineId}`), findModel(providers, model)), agent, recentModels });
+    this.set({ providers, agents, commands: mergeCommands(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });
   }
 
   private async refreshMcp(): Promise<void> {
@@ -2187,6 +2256,7 @@ export class ChatController {
     if ('invalidateModels' in engine && typeof engine.invalidateModels === 'function') (engine.invalidateModels as () => void)();
     this.set({ loading: true });
     this.cancelProviderSignIn();
+    if (engine.id === 'opencode') this.opencodeCacheKept = this.opencodeCacheWanted();
     await engine.restart();
     await this.activate();
   }
@@ -2194,8 +2264,7 @@ export class ChatController {
   async setModel(model: ModelRef): Promise<void> {
     const same = (m: ModelRef) => m.providerId === model.providerId && m.modelId === model.modelId;
     const recentModels = [model, ...this.state.recentModels.filter((m) => !same(m))].slice(0, MAX_RECENT_MODELS);
-    // The effort level is kept per engine; a model without that level falls back to its own default.
-    this.set({ model, recentModels, effort: resolveEffort(this.host.state.get<string>(`effort.${this.state.engine}`), findModel(this.state.providers, model)) });
+    this.set({ model, recentModels, effort: this.effortFor(this.state.engine, findModel(this.state.providers, model)) });
     await this.host.state.update(`model.${this.state.engine}`, model);
     await this.host.state.update(`recentModels.${this.state.engine}`, recentModels);
   }
@@ -2203,6 +2272,11 @@ export class ChatController {
   /** The model the chat is set to, with what its engine reports about it. */
   private currentModel(): ModelInfo | undefined {
     return findModel(this.state.providers, this.state.model);
+  }
+
+  /** The effort level saved for a model of an engine; undefined is the model's own default. */
+  private effortFor(engine: EngineId, model: ModelInfo | undefined): string | undefined {
+    return savedEffort(this.host.state.get<SavedEfforts>(`efforts.${engine}`), this.host.state.get<string>(`effort.${engine}`), model);
   }
 
   /** Choose how hard the model thinks; `undefined` goes back to the model's own default. */
@@ -2213,7 +2287,9 @@ export class ChatController {
       return;
     }
     this.set({ effort });
-    await this.host.state.update(`effort.${this.state.engine}`, effort);
+    if (!model) return;
+    const key = `efforts.${this.state.engine}`;
+    await this.host.state.update(key, { ...this.host.state.get<SavedEfforts>(key), [effortKey(model)]: effort ?? null });
   }
 
   async pickModel(): Promise<void> {
@@ -4458,6 +4534,16 @@ export class ChatController {
         if (msg.enabled) await this.tools.prompt.allow(msg.name);
         await this.guard(`Could not ${msg.enabled ? 'enable' : 'disable'} ${msg.name}`, () => this.engine.setMcpEnabled(msg.name, msg.enabled));
         return this.refreshMcp();
+      case 'mcpReadOnly':
+        this.set({ mcp: this.state.mcp.map((s) => (s.name === msg.name ? { ...s, readOnlyFree: msg.on } : s)) });
+        await this.guard(`Could not change ${msg.name}`, async () => this.engine.setMcpReadOnly?.(msg.name, msg.on));
+        return this.refreshMcp();
+      case 'advice':
+        return this.advice.handle(msg.action);
+      case 'localModels':
+        return this.localModels.handle(msg.action);
+      case 'attachProblem':
+        return this.notify('warn', msg.text);
       case 'mcpRefresh':
         return this.refreshMcp();
       case 'permissionReply': {

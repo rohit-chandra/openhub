@@ -125,7 +125,8 @@ export type VoiceEvent =
   | { sessionId: string; type: 'level'; value: number }
   | { sessionId: string; type: 'partial'; text: string }
   | { sessionId: string; type: 'final'; text: string }
-  | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string }
+  /** `cause` (0.2.2): the network, when the request with the user's own key could not get through. */
+  | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string; cause?: 'proxy' | 'certificate' }
   /**
    * 0.2.1 and later. `loading`: the microphone is open and the speech model is still being loaded;
    * what is said is kept and becomes text once it is `ready`. Not sent when the model was loaded
@@ -134,7 +135,7 @@ export type VoiceEvent =
   | { sessionId: string; type: 'model'; state: 'loading' | 'ready' }
   /** Sent once when the add-on starts, so OpenHub sees it at once after an install. OpenHub 0.31.0 ignores it. */
   | { type: 'ready'; version: string }
-  | { type: 'download'; id: ModelId; received: number; total: number; done?: boolean; error?: string }
+  | { type: 'download'; id: ModelId; received: number; total: number; done?: boolean; error?: string; /** 0.2.2: what a fix can be offered for. */ cause?: 'proxy' | 'certificate' }
   /**
    * The add-on moved to a lighter model (0.1.x: always `moonshine-en`). `remembered`: at the start
    * of the recording, because of an earlier measurement on this computer; nothing to announce then.

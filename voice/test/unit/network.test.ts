@@ -92,7 +92,7 @@ describe('BYOK request', () => {
   });
   it('cannot reach the server', async () => {
     const err = await transcribe({ baseUrl: 'http://127.0.0.1:1', model: 'm', apiKey: 'k' }, Buffer.from('x')).catch((e: unknown) => e);
-    expect((err as Error).message).toMatch(/Could not reach 127\.0\.0\.1:1/);
+    expect((err as Error).message).toBe('127.0.0.1:1 refused the connection. Check the address, and that the server is running.');
   });
 });
 

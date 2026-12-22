@@ -88,6 +88,8 @@ interface Session {
   model?: ModelId;
   finalText: string;
   partial: string;
+  /** Why a request with the user's own key failed, when a fix can be offered. */
+  cause?: ByokError['reason'];
   startedAt: number;
   stopping: boolean;
   silenceTimer?: NodeJS.Timeout;
@@ -171,12 +173,14 @@ export class Voice {
       }
       if (!this.session) this.rest();
     }
+    await this.saving;
     const speed = this.speedNotes();
     return { version: this.o.version, platform: process.platform, arch: process.arch, supported: this.o.supported, mic: this.mic, models: this.o.store.list(), warm: true, ...(speed.length ? { speed } : {}) };
   }
 
   /** "Measure again": forget what was measured on this computer; the next recording measures afresh. */
   async forgetSpeed(): Promise<Result> {
+    await this.saving;
     await fsp.rm(this.speedFile(), { force: true });
     return { ok: true };
   }
@@ -218,7 +222,7 @@ export class Voice {
       try {
         await this.o.ensureVad?.();
       } catch (e) {
-        return fail('download', `Could not fetch the pause detector BYOK dictation needs: ${e instanceof Error ? e.message : String(e)}`);
+        return fail('download', `The pause detector that dictation with your own key needs could not be fetched. ${e instanceof Error ? e.message : String(e)}`);
       }
       if (!this.o.store.hasVad()) return fail('not_installed', 'The pause detector (silero_vad.onnx) is missing.');
     }
@@ -367,6 +371,7 @@ export class Voice {
     if (!installed.has(model)) return fail('not_installed', `${MODELS[model].name} is not downloaded yet.`);
     if (!languageFits(model, args.language)) return fail('language', `${MODELS[model].name} does not understand ${args.language}. Choose Nemotron (all languages) for it.`);
     if (MODELS[model].heavy && args.level && moveAbove < Infinity) {
+      await this.saving;
       const note = this.speedNotes().find((n) => n.model === model && n.threads === threads);
       const light = note && note.workPerSecond > moveAbove ? lighterModel(args.language, installed, this.o.store.hasVad()) : undefined;
       if (note && light) {
@@ -553,7 +558,7 @@ export class Voice {
     const work = decodeSec / audioSec;
     // OpenHub before levels knows only Moonshine as the light model.
     const to = d !== 'switch' ? undefined : s.level ? lighterModel(s.args.language, this.o.store.installed(), this.o.store.hasVad()) : this.o.store.isInstalled('moonshine-en') && this.o.store.hasVad() ? 'moonshine-en' : undefined;
-    if (s.level) void this.saveSpeed({ model: from, workPerSecond: Math.round(work * 100) / 100, threads: s.threads, level: s.level, ...(to ? { movedTo: to } : {}), at: new Date().toISOString() });
+    if (s.level) this.saving = this.saveSpeed({ model: from, workPerSecond: Math.round(work * 100) / 100, threads: s.threads, level: s.level, ...(to ? { movedTo: to } : {}), at: new Date().toISOString() });
     if (!to) return;
     s.model = to;
     if (this.loaded) this.loaded.extra = true;
@@ -564,6 +569,9 @@ export class Voice {
 
   // -------------------------------------------------------------------------------------------
   // What was measured on this computer, newest first: one note per model and thread count.
+
+  /** The note being written: whoever reads or clears the notes waits for it. */
+  private saving: Promise<void> = Promise.resolve();
 
   private speedFile(): string {
     return path.join(this.o.root, 'speed.json');
@@ -612,6 +620,7 @@ export class Voice {
       b.results.delete(b.next);
       b.next++;
       if (r instanceof Error) {
+        if (r instanceof ByokError) s.cause = r.reason;
         if (!s.stopping || !(r instanceof ByokError && r.message === 'Cancelled.')) void this.end(s, 'error', true, r.message);
         return;
       }
@@ -695,7 +704,7 @@ export class Voice {
       reason = 'error';
       message = 'The speech model did not load in time, so what you said could not be turned into text.';
     }
-    this.emit({ sessionId: s.sessionId, type: 'stopped', reason, ...(message ? { message } : {}) });
+    this.emit({ sessionId: s.sessionId, type: 'stopped', reason, ...(message ? { message } : {}), ...(reason === 'error' && s.cause ? { cause: s.cause } : {}) });
   }
 }
 

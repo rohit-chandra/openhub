@@ -202,7 +202,8 @@ export const MAX_SUBAGENT_NOTE_CHARS = 24_000;
  * running after the call that started it has returned.
  */
 export interface SubAgentRun {
-  status: 'running' | 'completed' | 'error';
+  /** `stopped`: ended on request before it was done (Codex reports it as interrupted). */
+  status: 'running' | 'completed' | 'error' | 'stopped';
   /** The kind of agent, as the engine names it (`general`, `Explore`). */
   type?: string;
   /** Short label of the task, from the model that started it. */
@@ -383,6 +384,8 @@ export interface PermissionRequest {
   callId?: string;
   /** Files the request is about (opencode's read and edit requests), for the protected-files check. */
   paths?: string[];
+  /** The MCP server that says this tool only reads: the card offers to stop asking for its read-only tools. */
+  readOnlyServer?: string;
   /** Set by the chat when the command guard flags the command: drawn as the red card, never auto-approved. */
   danger?: CommandDanger;
 }
@@ -415,6 +418,9 @@ export interface McpServerInfo {
   enabled: boolean;
   error?: string;
   toolCount?: number;
+  /** Tools the server marks read only, and whether they run without asking. Only for engines whose MCP tools OpenHub runs itself. */
+  readOnlyTools?: number;
+  readOnlyFree?: boolean;
   transport?: 'stdio' | 'http' | 'unknown';
   /** Where the definition lives, e.g. "opencode.json", ".mcp.json", "settings". */
   source?: string;
@@ -483,6 +489,8 @@ export interface AuthStatus {
   label?: string;
   /** Waiting for the sign-in that was started in a terminal. */
   pending?: boolean;
+  /** When a subscription sign-in ends (epoch ms), for a CLI that says so (Claude Code's `loginExpiresAt`). */
+  expiresAt?: number;
 }
 
 export type SessionActivity = 'idle' | 'busy' | 'retry';
