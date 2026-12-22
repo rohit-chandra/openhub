@@ -34,6 +34,10 @@ export interface Opinion {
   used?: number;
   cost?: number;
   model?: string;
+  /** Started by itself after a larger change. */
+  auto?: boolean;
+  /** Turns of OpenHub's own that finished the same change: the review reads the diff up to the last of them. */
+  through?: string[];
   /** The ticked findings were sent as a message. */
   sent?: number;
 }

@@ -26,6 +26,9 @@ import { Workflow } from './workflow';
 import { Dictation } from './dictation';
 import { AgentSetup } from './agentSetup';
 import type { AgentSystem } from './agentSetup';
+import { AgentAids } from './agentAids';
+import type { CodeIntel } from './agentTools';
+import type { ProblemSource } from './editorChecks';
 import { ReplyTools } from './replyTools';
 import { protectedBy } from '../shared/protectedFiles';
 import type { VoiceBridge } from './dictation';
@@ -91,19 +94,21 @@ import { NO_WORKTREES } from '../shared/worktree';
 import { NO_COMPARE } from '../shared/compare';
 import type { CompareRun } from '../shared/compare';
 import { Vault } from '../core/vault';
-import type { VaultCaller, VaultTool } from '../core/vaultBridge';
+import type { ToolAnswer, VaultCaller, VaultTool } from '../core/vaultBridge';
+import { isAgentTool } from '../shared/agentTools';
+import type { AgentTool } from '../shared/agentTools';
 import { SecretGate, VaultBroker } from './secrets';
 import { DRAFT_MASK, maskSecrets, scanSecrets } from '../shared/secretScan';
 
 import type { ScanOptions } from '../shared/secretScan';
 import { NAME_RE } from '../shared/secretScan';
 import type { SecretDecision, SecretsView, VaultAsk } from '../shared/vault';
-import { NO_SECRETS } from '../shared/vault';
+import { NO_SECRETS, VAULT_SERVER, VAULT_TOOLS } from '../shared/vault';
 import type { DiffSide } from './changeTracker';
 import { Safety } from '../core/safety';
 import { GuardKeeper } from './guardKeeper';
 import { GUARD_DEFAULT } from '../shared/guard';
-import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
+import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
   label: string;
@@ -218,6 +223,8 @@ export interface ControllerHost {
   safety?: Safety;
   /** The OpenHub Voice add-on, through its commands (see `src/ui/dictation.ts`). */
   voice: VoiceBridge;
+  /** The editor's language servers, for the agent's own tools and the checks after edits; absent where there are none (see `src/ui/codeIntel.ts`). */
+  codeIntel?: CodeIntel & ProblemSource;
   /** The machine agent setup installs on (home, archive download, file manager); absent where it cannot run (see `src/ui/agentSetup.ts`). */
   agentSystem?: AgentSystem;
 }
@@ -318,6 +325,8 @@ export class ChatController {
   readonly agentSetup: AgentSetup;
   /** How far to go, prompt size, second opinions, the backup model (see `replyTools.ts`). */
   readonly tools: ReplyTools;
+  /** Editor checks, reviewer, circles, OpenHub's own tools, project card, effort mix (see `agentAids.ts`). */
+  readonly aids: AgentAids;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
   /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
@@ -371,6 +380,7 @@ export class ChatController {
       engine: (id) => engines.get(id),
       messages: async (id, sessionId) => (id === this.state.engine && sessionId === this.state.sessionId ? this.state.messages.filter((m) => !m.id.startsWith('local_')) : ((await engines.get(id)?.getMessages(sessionId)) ?? [])),
       title: (id, sessionId) => (id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined),
+      titleModel: (id, chat) => this.aids.lowCost(id, chat),
       // One entry per session in the ledger, whatever the request used: it is asked for once.
       recordUsage: (id, sessionId, model, usage) => this.ledger.record({ engine: id, sessionId, messageId: `title_${sessionId}`, model, usage, sessionTitle: id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined }),
     });
@@ -408,6 +418,7 @@ export class ChatController {
       openSheet: () => this.openPanel('agentSetup'),
       notify: (level, text) => this.notify(level, text),
     });
+    this.aids = this.makeAids(host);
     this.tools = this.makeReplyTools(host);
     this.advice = new Advice({
       log: host.log,
@@ -519,6 +530,7 @@ export class ChatController {
       dictation: this.dictation.initial(),
       agentSetup: this.agentSetup.initial(),
       replyTools: this.tools.initial(),
+      aids: this.aids.initial(),
       advice: this.advice.initial(),
       localModels: NO_LOCAL_MODELS,
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
@@ -708,6 +720,7 @@ export class ChatController {
         cleanEnv: host.safety && ((engine, env, explicit) => host.safety!.env(engine, env, { explicit, quiet: true })),
         engine: () => this.engine,
         working: () => this.state.activity !== 'idle' || this.state.attention.some((i) => i.engine === this.state.engine && i.kind === 'working'),
+        ownTools: () => this.offeredTools(),
         open: () => this.openPanel('promptSize'),
         notify,
         mcpChanged: () => this.refreshMcp(),
@@ -716,7 +729,7 @@ export class ChatController {
         log: host.log,
         engine: (id) => this.engines.get(id),
         open,
-        patch: (turnId, max) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths())),
+        patch: (turnId, max, through) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths()), through),
         budgetGate: () => this.workflow.budgetGate(),
         recordUsage: (engine, sessionId, messageId, model, usage) => this.ledger.record({ engine, sessionId, messageId, model, usage, sessionTitle: this.titleOf(engine, sessionId) }),
         modelName: (engine, model) => (engine === this.state.engine ? findModel(this.state.providers, model)?.name : undefined) ?? model.modelId,
@@ -758,6 +771,141 @@ export class ChatController {
         openSession: (engine, sessionId) => this.openAnySession(sessionId, engine),
       },
     });
+  }
+
+  private makeAids(host: ControllerHost): AgentAids {
+    return new AgentAids({
+      log: host.log,
+      state: host.state,
+      storageDir: host.storageDir,
+      config: (k, f) => host.config(k, f),
+      updateConfig: (k, v) => host.updateConfig(k, v),
+      engine: (id) => this.engines.get(id),
+      open: () => ({
+        engine: this.state.engine,
+        sessionId: this.state.sessionId,
+        busy: this.state.activity !== 'idle',
+        messages: this.state.messages,
+        steered: (id) => this.state.steered.includes(id),
+        model: this.state.model,
+        info: this.currentModel(),
+        folder: this.workFolder(this.state.engine, this.state.sessionId),
+      }),
+      view: () => this.state.aids,
+      set: (patch) => this.set({ aids: { ...this.state.aids, ...patch } }),
+      tell: (text) => this.tellAgent(text),
+      followUp: (text) => this.sendOwn(text),
+      send: (text) => this.send(text),
+      abort: async () => {
+        await this.abort();
+        for (let i = 0; i < 100 && this.state.activity !== 'idle'; i++) await new Promise((r) => setTimeout(r, 100));
+      },
+      readOnly: () => this.changesNothing(this.state.engine),
+      goal: () => this.state.workflow.goal?.status === 'running',
+      turns: () => this.state.changes.turns,
+      overBudget: () => this.workflow.overBudget(),
+      review: (turnId, through, model) => this.tools.opinion.auto(turnId, through, model),
+      models: async (id) => (id === this.state.engine && this.state.providers.length ? this.state.providers : ((await this.engines.get(id)?.listProviders()) ?? [])).flatMap((p) => p.models),
+      problems: host.codeIntel,
+      tools: {
+        code: host.codeIntel,
+        cwd: () => host.cwd(),
+        folders: () => this.state.worktrees.list.map((w) => w.path),
+        env: () => host.safety?.env(this.state.engine, host.agentSystem?.env ?? process.env, { quiet: true }) ?? process.env,
+        trusted: () => host.workspaceTrusted(),
+        protectedBy: (file) => (host.safety ? protectedBy(file, host.safety.activePatterns(), host.safety.paths()) : undefined),
+        mayEdit: (engine) => this.mayEdit(engine),
+        ask: (caller, title, detail, signal) => this.askTool(caller, title, detail, signal),
+      },
+      confirm: (m, a) => host.confirm(m, a),
+      shellPath: () => host.shellPath(),
+      openPanel: () => this.openPanel('helpers'),
+      recordUsage: (engine, sessionId, model, usage) => this.ledger.record({ engine, sessionId, messageId: newId('card'), model, usage, sessionTitle: this.titleOf(engine, sessionId) ?? 'Project card' }),
+    });
+  }
+
+  /** The folder a session works in: its worktree, or the project's. */
+  private workFolder(engine: EngineId, sessionId: string | undefined): string | undefined {
+    return (sessionId ? this.worktrees.dirOf(engine, sessionId) : undefined) ?? this.host.cwd();
+  }
+
+  /** Plan mode, a read-only sandbox or a planning agent: the chat may change no files now. */
+  private changesNothing(engine: EngineId): boolean {
+    return this.readOnlyMode(engine) || (engine === this.state.engine && engine === 'opencode' && this.state.agent === 'plan');
+  }
+
+  /** Whether OpenHub's own rename tool goes ahead: like the engine's own edits do. */
+  private mayEdit(engine: EngineId): 'yes' | 'ask' | 'no' {
+    if (this.changesNothing(engine)) return 'no';
+    if (this.state.approvals === 'auto' || engine === 'opencode' || engine === 'codex') return 'yes';
+    if (engine === 'claude-code') return this.host.config<string>('claudeCode.permissionMode', 'acceptEdits') === 'default' ? 'ask' : 'yes';
+    return 'ask';
+  }
+
+  /** Approval cards of OpenHub's own tools, shown like the engine's: by request id. */
+  private toolAsks = new Map<string, (yes: boolean) => void>();
+
+  private askTool(caller: VaultCaller, title: string, detail: string, signal: AbortSignal): Promise<boolean> {
+    const engine = caller.engine;
+    // The local tool server does not know the session: it is the one that is working.
+    const sessionId = caller.sessionId ?? (engine === this.state.engine && this.state.activity !== 'idle' ? this.state.sessionId : undefined) ?? this.state.attention.find((i) => i.engine === engine && i.kind === 'working')?.sessionId;
+    if (!sessionId || signal.aborted) return Promise.resolve(false);
+    const id = newId('ask');
+    return new Promise((resolve) => {
+      const done = (yes: boolean) => {
+        if (!this.toolAsks.delete(id)) return;
+        signal.removeEventListener('abort', stop);
+        this.onEngineEvent(engine, { type: 'permission.resolved', sessionId, requestId: id });
+        resolve(yes);
+      };
+      const stop = () => done(false);
+      signal.addEventListener('abort', stop, { once: true });
+      this.toolAsks.set(id, done);
+      this.onEngineEvent(engine, { type: 'permission.asked', request: { id, sessionId, kind: 'edit', title, detail } });
+    });
+  }
+
+  /** The user's answer goes to the engine that asked, or to OpenHub's own tool. */
+  private async replyTo(engine: Engine | undefined, sessionId: string, requestId: string, reply: PermissionReply): Promise<void> {
+    const own = this.toolAsks.get(requestId);
+    if (own) return own(reply !== 'reject');
+    await engine?.replyPermission?.(sessionId, requestId, reply);
+  }
+
+  /** Messages of OpenHub's own that were handed to the working agent, until they show up in the conversation. */
+  private ownNotes = new Map<string, { sessionId: string; text: string }>();
+
+  private async tellAgent(text: string): Promise<boolean> {
+    const sid = this.state.sessionId;
+    const engine = this.engine;
+    if (!sid || this.state.activity === 'idle' || !engine.capabilities.steer || !engine.steer) return false;
+    const id = newId('note');
+    this.ownNotes.set(id, { sessionId: sid, text });
+    const taken = await engine.steer(sid, { id, text, attachments: [], model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) }).catch((err: unknown) => {
+      this.host.log.warn(`Could not hand the agent a note: ${errorMessage(err)}`);
+      return false;
+    });
+    if (!taken) this.ownNotes.delete(id);
+    return taken;
+  }
+
+  /** OpenHub sends the next message itself. Not while anything of the user's waits, and never past the budget. */
+  private ownMessage = false;
+  private async sendOwn(text: string): Promise<boolean> {
+    const mine = (m: ScheduledMessage) => m.queued && m.engine === this.state.engine && m.sessionId === this.state.sessionId;
+    if (this.disposed || this.state.activity !== 'idle' || this.handing || !this.state.sessionId || this.state.scheduled.some(mine) || this.state.permissions.length || this.state.questions.length || this.workflow.overBudget()) return false;
+    // What the user is putting together in the message box stays there.
+    const composing = this.state.attachments;
+    this.set({ attachments: [] });
+    this.ownMessage = true;
+    try {
+      const failed = await this.trySend(text);
+      if (failed) this.host.log.warn(`OpenHub's own message was not sent: ${failed.text}`);
+      return !failed;
+    } finally {
+      this.ownMessage = false;
+      this.set({ attachments: [...composing, ...this.state.attachments] });
+    }
   }
 
   /** Whether the engine is set to change nothing (Claude Code plan mode, Codex read-only): compare then asks for answers. */
@@ -823,8 +971,9 @@ export class ChatController {
   /** Uncommitted changes of the folder, for the welcome screen (see `workspaceChanges.ts`). */
   private uncommitted: WorkspaceChangesReader | undefined;
 
-  /** A file of the workspace was made, changed or removed. */
-  fileTouched(): void {
+  /** A file of the workspace was made, changed or removed. `file`: which one, unless the user saved it. */
+  fileTouched(file?: string): void {
+    if (file) this.aids.fileChanged(file);
     if (this.host.presence().visible) this.uncommitted?.touched();
   }
 
@@ -896,6 +1045,8 @@ export class ChatController {
       return;
     }
     this.resetCatalogRetries();
+    // Which of OpenHub's own tools can work here: known before an engine starts with them.
+    if (run === 1) await this.aids.prepare().catch((err) => this.host.log.warn(`Agent tools: ${errorMessage(err)}`));
     if (run === 1) void this.worktrees.refresh();
     this.set({ loading: true, trusted: true, capabilities: engine.capabilities, modelList: this.hasModels() ? { state: 'ready' } : { state: 'loading' } });
     await this.showLastChat(run);
@@ -999,6 +1150,7 @@ export class ChatController {
     for (const run of this.shells.values()) run.handle.stop();
     for (const a of this.asides.values()) a.abort();
     this.comparer.dispose();
+    this.aids.dispose();
     this.workflow.dispose();
     this.dictation.dispose();
     this.agentSetup.dispose();
@@ -1360,7 +1512,8 @@ export class ChatController {
     const engine = this.engine;
     if (engine.status().state !== 'ready') return;
     const mcp = await engine.listMcp().catch((e) => (this.host.log.warn(`listMcp: ${errorMessage(e)}`), []));
-    if (engine === this.engine) this.set({ mcp });
+    // OpenHub's own tool server is not one the user set up: its switches are in Agent helpers.
+    if (engine === this.engine) this.set({ mcp: mcp.filter((m) => m.name !== VAULT_SERVER) });
   }
 
   private async refreshSessions(): Promise<void> {
@@ -1853,7 +2006,7 @@ export class ChatController {
     this.attention.resolve(requestId);
     this.attentionChanged();
     this.syncRequests();
-    await this.guard('Could not answer the permission request', () => engine.replyPermission!(found.request.sessionId, requestId, reply));
+    await this.guard('Could not answer the permission request', () => this.replyTo(engine, found.request.sessionId, requestId, reply));
   }
 
   /** Open the next session that needs the user (the status bar item, the command). */
@@ -1995,7 +2148,7 @@ export class ChatController {
     if (event.type === 'permission.asked') {
       const answer = this.guardKeeper.permission(engineId, event.request);
       if (answer) {
-        void this.engines.get(engineId)?.replyPermission?.(event.request.sessionId, event.request.id, answer).catch((e) => this.host.log.warn(`protected files: ${errorMessage(e)}`));
+        void this.replyTo(this.engines.get(engineId), event.request.sessionId, event.request.id, answer).catch((e) => this.host.log.warn(`protected files: ${errorMessage(e)}`));
         return;
       }
     }
@@ -2004,7 +2157,7 @@ export class ChatController {
     if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger) {
       const engine = this.engines.get(engineId);
       this.host.log.info(`Auto-approved: ${event.request.title}`);
-      void engine?.replyPermission?.(event.request.sessionId, event.request.id, 'once').catch((e) => this.host.log.warn(`auto-approve: ${errorMessage(e)}`));
+      void this.replyTo(engine, event.request.sessionId, event.request.id, 'once').catch((e) => this.host.log.warn(`auto-approve: ${errorMessage(e)}`));
       return;
     }
     this.trackAttention(engineId, event);
@@ -2052,6 +2205,7 @@ export class ChatController {
         // Messages queued behind a reply the user stopped wait for the user: stop means stop.
         // Unless the reply was stopped to send one of them ("Stop and send"): then the queue goes on.
         if (ended && this.stopRequested && !this.state.scheduled.some((m) => m.afterStop)) this.holdDue('You stopped the reply it was waiting for.');
+        const how = { stopped: this.stopRequested, error: (last?.role === 'assistant' ? last.error : undefined) ?? this.turnError };
         if (ended) this.nextTasks.turnEnded(engineId, event.sessionId, this.stopRequested);
         if (ended) this.workflow.turnEnded(engineId, event.sessionId, { stopped: this.stopRequested, error: last?.role === 'assistant' ? last.error : undefined });
         if (ended) this.tools.turnEnded(engineId, event.sessionId, this.state.messages, { stopped: this.stopRequested, error: (last?.role === 'assistant' ? last.error : undefined) ?? this.turnError });
@@ -2066,7 +2220,10 @@ export class ChatController {
           const sid = event.sessionId;
           this.debounce('steerLeft', 3000, () => this.unsteer(this.state.steering.filter((m) => m.sessionId === sid).map((m) => m.id), 'drop'));
         }
-        if (ended) void this.changeTracker.end(engineId, event.sessionId, async () => this.state.messages);
+        if (ended) {
+          const changes = this.changeTracker.end(engineId, event.sessionId, async () => this.state.messages);
+          void this.aids.turnEnded(engineId, event.sessionId, how, changes).catch((err) => this.host.log.warn(`After the reply: ${errorMessage(err)}`));
+        }
         if (ended) void this.git.turnEnded(engineId, event.sessionId, this.state.messages).catch((err) => this.host.log.warn(`AI co-author check: ${err instanceof Error ? err.message : String(err)}`));
         if (ended && !canRetry) this.planFromAnswer(engineId, event.sessionId);
         // Sent back for revision, and the turn ended without a new version: there is nothing left to decide.
@@ -2095,9 +2252,10 @@ export class ChatController {
         if (this.webviewReady) this.queueEvent(event);
         if (event.type === 'message.updated' || event.type === 'part.updated') {
           const id = event.type === 'message.updated' ? event.message.id : event.messageId;
-          const message = (event.type === 'message.updated' && event.message.steered) || this.state.steering.length ? next.find((m) => m.id === id) : undefined;
+          const message = (event.type === 'message.updated' && event.message.steered) || this.state.steering.length || this.ownNotes.size ? next.find((m) => m.id === id) : undefined;
           if (message) this.noteSteered(message);
         }
+        this.aids.onEvent(event);
         if (this.waitingForAgents === this.state.sessionId && !agentsAtWork(next)) this.debounce('agentsDone', this.agentReportMs, () => this.endWaitingForAgents());
         // The user's message that started the running turn: what a reload would key the turn's changes by.
         if (event.type === 'message.updated' && event.message.role === 'user' && !event.message.id.startsWith('local_')) this.marks.noteTurn(engineId, event.message.sessionId, { messageId: event.message.id });
@@ -2549,8 +2707,14 @@ export class ChatController {
     return p;
   }
 
-  /** A call of the saved-secrets tool from any engine (through the local channel, or Direct BYOK and Copilot directly). */
-  vaultCall(caller: VaultCaller, tool: VaultTool, args: Record<string, unknown>, signal: AbortSignal): Promise<{ text: string; isError: boolean }> {
+  /** The tools of OpenHub's own that an engine is offered now. */
+  offeredTools(): string[] {
+    return [...(this.vault.size > 0 ? VAULT_TOOLS.map((t) => t.name) : []), ...this.aids.tools.offered()];
+  }
+
+  /** A call of one of OpenHub's own tools from any engine (through the local channel, or Direct BYOK and Copilot directly). */
+  vaultCall(caller: VaultCaller, tool: VaultTool | AgentTool, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolAnswer> {
+    if (isAgentTool(tool)) return this.aids.tools.call(caller, tool, args, signal);
     return this.vaultBroker.call(caller, tool, args, signal);
   }
 
@@ -2711,7 +2875,7 @@ export class ChatController {
     const kept = this.comparer.takeNote(engine.id, sessionId);
     if (kept) input.attachments = [...input.attachments, kept];
     // "Compare once": this message goes to a second model too, and the compare mode ends here.
-    const compareWith = slash ? undefined : this.comparer.take();
+    const compareWith = slash || this.ownMessage ? undefined : this.comparer.take();
     if (compareWith && this.comparer.kindFor(engine.id, this.state.agent, this.readOnlyMode(engine.id)) === 'agents') {
       // Both models work as agents, each in a worktree of its own; this conversation only shows the card.
       this.set({ attachments: [] });
@@ -2734,7 +2898,9 @@ export class ChatController {
       .beforeOf(engine.id, sessionId)
       ?.then((before) => before && this.marks.noteTurn(engine.id, sessionId, { before }))
       .catch(() => undefined);
-    const sent: PromptInput = edits ? { ...input, attachments: [...input.attachments, edits] } : input;
+    const own = this.ownMessage;
+    const helped = await this.aids.sending(engine.id, sessionId, input, { own, command: !!slash, first: fresh });
+    const sent: PromptInput = edits ? { ...helped, attachments: [...helped.attachments, edits] } : helped;
     this.turnError = undefined;
     this.tools.sent(engine.id, sessionId, input);
     this.turnTimer.begin(engine.id, sessionId);
@@ -3170,7 +3336,9 @@ export class ChatController {
     if (message.role !== 'user' || message.sessionId !== this.state.sessionId) return;
     const text = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
     const pending = this.state.steering.find((m) => m.sessionId === message.sessionId && (m.text === text || (!!m.text && text.startsWith(m.text))));
-    if (!message.steered && !pending) return;
+    const note = [...this.ownNotes].find(([, n]) => n.sessionId === message.sessionId && text.startsWith(n.text));
+    if (note) this.ownNotes.delete(note[0]);
+    if (!message.steered && !pending && !note) return;
     if (pending) {
       this.steerItems.delete(pending.id);
       this.set({ steering: this.state.steering.filter((m) => m.id !== pending.id) });
@@ -3605,6 +3773,7 @@ export class ChatController {
         const names = levels.map((e) => effortLabel(e.id).toLowerCase()).join(', ');
         const current = this.state.effort ? effortLabel(this.state.effort) : `default${model?.defaultEffort ? ` (${effortLabel(model.defaultEffort)})` : ''}`;
         if (!args) return this.notify('info', `Effort for ${model!.name}: ${current}. Levels: ${names}. Set one with /effort <level>; /effort default goes back to the model's own.`);
+        if (this.state.aids.mix) await this.aids.handle({ kind: 'mix', on: false });
         if (/^(default|auto|reset)$/i.test(args)) {
           await this.setEffort(undefined);
           return this.notify('info', `Effort: the model's default${model?.defaultEffort ? ` (${effortLabel(model.defaultEffort)})` : ''}.`);
@@ -3768,6 +3937,7 @@ export class ChatController {
   onConfigChanged(providersChanged = true): void {
     this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
+    this.aids.configChanged();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
@@ -4198,7 +4368,7 @@ export class ChatController {
         this.set({ permissions: [] });
         this.attentionChanged();
       }
-      for (const p of waiting) await this.guard('Could not approve', async () => this.engine.replyPermission?.(p.sessionId, p.id, 'once'));
+      for (const p of waiting) await this.guard('Could not approve', async () => this.replyTo(this.engine, p.sessionId, p.id, 'once'));
     }
     if (changed) this.notify('info', mode === 'auto' ? 'Auto mode: the agent proceeds without asking. /ask switches back.' : 'Ask mode: the agent asks before running tools and changing files.');
   }
@@ -4506,6 +4676,8 @@ export class ChatController {
       case 'setModel':
         return this.setModel(msg.model);
       case 'setEffort':
+        // One level for everything again.
+        if (this.state.aids.mix) await this.aids.handle({ kind: 'mix', on: false });
         return this.setEffort(msg.effort ?? undefined);
       case 'modelsShown':
         return this.modelsShown();
@@ -4554,7 +4726,7 @@ export class ChatController {
         this.attention.resolve(req.id);
         this.attentionChanged();
         this.set({ permissions: this.state.permissions.filter((p) => p.id !== msg.requestId) });
-        await this.guard('Could not answer the permission request', () => this.engine.replyPermission!(req.sessionId, req.id, msg.reply));
+        await this.guard('Could not answer the permission request', () => this.replyTo(this.engine, req.sessionId, req.id, msg.reply));
         return;
       }
       case 'questionReply': {
@@ -4679,6 +4851,8 @@ export class ChatController {
         return this.host.openSettings('opencodeHub');
       case 'replyTools':
         return this.tools.handle(msg.action);
+      case 'aids':
+        return this.aids.handle(msg.action);
       case 'avatarReady':
         this.avatarRenderer = msg.renderer;
         this.host.log.debug(`Companion renderer: ${msg.renderer}`);

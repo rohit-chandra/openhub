@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1177,6 +1177,51 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Send later: when a scheduled message's time passed while VS Code was closed, send it as soon as the chat is running again. Turn this off to keep missed messages under **Scheduled** until you send them yourself."
+        },
+        "opencodeHub.agentHelpers.editorChecks": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After the agent changed files, let VS Code's own language tools check them and the files that import them, and hand new errors to the agent (after a pause in its edits, and once more when the reply ends). Nothing is installed: it uses the language extensions you have."
+        },
+        "opencodeHub.agentHelpers.reviewer": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After a reply that changed 3 files or 80 lines, let a fresh agent on a low-cost model compare your request with the changes and list what is missing or wrong. It changes nothing; you decide what is fixed. It sends the diff to the same provider as the chat and uses a few thousand tokens. It does not run while your monthly budget is used up."
+        },
+        "opencodeHub.agentHelpers.circles": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Notice when the agent goes in circles (the same command failed 3 times, or one file was edited again and again between failures), tell it to question its first idea, and show a card."
+        },
+        "opencodeHub.agentHelpers.projectCard": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Send the project card (how to test, build and run, and what lives where) with the first message of every new chat. Write the card from the `/` menu, **Agent helpers**; without one, nothing is sent."
+        },
+        "opencodeHub.agentTools.code": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Give agents two tools that ask VS Code's language servers: find a definition or all uses, and rename everywhere. More exact than text search. opencode picks a change up at its next start."
+        },
+        "opencodeHub.agentTools.app": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Give agents a tool that opens your running web app in a separate, invisible Chrome or Edge window without your sign-ins, takes a picture and reads the browser errors. Offered only in web projects and when such a browser is installed. opencode picks a change up at its next start."
+        },
+        "opencodeHub.agentTools.appHosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "markdownDescription": "Hosts besides this computer that agents may open with the look-at-your-app tool, for example `dev.example.com`. Local addresses (`localhost`, `127.0.0.1`) are always allowed; everything else is refused."
+        },
+        "opencodeHub.agentTools.chromePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Chrome, Edge or Chromium for the look-at-your-app tool. Empty: the one that is installed."
         },
         "opencodeHub.backup.model": {
           "type": "object",

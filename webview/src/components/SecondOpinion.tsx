@@ -58,7 +58,7 @@ export function SecondOpinionCard({ turnId }: { turnId: string }) {
       {o.status === 'running' ? (
         <div class="tool-head">
           <span class="spinner" />
-          <span>A fresh agent is checking the changes</span>
+          <span>{o.auto ? 'Reviewing this larger change' : 'A fresh agent is checking the changes'}</span>
           <span class="spacer" />
           <button type="button" class="btn small quiet" onClick={() => act({ kind: 'opinionStop', id: o.id })}>
             Stop
@@ -100,7 +100,7 @@ function Findings({ o }: { o: Opinion }) {
   const foot = [o.model, o.used ? `${compact(o.used)} tokens` : undefined, o.cost ? money(o.cost) : undefined, o.cut ? 'only the first part of the change was checked' : undefined, o.leftOut ? `${o.leftOut} protected ${o.leftOut === 1 ? 'file' : 'files'} left out` : undefined].filter(Boolean).join(' · ');
   return (
     <>
-      <Head title={o.text !== undefined ? 'What the second agent said' : list.length === 0 ? 'Nothing to fix found' : `${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at`} id={o.id} />
+      <Head title={o.text !== undefined ? 'What the second agent said' : o.auto ? (list.length === 0 ? 'Reviewed: nothing to fix found' : `Reviewed: ${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at`) : list.length === 0 ? 'Nothing to fix found' : `${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at`} id={o.id} />
       {o.text !== undefined && <div class="opinion-text">{o.text}</div>}
       {list.length > 0 && (
         <ul class="opinion-list">
@@ -127,9 +127,16 @@ function Findings({ o }: { o: Opinion }) {
           {o.sent ? (
             <span class="tool-sub">Sent {o.sent === list.length ? 'all of them' : `${o.sent} of them`} to be fixed</span>
           ) : (
+            <>
             <button type="button" class="btn small primary" disabled={!chosen.length} onClick={() => act({ kind: 'opinionFix', id: o.id, picked: chosen })}>
-              Fix the ticked ones
+              {list.length === 1 ? 'Fix it' : 'Fix the ticked ones'}
             </button>
+              {o.auto && (
+                <button type="button" class="btn small quiet" onClick={() => act({ kind: 'opinionClose', id: o.id })}>
+                  Ignore
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

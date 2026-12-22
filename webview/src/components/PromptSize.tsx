@@ -80,14 +80,14 @@ function Line({ p, max, onSwitch }: { p: PromptPart; max: number; onSwitch: () =
             {p.name}
           </button>
         ) : (
-          <span class="ps-name">{p.kind === 'mcp' ? `${p.name} MCP server` : p.name}</span>
+          <span class="ps-name">{p.id === 'openhub' ? "OpenHub's own tools" : p.kind === 'mcp' ? `${p.name} MCP server` : p.name}</span>
         )}
         <span class="ps-sub" title={p.note}>
           {[p.tokens === undefined ? undefined : `about ${shortTokens(p.tokens)}`, p.detail].filter(Boolean).join(', ')}
         </span>
       </div>
       {p.timing && (
-        <button type="button" role="switch" class={`switch ${p.off ? '' : 'on'}`} aria-checked={!p.off} aria-label={p.kind === 'mcp' ? `${p.name} MCP server` : p.name} onClick={onSwitch}>
+        <button type="button" role="switch" class={`switch ${p.off ? '' : 'on'}`} aria-checked={!p.off} aria-label={p.id === 'openhub' ? "OpenHub's own tools" : p.kind === 'mcp' ? `${p.name} MCP server` : p.name} onClick={onSwitch}>
           <span class="knob" />
         </button>
       )}

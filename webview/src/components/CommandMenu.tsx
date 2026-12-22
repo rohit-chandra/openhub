@@ -169,6 +169,18 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
             onCommand({ name: 'goal', description: 'Work toward a goal', source: 'builtin', argumentHint: '<what should be done>' });
           },
         },
+        {
+          id: 'helpers',
+          label: 'Agent helpers',
+          tag: 'agentHelpers',
+          hint: 'Checks, reviewer, project card',
+          value: `${Object.values(s.aids.on).filter(Boolean).length} on`,
+          more: true,
+          run: done(() => {
+            seenFeature('agentHelpers', s.newFeatures);
+            send({ type: 'aids', action: { kind: 'cardOpen' } });
+          }),
+        },
         { id: 'awake', label: 'Keep computer awake', hint: s.keepAwake.holding ? 'Holding now' : undefined, value: AWAKE_MODES.find((m) => m.id === s.keepAwake.mode)?.label, more: true, keep: true, run: () => (setQuery(''), setView('awake')) },
       ],
     },

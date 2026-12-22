@@ -10,6 +10,7 @@ import type { Disposable } from '../../core/emitter';
 import { opencodeMcpConfigs } from '../../core/promptSources';
 import type { McpServerConfig } from '../../mcp/manager';
 import type { ProjectOff, ProjectSwitches } from '../../shared/promptSize';
+import { VAULT_TOOL } from '../../shared/vault';
 import type { AsideAnswer, Engine, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
 import { newId } from '../../core/ids';
@@ -181,7 +182,8 @@ export class OpencodeEngine implements Engine {
    */
   async vaultChanged(): Promise<void> {
     if (!this.server?.owned || this.server.vault || this.state.state !== 'ready') return;
-    if (!this.ctx.vaultServer?.('opencode')) return;
+    const offered = this.ctx.vaultServer?.('opencode');
+    if (!offered || (offered.tools && !offered.tools.includes(VAULT_TOOL))) return;
     this.ctx.log.info('Saved secrets: starting opencode again so its agent gets the openhub_request tool.');
     await this.restart();
   }

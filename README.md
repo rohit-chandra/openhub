@@ -339,6 +339,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <br>
 
 - **Steering:** edit, reorder or remove queued messages, or **Steer now** to hand one to the agent mid-reply; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
+- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
 - **Context:** `@` file mentions, image paste, PDFs, terminal output, GitHub issues, failing tests, the debugger.
@@ -390,7 +391,7 @@ A power-up when a big job starts, a copy of himself for each running sub-agent, 
 
 <br>
 
-- **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*.
+- **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*. Agents can look at your running web app on this computer; other hosts are refused unless you allow them.
 - **Engines start without your secret variables.**
 - **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that. Pointing at the mic only gets the speech model ready; it does not record.
 - **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote. Live visuals run in a sealed frame with no network, files or access to the chat; `opencodeHub.chat.liveVisuals` turns them off.
@@ -405,11 +406,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.39** | Helpers for your agents: the editor checks every edit, a reviewer for larger changes, find and rename like an editor, a look at your running app, noticing circles, a project card, and *Think hard, then work fast*. |
 | **v0.38** | Prompt caching on for every engine, and a card only when something switched it off, with one click to turn it on again. Local models: what fits your computer, and how much context to load. MCP tools that only read can run without asking. Right-to-left text. |
 | **v0.37** | Codex replies appear word by word. Second opinion, backup model, how far to go, what is slowing my replies. Live 3D visuals, charts and pictures in replies. Your last chat at once, and safer Undo. A calmer message box. 47 more skills. |
 | **v0.36** | Set up your agents, reorganised: Start here, Browse all and Installed. A secret check before an agent pushes. |
 | **v0.35** | Dictation that is easier on your laptop: the speech model rests while you pause, and Processor use sets how much it may take. |
-| **v0.34** | Set up your agents: skills and MCP servers from a checked and pinned catalog, installed once for every engine. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

@@ -17,6 +17,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [No AI co-author on commits](#no-ai-co-author-on-commits-and-pull-requests) |  |  |
 |  | [Pick up after a reload](#pick-up-after-a-reload) |  |  |
 |  | [Review changes](#review-changes) and [Second opinion](#second-opinion) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
+|  | [Agent helpers](#agent-helpers) |  |  |
 |  | [Fork and rewind](#fork-and-rewind) |  |  |
 |  | [Search, diagrams, math and bookmarks](#search-diagrams-math-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
@@ -318,6 +319,8 @@ Models that can think harder or lighter get an effort slider, in the model picke
 
 ![The model picker with the effort slider: Default, Low, Med, High, XHigh, Max](images/readme/models.png)
 
+**Think hard, then work fast**, under the slider, uses two levels: **Extra high** (or High) for the plan and the final check, **Medium** (or Low) for the work in between. Your message then becomes up to three turns of the same chat. First the agent plans without changing files; if it ends with *Plan ready*, OpenHub sends it on to do the work, and when files were changed, to check them. A question stays one turn. It needs a model with a high and a lower level, and it rests in plan mode and while a [goal](#goal-mode) runs. Moving the slider switches it off.
+
 The levels are never guessed for an account: they are the ones the engine reports for the model you picked.
 
 | Engine | Where the levels come from | How the choice is sent |
@@ -586,7 +589,7 @@ States are kept by OpenHub on this computer, per folder (VS Code's storage for t
 A new session names itself after what the chat is about ("Hydrogen cars research and stats"), so you can find it later. It happens once per session, about a second and a half after its first reply:
 
 1. **A name the engine wrote is kept.** opencode names its own sessions while it answers; OpenHub leaves that name alone.
-2. **Otherwise the session's model is asked for a title** of at most six words. This is one small extra request per new session, to the same engine and model the session already uses and nowhere else. It adds nothing to the conversation and leaves no session behind in the CLI's own history. Its tokens are counted under the session in `/usage`.
+2. **Otherwise a low-cost model of the same engine is asked for a title** of at most six words: Haiku on Claude Code; GPT-6 Luna on Codex; GPT-6 Luna, or Haiku, on Copilot; the small model of the same provider on opencode 1 and with your own Anthropic, OpenAI, Google or DeepSeek key. OpenCode 2, local servers and other providers use the session's own model, and so does every engine when the small one is not in its list or refuses. This is one small extra request per new session, to the provider the session already uses and nowhere else. It adds nothing to the conversation and leaves no session behind in the CLI's own history. Its tokens are counted under the session in `/usage`.
 3. **If the model cannot be asked**, does not answer within 15 seconds, or answers with something that is not a name, the name is your first real message, tidied: without text that tools put in front of it (such as `<browser_instruction>…`) and cut at a word.
 
 A first message that is only a greeting ("yolo", "hi") says nothing to name the chat by, so the name waits for the next reply, three replies at most.
@@ -697,7 +700,34 @@ OpenHub reads your files for this ahead of time (when the chat opens, while you 
 
 ### Second opinion
 
+Larger changes are reviewed by themselves, on a low-cost model (see [Agent helpers](#agent-helpers)). For the others, or for a second look by the chat's own model:
+
 Under the latest reply that changed files, **Second opinion** asks a fresh agent (same engine and model, no memory of the chat, no tools) to read your request, the answer and the diff, and to say what it would fix. The button shows about how many tokens it sends before you press it. It changes nothing: tick the findings you agree with and **Fix the ticked ones** sends them to the chat as a message. Protected files are left out of the diff, and of a very large change only the first part is sent; the card says so.
+
+### Agent helpers
+
+Open **Agent helpers** in the `/` menu for the switches. All are on at first, and all work with every engine.
+
+![Agent helpers: five switches and the project card with its commands and folders](images/features/agent-helpers.png)
+
+| Helper | What it does | What it costs |
+|---|---|---|
+| **Check edits in the editor** | When the agent pauses after changing files, VS Code's language tools check them and up to 15 files that import them. Errors that were not there before go to the agent, each once, and once more when the reply ends if they are still there | Nothing until there is an error. Then the length of the errors |
+| **Review larger changes** | After a reply that changed 3 files or 80 lines, a fresh agent reads your request and the diff and lists what is missing or wrong. **Fix it** sends it to the chat, **Ignore** closes it | One request on a low-cost model (the one that [names your chats](#session-names)), up to about 30,000 tokens for a very large diff. Not while your budget is used up |
+| **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
+| **Find and rename like an editor** | Two tools: find where something is defined or used, and rename it everywhere. They use the language extensions you have installed | About 250 tokens in every chat for their descriptions |
+| **Let agents see your app** | A tool that opens your running app in an invisible Chrome or Edge, takes a picture, and lists the browser errors and where the elements are. Offered only in web projects with such a browser installed | About 150 tokens in every chat, and the picture when it is used |
+| **Project card** | See below | The card, once per chat |
+
+What OpenHub tells the agent is an ordinary message, drawn as one quiet line; click it to read all of it. It never goes ahead of your own queued messages.
+
+**When the agent hears about an error.** Claude Code, OpenCode 2, Direct BYOK and Copilot take a message while they work, so the agent hears after its current step. Codex and OpenCode 1 cannot, so OpenHub sends it when the reply has ended, twice at most. Files in a [worktree session](#worktree-sessions) are not checked, because they are not open in this window.
+
+**Renaming** follows the approvals of the agent's own edits: with **Ask**, a card names the files first. Nothing is renamed in plan mode, in protected files, outside the project, or in a file you have not saved.
+
+**Your app** has to be running already. The browser has an empty profile that is deleted afterwards, so none of your sign-ins are in it. Only `localhost` and other addresses of this computer can be opened, also when the page redirects; add a host to `opencodeHub.agentTools.appHosts` to allow it. A model without vision gets the list of errors and elements instead of the picture; Copilot always does.
+
+**The project card** says how to test, build and run the project, and what lives where. **Write the card** reads the commands from your own files (`package.json`, `Makefile`, `pyproject.toml` and others) and asks a low-cost model once to name the main folders from the file list and the README. **Check by running** shows the test, build and lint commands and runs them after you agree. The card is kept on this computer, for this project, in at most 300 words. A script or folder that is gone is marked and left out of what is sent.
 
 ### Fork and rewind
 
@@ -801,11 +831,19 @@ After a Stop and send, the rest of the queue goes on as usual; after a plain Sto
 
 **How far to go**, behind the sliders button next to the model's name, sets how far the agent should go with your next message:
 
-| | Choices |
-|---|---|
-| **Depth** | Quick pass, Normal, Polished |
-| **Aim for** | No limit, 10 min, 1 hour |
-| **Tests** | Agent decides, What changed, None |
+| | Choice | What it does, and when to use it |
+|---|---|---|
+| **Depth** | Quick pass | A rough first version, soon. For trying out an idea |
+| | Normal | The agent decides. Right for most messages |
+| | Polished | It reviews its own work once before it finishes. For code you are about to commit. Takes longer |
+| **Aim for** | No limit | Works until the task is done |
+| | 10 min | For small fixes, when you are waiting for the result |
+| | 1 hour | For big tasks you leave running, like a refactor |
+| **Tests** | Agent decides | Runs tests when it thinks they are needed |
+| | What changed | Only the tests for the code it edited, once. For projects where all tests take long |
+| | None | Runs no tests. For docs and styling, or when you test it yourself |
+
+The info button next to each setting says the same in the sheet.
 
 Your choice becomes one short line at the end of the message, for example "This is final work: review it once yourself before you finish. Aim for about 1 hour.", and the list shows that line before you send. It is a request to the model, not a limit OpenHub enforces. With everything on its default nothing is added. The options go back to Normal after the message unless you tick **Keep for the messages after it**. They work with queued, scheduled and steered messages; slash commands and `!` commands are left alone.
 
@@ -1012,7 +1050,7 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 | **Session** | History, Review session changes, Bookmarks, Export session (as Markdown), New session |
 | **Model** | Engine, Switch model, [Backup model](#backup-model), the effort slider when the model has levels, Agent |
 | **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Notifications, [Dictation](#dictation-settings), [Saved secrets](#saved-secrets), Slash commands (the full list) |
-| **While agents work** | [Goal…](#goal-mode), [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
+| **While agents work** | [Goal…](#goal-mode), [Agent helpers](#agent-helpers), [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
 | **Options** | [Protected files](#protected-files), Environment… (the [clean environment](#engines-start-without-your-secrets) card), and "Codex sandbox: full access" when it is |
 | **View** | Usage and cost (what this session has cost so far), **Open file links**: Here, To the side or Preview |
 | **Support** | Doctor, Feedback |
@@ -1537,9 +1575,13 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
+| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles, sending the project card |
+| `opencodeHub.agentTools.code`, `.app` | `true` | Give agents the find and rename tools, and the look at your running app. opencode picks a change up at its next start |
+| `opencodeHub.agentTools.appHosts` | `[]` | Hosts besides this computer that agents may open (user setting only) |
+| `opencodeHub.agentTools.chromePath` | `""` | Chrome, Edge or Chromium for it. Empty: the one that is installed |
 | `opencodeHub.backup.model` | `{}` | The [backup model](#backup-model): `engine`, `provider`, `model` and `name`. Easiest to set from the `/` menu. Empty: none |
 | `opencodeHub.worktrees.folder` | `""` | Where **New session in a worktree** puts its worktrees. Empty: `<project>.worktrees/<session>` next to the project; a relative path is taken from the project folder |
-| `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from the session's model (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
+| `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from a low-cost model of the same engine (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.suggestNext` | `true` | After a turn that did work and left something undone, show one **Suggested next** task under the answer (one small extra request). See [Suggested next](#suggested-next) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
 | `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, aura or copies of him) or `off`. See [His moves](#his-moves) |
@@ -1605,7 +1647,7 @@ A custom provider looks like this:
 
 - API keys for Direct BYOK, and for Claude Code or Codex in API-key mode, live in VS Code Secret Storage (your OS keychain), never in settings files. Account logins (Claude, ChatGPT, opencode) stay with each CLI; the extension only asks the CLI whether it is signed in (`claude auth status`, `codex login status`) and does not read the credentials.
 - The opencode server the extension starts listens on `127.0.0.1` only and is protected with a random password for each run.
-- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with four exceptions you start yourself: the list, load and unload requests to your own Ollama or LM Studio when you open [Local models](#local-models), a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself. **Measure** in [What is slowing my replies](#what-is-slowing-my-replies) starts or contacts the MCP servers you configured, to list their tools.
+- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with four exceptions you start yourself: the list, load and unload requests to your own Ollama or LM Studio when you open [Local models](#local-models), a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself. **Measure** in [What is slowing my replies](#what-is-slowing-my-replies) starts or contacts the MCP servers you configured, to list their tools. An agent can open your running web app on this computer in a browser without your sign-ins (see [Agent helpers](#agent-helpers)); the page itself may load what it always loads, and any other host is refused unless you allow it.
 - Saved secrets are kept in VS Code Secret Storage (values) and VS Code's global state (names, sites, dates). The tool the agents call (`dist/vaultServer.js`) holds no values: it forwards each call to the extension over a private socket (a named pipe on Windows) with a random token.
 - The git hooks OpenHub writes (no AI co-author, the secret check before a push) live in its storage folder, never in a repository, and only the processes OpenHub starts for an engine point git at them. The secret check before a push starts only git and, when installed, gitleaks or Betterleaks, on your computer; it sends nothing. A pull request is checked from the agent's own tool call; nothing is fetched from GitHub, and **Remove it** runs `gh pr edit` only when you click it.
 - Engines start without secret-looking environment variables, their file tools are refused protected files, and dangerous commands are stopped or asked about: see [Engines start without your secrets](#engines-start-without-your-secrets), [Protected files](#protected-files) and [Command guard](#command-guard). None of this is a sandbox. What it protects, and what it doesn't, is in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).

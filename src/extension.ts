@@ -24,6 +24,9 @@ import { downloadArchive } from './core/skillDownload';
 import { readProjectOff } from './ui/promptSize';
 import { VaultBridge } from './core/vaultBridge';
 import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
+import { AGENT_TOOLS } from './shared/agentTools';
+import type { AgentTool } from './shared/agentTools';
+import { VscodeCodeIntel } from './ui/codeIntel';
 import { NO_ADDON, VOICE_COMMANDS, VOICE_EVENT_COMMAND, VOICE_EXTENSION_ID, isMissingCommand } from './shared/voice';
 import { addonAnswers } from './ui/dictation';
 import type { VoiceResult } from './shared/voice';
@@ -115,12 +118,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   // Installed skills for Direct BYOK and Copilot, which have no skills of their own (src/core/skillLoader.ts).
   const skillLoader = new SkillLoader(() => os.homedir(), cwd);
 
-  // Saved secrets: the tool server each engine starts talks to this window over a local channel.
+  // OpenHub's own tools (saved secrets, the editor's language servers, a look at the running app):
+  // the tool server each engine starts talks to this window over a local channel.
   const ref: { controller?: ChatController } = {};
   const vaultBridge = new VaultBridge({
     log,
     script: path.join(context.extensionUri.fsPath, 'dist', 'vaultServer.js'),
-    active: () => (ref.controller?.vault.size ?? 0) > 0,
+    tools: () => ref.controller?.offeredTools() ?? [],
     handler: (caller, tool, args, signal) => (ref.controller ? ref.controller.vaultCall(caller, tool, args, signal) : Promise.resolve({ text: 'OpenHub is still starting. Try again in a moment.', isError: true })),
   });
   context.subscriptions.push({ dispose: () => vaultBridge.dispose() });
@@ -466,6 +470,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       );
       return { snapshot };
     },
+    codeIntel: new VscodeCodeIntel(cwd),
     agentSystem: {
       home: os.homedir(),
       platform: process.platform,
@@ -516,8 +521,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
 
   const controller = new ChatController(engines, ledger, host);
   ref.controller = controller;
-  // Direct BYOK and Copilot call the saved-secrets tool in this process, with the same rules.
+  // Direct BYOK and Copilot call OpenHub's own tools in this process, with the same rules.
   mcp.setBuiltin({ server: VAULT_SERVER, active: () => controller.vault.size > 0, inactive: 'No secrets are saved in OpenHub any more.', tools: VAULT_TOOLS, call: (caller, tool, args, signal) => controller.vaultCall(caller, tool === 'openhub_saved_secrets' ? 'openhub_saved_secrets' : 'openhub_request', args, signal) });
+  mcp.setBuiltin({ server: VAULT_SERVER, active: (tool) => !!tool && controller.offeredTools().includes(tool), inactive: 'This tool is switched off now.', tools: AGENT_TOOLS, call: (caller, tool, args, signal) => controller.vaultCall(caller, tool as AgentTool, args, signal) });
   mcp.setBuiltin({ server: SKILLS_SERVER, active: () => skillLoader.any && !readProjectOff(projectState, 'direct').skills, inactive: 'No skills are installed any more.', tools: skillLoader.tools, call: (_caller, _tool, args) => skillLoader.call(args) });
   if (controller.vault.size > 0) void vaultBridge.start().catch(() => undefined);
   context.subscriptions.push(controller.vault.onDidChange(() => controller.vault.size > 0 && void vaultBridge.start().catch(() => undefined)));
@@ -774,7 +780,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (e.affectsConfiguration(`${SECTION}.claudeCode.models`) || e.affectsConfiguration(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
     }),
     // The editor watches the folder already; this only counts its events (see `BulkChanges`).
-    ...watchFiles(() => controller.fileTouched(), () => controller.filesChanged()),
+    ...watchFiles((file) => controller.fileTouched(file), () => controller.filesChanged()),
     vscode.workspace.onDidGrantWorkspaceTrust(() => void controller.onTrustChanged()),
     // Back from the browser or a terminal: a sign-in may have happened there.
     vscode.window.onDidChangeWindowState((state) => {
@@ -821,11 +827,17 @@ function shutdownEngines(): Promise<void> {
 }
 
 /** VS Code waits for this promise (a few seconds) on shutdown: running replies are saved to disk. */
-function watchFiles(touched: () => void, report: () => void): vscode.Disposable[] {
+function watchFiles(touched: (file?: string) => void, report: () => void): vscode.Disposable[] {
   const bulk = new BulkChanges(report);
   const watcher = vscode.workspace.createFileSystemWatcher('**/*');
-  const note = () => (bulk.note(), touched());
-  return [watcher, watcher.onDidCreate(note), watcher.onDidChange(note), watcher.onDidDelete(note), bulk];
+  // A file saved in the editor is the user's own change (or OpenHub's rename, which says so itself).
+  const saved = new Map<string, number>();
+  const save = vscode.workspace.onDidSaveTextDocument((d) => {
+    saved.set(d.uri.fsPath, Date.now());
+    if (saved.size > 200) saved.delete(saved.keys().next().value!);
+  });
+  const note = (uri: vscode.Uri) => (bulk.note(), touched(Date.now() - (saved.get(uri.fsPath) ?? 0) < 3000 ? undefined : uri.fsPath));
+  return [watcher, save, watcher.onDidCreate(note), watcher.onDidChange(note), watcher.onDidDelete(() => (bulk.note(), touched())), bulk];
 }
 
 export function deactivate(): Promise<void> {

@@ -39,7 +39,7 @@ const inputOf = (part: Pick<ToolPart, 'input'>): Input => (part.input && typeof 
 /** The tool's own name, without the MCP server it comes from. */
 const ownName = (tool: string): string => (/^mcp__.+?__(.+)$/.exec(tool)?.[1] ?? tool.split(' › ').pop() ?? tool).toLowerCase().replace(/[\s-]+/g, '_');
 /** Tools that search the text of files. */
-const isGrep = (name: string): boolean => /(^|_)(grep|rg|ripgrep)(_|$)|^(code_?search|search_(code|text|content|in_files)|find_in_files|search_?file_?content)$/.test(name);
+const isGrep = (name: string): boolean => /(^|_)(grep|rg|ripgrep)(_|$)|^(code_?search|search_(code|text|content|in_files)|openhub_code_search|find_in_files|search_?file_?content)$/.test(name);
 /** Tools that look for files by name. */
 const isGlob = (name: string): boolean => /(^|_)glob(_|$)|^(find|find_?files?|search_?files?|file_?search|list_?files?)$/.test(name);
 

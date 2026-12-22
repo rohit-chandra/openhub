@@ -6,6 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { Vault } from '../../src/core/vault';
 import { VaultBridge } from '../../src/core/vaultBridge';
+import type { VaultCaller, VaultTool } from '../../src/core/vaultBridge';
+import { LOOK_TOOL } from '../../src/shared/agentTools';
+import { VAULT_TOOLS } from '../../src/shared/vault';
+import { toolImages } from '../../src/core/toolImages';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
@@ -66,14 +70,16 @@ async function vaultSide(ctx: TestContext) {
   await new Promise<void>((r) => site.listen(0, '127.0.0.1', () => r()));
   const port = (site.address() as AddressInfo).port;
   const asks: VaultAsk[] = [];
+  const looks: { caller: VaultCaller; args: Record<string, unknown> }[] = [];
   const broker = new VaultBroker({ log: ctx.log, vault, sessionOf: () => undefined, ask: async (a) => (asks.push(a), 'once'), used: () => undefined });
   broker.fetchImpl = ((url: URL, init: RequestInit) => fetch(String(url).replace('https://wiki.example.com', `http://127.0.0.1:${port}`), init)) as typeof fetch;
-  const bridge = new VaultBridge({ log: ctx.log, script: SCRIPT, execPath: process.execPath, active: () => vault.size > 0, handler: (caller, tool, args, signal) => broker.call(caller, tool, args, signal) });
+  const bridge = new VaultBridge({ log: ctx.log, script: SCRIPT, execPath: process.execPath, tools: () => [...VAULT_TOOLS.map((t) => t.name), LOOK_TOOL], handler: async (caller, tool, args, signal) => (tool === LOOK_TOOL ? (looks.push({ caller, args }), { text: 'Opened http://localhost:5173/ ("Sign in").', isError: false, image: { mime: 'image/png', data: PNG } }) : broker.call(caller, tool as VaultTool, args, signal)) });
   await bridge.start();
   ctx.vaultServer = (engine) => bridge.launch(engine);
   return {
     got,
     asks,
+    looks,
     close: () => {
       bridge.dispose();
       site.close();
@@ -93,6 +99,30 @@ async function useTool(engine: Engine, sessionId: string, tool: string, model: {
     .messages(sessionId)
     .flatMap((m) => m.parts)
     .find((p): p is ToolPart => p.type === 'tool' && /openhub_request$/.test(p.tool));
+}
+
+/** A picture of 2x2 pixels, as the look at the running app returns one. */
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8Dwn4EBTPxnAAAd8AP92a2PFgAAAABJRU5ErkJggg==';
+
+/** The agent looks at the running app: OpenHub is told where the agent works, the model gets the picture, and the chat shows it. */
+async function checkLook(ctx: TestContext, engine: Engine, mock: Mock, side: Awaited<ReturnType<typeof vaultSide>>, tool: string, model: { providerId: string; modelId: string }) {
+  toolImages.configure(ctx.storageDir);
+  const session = await engine.createSession();
+  const rec = record(engine);
+  const asked: string[] = [];
+  engine.onEvent((e) => e.type === 'permission.asked' && (asked.push(e.request.title), void engine.replyPermission?.(e.request.sessionId, e.request.id, 'once')));
+  await engine.sendPrompt(session.id, { text: `look [[tool!:${tool} {"url":"http://localhost:5173/"}]]`, attachments: [], model });
+  await rec.waitIdle(session.id, 90_000);
+  const part = rec.messages(session.id).flatMap((m) => m.parts).find((p): p is ToolPart => p.type === 'tool' && p.tool.endsWith(LOOK_TOOL));
+  expect(asked, 'a look is not asked about').toEqual([]);
+  expect(side.looks).toHaveLength(1);
+  expect(side.looks[0].args).toEqual({ url: 'http://localhost:5173/' });
+  expect(path.basename(side.looks[0].caller.cwd ?? '')).toBe(path.basename(ctx.cwd()!));
+  expect(part?.status).toBe('completed');
+  expect(part?.output ?? '').toContain('Opened http://localhost:5173/');
+  expect(part?.images, 'the chat shows the picture').toHaveLength(1);
+  // opencode leaves pictures out for a model that does not say it reads them, as the mock's does not.
+  if (engine.id !== 'opencode') expect(JSON.stringify(mock.log.at(-1)!.body), 'the model gets the picture').toContain(PNG.slice(0, 40));
 }
 
 function checkSeen(mock: Mock, side: Awaited<ReturnType<typeof vaultSide>>, part: ToolPart | undefined, history: string) {
@@ -149,6 +179,8 @@ describe.skipIf(!claudeBin || !existsSync(SCRIPT))('saved secrets with Claude Co
     expect(asked).toEqual([]);
     checkSeen(mock, side, part, textUnder(path.join(home, '.claude')));
   });
+
+  it('the agent looks at the running app', () => checkLook(ctx, engine, mock, side, 'mcp__openhub_vault__openhub_look_at_app', { providerId: 'claude-code', modelId: 'sonnet' }));
 });
 
 describe.skipIf(!codexBin || !existsSync(SCRIPT))('saved secrets with Codex (real `codex` + mock API)', () => {
@@ -189,6 +221,8 @@ describe.skipIf(!codexBin || !existsSync(SCRIPT))('saved secrets with Codex (rea
     expect(offered.length, 'Codex offers the tool to the model').toBeGreaterThan(0);
     checkSeen(mock, side, part, textUnder(codexHome));
   });
+
+  it('the agent looks at the running app', () => checkLook(ctx, engine, mock, side, 'mcp__openhub_vault.openhub_look_at_app', { providerId: 'codex', modelId: 'mock-small' }));
 });
 
 for (const [label, bin, make] of [
@@ -226,5 +260,7 @@ for (const [label, bin, make] of [
       const part = await useTool(engine, session.id, 'openhub_vault_openhub_request', { providerId: 'mock', modelId: 'mock-small' }, async (e, sid, id) => e.replyPermission?.(sid, id, 'once'));
       checkSeen(mock, side, part, textUnder(path.join(project.dir, '..')));
     });
+
+    it('the agent looks at the running app', () => checkLook(ctx, engine, mock, side, 'openhub_vault_openhub_look_at_app', { providerId: 'mock', modelId: 'mock-small' }));
   });
 }

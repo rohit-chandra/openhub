@@ -208,6 +208,12 @@ export class Workflow {
     if (!this.c.host.presence().visible) this.c.host.budgetAlert(w.text);
   }
 
+  /** Whether the budget is used up and the user wants to be asked: OpenHub starts nothing by itself then. */
+  overBudget(): boolean {
+    const budget = this.budget();
+    return budget.askAtLimit && (!!budget.monthly || !!Object.keys(budget.perProvider).length) && !!overBudget(this.spendNow());
+  }
+
   /** Before a message is sent: over the budget with `askAtLimit` on, the user is asked. False: do not send. */
   async budgetGate(): Promise<boolean> {
     const budget = this.budget();

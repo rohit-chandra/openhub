@@ -1,6 +1,7 @@
 /**
- * The saved-secrets tool server (`dist/vaultServer.js`): a small stdio MCP server that each
- * engine starts when at least one secret is saved. It holds no secret values. Each tool call
+ * OpenHub's tool server (`dist/vaultServer.js`): a small stdio MCP server that each engine
+ * starts. It offers the tools named in `OPENHUB_VAULT_TOOLS`: the saved-secrets ones while a
+ * secret is saved, and the editor's (`src/shared/agentTools.ts`). It holds no secret values. Each tool call
  * goes over a local channel (a unix socket or named pipe, `OPENHUB_VAULT_SOCKET`, with the
  * token in `OPENHUB_VAULT_TOKEN`) to the extension host, which checks the rules, asks the
  * user when needed, makes the request and returns the scrubbed answer.
@@ -9,19 +10,27 @@
  */
 import * as net from 'node:net';
 import * as readline from 'node:readline';
+import { AGENT_TOOLS } from '../shared/agentTools';
 import { VAULT_TOOLS } from '../shared/vault';
 
 const SOCKET = process.env.OPENHUB_VAULT_SOCKET ?? '';
 const TOKEN = process.env.OPENHUB_VAULT_TOKEN ?? '';
 const ENGINE = process.env.OPENHUB_VAULT_ENGINE ?? '';
 
-const TOOLS = VAULT_TOOLS;
+const OFFERED = (process.env.OPENHUB_VAULT_TOOLS ?? '').split(',');
+const TOOLS = [...VAULT_TOOLS, ...AGENT_TOOLS].filter((t) => OFFERED.includes(t.name));
+
+interface Answer {
+  text: string;
+  isError: boolean;
+  image?: { mime: string; data: string };
+}
 
 const send = (msg: unknown) => process.stdout.write(JSON.stringify(msg) + '\n');
 
 let socket: net.Socket | undefined;
 let nextId = 1;
-const waiting = new Map<number, (r: { text: string; isError: boolean }) => void>();
+const waiting = new Map<number, (r: Answer) => void>();
 
 function channel(): net.Socket {
   if (socket && !socket.destroyed) return socket;
@@ -35,8 +44,8 @@ function channel(): net.Socket {
       const line = buffer.slice(0, nl);
       buffer = buffer.slice(nl + 1);
       try {
-        const r = JSON.parse(line) as { id: number; text: string; isError: boolean };
-        waiting.get(r.id)?.({ text: String(r.text ?? ''), isError: r.isError === true });
+        const r = JSON.parse(line) as Answer & { id: number };
+        waiting.get(r.id)?.({ text: String(r.text ?? ''), isError: r.isError === true, image: r.image });
         waiting.delete(r.id);
       } catch {
         /* ignore a broken line */
@@ -59,14 +68,14 @@ function channel(): net.Socket {
 /** JSON-RPC id of each tool call → channel id, for cancellation. */
 const running = new Map<string | number, number>();
 
-function callHost(rpcId: string | number, tool: string, args: unknown): Promise<{ text: string; isError: boolean }> {
+function callHost(rpcId: string | number, tool: string, args: unknown): Promise<Answer> {
   if (!SOCKET || !TOKEN) return Promise.resolve({ text: 'This tool only works when started by OpenHub.', isError: true });
   const id = nextId++;
   running.set(rpcId, id);
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    channel().write(JSON.stringify({ token: TOKEN, id, tool, args, engine: ENGINE }) + '\n');
-  }).finally(() => running.delete(rpcId)) as Promise<{ text: string; isError: boolean }>;
+    channel().write(JSON.stringify({ token: TOKEN, id, tool, args, engine: ENGINE, cwd: process.cwd() }) + '\n');
+  }).finally(() => running.delete(rpcId)) as Promise<Answer>;
 }
 
 const rl = readline.createInterface({ input: process.stdin });
@@ -88,7 +97,7 @@ rl.on('line', (line) => {
       send({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool ${name}` } });
       return;
     }
-    void callHost(id ?? 0, name, params?.arguments ?? {}).then((r) => send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: r.text }], isError: r.isError } }));
+    void callHost(id ?? 0, name, params?.arguments ?? {}).then((r) => send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: r.text }, ...(r.image ? [{ type: 'image', mimeType: r.image.mime, data: r.image.data }] : [])], isError: r.isError } }));
   } else if (method === 'notifications/cancelled') {
     const ch = running.get((params?.requestId as string | number) ?? -1);
     if (ch !== undefined && socket) socket.write(JSON.stringify({ token: TOKEN, id: ch, cancel: true }) + '\n');

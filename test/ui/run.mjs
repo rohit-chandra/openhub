@@ -1356,7 +1356,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Session', 'bookmarks export new'],
     ['Model', 'engine model backup agent'],
     ['Customize', 'agentSetup mcp providers localModels notifications dictation secrets commands'],
-    ['While agents work', 'goal awake'],
+    ['While agents work', 'goal helpers awake'],
     ['Options', 'git-attribution protected environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
@@ -1486,10 +1486,11 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   await t.shot('60d-slash-menu-filter');
   for (let i = 0; i < 3; i++) await t.page.keyboard.press('Backspace');
   await t.page.keyboard.type('review');
-  // "Review session changes" of the menu first, then the engine's /review.
-  await t.page.waitForFunction(() => [...document.querySelectorAll('.cmd-menu [data-row]')].map((e) => e.dataset.row).join(' ') === 'changes /review');
+  // "Review session changes" of the menu first, Agent helpers (the reviewer's switch), then the engine's /review.
+  await t.page.waitForFunction(() => [...document.querySelectorAll('.cmd-menu [data-row]')].map((e) => e.dataset.row).join(' ') === 'changes helpers /review');
   assert.equal(await t.text('.cmd-menu .cmd-slash .tag'), 'opencode');
   await t.clearPosted();
+  await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('Enter');
   await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));

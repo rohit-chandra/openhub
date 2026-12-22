@@ -63,12 +63,12 @@ interface Asker {
 /** Tools OpenHub serves itself, without a process (the saved-secrets tool for Direct BYOK and Copilot). */
 export interface BuiltinTools {
   server: string;
-  /** Whether the tools are offered now (the saved-secrets tools only while a secret is saved). */
-  active(): boolean;
+  /** Whether the tools are offered now (the saved-secrets tools only while a secret is saved); with a name, that one. */
+  active(tool?: string, engine?: EngineId): boolean;
   /** What a call gets when the tools were offered but are not active any more. */
   inactive?: string;
-  tools: { name: string; description: string; inputSchema: Record<string, unknown> }[];
-  call(caller: { engine: EngineId; sessionId?: string }, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
+  tools: readonly { name: string; description: string; inputSchema: object }[];
+  call(caller: { engine: EngineId; sessionId?: string }, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<{ text: string; isError: boolean; image?: { mime: string; data: string } }>;
 }
 
 export interface McpHost {
@@ -126,11 +126,11 @@ export class McpManager {
   /** Serve these tools too (set once per server, by the extension): saved secrets, installed skills. */
   setBuiltin(builtin: BuiltinTools | undefined): void {
     if (!builtin) return;
-    this.builtins = [...this.builtins.filter((b) => b.server !== builtin.server), builtin];
+    this.builtins = [...this.builtins.filter((b) => b.server !== builtin.server || b.tools[0]?.name !== builtin.tools[0]?.name), builtin];
   }
 
   private builtinTools(): McpTool[] {
-    return this.builtins.filter((b) => b.active()).flatMap((b) => b.tools.map((t) => ({ name: exposedName(b.server, t.name), server: b.server, tool: t.name, description: t.description, inputSchema: t.inputSchema, builtin: true })));
+    return this.builtins.flatMap((b) => b.tools.filter((t) => b.active(t.name)).map((t) => ({ name: exposedName(b.server, t.name), server: b.server, tool: t.name, description: t.description, inputSchema: t.inputSchema as Record<string, unknown>, builtin: true })));
   }
 
   /** Reconcile live connections with the configuration. Never throws. */
@@ -377,11 +377,12 @@ export class McpManager {
    * call's own timeout does not run out (it is reset by the server's progress, and a form waits
    * until the turn stops).
    */
-  async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string, caller?: { engine: EngineId; sessionId?: string }): Promise<{ text: string; isError: boolean; images?: ToolImage[] }> {
-    const builtin = tool.builtin ? this.builtins.find((b) => b.server === tool.server) : undefined;
+  async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string, caller?: { engine: EngineId; sessionId?: string }): Promise<{ text: string; isError: boolean; images?: ToolImage[]; picture?: { mime: string; data: string } }> {
+    const builtin = tool.builtin ? this.builtins.find((b) => b.server === tool.server && b.tools.some((t) => t.name === tool.tool)) : undefined;
     if (builtin) {
-      if (!builtin.active()) return { text: builtin.inactive ?? 'This tool is not available any more.', isError: true };
-      return builtin.call(caller ?? { engine: 'direct' }, tool.tool, (args ?? {}) as Record<string, unknown>, signal ?? new AbortController().signal);
+      if (!builtin.active(tool.tool)) return { text: builtin.inactive ?? 'This tool is not available any more.', isError: true };
+      const { image, ...answer } = await builtin.call(caller ?? { engine: 'direct' }, tool.tool, (args ?? {}) as Record<string, unknown>, signal ?? new AbortController().signal);
+      return image ? { ...answer, images: toolImages.fromContent([{ type: 'image', data: image.data, mimeType: image.mime }]), picture: image } : answer;
     }
     const conn = this.connections.get(tool.server);
     if (!conn?.client) return { text: `MCP server "${tool.server}" is not connected.`, isError: true };

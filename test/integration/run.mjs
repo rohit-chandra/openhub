@@ -50,6 +50,11 @@ const tmp = mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : os.tm
 const workspace = path.join(tmp, 'workspace');
 mkdirSync(path.join(workspace, '.vscode'), { recursive: true });
 writeFileSync(path.join(workspace, 'hello.txt'), 'the secret word is pineapple\nsecond line\n');
+// A small TypeScript project for the tools that ask VS Code's language servers.
+mkdirSync(path.join(workspace, 'code'), { recursive: true });
+writeFileSync(path.join(workspace, 'code', 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, module: 'commonjs', target: 'es2020' } }));
+writeFileSync(path.join(workspace, 'code', 'auth.ts'), 'export function verifyToken(token: string): boolean {\n  return token.length > 3;\n}\n');
+writeFileSync(path.join(workspace, 'code', 'users.ts'), "import { verifyToken } from './auth';\n\nexport const ok = verifyToken('abcd');\nexport const no = verifyToken('a');\n");
 writeFileSync(
   path.join(workspace, 'opencode.json'),
   JSON.stringify({

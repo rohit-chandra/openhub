@@ -128,7 +128,7 @@ describe('vault storage', () => {
 
 describe('vault channel', () => {
   it('answers only callers with the token', async () => {
-    const bridge = new VaultBridge({ log: { info() {}, warn() {}, error() {}, debug() {} } as never, script: '/x.js', active: () => true, handler: async (caller, tool, args) => ({ text: `${caller.engine} ${tool} ${JSON.stringify(args)}`, isError: false }) });
+    const bridge = new VaultBridge({ log: { info() {}, warn() {}, error() {}, debug() {} } as never, script: '/x.js', tools: () => ['openhub_saved_secrets'], handler: async (caller, tool, args) => ({ text: `${caller.engine} ${tool} ${JSON.stringify(args)}`, isError: false }) });
     await bridge.start();
     const launch = bridge.launch('codex')!;
     expect(launch.env.OPENHUB_VAULT_ENGINE).toBe('codex');

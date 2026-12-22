@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.39.0 - 2026-12-22
+
+Seven helpers for your agents, on every engine: the editor checks their edits, a fresh agent reviews larger changes, and more. Their switches are in the `/` menu under **Agent helpers**.
+
+### Added
+
+- **The editor checks every edit.** After the agent changed files, VS Code's own language tools look at them and at the files that import them. New errors go to the agent, which fixes them before you see them: in the same reply on Claude Code, OpenCode 2, Direct BYOK and Copilot, as a short follow-up on Codex and OpenCode 1. The chat shows one quiet line, and **No problems left** when they are gone.
+- **Larger changes get a reviewer.** After a reply that changed 3 files or 80 lines, a fresh agent on a low-cost model compares your request with the changes and lists what is missing or wrong. It changes nothing: **Fix it** or **Ignore**. This uses a few thousand extra tokens per larger change; it does not run while your monthly budget is used up.
+- **Find and rename like an editor.** Two tools for every agent that ask VS Code's language servers: where something is defined or used, and rename it everywhere. A rename asks first where the agent's own edits do, leaves protected and unsaved files alone, and can be undone like any change.
+- **The agent sees your app.** In web projects the agent can open your running app, take a picture and read the browser errors. It uses the Chrome or Edge you have, in an invisible window without your sign-ins, and only addresses on this computer unless you allow a host.
+- **Noticing circles.** When the same command failed three times, or one file is edited over and over between failures, OpenHub tells the agent to question its first idea and offers you **Stop and discuss**.
+- **Project card.** How to test, build and run your project and what lives where, written once from your scripts and file names, checked by running it when you say so, and sent with every new chat on any engine. A line that stops being true is marked and no longer sent.
+- **Think hard, then work fast**, under the effort slider: a high level for the plan and the final check, a lower one for the work in between. A message that changes files becomes up to three turns; a question stays one.
+
+### Changed
+
+- **How far to go explains itself.** An info button next to Depth, Aim for, Tests and Keep says what each choice makes the agent do and when to use it.
+- **Chat names come from a low-cost model**: Haiku 5.5 on Claude Code, GPT-6 Luna on Codex and Copilot, the same provider's small model on opencode 1 and with your own keys (Anthropic, OpenAI, Google, DeepSeek). OpenCode 2 and local models use the chat's own model, and so does every engine when the small one is not there.
+- **What is slowing my replies** counts OpenHub's own tools on every engine, about 400 tokens for all three.
+
 ## v0.38.0 - 2026-12-22
 
 Prompt caching on for every engine, local models that say what fits your computer, and MCP tools that only read without asking each time.

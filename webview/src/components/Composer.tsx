@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { shellCommand } from '../../../src/shared/shell';
 import { filterCommands } from '../../../src/core/slashCommands';
 import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
+import { mixLevels } from '../../../src/shared/effortMix';
 import { modelSource, shortModelName } from '../../../src/shared/modelSource';
 import type { ViewState } from '../../../src/shared/protocol';
 import { loadingText } from '../../../src/shared/voice';
@@ -443,6 +444,8 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   // Thinking effort: shown only for models whose engine has such a setting.
   const efforts = modelInfo?.efforts ?? [];
   const effortId = s.effort ?? modelInfo?.defaultEffort;
+  // "Think hard, then work fast" picks the levels itself.
+  const mixed = s.aids.mix && !!mixLevels(modelInfo);
   const providerInfo = s.model ? s.providers.find((p) => p.id === s.model!.providerId) : undefined;
   // Which engine, and which provider for engines that reach several, the model runs through.
   const source = s.model ? modelSource(s.engine, providerInfo?.name ?? s.model.providerId) : undefined;
@@ -758,7 +761,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
                 {source.engine && <span class="chip-engine"> ({source.engine})</span>}
               </span>
             )}
-            {efforts.length > 0 && effortId && <span class="chip-effort">{effortShortLabel(effortId)}</span>}
+            {efforts.length > 0 && (mixed || effortId) && <span class="chip-effort">{mixed ? 'Mixed' : effortShortLabel(effortId!)}</span>}
             {source && s.model && (
               <span class="model-card" id="model-card" role="tooltip">
                 <span class="card-row">

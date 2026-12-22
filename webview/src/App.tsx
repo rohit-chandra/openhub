@@ -13,6 +13,7 @@ import { AsideSheet } from './components/Aside';
 import { ChangesPanel } from './components/Changes';
 import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
+import { AgentHelpersSheet } from './components/AgentHelpers';
 import type { PanelName } from './components/Panels';
 import { AttentionBanner, AttentionMark, NotificationsPanel, historyCount, useChime } from './components/Attention';
 import { Requests } from './components/Requests';
@@ -510,6 +511,7 @@ export function App() {
         {panel === 'dictation' && <Slice.Dictation s={s} onClose={() => setPanel('none')} />}
         {panel === 'git' && <Slice.Git s={s} onClose={() => setPanel('none')} />}
         {panel === 'agentSetup' && <Slice.AgentSetup s={s} onClose={() => setPanel('none')} />}
+        {panel === 'helpers' && <AgentHelpersSheet s={s} onClose={() => setPanel('none')} />}
         {panel === 'localModels' && <LocalModelsSheet s={s} onClose={() => setPanel('none')} />}
         {panel === 'promptSize' && <PromptSizeSheet s={s} onClose={() => setPanel('none')} />}
         <Slice.Aside s={s} />

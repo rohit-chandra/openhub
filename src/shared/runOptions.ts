@@ -34,6 +34,48 @@ export const RUN_TESTS: { id: RunTests; label: string; short?: string; line?: st
   { id: 'none', label: 'None', short: 'no tests', line: 'Do not run tests.' },
 ];
 
+export interface RunInfo {
+  about: string;
+  /** What each choice makes the agent do, and when to pick it. */
+  choices: { label: string; text: string }[];
+}
+export type RunInfoId = 'depth' | 'time' | 'tests' | 'keep';
+
+/** What the info button of each setting says. */
+export const RUN_INFO: Record<RunInfoId, RunInfo> = {
+  depth: {
+    about: 'How much work the agent puts in.',
+    choices: [
+      { label: 'Quick pass', text: 'A rough first version, soon. For trying out an idea.' },
+      { label: 'Normal', text: 'The agent decides. Right for most messages.' },
+      { label: 'Polished', text: 'It reviews its own work once before it finishes. For code you are about to commit. Takes longer.' },
+    ],
+  },
+  time: {
+    about: 'About how long it should work. The agent is asked to, it is not cut off.',
+    choices: [
+      { label: 'No limit', text: 'Works until the task is done.' },
+      { label: '10 min', text: 'For small fixes, when you are waiting for the result.' },
+      { label: '1 hour', text: 'For big tasks you leave running, like a refactor.' },
+    ],
+  },
+  tests: {
+    about: 'Which tests the agent runs.',
+    choices: [
+      { label: 'Agent decides', text: 'Runs tests when it thinks they are needed.' },
+      { label: 'What changed', text: 'Only the tests for the code it edited, once. For projects where all tests take long.' },
+      { label: 'None', text: 'Runs no tests. For docs and styling, or when you test it yourself.' },
+    ],
+  },
+  keep: {
+    about: 'How long your choices last.',
+    choices: [
+      { label: 'Off', text: 'This message only, then back to Normal.' },
+      { label: 'On', text: 'Every message until you untick it. For several similar tasks in a row.' },
+    ],
+  },
+};
+
 /** Options from storage or the webview, checked: anything unknown is the default. */
 export function runOptions(raw: unknown): RunOptions {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof RunOptions, unknown>>;

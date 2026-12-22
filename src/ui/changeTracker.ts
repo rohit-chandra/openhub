@@ -148,16 +148,21 @@ export class ChangeTracker {
   /** How long a message waits for its snapshot (the tests shorten it). */
   waitMs = BEGIN_WAIT_MS;
 
-  /** The diff of a finished turn, for a second opinion; files `skip` names are left out, and counted. */
-  async turnPatch(turnId: string, maxChars: number, skip: (file: string) => boolean): Promise<{ diff: string; cut: boolean; leftOut: number } | undefined> {
+  /**
+   * The diff of a finished turn, for a second opinion; files `skip` names are left out, and counted.
+   * `through`: later turns that finished the same change, so the diff goes to the end of the last one.
+   */
+  async turnPatch(turnId: string, maxChars: number, skip: (file: string) => boolean, through: readonly string[] = []): Promise<{ diff: string; cut: boolean; leftOut: number } | undefined> {
     const ctx = await this.context();
     const turn = ctx?.stored.turns.find((t) => t.turnId === turnId);
     const snaps = this.snapshots();
     if (!turn || !snaps) return undefined;
-    const files = turn.files.filter((f) => !skip(f.path) && !(f.oldPath && skip(f.oldPath)));
-    const leftOut = turn.files.length - files.length;
+    const later = ctx!.stored.turns.filter((t) => through.includes(t.turnId));
+    const all = [...new Map([turn, ...later].flatMap((t) => t.files.map((f) => [f.path, f] as const))).values()];
+    const files = all.filter((f) => !skip(f.path) && !(f.oldPath && skip(f.oldPath)));
+    const leftOut = all.length - files.length;
     if (!files.length) return undefined;
-    const whole = await snaps.patch(turn.before, turn.after, files.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path])), Number.MAX_SAFE_INTEGER);
+    const whole = await snaps.patch(turn.before, (later.at(-1) ?? turn).after, files.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path])), Number.MAX_SAFE_INTEGER);
     if (!whole) return undefined;
     return { diff: whole.slice(0, maxChars), cut: whole.length > maxChars, leftOut };
   }

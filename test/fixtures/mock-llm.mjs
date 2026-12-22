@@ -43,6 +43,8 @@ function lastToolResult(messages) {
   // background. They are not a turn: the result before them is still what the model answers.
   let end = messages.length - 1;
   while (end >= 0 && (messages[end].role === 'system' || messages[end].role === 'developer')) end--;
+  // A tool's picture may follow its result as a message of its own.
+  while (end > 0 && messages[end].role === 'user' && Array.isArray(messages[end].content) && messages[end].content.some((c) => c.type === 'image_url') && messages[end - 1].role === 'tool') end--;
   const m = messages[end];
   if (!m) return undefined;
   if (m.role === 'tool') return typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
