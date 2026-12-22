@@ -794,11 +794,19 @@ After a Stop and send, the rest of the queue goes on as usual; after a plain Sto
 
 **How far to go**, behind the sliders button next to the model's name, sets how far the agent should go with your next message:
 
-| | Choices |
-|---|---|
-| **Depth** | Quick pass, Normal, Polished |
-| **Aim for** | No limit, 10 min, 1 hour |
-| **Tests** | Agent decides, What changed, None |
+| | Choice | What it does, and when to use it |
+|---|---|---|
+| **Depth** | Quick pass | A rough first version, soon. For trying out an idea |
+| | Normal | The agent decides. Right for most messages |
+| | Polished | It reviews its own work once before it finishes. For code you are about to commit. Takes longer |
+| **Aim for** | No limit | Works until the task is done |
+| | 10 min | For small fixes, when you are waiting for the result |
+| | 1 hour | For big tasks you leave running, like a refactor |
+| **Tests** | Agent decides | Runs tests when it thinks they are needed |
+| | What changed | Only the tests for the code it edited, once. For projects where all tests take long |
+| | None | Runs no tests. For docs and styling, or when you test it yourself |
+
+The info button next to each setting says the same in the sheet.
 
 Your choice becomes one short line at the end of the message, for example "This is final work: review it once yourself before you finish. Aim for about 1 hour.", and the list shows that line before you send. It is a request to the model, not a limit OpenHub enforces. With everything on its default nothing is added. The options go back to Normal after the message unless you tick **Keep for the messages after it**. They work with queued, scheduled and steered messages; slash commands and `!` commands are left alone.
 

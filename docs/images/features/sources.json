@@ -516,7 +516,7 @@
   },
   "run-options": {
     "screenshot": "rt-01-run-dark-460",
-    "from": 0.43,
+    "from": 0.395,
     "to": 1
   },
   "saved-secret-ask": {

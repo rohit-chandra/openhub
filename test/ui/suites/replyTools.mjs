@@ -26,6 +26,40 @@ export default async function ({ test, open, sleep, slashMenu, nextMessage, asse
   const click = (t, sel) => t.page.click(sel);
   const type = async (t, text) => (await t.page.focus('.input-box textarea'), await t.page.keyboard.type(text));
 
+  for (const [theme, width, height] of [['dark', 400, 700], ['light', 270, 420]]) {
+    await test(`reply tools: the info buttons say what each choice does and when to use it, ${theme} at ${width}`, async () => {
+      const t = await open(theme, width, height);
+      await t.host({ type: 'state', state: chat() });
+      await nextMessage(t, 'run');
+      assert.equal(await t.page.$('.run-info'), null);
+      assert.deepEqual(await t.page.$$eval('[data-info]', (b) => b.map((x) => x.getAttribute('aria-label'))), ['What "Depth" does', 'What "Aim for" does', 'What "Tests" does', 'What "Keep for the messages after it" does']);
+      await t.clearPosted();
+      for (const [id, labels, words] of [
+        ['depth', ['Quick pass', 'Normal', 'Polished'], /about to commit/],
+        ['time', ['No limit', '10 min', '1 hour'], /not cut off/],
+        ['tests', ['Agent decides', 'What changed', 'None'], /only the tests for the code it edited/i],
+        ['keep', ['Off', 'On'], /until you untick it/],
+      ]) {
+        await t.page.$eval(`[data-info="${id}"]`, (b) => b.click());
+        await t.page.waitForSelector(`#run-info-${id}`);
+        assert.equal((await t.page.$$('.run-info')).length, 1, 'one explanation at a time');
+        assert.match(await t.text('.run-info'), words);
+        // The names are the ones on the buttons.
+        assert.deepEqual(await t.page.$$eval('.run-info strong', (e) => e.map((x) => x.textContent)), labels);
+        if (id !== 'keep') assert.deepEqual(await t.page.$eval(`#run-info-${id}`, (e) => [...e.parentElement.querySelectorAll('.run-seg button')].map((b) => b.textContent)), labels);
+        assert.ok(await t.page.$eval('.run-info', (e) => { const r = e.getBoundingClientRect(); const l = document.querySelector('.next-menu .cmd-list').getBoundingClientRect(); return r.right <= l.right + 0.5 && r.top < l.bottom && r.bottom > l.top; }), `${id} can be seen`);
+        assert.ok(await fits(t));
+        await t.shot(`rt-01b-info-${id}-${theme}-${width}`);
+      }
+      assert.equal(await t.page.$eval('.run-keep input', (i) => i.checked), false, 'its info button does not tick the box');
+      assert.deepEqual(await acts(t, 'run'), [], 'reading changes no setting');
+      await t.page.$eval('[data-info="keep"]', (b) => b.click());
+      await t.page.waitForFunction(() => !document.querySelector('.run-info'));
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    });
+  }
+
   for (const [theme, width] of [['dark', 460], ['light', 300]]) {
     await test(`reply tools: how far to go, ${theme} at ${width}`, async () => {
       const t = await open(theme, width, 700);

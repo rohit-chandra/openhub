@@ -16,6 +16,7 @@ Seven helpers for your agents, on every engine: the editor checks their edits, a
 
 ### Changed
 
+- **How far to go explains itself.** An info button next to Depth, Aim for, Tests and Keep says what each choice makes the agent do and when to use it.
 - **Chat names come from a low-cost model**: Haiku 5.5 on Claude Code, GPT-6 Luna on Codex and Copilot, the same provider's small model on opencode 1 and with your own keys (Anthropic, OpenAI, Google, DeepSeek). OpenCode 2 and local models use the chat's own model, and so does every engine when the small one is not there.
 - **What is slowing my replies** counts OpenHub's own tools on every engine, about 400 tokens for all three.
 
