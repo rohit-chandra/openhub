@@ -140,7 +140,8 @@ describe('starting with the last chat', () => {
     expect(early).toMatchObject({ loading: true, sessionId });
     expect(early.messages.map((m) => m.id)).toEqual(ids);
     expect(early.sessions.find((s) => s.id === sessionId)?.title).toBeTruthy();
-    expect(w.engine.status().state).toBe('starting');
+    // The copy may be there even before the engine was asked to start.
+    await expect.poll(() => w.engine.status().state, { timeout: 5_000 }).toBe('starting');
 
     await w.controller.handleMessage({ type: 'send', text: 'second question' });
     expect(w.host.view!.scheduled).toMatchObject([{ text: 'second question', sessionId, queued: true }]);

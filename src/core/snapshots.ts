@@ -106,7 +106,10 @@ export class Snapshots {
     let add = await this.run(['add', '-A', '--ignore-errors', '.'], { timeoutMs });
     // Another window on the same folder is taking a snapshot: wait for it. A lock left behind by a
     // git that is gone (VS Code closed in the middle) is removed, or every snapshot would fail from now on.
-    while (add.code !== 0 && !add.cut && (await this.locked()) && Date.now() < until) {
+    // The lock can also be gone again by the time we look: git was refused by it all the same, so that
+    // counts too, but only a few times, as a folder git may not write to is refused with the same words.
+    let gone = 0;
+    while (add.code !== 0 && !add.cut && ((await this.locked()) || (add.stderr.includes('index.lock') && gone++ < 5)) && Date.now() < until) {
       await new Promise((r) => setTimeout(r, 100));
       add = await this.run(['add', '-A', '--ignore-errors', '.'], { timeoutMs: Math.max(1000, until - Date.now()) });
     }
