@@ -1,3 +1,6 @@
+import { openRouterCacheKind } from './openRouterCache';
+import { KEEP_ON_KEY, keepOnEntry, keepsOn } from '../../shared/promptCache';
+import type { CacheOff } from '../../shared/promptCache';
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { blockedMessage } from '../../shared/protectedFiles';
@@ -17,9 +20,11 @@ import { ASK_USER_TOOL } from '../../shared/questions';
 import { totalTokens } from '../../shared/types';
 import type { Attachment, EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo, ToolImage } from '../../shared/types';
 import { dropOldestTurns, isContextOverflow, startForBudget } from './context';
+import { streamOllama } from './ollama';
+import { loadLocalModel } from '../../core/localRuntimes';
 import { resolveProvider, secretKeyFor } from './presets';
 import type { ProviderConfig } from './presets';
-import { isAnthropicHost } from './anthropicRequest';
+
 import { fetchModelIds, streamAnthropic, streamOpenAi } from './wire';
 import type { StreamResult, ToolSpec, WireBlock, WireMessage } from './wire';
 
@@ -173,9 +178,32 @@ export class DirectEngine extends LocalEngine {
             }
           }
         }
+        models = models.map((m) => {
+          const contextWindow = this.localContext(p.id, m.modelId);
+          return contextWindow ? { ...m, contextWindow } : m;
+        });
         return { id: p.id, name: p.name, connected, models, signIn: p.keyless ? 'No key needed' : 'API key', ...(isLocalHost(hostOfUrl(p.baseUrl)) ? { local: true } : {}) };
       }),
     );
+  }
+
+  /** The context length chosen under "Local models", for a model of Ollama or LM Studio. */
+  private localContext(providerId: string, modelId: string): number | undefined {
+    if (providerId !== 'ollama' && providerId !== 'lmstudio') return undefined;
+    const n = this.ctx.config<Record<string, number>>('localModels.contextLength', {})?.[`${providerId}/${modelId}`];
+    return typeof n === 'number' && n >= 512 ? Math.floor(n) : undefined;
+  }
+
+  private cacheAlways(providerId: string): boolean {
+    return keepsOn(this.ctx.config<unknown>(KEEP_ON_KEY, []), keepOnEntry('direct', providerId));
+  }
+
+  /** `promptCaching: false` on a provider. It only changes something where the request has to ask for the cache. */
+  async promptCacheOff(model: ModelInfo): Promise<CacheOff | undefined> {
+    const p = this.providers().find((x) => x.id === model.providerId);
+    if (!p || p.promptCaching !== false || this.cacheAlways(p.id)) return undefined;
+    if (p.type !== 'anthropic' && !openRouterCacheKind(p.baseUrl, model.modelId)) return undefined;
+    return { names: ['promptCaching: false'], where: `for ${p.name} in opencodeHub.providers`, keepOn: keepOnEntry('direct', p.id) };
   }
 
   override async listMcp(): Promise<McpServerInfo[]> {
@@ -189,6 +217,10 @@ export class DirectEngine extends LocalEngine {
   }
 
   private missingServers = new MissingNotices();
+
+  async setMcpReadOnly(name: string, on: boolean): Promise<void> {
+    await this.mcp.setReadOnlyFree(name, on);
+  }
 
   override async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     await this.mcp.setEnabled(name, enabled);
@@ -208,16 +240,17 @@ export class DirectEngine extends LocalEngine {
 
   /** The same prices as `listPricing`, with where they are from, for the model details. */
   private priceInfo(p: ReturnType<typeof resolveProvider>, modelId: string): Pick<ModelInfo, 'pricing' | 'pricingSource'> {
-    if (p.keyless) return {};
     const own = p.pricing?.[modelId];
-    return own ? { pricing: own, pricingSource: 'From your settings (opencodeHub.providers)' } : listPriceInfo(catalogProviderFor(p.baseUrl), modelId);
+    if (own) return { pricing: own, pricingSource: 'From your settings (opencodeHub.providers)' };
+    return p.keyless ? {} : listPriceInfo(catalogProviderFor(p.baseUrl), modelId);
   }
 
   /** Prices set in settings win; otherwise the list price of a known provider. Local servers cost nothing. */
   protected override listPricing(model: ModelRef): Pricing | undefined {
     const p = this.providers().find((x) => x.id === model.providerId);
-    if (!p || p.keyless) return undefined;
-    return p.pricing?.[model.modelId] ?? listPrice(catalogProviderFor(p.baseUrl), model.modelId);
+    const own = p?.pricing?.[model.modelId];
+    if (own || !p || p.keyless) return own;
+    return listPrice(catalogProviderFor(p.baseUrl), model.modelId);
   }
 
   /**
@@ -279,9 +312,16 @@ export class DirectEngine extends LocalEngine {
     let effort = input.effort && !this.noEffort.has(modelKey) ? input.effort : undefined;
     const cwd = this.cwdOf(turn.session);
     const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
-    const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
+    const context = this.localContext(provider.id, input.model.modelId);
+    const stream: typeof streamOpenAi = provider.type === 'anthropic' ? streamAnthropic : provider.id === 'ollama' && context ? (req, on) => streamOllama({ ...req, context }, on) : streamOpenAi;
+    // LM Studio unloads a model that is not used for a while, and would load it with its own default.
+    if (provider.id === 'lmstudio' && context) {
+      await loadLocalModel('lmstudio', { baseUrl: provider.baseUrl, apiKey }, input.model.modelId, context).catch((err) => this.ctx.log.warn(`LM Studio could not load ${input.model!.modelId} with ${context} tokens of context: ${err instanceof Error ? err.message : String(err)}`));
+      if (signal.aborted) return;
+    }
     const pricing = provider.pricing?.[input.model.modelId];
-    const cache = provider.type === 'anthropic' && (provider.promptCaching ?? isAnthropicHost(provider.baseUrl));
+    // On for every provider. One that refuses the marks gets the request again without them.
+    const cache = provider.promptCaching !== false || this.cacheAlways(provider.id);
 
     // Where sending starts. Older turns stay in the saved conversation and on screen; they are
     // only left out of the request once the model's context window is full.
@@ -391,8 +431,8 @@ export class DirectEngine extends LocalEngine {
         }
         // A dangerous command is asked about even after "Always allow" for its tool.
         const dangerous = !!this.ctx.safety?.requestDanger({ kind: 'mcp' }, args, this.cwdOf(session));
-        if ((!tool.builtin && !this.allowed.has(tool.name)) || dangerous) {
-          const reply = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(args, null, 2), callId: call.id }, signal);
+        if ((!tool.builtin && !this.allowed.has(tool.name) && !this.mcp.readsFreely(tool)) || dangerous) {
+          const reply = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(args, null, 2), callId: call.id, ...(tool.readOnly && !dangerous ? { readOnlyServer: tool.server } : {}) }, signal);
           if (signal.aborted) return;
           if (reply === 'reject') {
             done('The user declined this tool call.', true);

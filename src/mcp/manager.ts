@@ -22,6 +22,8 @@ export interface McpServerConfig {
   url?: string;
   headers?: Record<string, string>;
   enabled?: boolean;
+  /** Tools the server marks read only run without asking (Ask mode). Off unless the user says so: the mark is the server's own claim. */
+  readOnlyWithoutAsking?: boolean;
 }
 
 export interface McpTool extends ToolSpec {
@@ -31,6 +33,8 @@ export interface McpTool extends ToolSpec {
   tool: string;
   /** One of OpenHub's own tools (`setBuiltin`). */
   builtin?: boolean;
+  /** The server says that it only reads (`readOnlyHint`, and no `destructiveHint`). */
+  readOnly?: boolean;
 }
 
 interface Connection {
@@ -76,6 +80,8 @@ export interface McpHost {
   readConfig(): Record<string, McpServerConfig>;
   /** Persist the enabled flag of one server. */
   writeEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Persist whether a server's read-only tools run without asking. */
+  writeReadOnly?(name: string, on: boolean): Promise<void>;
   /** Servers turned off for this project only (the setting is left as it is). */
   projectOff?(): string[];
 }
@@ -179,6 +185,7 @@ export class McpManager {
           tool: t.name,
           description: t.description ?? '',
           inputSchema: (t.inputSchema as Record<string, unknown>) ?? { type: 'object', properties: {} },
+          ...(t.annotations?.readOnlyHint === true && t.annotations.destructiveHint !== true ? { readOnly: true } : {}),
         }));
         conn.status = 'connected';
         conn.unwell = false;
@@ -261,6 +268,16 @@ export class McpManager {
     await client?.close().catch(() => undefined);
   }
 
+  /** Whether the user lets this tool run without asking, because its server says that it only reads. */
+  readsFreely(tool: McpTool): boolean {
+    return tool.readOnly === true && this.config()[tool.server]?.readOnlyWithoutAsking === true;
+  }
+
+  async setReadOnlyFree(name: string, on: boolean): Promise<void> {
+    await this.host.writeReadOnly?.(name, on);
+    this.emitter.fire();
+  }
+
   list(): McpServerInfo[] {
     const config = this.config();
     return Object.entries(config)
@@ -273,6 +290,8 @@ export class McpManager {
           status: !enabled ? ('disabled' as const) : (conn?.status ?? 'connecting'),
           error: conn?.error,
           toolCount: conn?.status === 'connected' ? conn.tools.length : undefined,
+          readOnlyTools: conn?.status === 'connected' ? conn.tools.filter((t) => t.readOnly).length : undefined,
+          readOnlyFree: cfg.readOnlyWithoutAsking === true,
           transport: cfg.url ? ('http' as const) : ('stdio' as const),
           source: 'settings',
           canToggle: true,
@@ -413,7 +432,7 @@ export class McpManager {
 }
 
 function fingerprint(cfg: McpServerConfig): string {
-  const { enabled: _enabled, ...rest } = cfg;
+  const { enabled: _enabled, readOnlyWithoutAsking: _free, ...rest } = cfg;
   return JSON.stringify(rest);
 }
 

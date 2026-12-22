@@ -7,6 +7,8 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import { randomBytes } from 'node:crypto';
 import type { ByokConfig } from './contract';
+import { connectionProblem, statusProblem } from './netErrors';
+import type { NetCause } from './netErrors';
 
 export interface Multipart {
   body: Buffer;
@@ -36,6 +38,8 @@ export class ByokError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** What to offer a fix for, when it is known. */
+    readonly reason?: NetCause,
   ) {
     super(message);
   }
@@ -59,6 +63,8 @@ export function transcribe(cfg: ByokConfig, wav: Buffer, opts: { language?: stri
         const text = Buffer.concat(chunks).toString('utf8');
         const status = res.statusCode ?? 0;
         if (status === 401 || status === 403) return reject(new ByokError(`${url.host} refused the key (HTTP ${status}). Check the provider's key in OpenHub's settings.`, status));
+        const known = statusProblem(status, url.host, text);
+        if (known) return reject(new ByokError(`${known.text}.`, status, known.cause));
         if (status < 200 || status >= 300) return reject(new ByokError(`${url.host} answered HTTP ${status} to the transcription request${errorDetail(text)}.`, status));
         try {
           const json = JSON.parse(text) as { text?: unknown };
@@ -73,7 +79,9 @@ export function transcribe(cfg: ByokConfig, wav: Buffer, opts: { language?: stri
     req.on('error', (e) => {
       if (e instanceof ByokError) return reject(e);
       if (e.name === 'AbortError') return reject(new ByokError('Cancelled.'));
-      reject(new ByokError(`Could not reach ${url.host}: ${(e as NodeJS.ErrnoException).code ?? e.message}.`));
+      const code = (e as NodeJS.ErrnoException).code;
+      const known = connectionProblem(code, url.host);
+      reject(new ByokError(known ? `${known.text}.` : `Could not reach ${url.host}: ${code ?? e.message}.`, undefined, known?.cause));
     });
     req.end(mp.body);
   });

@@ -5,6 +5,8 @@ import { ENGINE_LABELS } from '../../src/shared/types';
 import { AgentMapPanel } from './components/AgentMap';
 import { OPEN_AGENTS } from './agentOpen';
 import { Composer, droppedPaths, fileToAttachment } from './components/Composer';
+import { CacheOffNotice, SignInEndsSoon } from './components/Advice';
+import { LocalModelsSheet } from './components/LocalModels';
 import type { Attachment } from '../../src/shared/types';
 import { MessageList } from './components/Messages';
 import { AsideSheet } from './components/Aside';
@@ -72,7 +74,7 @@ function Recent({ s }: { s: ViewState }) {
     <li key={`${x.engine}|${x.id}`}>
       <button type="button" class="recent-row" title={x.engine === s.engine ? x.title : `${x.title} (opens in ${ENGINE_LABELS[x.engine]})`} onClick={() => send(x.engine === s.engine ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine })}>
         <AttentionMark item={marks.get(`${x.engine}|${x.id}`)} />
-        <span class="recent-title">{x.title}</span>
+        <span class="recent-title" dir="auto">{x.title}</span>
         <span class="recent-time">{shortAge(x.updatedAt)}</span>
       </button>
     </li>
@@ -311,7 +313,7 @@ export function App() {
     >
       <header class="topbar">
         <button type="button" class="session-btn" title="Switch or rename the session" aria-haspopup="dialog" onClick={() => toggle('sessions')}>
-          <span class="session-title">{session?.title ?? 'New session'}</span>
+          <span class="session-title" dir="auto">{session?.title ?? 'New session'}</span>
           <IconChevron size={12} />
         </button>
         {worktree ? (
@@ -439,6 +441,7 @@ export function App() {
             ) : (
               <>
                 <EnvNoticeCard />
+                <CacheOffNotice />
                 <Recent s={s} />
                 <DictationOffer s={s} />
                 <AgentSetupOffer s={s} />
@@ -455,6 +458,7 @@ export function App() {
           </div>
         )}
         {!empty && needsAccount(s) && <AccountPrompt s={s} bar />}
+        {!needsAccount(s) && <SignInEndsSoon s={s} />}
 
         {waitingFor ? (
           <WaitingStrip s={s} status={waitingFor} agents={agents} now={now} onDetails={() => (setDetail(undefined), setPanel('background'))} />
@@ -508,6 +512,7 @@ export function App() {
         {panel === 'git' && <Slice.Git s={s} onClose={() => setPanel('none')} />}
         {panel === 'agentSetup' && <Slice.AgentSetup s={s} onClose={() => setPanel('none')} />}
         {panel === 'helpers' && <AgentHelpersSheet s={s} onClose={() => setPanel('none')} />}
+        {panel === 'localModels' && <LocalModelsSheet s={s} onClose={() => setPanel('none')} />}
         {panel === 'promptSize' && <PromptSizeSheet s={s} onClose={() => setPanel('none')} />}
         <Slice.Aside s={s} />
         <Slice.BudgetPopup s={s} />

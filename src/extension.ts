@@ -141,6 +141,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       servers[name] = { ...servers[name], enabled };
       await updateConfig('mcp.servers', servers);
     },
+    writeReadOnly: async (name, on) => {
+      const servers = { ...(cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
+      if (!servers[name]) return;
+      servers[name] = { ...servers[name], readOnlyWithoutAsking: on };
+      await updateConfig('mcp.servers', servers);
+    },
   });
 
   const engines = new Map<EngineId, Engine>([
@@ -766,6 +772,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
       if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`) || e.affectsConfiguration(`${SECTION}.changes`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
+      if (e.affectsConfiguration(`${SECTION}.promptCaching.keepOn`) || e.affectsConfiguration(`${SECTION}.providers`)) controller.onCachingConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.backup`)) controller.tools.backup.publish();
       if (e.affectsConfiguration(`${SECTION}.dictation`)) void controller.dictation.configChanged();
       if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) controller.onGuardConfigChanged();

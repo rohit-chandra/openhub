@@ -72,6 +72,25 @@ export function resolveEffort(wanted: string | undefined, model: Pick<ModelInfo,
   return wanted && model?.efforts?.some((e) => e.id === wanted) ? wanted : undefined;
 }
 
+/** Levels chosen per model, by `provider/model`; `null`: the user went back to that model's own default. */
+export type SavedEfforts = Record<string, string | null>;
+
+/** What a level is saved under. An alias (`opus`) counts as the version it runs, so a new version starts afresh. */
+export const effortKey = (model: Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId'>): string => `${model.providerId}/${model.resolvedId ?? model.modelId}`;
+
+/**
+ * The level saved for a model. `legacy` is the one level per engine kept before v0.38.0: it still
+ * counts for models without a level of their own, except Claude 5.6. Those start at Medium, and a
+ * level saved before they existed was chosen for an earlier version (Claude Code does the same).
+ */
+export function savedEffort(saved: SavedEfforts | undefined, legacy: string | undefined, model: Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'efforts'> | undefined): string | undefined {
+  if (!model) return undefined;
+  const key = effortKey(model);
+  const own = saved?.[key];
+  const wanted = own === undefined ? (/claude-(?:opus|sonnet)-5[-.]6/.test(key) ? undefined : legacy) : (own ?? undefined);
+  return resolveEffort(wanted, model);
+}
+
 /** Find a level by what the user typed: its id or its label, any case ("extra high", "xhigh"). */
 export function matchEffort(text: string, efforts: readonly EffortLevel[] | undefined): EffortLevel | undefined {
   const t = text.trim().toLowerCase().replace(/[\s_-]+/g, '');

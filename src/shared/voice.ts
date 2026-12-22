@@ -150,6 +150,16 @@ export interface VoiceError {
 }
 export type VoiceResult<T> = ({ ok: true } & T) | { ok: false; error: VoiceError };
 
+/** OpenHub Voice 0.2.2 and later: a network problem that VS Code's proxy settings may solve. */
+export type NetCause = 'proxy' | 'certificate';
+const PROXY_FIX: DictationLine['fix'] = { kind: 'proxySettings', label: 'Open proxy settings' };
+export const isNetCause = (v: unknown): v is NetCause => v === 'proxy' || v === 'certificate';
+
+/** The line for a model that could not be downloaded. */
+export function downloadFailedLine(error: string, cause?: unknown): DictationLine {
+  return { level: 'error', text: `The speech model could not be downloaded. ${error.replace(/\.$/, '')}.`, fix: isNetCause(cause) ? PROXY_FIX : { kind: 'settings', label: 'Try again in Dictation settings' } };
+}
+
 export type StopReason = 'user' | 'cancel' | 'silence' | 'limit' | 'hidden' | 'error' | 'mic';
 
 /** What the add-on tells OpenHub through `openhub.voiceEvent`. */
@@ -160,13 +170,13 @@ export type VoiceEvent =
   | { sessionId: string; type: 'partial'; text: string }
   /** Everything final since the start: each one begins with the one before. */
   | { sessionId: string; type: 'final'; text: string }
-  | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string }
+  | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string; cause?: NetCause }
   /** OpenHub Voice 0.2.1 and later: the microphone records while the model is still loading, then the model is there. */
   | { sessionId: string; type: 'model'; state: 'loading' | 'ready' }
   /** The add-on has started (0.1.1 and later): at VS Code's start, or right after it was installed. */
   | { type: 'ready'; version: string }
   /** Download progress; `done` once it is there (at once when it already was), `error` (with `received: 0`) when it failed. */
-  | { type: 'download'; id: VoiceModelId; received: number; total: number; done?: boolean; error?: string }
+  | { type: 'download'; id: VoiceModelId; received: number; total: number; done?: boolean; error?: string; cause?: NetCause }
   /**
    * The add-on moved to a lighter model, 3 to 15 s into a recording, or (`remembered`, 0.2.0) at its
    * start because of an earlier measurement on this computer. 0.1.x only ever moves to Moonshine.
@@ -359,7 +369,7 @@ export interface DictationLine {
   text: string;
   /** The words after the text that do something ("Click the mic to go on." is only words). */
   hint?: string;
-  fix?: { kind: 'micSettings' | 'settings' | 'marketplace'; label: string };
+  fix?: { kind: 'micSettings' | 'settings' | 'marketplace' | 'proxySettings'; label: string };
 }
 
 export interface DictationView {
@@ -582,7 +592,7 @@ export function errorLine(error: VoiceError, platform: string | undefined, mic?:
 }
 
 /** The line after a recording ended without the user stopping it; undefined when there is nothing to say. */
-export function stoppedLine(reason: StopReason, message: string | undefined, mic: MicState | undefined, platform: string | undefined): DictationLine | undefined {
+export function stoppedLine(reason: StopReason, message: string | undefined, mic: MicState | undefined, platform: string | undefined, cause?: unknown): DictationLine | undefined {
   switch (reason) {
     case 'silence':
       return { level: 'warn', text: 'Dictation stopped after 1 minute with no words. Your text is kept.', hint: GO_ON };
@@ -593,7 +603,7 @@ export function stoppedLine(reason: StopReason, message: string | undefined, mic
     case 'mic':
       return micLine(mic, platform, message, true);
     case 'error':
-      return errorLine({ code: 'internal', message: message ?? '' }, platform, mic);
+      return { ...errorLine({ code: 'internal', message: message ?? '' }, platform, mic), ...(isNetCause(cause) ? { hint: undefined, fix: PROXY_FIX } : {}) };
     default:
       return undefined;
   }

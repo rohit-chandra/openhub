@@ -1,3 +1,4 @@
+import { sendsCacheKey } from '../../shared/promptCache';
 import { promises as fs } from 'node:fs';
 import { EngineError } from '../../core/engine';
 import type { AsideAnswer, Logger, TitleSuggestion } from '../../core/engine';
@@ -572,6 +573,20 @@ export class OpencodeV2 {
       const integration = integrations.find((i) => i.id === (via.get(p.id) ?? p.id));
       return { ...p, signIn: v2SignIn(integration) ?? (p.id === 'opencode' && !integration?.connections?.length ? 'Free models, no sign-in' : 'opencode sign-in') };
     });
+  }
+
+  /** Whether the config the server read turns a provider's cache key off. It lists its files in order; a later one wins. */
+  async cacheKeyOff(providerId: string): Promise<boolean> {
+    await this.settled;
+    const docs = await this.client.get<{ info?: { providers?: Record<string, { package?: string; compatibility?: { supportsPromptCacheKey?: boolean } }> } }[]>('api/config', this.where());
+    let pkg: string | undefined;
+    let key: boolean | undefined;
+    for (const d of Array.isArray(docs) ? docs : []) {
+      const p = d?.info?.providers?.[providerId];
+      pkg = p?.package ?? pkg;
+      key = p?.compatibility?.supportsPromptCacheKey ?? key;
+    }
+    return key === false && sendsCacheKey(pkg, providerId);
   }
 
   async integrations(): Promise<V2Integration[]> {

@@ -1,6 +1,7 @@
 import { readSse } from '../../core/sse';
 import type { TokenUsage } from '../../shared/types';
-import { markForCache, maxOutputTokens, refusesCache, repair } from './anthropicRequest';
+import { markForCache, maxOutputTokens, noteCacheRefused, refusesCache, repair } from './anthropicRequest';
+import { markOpenRouter, openRouterCacheKind } from './openRouterCache';
 
 /** Provider-neutral transcript kept per session; converted to each wire format on send. */
 export type WireBlock =
@@ -51,7 +52,7 @@ export interface ChatRequest {
   maxTokens?: number;
   /** Thinking effort (`low`, `medium`, `high`, ...); left out of the request when absent. */
   effort?: string;
-  /** Anthropic: mark what the next request repeats, so the provider reads it from its cache (see `anthropicRequest.ts`). */
+  /** Mark what the next request repeats, so the provider reads it from its cache, where a provider has to be asked (`anthropicRequest.ts`, `openRouterCache.ts`). */
   cache?: boolean;
   signal?: AbortSignal;
 }
@@ -118,7 +119,16 @@ export async function streamOpenAi(req: ChatRequest, handlers: StreamHandlers): 
   if (req.apiKey) headers.authorization = `Bearer ${req.apiKey}`;
 
   const url = joinUrl(req.baseUrl, 'chat/completions');
+  const kind = req.cache && !refusesCache(req.baseUrl, req.model) ? openRouterCacheKind(req.baseUrl, req.model) : undefined;
+  const unmark = kind && markOpenRouter(body, kind);
   let res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal });
+  if (unmark && (res.status === 400 || res.status === 422)) {
+    // Refused, perhaps for the marks: once more without them. When that works, they stay away.
+    unmark();
+    const plain = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal });
+    if (plain.ok) noteCacheRefused(req.baseUrl, req.model);
+    res = plain;
+  }
   if (res.status === 400) {
     // A few OpenAI-compatible servers reject `stream_options`; retry once without it.
     const text = await res.text().catch(() => '');
@@ -253,7 +263,10 @@ export async function streamAnthropic(req: ChatRequest, handlers: StreamHandlers
   // A request refused for its cache marks or its max_tokens is sent again without, or with less; each at most once.
   for (const tried = new Set<string>(); ; ) {
     res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal });
-    if (res.ok) break;
+    if (res.ok) {
+      if (tried.has('cache')) noteCacheRefused(req.baseUrl, req.model);
+      break;
+    }
     if (res.status !== 400 && res.status !== 422) throw await failure(res, 'Chat request');
     const text = await res.text().catch(() => '');
     const fix = repair(body, text, req.baseUrl);

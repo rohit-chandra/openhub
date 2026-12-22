@@ -61,8 +61,18 @@ function firstJson(text: string): Record<string, unknown> | undefined {
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
+/**
+ * A point in time as a CLI may write it: an ISO date, or seconds or milliseconds since 1970.
+ * Undefined for anything else, and for a year that cannot be meant.
+ */
+export function timeOf(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? (/^\d+$/.test(v.trim()) ? Number(v) : Date.parse(v)) : NaN;
+  const ms = n > 0 && n < 1e11 ? n * 1000 : n;
+  return ms > Date.UTC(2020, 0) && ms < Date.UTC(2100, 0) ? ms : undefined;
+}
+
 /** Parse `claude auth status --json`. */
-export function parseClaudeAuthStatus(output: string): Pick<AuthStatus, 'signedIn' | 'billing' | 'label'> {
+export function parseClaudeAuthStatus(output: string): Pick<AuthStatus, 'signedIn' | 'billing' | 'label' | 'expiresAt'> {
   const j = firstJson(output);
   if (!j || typeof j.loggedIn !== 'boolean') return { signedIn: undefined };
   if (!j.loggedIn) return { signedIn: false };
@@ -79,7 +89,9 @@ export function parseClaudeAuthStatus(output: string): Pick<AuthStatus, 'signedI
     return { signedIn: true, billing: 'apiKey', label: `API key${source ? ` (${source})` : ''}` };
   }
   const parts = ['Claude account', plan && cap(plan), email].filter(Boolean);
-  return { signedIn: true, billing: method === 'console' ? 'apiKey' : 'subscription', label: parts.join(' · ') };
+  const billing = method === 'console' ? 'apiKey' : 'subscription';
+  const expiresAt = billing === 'subscription' ? timeOf(j.loginExpiresAt) : undefined;
+  return { signedIn: true, billing, label: parts.join(' · '), ...(expiresAt ? { expiresAt } : {}) };
 }
 
 /** Parse `codex login status` (plain text, on stdout or stderr depending on the version). */

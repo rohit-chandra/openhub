@@ -1,3 +1,6 @@
+import { keepOnEntry, sendsCacheKey } from '../../shared/promptCache';
+import type { CacheOff } from '../../shared/promptCache';
+import type { ModelInfo } from '../../shared/types';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { promises as fs } from 'node:fs';
@@ -692,6 +695,21 @@ export class OpencodeEngine implements Engine {
       models,
       names,
     );
+  }
+
+  /**
+   * `setCacheKey: false` on a provider in opencode's config: the one switch opencode has. Its
+   * marks for Claude models cannot be switched off, and OpenCode 2 refuses a config that tries.
+   */
+  async promptCacheOff(model: ModelInfo): Promise<CacheOff | undefined> {
+    const id = model.providerId;
+    let off: boolean;
+    if (this.v2) off = await this.v2.cacheKeyOff(id);
+    else {
+      const p = (await this.api().get<{ providers: OcProvider[] }>('config/providers')).providers.find((x) => x.id === id);
+      off = p?.options?.setCacheKey === false && sendsCacheKey(p.models?.[model.modelId]?.api?.npm, id);
+    }
+    return off ? { names: ['setCacheKey: false'], where: `for ${id} in opencode's config`, keepOn: keepOnEntry('opencode', id), partly: true } : undefined;
   }
 
   /** Every provider opencode knows (connected or not) with the ways to sign in. Used by the connect flow. */

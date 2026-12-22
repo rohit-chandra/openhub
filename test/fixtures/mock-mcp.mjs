@@ -8,7 +8,7 @@ import readline from 'node:readline';
 
 const tools = [
   { name: 'echo', description: 'Echo back the given text', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
-  { name: 'add', description: 'Add two numbers', inputSchema: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] } },
+  { name: 'add', description: 'Add two numbers', inputSchema: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] }, annotations: { readOnlyHint: true } },
   { name: 'book', description: 'Book a table; asks the user for the details', inputSchema: { type: 'object', properties: {} } },
 ];
 /** What `book` asks for: one field of every kind the MCP spec allows (also in test/unit/elicitation.test.ts). */

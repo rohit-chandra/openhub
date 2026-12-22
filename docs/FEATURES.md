@@ -154,6 +154,50 @@ If an engine is slow to answer, the picker says what it is waiting for and retri
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Local models
+<sub>Since v0.38 · <a href="GUIDE.md#local-models">In the guide</a></sub>
+
+What Ollama and LM Studio have on your computer, whether each model fits, and how much context to load it with. Free, and nothing leaves the computer.
+
+<img src="images/features/local-models.png" alt="Local models: memory and graphics card, Ollama running, and three models marked Fits slower, Fits and Too big">
+
+</td>
+<td width="50%" valign="top">
+
+#### How much it can keep in mind
+<sub>Since v0.38 · <a href="GUIDE.md#local-models">In the guide</a></sub>
+
+A slider sets the context length and shows the memory it needs before you load the model.
+
+<img src="images/features/local-model.png" alt="qwen3-coder:30b with the context slider at 32K, the memory it needs, Use this model and Unload from memory">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Prompt caching is off
+<sub>Since v0.38 · <a href="GUIDE.md#prompt-caching">In the guide</a></sub>
+
+Caching is on for every engine and you see nothing of it. When something switched it off for one, a card says what, where and what it costs, and one click turns it on again for that engine.
+
+<img src="images/features/caching-off.png" alt="A card saying DISABLE_PROMPT_CACHING_OPUS is set, with Turn caching on and Keep it off">
+
+</td>
+<td width="50%" valign="top">
+
+#### Before your sign-in ends
+<sub>Since v0.38 · <a href="GUIDE.md#step-4-connect-an-engine">In the guide</a></sub>
+
+In the last three days of a Claude sign-in the chat offers to sign in again, so it does not end in the middle of your work.
+
+<img src="images/features/sign-in-ends.png" alt="Your Claude sign-in expires in 2 days, with Sign in again and Remind me tomorrow">
+
+</td>
+</tr>
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
@@ -334,6 +378,28 @@ Bars, lines and shares drawn by OpenHub from the numbers in the reply, in your t
 Screenshots and images that a tool or an engine returned show under the answer. Click one for its full size, **Save** or **Attach to message**.
 
 <img src="images/features/reply-picture.png" alt="A browser screenshot step, the answer, and under it the picture of a sign-in page">
+
+</td>
+<td width="50%" valign="top">
+
+#### Right to left
+<sub>Since v0.38 · <a href="GUIDE.md#steps-of-a-reply">In the guide</a></sub>
+
+Hebrew, Arabic and other such scripts read from the right, paragraph by paragraph. Code and paths stay left to right.
+
+<img src="images/features/right-to-left.png" alt="A Hebrew question and reply set from the right, with a code block set from the left">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### More of what Codex does
+<sub>Since v0.38 · <a href="GUIDE.md#steps-of-a-reply">In the guide</a></sub>
+
+Pictures it looks at, instructions from your hooks, and what an MCP server says while it works.
+
+<img src="images/features/codex-steps.png" alt="Codex steps: Looked at an image design.png, Ran a command, Hook, and figma reading frame 12 of 40">
 
 </td>
 <td width="50%" valign="top">
@@ -839,6 +905,28 @@ In **Ask** mode the agent waits for you before commands, file edits and tool cal
 When the agent asks clarifying questions, they come one at a time, each with its options and room for your own answer.
 
 <img src="images/features/question.png" alt="Question 1 of 3: Which database should the service use? Postgres, SQLite, or your own answer">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Let reading through
+<sub>Since v0.38 · <a href="GUIDE.md#mcp-servers">In the guide</a></sub>
+
+A server can mark tools that only read. Allow those for a server you trust, and keep the question for the rest.
+
+<img src="images/features/read-only-card.png" alt="Allow github search_issues, with the note that github says this tool only reads and Always allow reading from github">
+
+</td>
+<td width="50%" valign="top">
+
+#### A switch per server
+<sub>Since v0.38 · <a href="GUIDE.md#mcp-servers">In the guide</a></sub>
+
+Off by default, for each MCP server of Direct BYOK and Copilot.
+
+<img src="images/features/mcp-read-only.png" alt="MCP servers with a switch under github and postgres: Run its read-only tools without asking">
 
 </td>
 </tr>

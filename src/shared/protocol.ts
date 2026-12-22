@@ -1,6 +1,8 @@
 import type { AgentSetupAction, AgentSetupView } from './agentSetup';
 import type { MenuUse } from './menuUse';
 import type { NewFeature } from './newFeatures';
+import type { AdviceAction, AdviceView } from './promptCache';
+import type { LocalModelsAction, LocalModelsView } from './localModels';
 import type { GitAction, GitAttributionView } from './gitAttribution';
 import type { MovesSetting } from './avatarMoves';
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
@@ -118,7 +120,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize' | 'helpers'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize' | 'helpers' | 'localModels'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -179,6 +181,10 @@ export interface ViewState {
   workspaceChanges: WorkspaceChanges | undefined;
   /** How often each row of the "/" menu was used, for "You use these most" (see `src/shared/menuUse.ts`). */
   menuUse: MenuUse;
+  /** Prompt caching that is switched off, and a sign-in reminder put off (see `src/shared/promptCache.ts`). */
+  advice: AdviceView;
+  /** The "Local models" sheet (see `src/shared/localModels.ts`). */
+  localModels: LocalModelsView;
 }
 
 /** `added` and `removed` are lines; absent when not every file could be counted. */
@@ -327,6 +333,12 @@ export type WebviewToHost =
   | { type: 'suggestion'; id: string; action: 'new' | 'here' | 'dismiss' }
   | { type: 'searchFiles'; requestId: number; query: string }
   | { type: 'mcpToggle'; name: string; enabled: boolean }
+  /** Let a server's read-only tools run without asking, or ask again. */
+  | { type: 'mcpReadOnly'; name: string; on: boolean }
+  | { type: 'advice'; action: AdviceAction }
+  | { type: 'localModels'; action: LocalModelsAction }
+  /** Pasted or dropped files that could not be attached, in words for the user. */
+  | { type: 'attachProblem'; text: string }
   | { type: 'mcpRefresh' }
   | { type: 'permissionReply'; requestId: string; reply: PermissionReply }
   | { type: 'questionReply'; requestId: string; answers: string[][] | null }

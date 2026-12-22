@@ -10,7 +10,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 | [Install](#install) | [Ask about your code](#ask-about-your-code) | [Sending a message](#what-happens-when-you-send-a-message) | [Development](#development) |
 | [Connect an engine](#step-4-connect-an-engine) | [Attachments](#attachments) | [Performance](#performance) | [Tests](#tests) |
 | [Where the chat lives](#where-the-chat-lives) | [Sessions](#sessions) | [Settings](#settings) | [Releasing and maintaining](#releasing-and-maintaining) |
-| [If something does not work](#if-something-does-not-work) | [Effort](#effort) | [Security and privacy](#security-and-privacy) | [Licence](#licence) |
+| [If something does not work](#if-something-does-not-work) | [Effort](#effort), [Local models](#local-models) and [Prompt caching](#prompt-caching) | [Security and privacy](#security-and-privacy) | [Licence](#licence) |
 |  | [Tokens and passwords in messages](#tokens-and-passwords-in-messages) |  |  |
 |  | [Engines start without your secrets](#engines-start-without-your-secrets) |  |  |
 |  | [Protected files](#protected-files) and [Command guard](#command-guard) |  |  |
@@ -176,7 +176,7 @@ The extension looks for the CLIs on your `PATH` and in the usual install locatio
 
 With the **opencode** engine, Hugging Face is also in opencode's own provider list (`/providers`, then *Connect an opencode provider*).
 
-For a local server such as Ollama or LM Studio, start the server first; no key is needed. Any other OpenAI-compatible endpoint can be added under `opencodeHub.providers` (see [Settings](#settings)).
+For Ollama or LM Studio, start its server first, then see [Local models](#local-models); no key is needed. Any other OpenAI-compatible endpoint can be added under `opencodeHub.providers` (see [Settings](#settings)).
 
 </details>
 
@@ -331,7 +331,7 @@ The levels are never guessed for an account: they are the ones the engine report
 | Direct BYOK | Low, medium and high for OpenAI-compatible APIs; low to max for Anthropic's | `reasoning_effort`, or `output_config.effort` |
 | Copilot | Set in VS Code's own chat model picker, per model. VS Code applies that level (and the context size chosen there) to every request for the model, including ours, and does not let another extension read or change it | No slider; the model's details say where it is set |
 
-`/effort high` sets a level by name, `/effort default` clears it, and `/effort` alone shows what the model has. The choice is kept per engine; a model without that level uses its own default until you switch back. A BYOK endpoint does not say which of its models take the setting, so when one refuses a level the message is sent again without it and the chat says so once.
+`/effort high` sets a level by name, `/effort default` clears it, and `/effort` alone shows what the model has. The choice is kept per model, so a high level on one model does not follow you to a cheaper one. A BYOK endpoint does not say which of its models take the setting, so when one refuses a level the message is sent again without it and the chat says so once.
 
 ### Model details
 
@@ -352,12 +352,49 @@ Under the prices is where they come from. Nothing on the page is a guess: a part
 | Claude Code, Codex | The provider's API list price. With a Claude or ChatGPT plan you are not billed per token, and the page says so |
 | Direct BYOK | Prices you set under `pricing`, otherwise the provider's API list price |
 
+### Local models
+
+**Local models** in the `/` menu lists what Ollama and LM Studio have on this computer. Local models are free, and nothing you send them leaves the computer. They run through the Direct BYOK engine.
+
+![Local models: 32 GB of memory and an RTX 4070, Ollama running with three models that fit, fit slower and are too big](images/features/local-models.png)
+
+- **Fits**, **Fits, slower** (part of it runs on the processor) or **Too big**: an estimate from the model's size, the context and your memory.
+- Open a model to choose its **context length**, how much it can keep in mind. Ollama starts many models with a short context, which makes an agent forget the start of its work; 32K or more suits agents. More context needs more memory, and the sheet shows how much.
+- **Use this model** loads it with that context and picks it for the chat. **Unload from memory** frees the memory.
+- A program that is installed but not running says how to start it. OpenHub never starts, installs or downloads anything by itself.
+- In WSL, over SSH or in a container, OpenHub looks on the machine your project is on, not on the one in front of you. Set another address under `opencodeHub.providers` (`ollama` or `lmstudio`).
+
+### Prompt caching
+
+An agent sends the whole conversation again with every step. With prompt caching the provider keeps what it has already read and charges a fraction for reading it back: for Claude Opus 5.6, $0.20 instead of $4.00 per million tokens. It is on for every engine:
+
+| Engine | How |
+|---|---|
+| Claude Code, Codex, Copilot, opencode | Each does it by itself |
+| Direct BYOK | OpenHub asks for it where a request has to: Anthropic's format, and Claude and Qwen models through OpenRouter. OpenAI, Gemini and most others do it by themselves. A provider that refuses gets the request again without it |
+
+You see nothing of this while it works. A card appears only for an engine where it does not:
+
+| Card | Why | What you can do |
+|---|---|---|
+| **Prompt caching is off** for Claude Code | `DISABLE_PROMPT_CACHING` (or `DISABLE_PROMPT_CACHING_OPUS`, `_SONNET` and so on) in the environment or in Claude Code's settings | **Turn caching on** |
+| **Prompt caching is off** for Direct BYOK | `"promptCaching": false` on the provider | **Turn caching on** |
+| **Prompt caching is limited** for opencode | `"setCacheKey": false` on an OpenAI, Azure, xAI or similar provider in opencode's config. The provider still caches by itself, but finds your conversation there less often | **Turn caching on**. opencode starts again, and your conversation goes on |
+| **Prompt caching looks off** for any engine | The last three long replies read nothing from the cache, and OpenHub found no switch on your computer | Check the provider's or gateway's settings, or choose another provider |
+
+![A card: Prompt caching is off for Claude Code, DISABLE_PROMPT_CACHING_OPUS is set, with Turn caching on and Keep it off](images/features/caching-off.png)
+
+- **Turn caching on** applies to that engine in OpenHub only (for opencode and Direct BYOK, to that provider). It is kept in `opencodeHub.promptCaching.keepOn`; your environment and settings files stay as they are.
+- **Keep it off** is remembered, and the card comes back only for another reason.
+- "Looks off" needs the tokens an engine reports. It says nothing for providers that have no price for cached input, or when the counts are estimates.
+
 ### Attachments
 
 - **The file you have open** appears as a dashed chip above the message box (its selected lines, when you have a selection). Click it to add it, like Copilot's *current file*.
 - Type `@` to search workspace files and attach one.
 - Click `+` in the message box and choose **Attach file** (from your computer), **Mention file** (from this project) or **Add the current file**. Or drop files on the chat while holding `Shift`: VS Code keeps a drag away from an extension's view until `Shift` is held, so the "Drop to attach" frame appears only then. Right-clicking a file in the Explorer and choosing **Attach Files to Chat…** needs no drag at all. In a window connected to WSL, SSH or a container, files of the Explorer attach by path; a file dragged in from your own computer (from Windows into a WSL window, say) is read through WSL's drive mount when there is one, and otherwise its content is attached (up to 5 MB a file).
-- Paste an image from the clipboard.
+- Paste an image from the clipboard. A picture larger than 2000 pixels on its longer side is made smaller before it is sent.
+- A file over 5 MB is not attached, and the chat says so. That goes for a picture attached by its path too.
 - Select code and press `Ctrl+Alt+L`, or right-click → **Add Selection to Chat**.
 - Terminal output, a terminal selection, a GitHub issue or pull request, or a PDF: see [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf).
 
@@ -1077,7 +1114,7 @@ Talk instead of typing: what you say goes into the message box, at the cursor, a
 - **When you stop**: click the pill to keep the text, or press `Esc` to put the box back exactly as it was before you started. Nothing is sent until you press Send, unless **When I stop** is set to **Send it**: then a dictation of three words or more is sent as if you had pressed Send, through the same [secret check](#tokens-and-passwords-in-messages).
 - **Stopped by itself.** After a minute without words (counted from when the model is loaded), after ten minutes in all, or when the chat is hidden, dictation stops, keeps your text, and one amber line in the box says why ("Dictation stopped after 1 minute with no words. Your text is kept. Click the mic to go on.").
 - **One recording at a time**: while another window records or a microphone test runs, the mic says so instead of starting.
-- **Something wrong** is one red line with the fix: "VS Code is not allowed to use the microphone" with **Open the system's microphone settings** (Windows and macOS, only when the microphone is refused right then), "No microphone found", "The microphone stopped (…). Your text is kept." with the system's own words for anything else, a key the service refused. On Linux, where there is no one settings page, the line says what to check (muted input, PulseAudio or PipeWire).
+- **Something wrong** is one red line with the fix: "VS Code is not allowed to use the microphone" with **Open the system's microphone settings** (Windows and macOS, only when the microphone is refused right then), "No microphone found", "The microphone stopped (…). Your text is kept." with the system's own words for anything else, a key the service refused. A problem with the network, a proxy or a certificate is named, with **Open proxy settings** when that is the fix (OpenHub Voice 0.2.2 tells which it was). On Linux, where there is no one settings page, the line says what to check (muted input, PulseAudio or PipeWire).
 
 #### The OpenHub Voice add-on
 
@@ -1223,7 +1260,7 @@ Questions are not approvals, so they are shown in Auto mode too.
 
 ### Steps of a reply
 
-What the agent does on the way to its answer is shown as small, dim lines between the reply's text: one line per step, with an icon for the kind of action (thinking, reading a file, searching, running a command, editing, fetching a page, a sub-agent, a to-do list, an MCP tool), what it did in plain words ("Read", "Edited", "Ran a command"), what it acted on, and how long it took.
+What the agent does on the way to its answer is shown as small, dim lines between the reply's text: one line per step, with an icon for the kind of action (thinking, reading a file, looking at an image, searching, running a command, editing, fetching a page, a sub-agent, a to-do list, an MCP tool), what it did in plain words ("Read", "Edited", "Ran a command"), what it acted on, and how long it took.
 
 ![A reply's steps: "Wrote 3 files" and "Ran 2 commands" folded into one line each, a failed command in red on its own line, and a read that is still running](images/readme/steps.png)
 
@@ -1292,6 +1329,10 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
   "docs": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer ${env:DOCS_TOKEN}" } }
 }
 ```
+
+**Tools that only read.** A server can mark a tool as read only. In Ask mode, **Run its read-only tools without asking** under a server lets those tools run without a card; the rest still ask. The same choice is on the approval card as **Always allow reading from** that server, and in settings as `"readOnlyWithoutAsking": true` on the server. It is off by default, because the mark is the server's own claim and OpenHub cannot check it: turn it on only for servers you trust. Protected files and dangerous commands are still stopped. This is for Direct BYOK and Copilot; the other engines have their own rules.
+
+![The MCP servers sheet: github with 17 read-only tools that run without asking, postgres with the switch off](images/features/mcp-read-only.png)
 
 `${workspaceFolder}` and `${env:NAME}` are expanded in `command`, `args`, `env`, `cwd`, `url` and `headers`.
 
@@ -1492,7 +1533,7 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 - **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`. Background commands are then listed while a turn waits for them, but without their output and without **Stop this task**: a process that has been handed its one message takes no further requests.
 - **Codex** keeps one `codex app-server` process (about 155 MB on Linux) and streams from it. A conversation is loaded for one reply and closed after it, because Codex locks an open conversation and `codex resume` in a terminal would be refused. Its MCP servers therefore start with each message, but the program itself is already running. The process ends after 10 minutes without a message, and when the account, the sandbox, an MCP switch or Codex's config changes. With `opencodeHub.codex.stream` off, or when the app-server does not start, every message runs `codex exec`, which shows a message once it is complete.
 - **opencode** runs as a local server that stays up, and **Direct BYOK** and **Copilot** have nothing to start but their MCP servers (see [MCP servers](#mcp-servers)).
-- **Direct BYOK with Anthropic** marks the conversation for Anthropic's prompt cache, so follow-up messages in a longer chat cost less and can start sooner. This is on at `api.anthropic.com`. For a gateway that passes requests on to Anthropic, set `"promptCaching": true` on the provider.
+- **Prompt caching** is on for every engine, so follow-up messages in a longer chat cost less and can start sooner. See [Prompt caching](#prompt-caching).
 
 **To see where the time went,** point at the **ⓘ** under a reply sent in this window. It splits the time from Enter to the first words into OpenHub's **checks**, the **file snapshot** (for Undo), the **engine and model**, and **showing the text**, and says in one sentence whether OpenHub slowed it. `/doctor` shows the same for the last reply of each engine.
 
@@ -1524,7 +1565,9 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.opencode.serverPassword` | | Password of that server |
 | `opencodeHub.sessions.keepDays` | `30` | Delete saved sessions unused for this many days (`0` keeps them) |
 | `opencodeHub.approvals` | `ask` | `ask` before the agent acts, or `auto` to proceed without asking (user setting only) |
-| `opencodeHub.providers` | `[]` | Direct BYOK providers (no keys here). `promptCaching` on a provider that speaks Anthropic's format: use the prompt cache (default: on at `api.anthropic.com`, off elsewhere) |
+| `opencodeHub.providers` | `[]` | Direct BYOK providers (no keys here). `"promptCaching": false` on a provider stops asking for the prompt cache where a request has to ask for it |
+| `opencodeHub.promptCaching.keepOn` | `[]` | Where [prompt caching](#prompt-caching) stays on whatever switches it off on your computer: `claude-code`, `opencode/<provider>` or `direct/<provider>`. **Turn caching on** fills it in |
+| `opencodeHub.localModels.contextLength` | `{}` | Context to load a [local model](#local-models) with, by `ollama/<model>` or `lmstudio/<model>` |
 | `opencodeHub.mcp.servers` | `{}` | MCP servers for Direct BYOK and Copilot |
 | `opencodeHub.claudeCode.auth` | `subscription` | `subscription` (your Claude account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.claudeCode.path`, `.permissionMode`, `.models` | `acceptEdits` | Claude Code CLI location, permission mode, extra model names |
@@ -1604,7 +1647,7 @@ A custom provider looks like this:
 
 - API keys for Direct BYOK, and for Claude Code or Codex in API-key mode, live in VS Code Secret Storage (your OS keychain), never in settings files. Account logins (Claude, ChatGPT, opencode) stay with each CLI; the extension only asks the CLI whether it is signed in (`claude auth status`, `codex login status`) and does not read the credentials.
 - The opencode server the extension starts listens on `127.0.0.1` only and is protected with a random password for each run.
-- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with three exceptions you start yourself: a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself. **Measure** in [What is slowing my replies](#what-is-slowing-my-replies) starts or contacts the MCP servers you configured, to list their tools. An agent can open your running web app on this computer in a browser without your sign-ins (see [Agent helpers](#agent-helpers)); the page itself may load what it always loads, and any other host is refused unless you allow it.
+- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with four exceptions you start yourself: the list, load and unload requests to your own Ollama or LM Studio when you open [Local models](#local-models), a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself. **Measure** in [What is slowing my replies](#what-is-slowing-my-replies) starts or contacts the MCP servers you configured, to list their tools. An agent can open your running web app on this computer in a browser without your sign-ins (see [Agent helpers](#agent-helpers)); the page itself may load what it always loads, and any other host is refused unless you allow it.
 - Saved secrets are kept in VS Code Secret Storage (values) and VS Code's global state (names, sites, dates). The tool the agents call (`dist/vaultServer.js`) holds no values: it forwards each call to the extension over a private socket (a named pipe on Windows) with a random token.
 - The git hooks OpenHub writes (no AI co-author, the secret check before a push) live in its storage folder, never in a repository, and only the processes OpenHub starts for an engine point git at them. The secret check before a push starts only git and, when installed, gitleaks or Betterleaks, on your computer; it sends nothing. A pull request is checked from the agent's own tool call; nothing is fetched from GitHub, and **Remove it** runs `gh pr edit` only when you click it.
 - Engines start without secret-looking environment variables, their file tools are refused protected files, and dangerous commands are stopped or asked about: see [Engines start without your secrets](#engines-start-without-your-secrets), [Protected files](#protected-files) and [Command guard](#command-guard). None of this is a sandbox. What it protects, and what it doesn't, is in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
@@ -1617,6 +1660,7 @@ A custom provider looks like this:
 - A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
 - Side questions go to the engine and model of the chat, like any message; on engines that cannot branch a session they carry a copy of the conversation. Nothing of them is saved.
 - Dictation: OpenHub sends no audio anywhere. The OpenHub Voice add-on records on your computer only while you dictate; with a model on your computer the speech becomes text there, and with your own key it goes to the service you chose. That key is handed to the add-on for one recording at a time and never stored outside Secret Storage. The add-on is installed only when you click **Install OpenHub Voice** (see [The OpenHub Voice add-on](#the-openhub-voice-add-on)).
+- What a server marks as a read-only tool is not checked. Such tools run without asking only for the servers you switched that on for.
 - Agent setup writes only into the skill folders (`.agents/skills`, links in `.claude/skills`) and the engines' MCP configuration, and records what it installed in its own manifest (`agent-setup.json` in the extension's storage). It never runs a skill's scripts, never changes or removes what it did not install, and writes no key anywhere: servers that need one read it from a variable you set. A catalog request opens a pre-filled GitHub issue in your browser.
 - Keeping the computer awake starts the system's own tool (`caffeinate`, `systemd-inhibit`, PowerShell) and nothing else.
 - Scheduled messages (Send later) are stored in the extension's storage folder on your machine, with the attachments you chose. They are sent only from this window, at their time.
@@ -1626,6 +1670,8 @@ A custom provider looks like this:
 
 ## Limits worth knowing
 
+- Whether a local model fits is an estimate from its size, its context and your memory. A graphics card is found with NVIDIA's own tool or on a Mac; others show "not detected".
+- The reminder that a Claude sign-in ends soon needs a Claude Code CLI that reports the date.
 - Codex loads the conversation and starts its MCP servers again for every message (see [How soon a reply starts](#how-soon-a-reply-starts)).
 - Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.

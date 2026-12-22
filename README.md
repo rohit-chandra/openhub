@@ -407,10 +407,10 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 | Version | What you get |
 |---|---|
 | **v0.39** | Helpers for your agents: the editor checks every edit, a reviewer for larger changes, find and rename like an editor, a look at your running app, noticing circles, a project card, and *Think hard, then work fast*. |
+| **v0.38** | Prompt caching on for every engine, and a card only when something switched it off, with one click to turn it on again. Local models: what fits your computer, and how much context to load. MCP tools that only read can run without asking. Right-to-left text. |
 | **v0.37** | Codex replies appear word by word. Second opinion, backup model, how far to go, what is slowing my replies. Live 3D visuals, charts and pictures in replies. Your last chat at once, and safer Undo. A calmer message box. 47 more skills. |
 | **v0.36** | Set up your agents, reorganised: Start here, Browse all and Installed. A secret check before an agent pushes. |
 | **v0.35** | Dictation that is easier on your laptop: the speech model rests while you pause, and Processor use sets how much it may take. |
-| **v0.34** | Set up your agents: skills and MCP servers from a checked and pinned catalog, installed once for every engine. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

@@ -16,6 +16,11 @@ const MAY_REQUEST = [
   'src/engines/opencode/server.ts',
   // The model endpoint the user configured for Direct BYOK.
   'src/engines/direct/wire.ts',
+  // The same for a model of Ollama with a context length of the user's choice: Ollama's own chat API.
+  'src/engines/direct/ollama.ts',
+  // "Local models": Ollama and LM Studio at the address the user has for them (by default 127.0.0.1),
+  // when the user opens the sheet or uses one of their models. Which models there are, load, unload.
+  'src/core/localRuntimes.ts',
   // Claude Code's permission prompts: a request to the extension's own listener on 127.0.0.1.
   'src/engines/cli/claudeApprover.ts',
   // Agent setup, only when the user clicks Install or Update: GitHub's archive of a commit pinned in

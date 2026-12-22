@@ -169,6 +169,7 @@ export function stepPhrase(kind: StepKind, tool: string, state: StepState, about
   if (own === RENAME_TOOL) return words('Renamed', 'Renaming', 'Rename failed');
   switch (kind) {
     case 'read':
+      if (/^view_?image$/i.test(tool)) return words('Looked at an image', 'Looking at an image', 'Could not open the image');
       return words('Read', 'Reading', 'Read failed');
     case 'search':
       if (own) return about ? words('Asked the editor for', 'Asking the editor for', 'Editor search failed') : words('Asked the editor', 'Asking the editor', 'Editor search failed');

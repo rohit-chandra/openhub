@@ -16,6 +16,7 @@ import { readNote } from '../../../src/shared/agentNote';
 import { CircleCard, NoteLine } from './AgentHelpers';
 import { SecondOpinionCard } from './SecondOpinion';
 import { BackupCard } from './Backup';
+import { CacheOffNotice } from './Advice';
 import { PromptOffer } from './PromptSize';
 import { GitTurnNotes } from './GitAttribution';
 import { SuggestedNextCard } from './FollowUp';
@@ -85,7 +86,7 @@ const MdBlock = memo(function MdBlock({ html, tail }: { html: string; tail?: str
     mountVisuals(box);
     return () => unmountVisuals(box);
   }, [html]);
-  return <div class="mdb" ref={el} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div class="mdb" dir="auto" ref={el} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
 /**
@@ -786,10 +787,10 @@ function UserMessage({ message }: { message: ChatMessage }) {
       )}
       {text && (
         <div class="bubble-row">
-          <div class="bubble">
+          <div class="bubble" dir="auto">
             {text}
             {preview && (
-              <span class="bubble-tag" title="Sent with /preview: the model is asked to answer with a visual that is drawn in the chat">
+              <span class="bubble-tag" dir="ltr" title="Sent with /preview: the model is asked to answer with a visual that is drawn in the chat">
                 HTML preview
               </span>
             )}
@@ -813,7 +814,7 @@ function SteeringPending({ steering }: { steering: SteerMessage[] }) {
             <span class="spinner small" /> Reaches the agent after its current step
           </div>
           <div class="bubble-row">
-            <div class="bubble">{m.text}</div>
+            <div class="bubble" dir="auto">{m.text}</div>
           </div>
         </div>
       ))}
@@ -1312,6 +1313,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           )}
           <BackupCard />
           <CircleCard />
+          <CacheOffNotice />
           <PromptOffer />
           {steering.length > 0 && <SteeringPending steering={steering} />}
           <CompareCards unplaced />

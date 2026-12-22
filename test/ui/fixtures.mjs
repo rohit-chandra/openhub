@@ -120,6 +120,8 @@ export const base = {
   aids: { on: { editorChecks: true, reviewer: true, circles: true, code: true, app: true, card: true }, appWhy: undefined, check: undefined, circle: undefined, mix: false, mixRun: undefined, project: { card: undefined } },
   workspaceChanges: undefined,
   menuUse: {},
+  advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
+  localModels: { state: 'idle', machine: undefined, runtimes: [], models: [], busy: undefined, error: undefined, remote: undefined },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

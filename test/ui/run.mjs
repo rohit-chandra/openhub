@@ -794,17 +794,17 @@ await test('MCP panel: status of every server and a working toggle switch', asyn
   assert.match(rows[3].sub, /Needs sign-in/);
   await t.shot('07-mcp-panel-dark');
   await t.clearPosted();
-  await t.page.click('.row.mcp:nth-child(2) .switch');
-  await t.page.click('.row.mcp:nth-child(1) .switch');
+  await t.page.click('.list > :nth-child(2) > .row.mcp .switch');
+  await t.page.click('.list > :nth-child(1) > .row.mcp .switch');
   assert.deepEqual(await t.posted('mcpToggle'), [{ type: 'mcpToggle', name: 'postgres', enabled: true }, { type: 'mcpToggle', name: 'github', enabled: false }]);
   // The host confirms; the switch and the badge follow.
   await t.host({ type: 'patch', patch: { mcp: conversation.mcp.map((m) => (m.name === 'postgres' ? { ...m, status: 'connected', enabled: true } : m)) } });
-  await t.page.waitForFunction(() => document.querySelector('.row.mcp:nth-child(2) .switch').getAttribute('aria-checked') === 'true');
+  await t.page.waitForFunction(() => document.querySelector('.list > :nth-child(2) > .row.mcp .switch').getAttribute('aria-checked') === 'true');
   await t.host({ type: 'patch', patch: { mcp: conversation.mcp.map((m) => ({ ...m, status: m.status === 'disabled' ? 'disabled' : 'connected', enabled: m.status !== 'disabled' })) } });
   await t.page.waitForFunction(() => !document.querySelector('.slash-btn .alert-dot'));
   await t.host({ type: 'patch', patch: { mcp: conversation.mcp.map((m) => (m.name === 'postgres' ? { ...m, status: 'connected', enabled: true } : m)) } });
   // Switches work from the keyboard and Escape closes the sheet.
-  await t.page.focus('.row.mcp:nth-child(3) .switch');
+  await t.page.focus('.list > :nth-child(3) > .row.mcp .switch');
   await t.page.keyboard.press('Space');
   assert.deepEqual((await t.posted('mcpToggle')).pop(), { type: 'mcpToggle', name: 'sentry', enabled: false });
   await t.page.keyboard.press('Escape');
@@ -1355,7 +1355,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Context', 'attach mention'],
     ['Session', 'bookmarks export new'],
     ['Model', 'engine model backup agent'],
-    ['Customize', 'agentSetup mcp providers notifications dictation secrets commands'],
+    ['Customize', 'agentSetup mcp providers localModels notifications dictation secrets commands'],
     ['While agents work', 'goal helpers awake'],
     ['Options', 'git-attribution protected environment'],
     ['View', 'usage fileLinks'],
