@@ -1,4 +1,4 @@
-import { VAULT_SERVER } from '../../shared/vault';
+import { VAULT_SERVER, VAULT_TOOL } from '../../shared/vault';
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
@@ -181,7 +181,7 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
     exe,
     version,
     api,
-    vault: !!config,
+    vault: !!config && (!vault?.tools || vault.tools.includes(VAULT_TOOL)),
     stop: () => {
       if (!exited) killTree(child as ChildProcessWithoutNullStreams);
     },

@@ -1,8 +1,10 @@
 import * as assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import Mocha from 'mocha';
 import * as vscode from 'vscode';
 import type { OpenHubApi } from '../../../src/extension';
+import { VscodeCodeIntel } from '../../../src/ui/codeIntel';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { Part } from '../../../src/shared/types';
 
@@ -224,6 +226,33 @@ export async function run(): Promise<void> {
       await until('direct usage', () => api.ledger.summary().byModel.some((r) => r.engine === 'direct' && r.providerId === 'mocklocal'));
       // Usage survives in VS Code's global state.
       await api.ledger.flush();
+    });
+
+    it("finds, renames and checks code through VS Code's own language server", async () => {
+      const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+      const tools = api.controller.aids.tools;
+      const call = (tool: Parameters<typeof tools.call>[1], args: Record<string, unknown>) => tools.call({ engine: 'codex' }, tool, args, new AbortController().signal);
+      const uses = await call('openhub_code_search', { find: 'uses', symbol: 'verifyToken', file: 'code/auth.ts' });
+      assert.equal(uses.isError, false, uses.text);
+      assert.deepEqual(uses.text.split('\n').map((l) => l.split(':').slice(0, 2).join(':')), ['code/auth.ts:1', 'code/users.ts:1', 'code/users.ts:3', 'code/users.ts:4']);
+      const definition = await call('openhub_code_search', { find: 'definition', symbol: 'verifyToken', file: 'code/users.ts', line: 3 });
+      assert.match(definition.text, /^code\/auth\.ts:1:export function verifyToken/);
+
+      const renamed = await call('openhub_rename', { symbol: 'verifyToken', new_name: 'checkToken', file: 'code/auth.ts' });
+      assert.equal(renamed.isError, false, renamed.text);
+      assert.match(renamed.text, /4 places in 2 files, saved/);
+      // On disk, where the agent reads: not only in the editor.
+      assert.ok(readFileSync(path.join(root, 'code', 'users.ts'), 'utf8').includes("checkToken('abcd')"));
+
+      // An edit that breaks a caller nobody opened: the check loads the callers itself.
+      writeFileSync(path.join(root, 'code', 'auth.ts'), 'export function checkToken(token: string, tries: number): boolean {\n  return token.length > tries;\n}\n');
+      const source = new VscodeCodeIntel(() => root);
+      let found = await source.check(['code/auth.ts'], new AbortController().signal);
+      // VS Code reads a file that changed on disk a moment later on a slow machine.
+      for (let i = 0; i < 10 && !found.problems.length; i++) found = await source.check(['code/auth.ts'], new AbortController().signal);
+      assert.ok(found.looked.includes('code/users.ts'), 'the importing file is looked at too');
+      assert.deepEqual([...new Set(found.problems.map((p) => `${p.file} ${p.source}`))], ['code/users.ts ts 2554']);
+      assert.deepEqual(found.problems.map((p) => p.line), [3, 4]);
     });
 
     it('toggles the companion through the command and the setting', async () => {

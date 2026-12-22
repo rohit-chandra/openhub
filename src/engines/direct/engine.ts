@@ -355,6 +355,8 @@ export class DirectEngine extends LocalEngine {
       }
 
       const results: WireBlock[] = [];
+      /** Pictures of OpenHub's own tools, for the model to see (they go after the results). */
+      const pictures: WireBlock[] = [];
       for (const call of result.toolCalls) {
         const tool = mcpTools.get(call.name);
         const asking = askUser && call.name === ASK_USER_TOOL.name;
@@ -402,6 +404,7 @@ export class DirectEngine extends LocalEngine {
         try {
           const r = await this.mcp.call(tool, args, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'direct', sessionId: session.info.id });
           done(r.text, r.isError, r.images);
+          if (r.picture && (provider.type === 'anthropic' || SEES_IMAGES.test(input.model.modelId))) pictures.push({ type: 'image', mime: r.picture.mime, data: r.picture.data });
         } catch (err) {
           if (signal.aborted) return;
           done(err instanceof Error ? err.message : String(err), true);
@@ -409,12 +412,15 @@ export class DirectEngine extends LocalEngine {
       }
       // A message the user handed over while the tools ran goes with their results, like Claude Code does.
       const steered = this.hasSteering(session.info.id) ? await steerBlocks(this.landSteering(turn)) : [];
-      wire.push({ role: 'user', blocks: [...results, ...steered] });
+      wire.push({ role: 'user', blocks: [...results, ...pictures, ...steered] });
       assistant.breakText();
     }
     assistant.notice('warn', `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.`);
   }
 }
+
+/** Models known to read pictures: another one would refuse the whole request, and gets the text alone. */
+const SEES_IMAGES = /claude|gpt-(?:4o|4\.1|[5-9])|gemini|pixtral|llava|vision|-vl\b/i;
 
 /** Largest PDF sent whole; a larger one goes as its text. */
 const MAX_PDF_BYTES = 10 * 1024 * 1024;

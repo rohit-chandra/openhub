@@ -11,7 +11,8 @@ import type { FirstRequest, ProjectOff, PromptPart, PromptSizeView } from '../sh
 import { roughTokens } from '../shared/shell';
 import { ENGINE_LABELS } from '../shared/types';
 import type { ChatMessage, EngineId, PromptInput } from '../shared/types';
-import { VAULT_SERVER } from '../shared/vault';
+import { AGENT_TOOLS } from '../shared/agentTools';
+import { VAULT_SERVER, VAULT_TOOLS } from '../shared/vault';
 
 const OFF_KEY = 'promptSize.off';
 const SIZES_KEY = 'promptSize.servers';
@@ -41,6 +42,8 @@ export interface PromptSizeHost {
   engine(): Engine;
   /** A reply is being written in this engine, in any session. */
   working(): boolean;
+  /** Names of OpenHub's own tools that the agents get now. */
+  ownTools?(): string[];
   view(): PromptSizeView | undefined;
   show(view: PromptSizeView | undefined): void;
   offer(offer: { engine: EngineId; sessionId: string; tokens: number } | undefined): void;
@@ -109,8 +112,10 @@ export class PromptSize {
       const isOff = off.mcp.includes(s.name);
       // Switched off for good in the engine's own settings or the MCP panel: it is not sent.
       if (!s.enabled && !isOff) continue;
-      const part: PromptPart = { id: `mcp:${s.name}`, kind: 'mcp', name: s.name === VAULT_SERVER ? 'Saved secrets (OpenHub)' : s.name, off: isOff };
-      if (s.canToggle && switches.mcp && s.name !== VAULT_SERVER && (id !== 'codex' || /^[A-Za-z0-9_-]+$/.test(s.name))) part.timing = switches.mcp;
+      // Counted below, the same way for every engine.
+      if (s.name === VAULT_SERVER) continue;
+      const part: PromptPart = { id: `mcp:${s.name}`, kind: 'mcp', name: s.name, off: isOff };
+      if (s.canToggle && switches.mcp && (id !== 'codex' || /^[A-Za-z0-9_-]+$/.test(s.name))) part.timing = switches.mcp;
       const own = live?.filter((t) => t.server === s.name) ?? [];
       const config = configs?.[s.name];
       const kept = known[`${id}|${s.name}`];
@@ -129,6 +134,12 @@ export class PromptSize {
         else if (!config && !live) part.detail = `size not known: ${ENGINE_LABELS[id]} does not say`;
       }
       parts.push(part);
+    }
+    const names = this.c.ownTools?.() ?? [];
+    const own = [...VAULT_TOOLS, ...AGENT_TOOLS].filter((t) => names.includes(t.name)).map((t) => ({ ...t, server: VAULT_SERVER, tool: t.name, inputSchema: t.inputSchema as Record<string, unknown> }));
+    if (own.length) {
+      const size = toolsSize(VAULT_SERVER, own);
+      parts.push({ id: 'openhub', kind: 'mcp', name: 'OpenHub', tokens: namesOnly ? size.names : size.full, detail: `${own.length} of its own ${own.length === 1 ? 'tool' : 'tools'}${namesOnly ? ', names only' : ''}`, note: 'Switch them off in Agent helpers (the / menu), or by removing the saved secrets.' });
     }
     parts.sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1) || a.name.localeCompare(b.name));
     for (const f of files) parts.push({ id: `file:${f.path}`, kind: 'file', name: f.path.split(/[\\/]/).pop()!, detail: f.personal ? 'your own, in every project' : 'this project', tokens: roughTokens('x'.repeat(f.chars)), path: f.path });

@@ -53,10 +53,10 @@ export interface EngineContext {
   /** Environment for spawned processes and API-key fallbacks (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
   /**
-   * The saved-secrets tool server (`dist/vaultServer.js`) to add to the agent's MCP servers, or
-   * undefined when no secret is saved (then nothing changes). See `src/core/vaultBridge.ts`.
+   * OpenHub's tool server (`dist/vaultServer.js`: saved secrets, the editor's own tools) to add to
+   * the agent's MCP servers, or undefined when it has nothing to offer. See `src/core/vaultBridge.ts`.
    */
-  vaultServer?(engine: EngineId): { command: string; args: string[]; env: Record<string, string> } | undefined;
+  vaultServer?(engine: EngineId): { command: string; args: string[]; env: Record<string, string>; tools?: string[] } | undefined;
   /**
    * For engines without skills of their own (Direct BYOK, Copilot): the system prompt's list of
    * installed skills, or undefined when there are none. The `skill` tool that reads them is one of

@@ -703,5 +703,30 @@
     "screenshot": "90-worktree-menu",
     "from": 0,
     "to": 0.38
+  },
+  "agent-helpers": {
+    "screenshot": "hp-03-sheet-dark-440",
+    "from": 0.042,
+    "to": 0.84
+  },
+  "editor-checks": {
+    "screenshot": "hp-01-note-dark-440",
+    "from": 0.1,
+    "to": 0.65
+  },
+  "auto-review": {
+    "screenshot": "hp-05-review-dark-440",
+    "from": 0.45,
+    "to": 0.79
+  },
+  "circles": {
+    "screenshot": "hp-02-circle-dark-440",
+    "from": 0.45,
+    "to": 0.75
+  },
+  "effort-mix": {
+    "screenshot": "hp-04-mix-dark-440",
+    "from": 0.36,
+    "to": 0.9
   }
 }

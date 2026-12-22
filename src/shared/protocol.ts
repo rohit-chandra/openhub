@@ -19,6 +19,7 @@ import type { SecretDecision, SecretsView } from './vault';
 import type { BackgroundState } from './turnStatus';
 import type { DictationAction, DictationView, VoiceEvent } from './voice';
 import type { ReplyTiming } from './replyTiming';
+import type { AidsAction, AidsState } from './aids';
 import type { ReplyToolsAction, ReplyToolsState } from './replyTools';
 import type {
   AgentInfo,
@@ -117,7 +118,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize' | 'helpers'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -172,6 +173,8 @@ export interface ViewState {
   agentSetup: AgentSetupView;
   /** How far to go, what is sent before the first message, second opinions, the backup model (see `src/shared/replyTools.ts`). */
   replyTools: ReplyToolsState;
+  /** The helpers around the agent: editor checks, reviewer, circles, tools, project card, effort mix (see `src/shared/aids.ts`). */
+  aids: AidsState;
   /** Files of the project folder with uncommitted changes, for the welcome screen; undefined when there are none or git cannot say (see `src/ui/workspaceChanges.ts`). */
   workspaceChanges: WorkspaceChanges | undefined;
   /** How often each row of the "/" menu was used, for "You use these most" (see `src/shared/menuUse.ts`). */
@@ -397,6 +400,7 @@ export type WebviewToHost =
   | { type: 'feedback'; kind: FeedbackKind; title: string; description: string; includeDiagnostics: boolean; /** Copy the link instead of opening the browser. */ copyLink?: boolean }
   | { type: 'openSettings' }
   | { type: 'replyTools'; action: ReplyToolsAction }
+  | { type: 'aids'; action: AidsAction }
   /** Sent once the companion is on screen; tells the host which renderer the webview ended up with. */
   | { type: 'avatarReady'; renderer: 'webgl' | '2d' }
   | { type: 'log'; level: 'info' | 'warn' | 'error'; message: string }

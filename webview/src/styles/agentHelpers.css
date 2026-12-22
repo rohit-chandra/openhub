@@ -1,0 +1,138 @@
+/* -- a message OpenHub sent to the agent itself */
+.oh-note {
+  margin: 6px 0;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.oh-note > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.oh-note > summary::-webkit-details-marker {
+  display: none;
+}
+.oh-note-chev {
+  flex: none;
+  transform: rotate(-90deg);
+}
+.oh-note[open] .oh-note-chev {
+  transform: none;
+}
+.oh-note-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--vscode-testing-iconPassed, #3fb27f);
+}
+.oh-note-body {
+  margin: 4px 0 0 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.circle-what {
+  display: block;
+  margin: 3px 0 5px;
+  overflow-wrap: anywhere;
+}
+
+/* -- the sheet */
+.helper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+}
+.helper-row > div {
+  min-width: 0;
+}
+.helper-row .tool-sub {
+  display: block;
+}
+.helper-row .switch {
+  flex: none;
+}
+.project-card {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--oh-border);
+}
+.card-lines {
+  margin: 6px 0 0;
+}
+.card-line {
+  display: grid;
+  grid-template-columns: minmax(70px, 32%) minmax(0, 1fr);
+  gap: 2px 10px;
+  padding: 3px 0;
+}
+.card-line dt {
+  color: var(--oh-muted);
+  overflow-wrap: anywhere;
+}
+.card-line dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.card-line dd .tool-sub {
+  margin-left: 6px;
+}
+.card-line.gone code {
+  text-decoration: line-through;
+}
+.card-line.gone .tool-sub,
+.card-line.failed .tool-sub {
+  color: var(--oh-warn);
+}
+.card-edit {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  resize: vertical;
+}
+
+/* -- think hard, then work fast */
+.effort-row.mixed .effort-range,
+.effort-row.mixed .effort-stops {
+  opacity: 0.45;
+}
+.effort-mix {
+  padding: 4px 0 2px;
+}
+.effort-mix-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  text-align: left;
+}
+.mix-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 3px;
+}
+.mix-steps > div {
+  display: grid;
+  align-content: start;
+}
+.mix-steps i {
+  display: block;
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--oh-accent, var(--vscode-focusBorder));
+}

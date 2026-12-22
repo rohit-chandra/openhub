@@ -1,6 +1,8 @@
-import type { Engine, Logger } from './engine';
+import type { Engine, Logger, TitleSuggestion } from './engine';
 import { errorMessage } from './engine';
 import type { KeyValueStore } from './usageLedger';
+import { readNote } from '../shared/agentNote';
+import { withoutMixLine } from '../shared/effortMix';
 import { fallbackTitle, isSubstantive, isWeakTitle, sameTitle, tidyTitle, titleRequest } from '../shared/sessionTitle';
 import type { ChatMessage, EngineId, ModelRef, SessionActivity, SessionInfo, TokenUsage } from '../shared/types';
 
@@ -16,6 +18,8 @@ export interface NamerHost {
   messages(engine: EngineId, sessionId: string): Promise<ChatMessage[]>;
   /** The session's name as the history shows it, when the controller knows it. */
   title(engine: EngineId, sessionId: string): string | undefined;
+  /** The low-cost model for the request, beside the one the chat uses; undefined to use the chat's own. */
+  titleModel?(engine: EngineId, chat: ModelRef | undefined): Promise<ModelRef | undefined>;
   /** Tokens a title request used, to be counted under the session. */
   recordUsage(engine: EngineId, sessionId: string, model: ModelRef, usage: TokenUsage): void;
 }
@@ -194,7 +198,7 @@ export class SessionNamer {
     try {
       const messages = await this.host.messages(engineId, sessionId);
       if (over()) return;
-      const users = messages.filter((m) => m.role === 'user').map(textOf).filter((t) => t.trim());
+      const users = messages.filter((m) => m.role === 'user').map((m) => withoutMixLine(textOf(m))).filter((t) => t.trim() && !readNote(t));
       const replies = messages.filter((m) => m.role === 'assistant');
       const answer = [...replies].reverse().map(textOf).find((t) => t.trim()) ?? '';
       // A reply that failed or was stopped before it said anything is not a reply to name a session after.
@@ -216,8 +220,21 @@ export class SessionNamer {
       if (substantive && engine.suggestTitle && saved.r <= MAX_REPLIES) {
         const asked = [...messages].reverse().find((m) => m.role === 'user' && m.model)?.model ?? [...replies].reverse().find((m) => m.model)?.model;
         try {
-          const suggestion = await this.ask(engine, sessionId, { model: asked, text: titleRequest(users, answer) }, run.abort);
-          if (suggestion?.usage && (suggestion.model ?? asked)) this.host.recordUsage(engineId, sessionId, (suggestion.model ?? asked)!, suggestion.usage);
+          const text = titleRequest(users, answer);
+          const small = await this.host.titleModel?.(engineId, asked).catch(() => undefined);
+          if (over()) return;
+          let used = small ?? asked;
+          let suggestion: TitleSuggestion | undefined;
+          try {
+            suggestion = await this.ask(engine, sessionId, { model: used, text }, run.abort);
+          } catch (err) {
+            // The low-cost model may not be part of the user's plan: the chat's own model names it then.
+            if (!small || run.abort.signal.aborted) throw err;
+            this.host.log.info(`${small.modelId} could not name the session (${errorMessage(err)}); asking the chat's model.`);
+            used = asked;
+            suggestion = await this.ask(engine, sessionId, { model: used, text }, run.abort);
+          }
+          if (suggestion?.usage && (suggestion.model ?? used)) this.host.recordUsage(engineId, sessionId, (suggestion.model ?? used)!, suggestion.usage);
           name = tidyTitle(suggestion?.text);
           if (!name && !over()) this.host.log.info(`The model's answer to the title request was not usable as a session name; using the first message instead.`);
         } catch (err) {

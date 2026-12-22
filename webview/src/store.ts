@@ -9,6 +9,7 @@ import { NO_DICTATION } from '../../src/shared/voice';
 import { GIT_ATTRIBUTION_DEFAULT } from '../../src/shared/gitAttribution';
 import { NO_AGENT_SETUP } from '../../src/shared/agentSetup';
 import { noteEnter } from './replyClock';
+import { NO_AIDS } from '../../src/shared/aids';
 import { NO_REPLY_TOOLS } from '../../src/shared/replyTools';
 
 interface VsCodeApi {
@@ -95,6 +96,7 @@ const EMPTY: ViewState = {
   git: GIT_ATTRIBUTION_DEFAULT,
   agentSetup: NO_AGENT_SETUP,
   replyTools: NO_REPLY_TOOLS,
+  aids: NO_AIDS,
   workspaceChanges: undefined,
   menuUse: {},
 };

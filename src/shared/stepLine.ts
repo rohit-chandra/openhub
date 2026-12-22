@@ -1,3 +1,4 @@
+import { agentToolOf } from './agentTools';
 import { shortPath, stepCommand, stepKind, stepLabel, stepTarget } from './steps';
 import type { StepKind } from './steps';
 import { testRunner } from './testRuns';
@@ -50,6 +51,7 @@ export function stepLine(part: ToolPart, turn: readonly Part[], folder?: string)
     case 'search':
       return { text: 'Searching the project', code: target.text ? oneLine(target.text, 40) : undefined };
     case 'web':
+      if (agentToolOf(part.tool)) return { text: 'Looking at your app', code: target.text ? oneLine(target.text, 40) : undefined };
       if (/openhub_request$/.test(part.tool)) return { text: 'Using a saved secret', code: target.text ? oneLine(target.text, 40) : undefined };
       return /search/i.test(part.tool) ? { text: 'Searching the web' } : { text: 'Reading a web page', code: target.text ? oneLine(target.text, 40) : undefined };
     case 'todo':

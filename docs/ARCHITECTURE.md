@@ -378,6 +378,21 @@ A fenced block with the language `html-preview` is drawn instead of shown as cod
 - **Second opinion** (`src/ui/secondOpinion.ts`): one `suggestTitle` call with `system` and `apart` that gets the request, the answer and the turn's diff without protected files. The ticked findings go back through `send` like any message.
 - **Backup model** (`src/ui/backup.ts`): `stoppedBy` (`src/shared/limits.ts`) tells a plan limit or an outage from any other error. The card opens a new session on the backup model with a condensed copy, or schedules the message for after the reset. Nothing moves without a click.
 
+## The helpers around an agent
+
+`ViewState.aids` (`src/shared/aids.ts`), handled by `AgentAids` (`src/ui/agentAids.ts`, owned by the controller as `controller.aids`). What they say to an agent is an ordinary message that starts with `[OpenHub]` (`src/shared/agentNote.ts`), so it takes the secret gate and works with every engine; the webview draws it as one line (`NoteLine`). There are two ways to send one: `tellAgent` steers the running turn (engines with `capabilities.steer`), `sendOwn` sends the next message once the turn has ended. `sendOwn` gives way to anything of the user's: a queued message, a question, an approval, a used-up budget.
+
+- **Editor checks** (`src/ui/editorChecks.ts`): finished edit steps (or, for Direct BYOK and Copilot, changed files the watcher reports) are collected; after a pause `ProblemSource.check` loads them and their importers and waits for the diagnostics to settle. Errors known from before the turn are left out.
+- **Reviewer**: `SecondOpinion.auto`, on `lowCost()`. OpenHub's own follow-up turns count as part of the change (`Opinion.through`), so the diff goes from before the user's turn to the end of the last one.
+- **Circles** (`src/shared/circles.ts`): a pure function over the turn's steps.
+- **Tools** (`src/shared/agentTools.ts`, `src/ui/agentTools.ts`): served by the tool server of the next section. `CodeIntel` is VS Code's language servers (`src/ui/codeIntel.ts`); `lookAtApp` (`src/core/appView.ts`) drives an installed Chrome over a pipe with an empty profile and stops every document request to a host that is not allowed. A rename that needs approval raises a normal `permission.asked` whose answer goes to `ChatController.replyTo`, not to the engine.
+- **Project card** (`src/ui/projectCards.ts`, `src/core/projectScan.ts`): kept in the workspace state, sent as an attachment of a new chat's first message.
+- **Effort mix** (`src/shared/effortMix.ts`): three turns driven by `AgentAids.turnEnded`, each with its own `effort`.
+
+At the end of a turn the order is: the next step of the effort mix, then the editor checks, then the reviewer. The first one that sends a message ends the round.
+
+The low-cost model (`src/shared/smallModel.ts`) is always one the engine lists for the provider in use. The namer uses it too.
+
 ## The model list after a start
 
 `ChatController.refreshCatalog` asks the active engine for its models, agents and commands. `ViewState.modelList` (`src/shared/modelList.ts`) says where that stands, so the picker can say what it is waiting for: `loading` (no list yet), `checking` (the engine answered with no models and is asked again), `failed` (it could not be asked) or `ready`.
@@ -396,7 +411,7 @@ A list that could not be fetched is not an empty list. What is on screen stays (
 - `src/core/vault.ts`: `Vault` — metadata (`vault.entries`) in VS Code's global state (`ControllerHost.globalState`), values in Secret Storage under `opencodeHub.vault.<name>`. "This session" entries carry their window id and `engine:session`; `sweep` at start removes earlier windows' ones, `sessionDeleted` removes a deleted session's.
 - `src/core/vaultRequest.ts`: the host rules (`checkCall`, `requestHeaders`, `scrub`, `runVaultCall`).
 - `src/core/vaultBridge.ts`: a unix socket in a private temp folder (`0700`/`0600`), a named pipe on Windows, with a random token; `launch(engine)` gives the command, args and env each engine adds (`EngineContext.vaultServer`).
-- `src/vault/server.ts` → `dist/vaultServer.js`: a dependency-free stdio MCP server run with VS Code's own Node (`ELECTRON_RUN_AS_NODE=1`). It holds no values and forwards each call (and cancellations) over the channel.
+- `src/vault/server.ts` → `dist/vaultServer.js`: OpenHub's tool server for the saved secrets and the agent tools (`OPENHUB_VAULT_TOOLS` names what it offers; the host checks each call against what is offered now), a dependency-free stdio MCP server run with VS Code's own Node (`ELECTRON_RUN_AS_NODE=1`). It holds no values and forwards each call (and cancellations) over the channel.
 - Webview: `webview/src/components/Secrets.tsx` (`SecretCard`, `SecretMirror` which draws the message box's text with the token marked while the card is open, `SavedSecretsPanel`, `VaultAsks`), styles in `webview/src/styles/secrets.css`. `ViewState.secrets` (`SecretsView`): settings, whether the model is local, whether Save works for this engine (`Engine.vaultSupport`), the saved entries and the waiting asks. `ProviderInfo.local` marks providers that run on this computer.
 - New optional `Engine` methods: `vaultSupport()` (opencode), `vaultChanged()` (opencode restarts its own server once when the first secret is saved). New `ControllerHost` members: `readClipboard()`, optional `globalState`.
 - Steps: `stepKind` treats `*openhub_request` as a web step ("Used a saved secret", target `host/path · name`).

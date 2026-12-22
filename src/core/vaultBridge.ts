@@ -5,22 +5,33 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Logger } from './engine';
 import type { EngineId } from '../shared/types';
+import type { AgentTool } from '../shared/agentTools';
 
-/** How an engine starts the saved-secrets tool server (`dist/vaultServer.js`). */
+/** How an engine starts OpenHub's tool server (`dist/vaultServer.js`). */
 export interface VaultLaunch {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** The tools it offers. */
+  tools: string[];
 }
 
 /** Who called: the engine always, the session when the engine can tell (Direct BYOK and Copilot). */
 export interface VaultCaller {
   engine: EngineId;
   sessionId?: string;
+  /** The folder the agent works in, when the engine started the tool server there. */
+  cwd?: string;
 }
 
 export type VaultTool = 'openhub_request' | 'openhub_saved_secrets';
-export type VaultHandler = (caller: VaultCaller, tool: VaultTool, args: Record<string, unknown>, signal: AbortSignal) => Promise<{ text: string; isError: boolean }>;
+export interface ToolAnswer {
+  text: string;
+  isError: boolean;
+  /** A picture for the model and the chat, base64. */
+  image?: { mime: string; data: string };
+}
+export type VaultHandler = (caller: VaultCaller, tool: VaultTool | AgentTool, args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolAnswer>;
 
 const MAX_LINE = 8 * 1024 * 1024;
 
@@ -44,8 +55,8 @@ export class VaultBridge {
       script: string;
       /** Runs the script: VS Code's own Node (`process.execPath` with `ELECTRON_RUN_AS_NODE`). */
       execPath?: string;
-      /** Whether any secret is saved: without one, engines are started as before. */
-      active: () => boolean;
+      /** The tools an engine is offered now: the saved-secrets ones only while a secret is saved. None: engines are started without the server. */
+      tools: (engine: EngineId) => string[];
       handler: VaultHandler;
     },
   ) {
@@ -75,15 +86,17 @@ export class VaultBridge {
     return this.listening;
   }
 
-  /** What an engine adds to its MCP servers, or undefined when no secret is saved. */
+  /** What an engine adds to its MCP servers, or undefined when there is no tool to offer. */
   launch(engine: EngineId): VaultLaunch | undefined {
-    if (!this.options.active()) return undefined;
+    const tools = this.options.tools(engine);
+    if (!tools.length) return undefined;
     void this.start().catch(() => undefined);
     const execPath = this.options.execPath ?? process.execPath;
     return {
       command: execPath,
       args: [this.options.script],
-      env: { ELECTRON_RUN_AS_NODE: '1', OPENHUB_VAULT_SOCKET: this.address, OPENHUB_VAULT_TOKEN: this.token, OPENHUB_VAULT_ENGINE: engine },
+      env: { ELECTRON_RUN_AS_NODE: '1', OPENHUB_VAULT_SOCKET: this.address, OPENHUB_VAULT_TOKEN: this.token, OPENHUB_VAULT_ENGINE: engine, OPENHUB_VAULT_TOOLS: tools.join(',') },
+      tools,
     };
   }
 
@@ -108,7 +121,7 @@ export class VaultBridge {
   }
 
   private async answer(socket: net.Socket, line: string, calls: Map<number, AbortController>): Promise<void> {
-    let msg: { token?: unknown; id?: unknown; tool?: unknown; args?: unknown; engine?: unknown; cancel?: unknown };
+    let msg: { token?: unknown; id?: unknown; tool?: unknown; args?: unknown; engine?: unknown; cwd?: unknown; cancel?: unknown };
     try {
       msg = JSON.parse(line);
     } catch {
@@ -123,16 +136,17 @@ export class VaultBridge {
       calls.get(id)?.abort();
       return;
     }
-    const tool = msg.tool === 'openhub_saved_secrets' ? 'openhub_saved_secrets' : msg.tool === 'openhub_request' ? 'openhub_request' : undefined;
     const engine = typeof msg.engine === 'string' ? (msg.engine as EngineId) : undefined;
+    // What was offered when the agent started may be switched off by now.
+    const tool = engine && typeof msg.tool === 'string' && this.options.tools(engine).includes(msg.tool) ? (msg.tool as VaultTool | AgentTool) : undefined;
     if (!tool || !engine) {
-      socket.write(JSON.stringify({ id, text: 'Unknown tool.', isError: true }) + '\n');
+      socket.write(JSON.stringify({ id, text: 'This tool is not available any more.', isError: true }) + '\n');
       return;
     }
     const abort = new AbortController();
     calls.set(id, abort);
     try {
-      const r = await this.options.handler({ engine }, tool, (msg.args ?? {}) as Record<string, unknown>, abort.signal);
+      const r = await this.options.handler({ engine, ...(typeof msg.cwd === 'string' ? { cwd: msg.cwd } : {}) }, tool, (msg.args ?? {}) as Record<string, unknown>, abort.signal);
       if (!socket.destroyed) socket.write(JSON.stringify({ id, ...r }) + '\n');
     } catch (err) {
       if (!socket.destroyed) socket.write(JSON.stringify({ id, text: err instanceof Error ? err.message : String(err), isError: true }) + '\n');

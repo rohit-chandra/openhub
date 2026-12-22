@@ -412,6 +412,52 @@ Under a reply that changed files, a fresh agent reads your request and the diff 
 </td>
 <td width="50%" valign="top">
 
+#### Agent helpers
+<sub>Since v0.39 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
+
+Seven ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
+
+<img src="images/features/agent-helpers.png" alt="Agent helpers: switches for editor checks, the reviewer, circles, find and rename and a look at your app, and a project card with its commands">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### The editor checks every edit
+<sub>Since v0.39 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
+
+VS Code knows when an edit breaks a type or an import. The agent hears about new errors at once and fixes them; you see one quiet line. After a larger change a fresh, low-cost agent also compares your request with the result.
+
+<img src="images/features/editor-checks.png" alt="2 new errors in users.ts, sent to the agent, opened to show the error, with No problems left">
+
+<img src="images/features/auto-review.png" alt="Reviewed: 1 thing to look at. You asked for a limit of three tries; the code has no limit. Fix it, Ignore">
+
+</td>
+<td width="50%" valign="top">
+
+#### Noticing circles
+<sub>Since v0.39 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
+
+The same command failed three times: OpenHub asks the agent to question its first idea, and you can step in.
+
+<img src="images/features/circles.png" alt="Same command failed 3 times, with Stop and discuss and Carry on">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Think hard, then work fast
+<sub>Since v0.39 · <a href="GUIDE.md#effort">In the guide</a></sub>
+
+A high effort for the plan and the final check, a lower one for the work in between, with one switch under the slider.
+
+<img src="images/features/effort-mix.png" alt="Think hard, then work fast switched on: Plan Extra high, Build Medium, Check Extra high">
+
+</td>
+<td width="50%" valign="top">
+
 #### Changes not tracked, said plainly
 <sub>Since v0.37 · <a href="GUIDE.md#review-changes">In the guide</a></sub>
 

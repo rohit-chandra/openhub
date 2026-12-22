@@ -12,6 +12,8 @@ import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, st
 import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
+import { readNote } from '../../../src/shared/agentNote';
+import { CircleCard, NoteLine } from './AgentHelpers';
 import { SecondOpinionCard } from './SecondOpinion';
 import { BackupCard } from './Backup';
 import { PromptOffer } from './PromptSize';
@@ -773,6 +775,8 @@ function UserMessage({ message }: { message: ChatMessage }) {
       .map((p) => p.text)
       .join('\n\n'),
   );
+  const note = readNote(text);
+  if (note) return <NoteLine id={message.id} note={note} />;
   return (
     <div class={`msg user ${isSteer ? 'steered' : ''}`} data-message-id={message.id}>
       {isSteer && (
@@ -1307,6 +1311,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
             </div>
           )}
           <BackupCard />
+          <CircleCard />
           <PromptOffer />
           {steering.length > 0 && <SteeringPending steering={steering} />}
           <CompareCards unplaced />

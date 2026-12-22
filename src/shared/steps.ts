@@ -1,3 +1,4 @@
+import { CODE_SEARCH_TOOL, LOOK_TOOL, RENAME_TOOL, agentToolOf } from './agentTools';
 import { searchPattern } from './searchResults';
 import { vaultStep } from './vault';
 import type { ToolPart } from './types';
@@ -22,6 +23,9 @@ export function stepKind(tool: string, startsAgent = false): StepKind {
   if (startsAgent) return 'agent';
   // OpenHub's saved-secrets tool, under each engine's naming: a web request, with its site and secret as the target.
   if (/openhub_request$/.test(tool)) return 'web';
+  // OpenHub's own tools look like what they do, not like a server's.
+  const own = agentToolOf(tool);
+  if (own) return own === CODE_SEARCH_TOOL ? 'search' : own === RENAME_TOOL ? 'tool' : 'web';
   if (MCP.test(tool) || tool.includes(' › ')) return 'mcp';
   const n = tool.toLowerCase().replace(/[\s-]+/g, '_');
   if (/^(task|agent|subagent|spawn_agent|wait|wait_agent|close_agent|send_input|resume_agent)$/.test(n)) return 'agent';
@@ -36,6 +40,7 @@ export function stepKind(tool: string, startsAgent = false): StepKind {
 
 /** The name shown for a tool: `bash` → `Bash`, `web_search` → `Web search`, `mcp__docs__find` → `docs › find`. */
 export function stepLabel(tool: string): string {
+  if (agentToolOf(tool) === RENAME_TOOL) return 'Rename';
   const mcp = MCP.exec(tool);
   if (mcp) return `${mcp[1]} › ${mcp[2]}`;
   if (!tool) return 'Tool';
@@ -113,6 +118,11 @@ export interface StepTarget {
 
 /** What a step acted on, in the form the chat shows it. */
 export function stepTarget(part: Pick<ToolPart, 'title' | 'input'>, kind: StepKind, folder?: string): StepTarget {
+  const own = part.input as { find?: unknown; symbol?: unknown; new_name?: unknown } | undefined;
+  if (typeof own?.symbol === 'string' && (kind === 'search' || kind === 'tool') && (typeof own.find === 'string' || typeof own.new_name === 'string')) {
+    const text = typeof own.new_name === 'string' ? `${own.symbol} to ${own.new_name}` : own.symbol;
+    return { text, full: text, name: text, mono: true };
+  }
   const title = (part.title ?? '').trim();
   if (kind === 'read' || kind === 'edit') {
     const file = stepFile(part.input) ?? (/^(\/|~|[A-Za-z]:[\\/])|^[^\s]+[\\/][^\s]+$/.test(title) ? title : undefined);
@@ -154,10 +164,14 @@ const WEB_SEARCH = /search/i;
  */
 export function stepPhrase(kind: StepKind, tool: string, state: StepState, about = false): string {
   const words = (done: string, running: string, failed: string) => (state === 'done' ? done : state === 'running' ? running : failed);
+  const own = agentToolOf(tool);
+  if (own === LOOK_TOOL) return words('Looked at', 'Looking at', 'Look failed');
+  if (own === RENAME_TOOL) return words('Renamed', 'Renaming', 'Rename failed');
   switch (kind) {
     case 'read':
       return words('Read', 'Reading', 'Read failed');
     case 'search':
+      if (own) return about ? words('Asked the editor for', 'Asking the editor for', 'Editor search failed') : words('Asked the editor', 'Asking the editor', 'Editor search failed');
       return about ? words('Searched for', 'Searching for', 'Search failed') : words('Searched', 'Searching', 'Search failed');
     case 'run':
       return words('Ran a command', 'Running a command', 'Command failed');

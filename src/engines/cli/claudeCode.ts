@@ -536,12 +536,12 @@ export class ClaudeCodeEngine extends LocalEngine {
     if (strict) args.push('--strict-mcp-config');
     args.push(...(await this.settingsArgs()));
     args.push('--permission-prompt-tool', APPROVER_TOOL);
-    // Saved secrets: OpenHub's own tool server, added only while a secret is saved. OpenHub asks
-    // the user itself (first read, every change), so Claude Code does not ask a second time.
+    // OpenHub's own tool server (saved secrets, the editor's tools). OpenHub asks the user itself
+    // where that is needed, so Claude Code does not ask a second time.
     const vault = this.ctx.vaultServer?.('claude-code');
     if (vault) {
       servers[VAULT_SERVER] = { type: 'stdio', command: vault.command, args: vault.args, env: vault.env };
-      args.push('--allowedTools', `mcp__${VAULT_SERVER}__${VAULT_TOOL}`, `mcp__${VAULT_SERVER}__${VAULT_LIST_TOOL}`);
+      args.push('--allowedTools', ...(vault.tools ?? [VAULT_TOOL, VAULT_LIST_TOOL]).map((t) => `mcp__${VAULT_SERVER}__${t}`));
     }
     // `defs` is what the CLI reads itself when nothing is switched off: a server added or changed there counts too.
     return { spec: { exe: this.exe!, args, cwd: cwd ?? this.ctx.storageDir, env, mcp: { strict, servers: strict ? servers : { ...defs, ...(vault ? { [VAULT_SERVER]: servers[VAULT_SERVER] } : {}) } } }, servers, strict, mode };

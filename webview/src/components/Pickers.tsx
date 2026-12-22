@@ -1,9 +1,11 @@
 import { effortHint, effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
+import { mixLevels } from '../../../src/shared/effortMix';
 import type { ViewState } from '../../../src/shared/protocol';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { EngineId, ModelInfo } from '../../../src/shared/types';
 import { IconCheck, IconShield, IconWarn, IconZap } from '../icons';
 import { send } from '../store';
+import { EffortMix } from './AgentHelpers';
 
 // Subscription sign-ins first; API keys (Direct BYOK) last.
 export const ENGINE_ORDER: EngineId[] = ['opencode', 'claude-code', 'codex', 'vscode-lm', 'direct'];
@@ -41,10 +43,11 @@ export function EffortSlider({ s, model, id }: { s: ViewState; model: ModelInfo 
   const level = model.efforts?.find((e) => e.id === chosen);
   const costly = !!chosen && isCostlyEffort(chosen);
   const name = (stop: string | null, short: boolean) => (stop === null ? 'Default' : short ? effortShortLabel(stop) : effortLabel(stop));
-  const current = chosen ? effortLabel(chosen) : model.defaultEffort ? `Default (${effortLabel(model.defaultEffort)})` : 'Default';
+  const mixed = s.aids.mix && !!mixLevels(model);
+  const current = mixed ? 'Set by the steps below' : chosen ? effortLabel(chosen) : model.defaultEffort ? `Default (${effortLabel(model.defaultEffort)})` : 'Default';
   const hint = chosen ? (level ? effortHint(level) : '') : "The model's own setting";
   return (
-    <div class={`effort-row ${costly ? 'costly' : ''}`} id={id} title="How hard the model thinks. Higher levels are more thorough, but slower, and use up your plan's limits (or tokens) faster.">
+    <div class={`effort-row ${mixed ? 'mixed' : costly ? 'costly' : ''}`} id={id} title="How hard the model thinks. Higher levels are more thorough, but slower, and use up your plan's limits (or tokens) faster.">
       <div class="effort-head">
         <span>Effort</span>
         <span class="effort-now">{current}</span>
@@ -71,13 +74,14 @@ export function EffortSlider({ s, model, id }: { s: ViewState; model: ModelInfo 
           </button>
         ))}
       </div>
-      {costly ? (
+      {mixed ? null : costly ? (
         <div class="effort-hint warn">
           <IconWarn size={11} /> Uses your limits much faster
         </div>
       ) : (
         hint && <div class="effort-hint">{hint}</div>
       )}
+      <EffortMix s={s} model={model} />
     </div>
   );
 }
