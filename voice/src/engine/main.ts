@@ -5,7 +5,7 @@
 
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { Batcher, LevelMeter, rmsToLevel } from '../audio';
+import { Backlog, Batcher, LevelMeter, rmsToLevel } from '../audio';
 import { CaptureError, openCapture, probeMic, type CaptureHandle } from './capture';
 import type { FromChild, ToChild, ToWorker } from './protocol';
 
@@ -19,6 +19,7 @@ function getWorker(): Worker {
   const w = new Worker(path.join(__dirname, 'recognizer.js'));
   w.on('message', (m: FromChild) => {
     if (m.t === 'flushed') onFlushed(m.rid);
+    if (m.t === 'loaded' && current?.rid === m.rid) release(current);
     send(m);
   });
   w.on('error', (e) => {
@@ -40,8 +41,19 @@ interface Rec {
   zeroSince: number;
   anyNonZero: boolean;
   stopping: boolean;
+  /** Audio kept until the model is loaded; undefined once it goes straight to the recogniser. */
+  backlog?: Backlog;
 }
 let current: Rec | undefined;
+
+const audio = (rid: number, samples: Float32Array, sampleRate: number) => toWorker({ t: 'audio', rid, samples, sampleRate }, [samples.buffer as ArrayBuffer]);
+
+/** Hands over what was said while the model loaded, in order; from here on audio goes straight through. */
+function release(r: Rec): void {
+  const kept = r.backlog?.take() ?? [];
+  r.backlog = undefined;
+  for (const k of kept) audio(r.rid, k.samples, k.sampleRate);
+}
 
 function onFlushed(rid: number): void {
   if (current && current.rid === rid) current = undefined;
@@ -59,9 +71,9 @@ async function start(m: Extract<ToChild, { t: 'start' }>): Promise<void> {
     toWorker({ t: 'end', rid: current.rid, cancel: true });
     current = undefined;
   }
-  const r: Rec = { rid: m.rid, meter: new LevelMeter(m.levelsPerSecond ?? 15), batch: new Batcher(0.1), sampleRate: 16000, zeroSince: Date.now(), anyNonZero: false, stopping: false };
+  const r: Rec = { rid: m.rid, meter: new LevelMeter(m.levelsPerSecond ?? 15), batch: new Batcher(0.1), sampleRate: 16000, zeroSince: Date.now(), anyNonZero: false, stopping: false, backlog: new Backlog() };
   current = r;
-  // Load the model first: audio that arrives while it loads waits in the thread's queue.
+  // The model loads on its own thread while the microphone opens; until it is there, audio waits in the backlog.
   toWorker({ t: 'begin', rid: m.rid, mode: m.mode, model: m.model, language: m.language, hotwordsFile: m.hotwordsFile, vadPath: m.vadPath, threads: m.threads, provider: m.provider });
   try {
     r.capture = await openCapture({
@@ -80,7 +92,14 @@ async function start(m: Extract<ToChild, { t: 'start' }>): Promise<void> {
         // The device's buffer is reused after this call, so the batch keeps its own copy.
         r.sampleRate = sampleRate;
         const out = r.batch.push(Float32Array.from(samples), sampleRate);
-        if (out) toWorker({ t: 'audio', rid: r.rid, samples: out, sampleRate }, [out.buffer as ArrayBuffer]);
+        if (!out) return;
+        if (!r.backlog) return audio(r.rid, out, sampleRate);
+        r.backlog.push(out, sampleRate);
+        if (r.backlog.full) {
+          r.stopping = true;
+          void closeCapture(r);
+          send({ t: 'backlogFull', rid: r.rid });
+        }
       },
       // A device reports errors while it is being closed; the recording has already ended by then.
       onError: (code, message) => {
@@ -88,7 +107,8 @@ async function start(m: Extract<ToChild, { t: 'start' }>): Promise<void> {
         send({ t: 'micError', rid: r.rid, code, message });
       },
     });
-    if (current !== r) {
+    // Stopped while the microphone was opening: it must not stay open.
+    if (current !== r || r.stopping) {
       await closeCapture(r);
       return;
     }
@@ -111,7 +131,17 @@ async function stop(rid: number, cancel: boolean): Promise<void> {
   await closeCapture(r);
   // The last tenth of a second is still waiting in the batch.
   const rest = cancel ? undefined : r.batch.flush();
-  if (rest) toWorker({ t: 'audio', rid, samples: rest, sampleRate: r.sampleRate }, [rest.buffer as ArrayBuffer]);
+  if (cancel && r.backlog) {
+    // Nothing to wait for: the audio was never handed over.
+    r.backlog = undefined;
+    toWorker({ t: 'end', rid, cancel });
+    if (current === r) current = undefined;
+    send({ t: 'flushed', rid, cancelled: true, segments: 0 });
+    return;
+  }
+  // The thread's queue is in order, so what was kept is heard before `end` also when the model is still loading.
+  release(r);
+  if (rest) audio(rid, rest, r.sampleRate);
   toWorker({ t: 'end', rid, cancel });
 }
 
@@ -144,6 +174,7 @@ async function test(seconds: number): Promise<void> {
 
 process.on('message', (m: ToChild) => {
   if (m.t === 'start') void start(m);
+  else if (m.t === 'warm') toWorker(m);
   else if (m.t === 'switch') toWorker({ t: 'switch', rid: m.rid, model: m.model });
   else if (m.t === 'stop') void stop(m.rid, m.cancel);
   else if (m.t === 'test') void test(m.seconds);

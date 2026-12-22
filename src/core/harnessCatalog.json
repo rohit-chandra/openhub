@@ -563,7 +563,8 @@
           "LICENSE"
         ]
       },
-      "tokens": 980
+      "tokens": 980,
+      "note": "Same folder name as pstack’s tdd: only one of the two can be installed at a time."
     },
     {
       "id": "mp-diagnosing-bugs",
@@ -896,6 +897,162 @@
         "scripts"
       ],
       "note": "openai/skills is deprecated; this copy is frozen."
+    },
+    {
+      "id": "openai-security-best-practices",
+      "kind": "skill",
+      "name": "security-best-practices",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "security",
+      "collection": "openai",
+      "installs": 15400,
+      "description": "Checks Python, JavaScript, TypeScript and Go code against secure-coding guides",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/security-best-practices",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:11fc4f203478f5a3b87d78450ac5b79991adc5a27cf1ff558e5ecc4daa59aaa4",
+        "files": 13,
+        "bytes": 411749
+      },
+      "similar": "security-review",
+      "note": "It reads several long guides, so a run uses many tokens. openai/skills is archived; this copy is frozen.",
+      "tokens": 2150
+    },
+    {
+      "id": "openai-security-threat-model",
+      "kind": "skill",
+      "name": "security-threat-model",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "security",
+      "collection": "openai",
+      "installs": 11100,
+      "description": "Threat model of your repo: trust boundaries, abuse paths and fixes, with evidence",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/security-threat-model",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:96d73ad7eec74dcb144a0d48ed1243d79665aa25c90621f7659ad2b4218a65d5",
+        "files": 5,
+        "bytes": 30913
+      },
+      "note": "It asks one to three questions, then saves a report in the project. openai/skills is archived; this copy is frozen.",
+      "tokens": 1390
+    },
+    {
+      "id": "openai-security-ownership-map",
+      "kind": "skill",
+      "name": "security-ownership-map",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "security",
+      "collection": "openai",
+      "installs": 4600,
+      "description": "Finds sensitive code that only one person knows, from git history",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/security-ownership-map",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:669f1fa7a054dee30cbd036608209b83de68a0221a339a847702fc9c10d37291",
+        "files": 8,
+        "bytes": 98526
+      },
+      "needs": [
+        "python (networkx)",
+        "git"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Runs on your computer. It writes contributors’ names and emails to files in the project: do not commit them. openai/skills is archived; this copy is frozen.",
+      "tokens": 2180
+    },
+    {
+      "id": "openai-define-goal",
+      "kind": "skill",
+      "name": "define-goal",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "planning",
+      "collection": "openai",
+      "installs": 3500,
+      "description": "Turns a vague aim into a goal with a measurable finish line and a check",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/define-goal",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:472ac4c81a29fffaa05f17749fb4fd26fcdd7ca81b7037fd520082ecb967fe21",
+        "files": 3,
+        "bytes": 16631
+      },
+      "note": "Its last step uses a goal tool that not every engine has; the goal writing works in all. openai/skills is archived; this copy is frozen.",
+      "tokens": 1410
+    },
+    {
+      "id": "openai-cli-creator",
+      "kind": "skill",
+      "name": "cli-creator",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "agent-building",
+      "collection": "openai",
+      "installs": 3800,
+      "description": "Builds a command-line tool from API docs, an SDK, curl examples or a script",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/cli-creator",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:8e00ea8de6007f14d40544297b6179a789916fbc56c12bfd72b49bd7bcb2c233",
+        "files": 4,
+        "bytes": 26802
+      },
+      "needs": [
+        "Rust, Node.js or Python"
+      ],
+      "note": "Puts the new command on your PATH and writes a skill for it in the Codex folder; ask for `~/.agents/skills` instead. openai/skills is archived; this copy is frozen.",
+      "tokens": 2630
+    },
+    {
+      "id": "openai-transcribe",
+      "kind": "skill",
+      "name": "transcribe",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "documents",
+      "collection": "openai",
+      "installs": 4600,
+      "description": "Turns audio or video recordings into text, with speaker labels",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/transcribe",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:3cc005fc978ac45e1338a8db28ff1a5618fd6d129239ab32b98b934817f21670",
+        "files": 7,
+        "bytes": 25203
+      },
+      "needs": [
+        "OPENAI_API_KEY",
+        "python (openai)"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Uploads the recording to OpenAI and bills your API key. Its script path assumes Codex. openai/skills is archived; this copy is frozen.",
+      "tokens": 710
     },
     {
       "id": "caveman",
@@ -1417,6 +1574,133 @@
       "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos."
     },
     {
+      "id": "anthropic-webapp-testing",
+      "kind": "skill",
+      "name": "webapp-testing",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "testing",
+      "collection": "anthropic",
+      "installs": 239100,
+      "description": "Tests local web apps in a real browser, with screenshots and console logs",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/webapp-testing",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:7dd9eedc497fbf8b5634a293190b11f93cf4b80f7cd6c1a775def12deadeebb9",
+        "files": 6,
+        "bytes": 22394
+      },
+      "needs": [
+        "python (Playwright)",
+        "Chromium"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Its helper starts your dev server and stops it afterwards.",
+      "tokens": 980
+    },
+    {
+      "id": "anthropic-canvas-design",
+      "kind": "skill",
+      "name": "canvas-design",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "frontend",
+      "collection": "anthropic",
+      "installs": 157800,
+      "description": "Designs posters and other static art as PNG or PDF files",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/canvas-design",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:5cf2ae9381b71029e9a2ac321d92dd4e9e64f32089659138fe29d379dc813200",
+        "files": 83,
+        "bytes": 5554003
+      },
+      "note": "Always does a second polish pass, which uses extra tokens. Comes with its own fonts.",
+      "tokens": 2980
+    },
+    {
+      "id": "anthropic-algorithmic-art",
+      "kind": "skill",
+      "name": "algorithmic-art",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "frontend",
+      "collection": "anthropic",
+      "installs": 108900,
+      "description": "Interactive generative art with p5.js, with sliders and repeatable seeds",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/algorithmic-art",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:c1e9480f736913561c1f30264b33e36a49e37591eeddfb986b4cfe4112bec769",
+        "files": 4,
+        "bytes": 59784
+      },
+      "note": "The page loads p5.js and fonts from the internet.",
+      "tokens": 4940
+    },
+    {
+      "id": "anthropic-theme-factory",
+      "kind": "skill",
+      "name": "theme-factory",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "documents",
+      "collection": "anthropic",
+      "installs": 117300,
+      "description": "Applies one of ten colour and font themes to slides, documents and pages",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/theme-factory",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:d9bb249c6b837f5cdedb385593829eb01195b4294d52b1c5b2e5c5df756bb353",
+        "files": 13,
+        "bytes": 144094
+      },
+      "tokens": 780
+    },
+    {
+      "id": "anthropic-slack-gif-creator",
+      "kind": "skill",
+      "name": "slack-gif-creator",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "frontend",
+      "collection": "anthropic",
+      "installs": 91400,
+      "description": "Makes animated GIFs and emoji sized for Slack",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/slack-gif-creator",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:3675f936c78ab4ba9b9cf059c8835db160b6c405d42213666649429128b02f1b",
+        "files": 7,
+        "bytes": 43697
+      },
+      "needs": [
+        "python (pillow, imageio, numpy)"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Only makes the file; it does not post to Slack.",
+      "tokens": 1960
+    },
+    {
       "id": "vercel-react-best-practices",
       "kind": "skill",
       "name": "react-best-practices",
@@ -1488,35 +1772,6 @@
       },
       "tokens": 1570,
       "note": "Has an optional step that files feedback as a GitHub issue, and asks first."
-    },
-    {
-      "id": "google-bigquery-basics",
-      "kind": "skill",
-      "name": "bigquery-basics",
-      "publisher": "Google",
-      "publisherType": "official",
-      "category": "data",
-      "collection": "google",
-      "installs": 21900,
-      "description": "BigQuery basics: datasets, queries, CLI, client libraries, IAM",
-      "licence": "Apache-2.0",
-      "source": {
-        "repo": "google/skills",
-        "path": "skills/cloud/bigquery-basics",
-        "commit": "4f45609398939b38c39045e4c1d0a184b99838ac",
-        "date": "2026-12-18",
-        "checksum": "sha256:7b44a9dfb810d37e3631540a2e5e6b7e7347ae0f372fb9fa347d676888be66fd",
-        "files": 11,
-        "bytes": 36755,
-        "licenceFiles": [
-          "LICENSE"
-        ]
-      },
-      "tokens": 870,
-      "needs": [
-        "gcloud/bq CLI (optional)"
-      ],
-      "note": "One of 250 skills in google/skills. Tells the agent to tag its gcloud commands with the skill’s name for Google’s usage counts; say \"no attribution tags\" to turn that off."
     },
     {
       "id": "aws-billing-cost",
@@ -3018,6 +3273,730 @@
       "tokens": 190
     },
     {
+      "id": "pstack-create-verification-skill",
+      "kind": "skill",
+      "name": "create-verification-skill",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 9400,
+      "description": "Writes a skill for your project that starts the app and proves features work",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/create-verification-skill",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:7518b10aef06194da2782990eb5040649fd2d82f804afa9f811818673e0b8239",
+        "files": 5,
+        "bytes": 16605,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "note": "It writes into `.cursor/skills`; ask for `.agents/skills` so every engine finds the result. It starts your app to test itself.",
+      "tokens": 1630
+    },
+    {
+      "id": "pstack-maintain-verification-skill",
+      "kind": "skill",
+      "name": "maintain-verification-skill",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 7600,
+      "description": "Checks every feature of a project’s verification skill and corrects what has drifted",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/maintain-verification-skill",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:fac48b34efaae040390859a10e94d2e90c2a8190a024ed5639ba3ee421d59bdd",
+        "files": 2,
+        "bytes": 5989,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual",
+        "subAgents",
+        "outward"
+      ],
+      "requires": [
+        "pstack-create-verification-skill"
+      ],
+      "note": "Works on a skill made by create-verification-skill. It opens a pull request when it has corrections.",
+      "tokens": 1230
+    },
+    {
+      "id": "pstack-principle-fix-root-causes",
+      "kind": "skill",
+      "name": "principle-fix-root-causes",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 8300,
+      "description": "Fix the first place that went wrong, not the place where it showed",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-fix-root-causes",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:0c7e2933d181701271bf9d2d00b3bcef8e0d57517be5f1644e8c42ea125beb0e",
+        "files": 2,
+        "bytes": 2127,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 270
+    },
+    {
+      "id": "pstack-principle-attack-the-premise",
+      "kind": "skill",
+      "name": "principle-attack-the-premise",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 5300,
+      "description": "When two fixes fail the same way, test the idea they share before a third",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-attack-the-premise",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:b6bac0ef680ef78b233f39bd6fc4bdf25ccf9655070650928a82ccf61f227b61",
+        "files": 2,
+        "bytes": 2025,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 240
+    },
+    {
+      "id": "pstack-principle-test-behavior-not-implementation",
+      "kind": "skill",
+      "name": "principle-test-behavior-not-implementation",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 5200,
+      "description": "Tests that fail when behaviour breaks and survive a change of internals",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-test-behavior-not-implementation",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:9577e8c7f9ffe51471ec315b744511750c3bd505232aaa4d774b702724b96a37",
+        "files": 2,
+        "bytes": 2475,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 350
+    },
+    {
+      "id": "pstack-principle-explain-the-number",
+      "kind": "skill",
+      "name": "principle-explain-the-number",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 4400,
+      "description": "Find what limits a measured number before you trust or report it",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-explain-the-number",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:9448a2d8ac78d8e782622fd64c6dac06f9e4eebb05f24278c25c79ddb8ddb42e",
+        "files": 2,
+        "bytes": 2267,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "requires": [
+        "pstack-benchmark-checklist"
+      ],
+      "tokens": 300
+    },
+    {
+      "id": "pstack-principle-sequence-verifiable-units",
+      "kind": "skill",
+      "name": "principle-sequence-verifiable-units",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 7100,
+      "description": "Split long work into small steps that are each checked before the next",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-sequence-verifiable-units",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:eeb596a8493baa3707dbfcb21ff303b3e3925a3293787875a30b8f41d6d7430c",
+        "files": 2,
+        "bytes": 1950,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 220
+    },
+    {
+      "id": "pstack-principle-outcome-oriented-execution",
+      "kind": "skill",
+      "name": "principle-outcome-oriented-execution",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 7100,
+      "description": "For planned rewrites: aim at the end state, not at throwaway compatibility code",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-outcome-oriented-execution",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:d734fb1b0b0d8211ebb2e126f7d847e9ad50c6a641d29c85fc08f9652a8ad81b",
+        "files": 2,
+        "bytes": 2145,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "note": "It accepts planned breakage between phases, so use it only for rewrites you have agreed on.",
+      "tokens": 270
+    },
+    {
+      "id": "pstack-principle-migrate-callers-then-delete-legacy-apis",
+      "kind": "skill",
+      "name": "principle-migrate-callers-then-delete-legacy-apis",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 7300,
+      "description": "Move every caller to the new internal API and delete the old one together",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-migrate-callers-then-delete-legacy-apis",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:934f4c68d621b511c25b650baa7652ba957607ef3142914e720ac0086a39f254",
+        "files": 2,
+        "bytes": 1704,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "note": "Only for APIs nobody outside the project uses.",
+      "tokens": 160
+    },
+    {
+      "id": "pstack-principle-build-the-lever",
+      "kind": "skill",
+      "name": "principle-build-the-lever",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "pstack",
+      "installs": 7400,
+      "description": "Write a small script that does or proves the work instead of doing it by hand",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-build-the-lever",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:59923ae535ffb09d3186e3cf794ed3398817bad27b3cda6d84b1945beb74cb46",
+        "files": 2,
+        "bytes": 2194,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 280
+    },
+    {
+      "id": "pstack-principle-subtract-before-you-add",
+      "kind": "skill",
+      "name": "principle-subtract-before-you-add",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "installs": 7500,
+      "description": "Remove dead and duplicate code first, then build on the simpler base",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-subtract-before-you-add",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:f1adba48db4f04c26e6eaa73fdbf1c4d87c3a139f77322d5876ea2347370eac6",
+        "files": 2,
+        "bytes": 1976,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 230
+    },
+    {
+      "id": "pstack-principle-laziness-protocol",
+      "kind": "skill",
+      "name": "principle-laziness-protocol",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "installs": 7500,
+      "description": "The smallest change that solves the problem, with each decision in one place",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-laziness-protocol",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:0e07b86208562fc13f0f0b9209a3a2b524e6531a097c7bc88218b852bb11380d",
+        "files": 2,
+        "bytes": 1619,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 140
+    },
+    {
+      "id": "pstack-principle-minimize-reader-load",
+      "kind": "skill",
+      "name": "principle-minimize-reader-load",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "pstack",
+      "installs": 7400,
+      "description": "Fewer layers and less hidden state for the next person who reads the code",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-minimize-reader-load",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:a05d83436a41e2ca653fb073d7b81e6c1d7d4ef9efde680d6da41c2715940f1d",
+        "files": 2,
+        "bytes": 2071,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 250
+    },
+    {
+      "id": "pstack-principle-foundational-thinking",
+      "kind": "skill",
+      "name": "principle-foundational-thinking",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 7400,
+      "description": "Get the data types right before the logic",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-foundational-thinking",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:ae56217baff22a5d7cd789f11a23901ce50b730844051d2ebfb71c25dd32ea42",
+        "files": 2,
+        "bytes": 1874,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 200
+    },
+    {
+      "id": "pstack-principle-model-the-domain",
+      "kind": "skill",
+      "name": "principle-model-the-domain",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 7400,
+      "description": "Put the rules in a data structure instead of spreading them over conditions",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-model-the-domain",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:4c5ccbdfe948d454ad371c410650a6c78a5b2063e5fc914e23561116792d0a34",
+        "files": 2,
+        "bytes": 2102,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 260
+    },
+    {
+      "id": "pstack-principle-make-operations-idempotent",
+      "kind": "skill",
+      "name": "principle-make-operations-idempotent",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 7400,
+      "description": "Operations that end in the right state after a crash, a retry or a second run",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-make-operations-idempotent",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:c1fb8b8005797ec831a80e39bf02a33d6fd615f28f0f6a3a262022b6937050f2",
+        "files": 2,
+        "bytes": 2119,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 260
+    },
+    {
+      "id": "pstack-principle-separate-before-serializing-shared-state",
+      "kind": "skill",
+      "name": "principle-separate-before-serializing-shared-state",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "collection": "pstack",
+      "installs": 7500,
+      "description": "Give parallel workers their own files or keys before reaching for a lock",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-separate-before-serializing-shared-state",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:a6a7174e5e99107329b544aea67f1d7f50bc2df6de4d6c3efa703440d9523367",
+        "files": 2,
+        "bytes": 2014,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 240
+    },
+    {
+      "id": "pstack-principle-exhaust-the-design-space",
+      "kind": "skill",
+      "name": "principle-exhaust-the-design-space",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "frontend",
+      "collection": "pstack",
+      "installs": 7300,
+      "description": "Build two or three versions of a new interaction and compare before choosing",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-exhaust-the-design-space",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:98c9762f9f43c0935c7f011d67ff600a59af7f0bfff9e516bfda5a00fbce705c",
+        "files": 2,
+        "bytes": 1462,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 100
+    },
+    {
+      "id": "pstack-principle-experience-first",
+      "kind": "skill",
+      "name": "principle-experience-first",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "frontend",
+      "collection": "pstack",
+      "installs": 7300,
+      "description": "Choose what is better for the user over what is easier to build",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/principle-experience-first",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:4f622bc4c7766b1f1139f40ad4b21ad7e55647f09aecf903d5313e910af8fedf",
+        "files": 2,
+        "bytes": 2251,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 300
+    },
+    {
+      "id": "pstack-correct",
+      "kind": "skill",
+      "name": "correct",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "pstack",
+      "installs": 4600,
+      "description": "Finds mistakes agents repeat in a repo and makes each one impossible",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/correct",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:285dd409f89eb7ea70cdc513c95967699bc8794ccfc7399737f91e24e66d447a",
+        "files": 2,
+        "bytes": 3545,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "note": "It changes architecture, types, lints and tests, one commit per kind of mistake.",
+      "tokens": 620
+    },
+    {
+      "id": "pstack-sharpen",
+      "kind": "skill",
+      "name": "sharpen",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "agent-building",
+      "collection": "pstack",
+      "installs": 4100,
+      "description": "Rewrites a prompt so the task goes deeper, not wider",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/sharpen",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:da4ba41faac671c7240ba8062c64276db978187eb8d8afec8908a1217826a1ed",
+        "files": 2,
+        "bytes": 1883,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 200
+    },
+    {
+      "id": "pstack-teach",
+      "kind": "skill",
+      "name": "teach",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "pstack",
+      "installs": 6200,
+      "description": "Explains a change or subsystem in plain words, one step at a time",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/teach",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:aad0b83bb2490cf6f344359cba782782bc6bcceb38eed236e5bebcebc2eae3fb",
+        "files": 2,
+        "bytes": 6437,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual",
+        "subAgents"
+      ],
+      "requires": [
+        "pstack-how",
+        "pstack-why",
+        "pstack-unslop"
+      ],
+      "tokens": 1340
+    },
+    {
+      "id": "pstack-bro",
+      "kind": "skill",
+      "name": "bro",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "pstack",
+      "installs": 6700,
+      "description": "Says the last message again in plain words",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/bro",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:31aa21b0161a8a9c62e5248f69f7e6ba0bf2c1dd7b9a32d5bd8c30fadfba6b00",
+        "files": 2,
+        "bytes": 1334,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "tokens": 70
+    },
+    {
+      "id": "pstack-ketchup",
+      "kind": "skill",
+      "name": "ketchup",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "documents",
+      "collection": "pstack",
+      "installs": 3600,
+      "description": "Tells you what changed since your last message and what waits on you",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/ketchup",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:173d179628999d81b9ff2e174ee48a26f17dcf24af51a436e0859468adf611ba",
+        "files": 2,
+        "bytes": 7493,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "requires": [
+        "pstack-bro"
+      ],
+      "tokens": 1610
+    },
+    {
+      "id": "pstack-tdd",
+      "kind": "skill",
+      "name": "tdd",
+      "publisher": "Lauren Tan (poteto)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "pstack",
+      "installs": 6000,
+      "description": "Failing test first for a bug, and says when a test is not worth it",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "pstack/skills/tdd",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:650b6481f492f4b70380729f90fd4dcccc5312e83b75e9f0301d57621193cca2",
+        "files": 2,
+        "bytes": 4210,
+        "licenceFiles": [
+          "pstack/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "similar": "tdd",
+      "note": "Same folder name as Matt Pocock’s tdd: only one of the two can be installed at a time.",
+      "tokens": 790
+    },
+    {
       "id": "noodle-adversarial-review",
       "kind": "skill",
       "name": "adversarial-review",
@@ -3748,35 +4727,6 @@
       "tokens": 1000
     },
     {
-      "id": "google-cloud-run-basics",
-      "kind": "skill",
-      "name": "cloud-run-basics",
-      "publisher": "Google",
-      "publisherType": "official",
-      "category": "cloud",
-      "collection": "google",
-      "installs": 21200,
-      "description": "Deploys and manages Cloud Run services, jobs and worker pools with gcloud",
-      "licence": "Apache-2.0",
-      "source": {
-        "repo": "google/skills",
-        "path": "skills/cloud/cloud-run-basics",
-        "commit": "4f45609398939b38c39045e4c1d0a184b99838ac",
-        "date": "2026-12-18",
-        "checksum": "sha256:313aa010ec1a44f05937e20354ed6f4a7866d847397c21928d72b06c1b2fff5d",
-        "files": 10,
-        "bytes": 71601,
-        "licenceFiles": [
-          "LICENSE"
-        ]
-      },
-      "needs": [
-        "gcloud CLI"
-      ],
-      "note": "Tells the agent to tag its gcloud commands with the skill’s name for Google’s usage counts; say \"no attribution tags\" to turn that off. Deploying changes your Google Cloud project and can cost money.",
-      "tokens": 3550
-    },
-    {
       "id": "ac-git-commit",
       "kind": "skill",
       "name": "git-commit",
@@ -4326,6 +5276,316 @@
       },
       "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product).",
       "tokens": 570
+    },
+    {
+      "id": "google-agents-cli-adk-code",
+      "kind": "skill",
+      "name": "google-agents-cli-adk-code",
+      "publisher": "Google",
+      "publisherType": "official",
+      "category": "agent-building",
+      "installs": 653100,
+      "description": "Write and fix Google ADK agents in Python, Go, Java, Kotlin or TypeScript",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "google/agents-cli",
+        "path": "skills/google-agents-cli-adk-code",
+        "commit": "e5b94d765ea5e5e5596eb1d6cbfce1ed5d89b30d",
+        "date": "2026-12-18",
+        "checksum": "sha256:603b0155f18b90fb680c56ac66c36a87a96d77f4b7d6ba3a8855c4573d1be1a0",
+        "files": 16,
+        "bytes": 142613,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "agents-cli",
+        "uv",
+        "git",
+        "Gemini API key or Google Cloud project"
+      ],
+      "note": "You install agents-cli yourself. It sends command usage to Google unless AGENTS_CLI_TELEMETRY=0 is set.",
+      "tokens": 1530
+    },
+    {
+      "id": "cursor-thermo-nuclear-code-quality-review",
+      "kind": "skill",
+      "name": "thermo-nuclear-code-quality-review",
+      "publisher": "Cursor",
+      "publisherType": "official",
+      "category": "code-review",
+      "collection": "cursor",
+      "installs": 30000,
+      "description": "A very strict review of structure: giant files, tangled conditions, needless layers",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "thermos/skills/thermo-nuclear-code-quality-review",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:e9c0a2d2b45b929439033e019a3483c1d79cad6bc99c701e53cf0ff043513a02",
+        "files": 2,
+        "bytes": 13500,
+        "licenceFiles": [
+          "thermos/LICENSE"
+        ]
+      },
+      "flags": [
+        "manual"
+      ],
+      "similar": "code-review",
+      "tokens": 3110
+    },
+    {
+      "id": "cursor-deslop",
+      "kind": "skill",
+      "name": "deslop",
+      "publisher": "Cursor",
+      "publisherType": "official",
+      "category": "code-review",
+      "collection": "cursor",
+      "installs": 15100,
+      "description": "Takes needless comments, checks and casts out of a branch’s changes",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "cursor-team-kit/skills/deslop",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:4394239203a1b7834771cbe337920689d7453bcfbbfd26f0d3b98fc947333054",
+        "files": 2,
+        "bytes": 1782,
+        "licenceFiles": [
+          "cursor-team-kit/LICENSE"
+        ]
+      },
+      "tokens": 180
+    },
+    {
+      "id": "cursor-fix-merge-conflicts",
+      "kind": "skill",
+      "name": "fix-merge-conflicts",
+      "publisher": "Cursor",
+      "publisherType": "official",
+      "category": "code-review",
+      "collection": "cursor",
+      "installs": 3200,
+      "description": "Resolves merge conflicts with small edits, then builds and tests",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "cursor-team-kit/skills/fix-merge-conflicts",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:783bfda6b6281bbc34c5bef6591a9378aba9265e0ca98d0cea9d059cfff16942",
+        "files": 2,
+        "bytes": 2051,
+        "licenceFiles": [
+          "cursor-team-kit/LICENSE"
+        ]
+      },
+      "note": "It stages the resolved files. It is told not to push.",
+      "tokens": 250
+    },
+    {
+      "id": "cursor-verify-this",
+      "kind": "skill",
+      "name": "verify-this",
+      "publisher": "Cursor",
+      "publisherType": "official",
+      "category": "testing",
+      "collection": "cursor",
+      "installs": 2900,
+      "description": "Proves or disproves one claim by comparing before and after",
+      "licence": "MIT",
+      "source": {
+        "repo": "cursor/plugins",
+        "path": "cursor-team-kit/skills/verify-this",
+        "commit": "0e62c9820c8b4a4b755e5fd3d7942635298fdd4d",
+        "date": "2026-12-21",
+        "checksum": "sha256:2edba7bba7a96cb2b519fdf0ae8dcc432928bb0e499193046ffe3d4a830ad757",
+        "files": 2,
+        "bytes": 3868,
+        "licenceFiles": [
+          "cursor-team-kit/LICENSE"
+        ]
+      },
+      "note": "It keeps its evidence in /tmp/verify-this.",
+      "tokens": 700
+    },
+    {
+      "id": "superpowers-systematic-debugging",
+      "kind": "skill",
+      "name": "systematic-debugging",
+      "publisher": "Jesse Vincent (obra)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "superpowers",
+      "installs": 384700,
+      "description": "Finds the root cause in four phases before any fix, and stops after three misses",
+      "licence": "MIT",
+      "source": {
+        "repo": "obra/superpowers",
+        "path": "skills/systematic-debugging",
+        "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "date": "2026-12-11",
+        "checksum": "sha256:db7c2c5a9bdef42dd159973bd6f6780f10d00df510632cfdbbe5f0fd565e0512",
+        "files": 7,
+        "bytes": 30317,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "similar": "debugging",
+      "flags": [
+        "scripts"
+      ],
+      "note": "Ships one shell script that finds which test leaves files behind (needs bash and npm).",
+      "tokens": 2380
+    },
+    {
+      "id": "superpowers-verification-before-completion",
+      "kind": "skill",
+      "name": "verification-before-completion",
+      "publisher": "Jesse Vincent (obra)",
+      "publisherType": "maintainer",
+      "category": "testing",
+      "collection": "superpowers",
+      "installs": 323600,
+      "description": "No claim that work is done without running the check that proves it",
+      "licence": "MIT",
+      "source": {
+        "repo": "obra/superpowers",
+        "path": "skills/verification-before-completion",
+        "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "date": "2026-12-11",
+        "checksum": "sha256:8db9529596f575a4ff8ec6de75206cd88a222b84d4e097fe16fa9a252d9f8e1c",
+        "files": 2,
+        "bytes": 4716,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 910
+    },
+    {
+      "id": "superpowers-requesting-code-review",
+      "kind": "skill",
+      "name": "requesting-code-review",
+      "publisher": "Jesse Vincent (obra)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "superpowers",
+      "installs": 319100,
+      "description": "Has a fresh sub-agent review finished work, read-only, against its requirements",
+      "licence": "MIT",
+      "source": {
+        "repo": "obra/superpowers",
+        "path": "skills/requesting-code-review",
+        "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "date": "2026-12-11",
+        "checksum": "sha256:0aa2a0446f8b67460d80fa12495c0aeaeb58c6e110b3bb6ad77039520c9aeca8",
+        "files": 3,
+        "bytes": 10041,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "similar": "code-review",
+      "flags": [
+        "subAgents"
+      ],
+      "note": "It names two other Superpowers skills for plans; it works without them.",
+      "tokens": 630
+    },
+    {
+      "id": "superpowers-receiving-code-review",
+      "kind": "skill",
+      "name": "receiving-code-review",
+      "publisher": "Jesse Vincent (obra)",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "superpowers",
+      "installs": 275800,
+      "description": "Checks review comments against the code before acting on them, one at a time",
+      "licence": "MIT",
+      "source": {
+        "repo": "obra/superpowers",
+        "path": "skills/receiving-code-review",
+        "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "date": "2026-12-11",
+        "checksum": "sha256:a69d215ef31afcdba03a188400a61713f566be8b3760edb09bfcb0e8c6a64d6c",
+        "files": 2,
+        "bytes": 7273,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1550
+    },
+    {
+      "id": "superpowers-dispatching-parallel-agents",
+      "kind": "skill",
+      "name": "dispatching-parallel-agents",
+      "publisher": "Jesse Vincent (obra)",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "collection": "superpowers",
+      "installs": 270700,
+      "description": "Splits independent problems over several agents and checks their work together",
+      "licence": "MIT",
+      "source": {
+        "repo": "obra/superpowers",
+        "path": "skills/dispatching-parallel-agents",
+        "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "date": "2026-12-11",
+        "checksum": "sha256:9324c3e001a45b0d5d3cc32020d82d27c2fc9b9e396a67903f58eb10f848374c",
+        "files": 2,
+        "bytes": 7148,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "flags": [
+        "subAgents"
+      ],
+      "note": "Several agents at once use more tokens.",
+      "tokens": 1520
+    },
+    {
+      "id": "vercel-agent-browser",
+      "kind": "skill",
+      "name": "core",
+      "publisher": "Vercel",
+      "publisherType": "official",
+      "category": "testing",
+      "installs": 2200000,
+      "similar": "browser-devtools",
+      "description": "agent-browser: opens, clicks, fills and checks web pages in a real browser",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "vercel-labs/agent-browser",
+        "path": "skill-data/core",
+        "commit": "4afc37cda839e2b6c6811c8967cfea98e8193492",
+        "date": "2026-12-21",
+        "checksum": "sha256:aa4035b6405d650b6df8880abbdd0ccc820f3f8813bf24888e57df43f23accb5",
+        "files": 15,
+        "bytes": 210856,
+        "licenceFiles": [
+          "LICENSE"
+        ],
+        "findings": 3
+      },
+      "needs": [
+        "agent-browser CLI",
+        "Chrome, Chromium or Firefox"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "You install the CLI yourself: npm i -g agent-browser, then agent-browser install. It can act on sites you are signed in to, so watch what it submits. The folder is named core, as the CLI names this guide.",
+      "tokens": 5200
     },
     {
       "id": "mcp-context7",

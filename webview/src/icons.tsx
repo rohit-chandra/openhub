@@ -66,6 +66,14 @@ export const IconShield = svg(<path d="M8 1.8 13 3.6v4c0 3.1-2.1 5.4-5 6.6-2.9-1
 /** A five-point star: recommended, most used. */
 export const IconStar = svg(<path d="m8 2.2 1.75 3.6 3.95.55-2.86 2.77.68 3.93L8 11.2l-3.52 1.85.68-3.93L2.3 6.35l3.95-.55L8 2.2Z" />);
 export const IconZap = svg(<path d="M9 1.8 3.5 9H8l-1 5.2L12.5 7H8l1-5.2Z" />);
+/** Two sliders: how the next message goes out. */
+export const IconSliders = svg(
+  <>
+    <path d="M2 5h6M12 5h2M2 11h2M8 11h6" />
+    <circle cx="10" cy="5" r="1.8" />
+    <circle cx="6" cy="11" r="1.8" />
+  </>,
+);
 export const IconUser = svg(
   <>
     <circle cx="8" cy="5.5" r="2.5" />

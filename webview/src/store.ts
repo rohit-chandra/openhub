@@ -1,5 +1,6 @@
 import type { HostToWebview, ViewState, WebviewToHost } from '../../src/shared/protocol';
-import { applyMessageEvent } from '../../src/shared/reducer';
+import { applyPatch } from '../../src/shared/patch';
+import { applyMessageEvent, joinDeltas } from '../../src/shared/reducer';
 import { NO_WORKFLOW } from '../../src/shared/workflow';
 import { GUARD_DEFAULT } from '../../src/shared/guard';
 import type { ChatMessage } from '../../src/shared/types';
@@ -7,6 +8,8 @@ import { NO_SECRETS } from '../../src/shared/vault';
 import { NO_DICTATION } from '../../src/shared/voice';
 import { GIT_ATTRIBUTION_DEFAULT } from '../../src/shared/gitAttribution';
 import { NO_AGENT_SETUP } from '../../src/shared/agentSetup';
+import { noteEnter } from './replyClock';
+import { NO_REPLY_TOOLS } from '../../src/shared/replyTools';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHost): void;
@@ -16,7 +19,10 @@ interface VsCodeApi {
 declare function acquireVsCodeApi(): VsCodeApi;
 
 export const vscode: VsCodeApi = acquireVsCodeApi();
-export const send = (message: WebviewToHost): void => vscode.postMessage(message);
+export const send = (message: WebviewToHost): void => {
+  if (message.type === 'send') noteEnter();
+  vscode.postMessage(message);
+};
 
 const EMPTY: ViewState = {
   engine: 'opencode',
@@ -53,6 +59,7 @@ const EMPTY: ViewState = {
   companionCue: undefined,
   zoom: 1,
   htmlPreview: true,
+  liveVisuals: true,
   providerColors: true,
   activeFile: undefined,
   trusted: true,
@@ -80,12 +87,16 @@ const EMPTY: ViewState = {
   sessionMarks: {},
   fileLinks: 'side',
   changesCardOpen: false,
+  replyTimings: [],
   secrets: NO_SECRETS,
   guard: GUARD_DEFAULT,
   dictation: NO_DICTATION,
   newFeatures: [],
   git: GIT_ATTRIBUTION_DEFAULT,
   agentSetup: NO_AGENT_SETUP,
+  replyTools: NO_REPLY_TOOLS,
+  workspaceChanges: undefined,
+  menuUse: {},
 };
 
 /** A side question as the sheet shows it. */
@@ -179,7 +190,7 @@ class Store {
         // The host sends cleared fields as null (JSON drops undefined): clear them here.
         const patch: Record<string, unknown> = { ...msg.patch };
         for (const k of Object.keys(patch)) if (patch[k] === null) patch[k] = undefined;
-        this.state = { ...this.state, ...(patch as Partial<ViewState>) };
+        this.state = applyPatch(this.state, patch as Partial<ViewState>);
         if ('messages' in patch) this.streamed = false;
         // Signs of life of the open session; other patches (another session's badge, a setting) are not.
         if ('messages' in patch || 'activity' in patch || 'background' in patch || 'sessionId' in patch || 'permissions' in patch || 'questions' in patch) this.lastEvent = Date.now();
@@ -190,7 +201,7 @@ class Store {
         if (!this.state.sessionId) return;
         this.lastEvent = Date.now();
         let messages = this.state.messages;
-        for (const event of msg.type === 'event' ? [msg.event] : msg.events) {
+        for (const event of msg.type === 'event' ? [msg.event] : joinDeltas(msg.events)) {
           if (event.type === 'part.delta' || event.type === 'part.updated') this.lastDelta = Date.now();
           messages = applyMessageEvent(messages, event, this.state.sessionId);
         }
@@ -278,5 +289,8 @@ class Store {
 }
 
 export const store = new Store();
-window.addEventListener('message', (e: MessageEvent<HostToWebview>) => store.receive(e.data));
+window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
+  // A live visual runs in a frame without an origin of its own ("null"): whatever it posts is not the host speaking.
+  if (e.origin !== 'null') store.receive(e.data);
+});
 for (const type of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, () => (store.lastInteraction = Date.now()), { passive: true });

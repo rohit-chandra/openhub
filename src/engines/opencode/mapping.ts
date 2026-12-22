@@ -1,3 +1,4 @@
+import { toolImages } from '../../core/toolImages';
 import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { clipOutput } from '../../shared/steps';
 import { toEffortLevels } from '../../shared/effort';
@@ -44,7 +45,7 @@ export interface OcPart {
   ignored?: boolean;
   tool?: string;
   callID?: string;
-  state?: { status?: string; title?: string; input?: unknown; output?: string; error?: string; metadata?: Record<string, unknown>; time?: { start?: number; end?: number } };
+  state?: { status?: string; title?: string; input?: unknown; output?: string; error?: string; metadata?: Record<string, unknown>; time?: { start?: number; end?: number }; attachments?: { mime?: string; url?: string }[] };
   mime?: string;
   filename?: string;
   url?: string;
@@ -98,6 +99,8 @@ export function mapPart(p: OcPart): Part | undefined {
       const st = p.state ?? {};
       const status = st.status === 'completed' ? 'completed' : st.status === 'error' ? 'error' : st.status === 'running' ? 'running' : 'pending';
       const part: ToolPart = { id: p.id, type: 'tool', tool: p.tool ?? 'tool', callId: p.callID ?? p.id, status, title: st.title, input: st.input, output: typeof st.output === 'string' ? clip(st.output) : undefined, error: st.error, startedAt: st.time?.start, endedAt: st.time?.end };
+      const images = status === 'completed' ? toolImages.fromContent(st.attachments) : undefined;
+      if (images) part.images = images;
       if (p.tool === 'task') part.sub = taskAgent(st.input, st.metadata, status);
       return part;
     }

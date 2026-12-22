@@ -87,7 +87,41 @@ const targets = [
     assetNames: 'katex-fonts/[name]',
     plugins: [woff2Only()],
   },
+  {
+    // Live visuals: the parser, the guard and the sealed frame. Loaded only when a reply has one.
+    ...common,
+    entryPoints: ['webview/src/visual/index.ts'],
+    outfile: 'dist/visual.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+  },
+  {
+    // three.js as text, for the frame of a live visual that draws in 3D. Loaded only for those.
+    ...common,
+    sourcemap: false,
+    entryPoints: ['webview/src/visual/threeSource.ts'],
+    outfile: 'dist/visualThree.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+    plugins: [bundledText()],
+  },
 ];
+
+/** `import text from 'bundled-text:./entry'`: that entry, bundled and minified, as a string that can stand in an inline script. */
+function bundledText() {
+  return {
+    name: 'bundled-text',
+    setup(b) {
+      b.onResolve({ filter: /^bundled-text:/ }, (args) => ({ path: path.resolve(args.resolveDir, `${args.path.slice('bundled-text:'.length)}.ts`), namespace: 'bundled-text' }));
+      b.onLoad({ filter: /.*/, namespace: 'bundled-text' }, async (args) => {
+        const { outputFiles, metafile } = await build({ entryPoints: [args.path], bundle: true, minify: true, write: false, metafile: true, platform: 'browser', format: 'iife', target: 'es2022', legalComments: 'none', charset: 'ascii' });
+        return { contents: outputFiles[0].text.replace(/<(?=\/script|!--)/gi, '\\x3C'), loader: 'text', watchFiles: Object.keys(metafile.inputs).map((f) => path.resolve(f)) };
+      });
+    },
+  };
+}
 
 /**
  * KaTeX's stylesheet lists every font three times (woff2, woff, ttf). Every browser the editor
@@ -112,7 +146,7 @@ if (watch) {
 } else {
   const results = await Promise.all(targets.map((t) => build(t)));
   writeNotices(results);
-  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js', 'dist/katex.js', 'dist/katex.css']) {
+  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js', 'dist/katex.js', 'dist/katex.css', 'dist/visual.js', 'dist/visualThree.js']) {
     console.log(`${f}  ${(statSync(f).size / 1024).toFixed(0)} kB`);
   }
   const fonts = existsSync('dist/katex-fonts') ? readdirSync('dist/katex-fonts') : [];

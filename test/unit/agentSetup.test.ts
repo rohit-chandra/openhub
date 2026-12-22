@@ -83,7 +83,7 @@ describe('the shipped catalog', () => {
 
   it('pins every copied skill: licence, repository, folder, commit, checksum, a description of at most 90 characters', () => {
     const skills = CATALOG.entries.filter((e) => e.kind === 'skill');
-    expect(skills.length).toBe(155);
+    expect(skills.length).toBe(200);
     expect(CATALOG.entries.filter((e) => e.kind === 'mcp')).toHaveLength(13);
     for (const e of CATALOG.entries) {
       expect(e.licence, e.id).toBeTruthy();
@@ -98,10 +98,12 @@ describe('the shipped catalog', () => {
   it('leaves out what the research excluded', () => {
     const text = JSON.stringify(CATALOG);
     // Since agent setup v2, Addy Osmani's security-and-hardening is in, and Headroom is listed as a tool with what its tests found.
-    for (const gone of ['semgrep/skills', 'snyk', 'token-optimizer', 'doc-coauthoring', 'webapp-testing', 'MicrosoftDocs', 'rtk-ai', 'openai/plugins', 'notion-mcp-server"', 'servers-archived"']) expect(text, gone).not.toContain(gone);
+    for (const gone of ['semgrep/skills', 'snyk', 'token-optimizer', 'doc-coauthoring', 'MicrosoftDocs', 'rtk-ai', 'openai/plugins', 'notion-mcp-server"', 'servers-archived"']) expect(text, gone).not.toContain(gone);
     // Read and left out in the v2 review: firebase-basics tells the agent to install more skills and an MCP server that no pin covers;
     // create-readme has it fetch four files from other people's repositories; no-comments needs a sub-agent only the Cursor plugin ships.
-    for (const gone of ['firebase-basics', 'skills/create-readme', 'pstack/skills/no-comments', 'pstack/skills/setup-pstack', 'pstack/skills/make-bot-ui']) expect(text, gone).not.toContain(gone);
+    for (const gone of ['firebase-basics', 'skills/create-readme', 'pstack/skills/no-comments', 'pstack/skills/setup-pstack', 'pstack/skills/make-bot-ui',
+      // Read and left out on 21 Dec 2026 (docs/MAINTAINING.md says why for each).
+      'skills/claude-api', '.curated/yeet', '.curated/screenshot', '.curated/playwright', '.curated/linear', '.curated/figma', '.curated/openai-docs', 'finding-google-skills', 'bigquery-optimization', 'google-agents-cli-eval', 'developing-genkit-js', 'sign-in-with-google-web', 'web-artifacts-builder']) expect(text, gone).not.toContain(gone);
   });
 
   it('puts every entry in one listed category, and a collection only when COLLECTIONS has it', () => {
@@ -133,7 +135,7 @@ describe('the shipped catalog', () => {
     const byName = new Map<string, CatalogEntry[]>();
     for (const e of CATALOG.entries.filter((x) => x.kind === 'skill')) byName.set(e.name, [...(byName.get(e.name) ?? []), e]);
     const shared = [...byName.values()].filter((l) => l.length > 1);
-    expect(shared.map((l) => l.map((e) => e.id))).toEqual([['pstack-unslop', 'noodle-unslop']]);
+    expect(shared.map((l) => l.map((e) => e.id))).toEqual([['mp-tdd', 'pstack-tdd'], ['pstack-unslop', 'noodle-unslop']]);
     for (const l of shared) expect(new Set(l.map((e) => e.similar)).size).toBe(1);
   });
 
@@ -167,8 +169,9 @@ describe('the shipped catalog', () => {
       diagrams: ['archify-pr', 'mermaid-diagrams'],
       anthropic: ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf'],
       openai: ['openai-gh-fix-ci', 'openai-gh-address-comments', 'openai-jupyter-notebook'],
-      // google-firebase-basics was read and left out (see the test above and docs/MAINTAINING.md).
-      google: ['google-bigquery-basics', 'google-cloud-run-basics'],
+      // Of Google's skills only the one for ADK agents is listed (docs/MAINTAINING.md).
+      google: ['google-agents-cli-adk-code'],
+      superpowers: ['superpowers-systematic-debugging', 'superpowers-verification-before-completion'],
       mattPocock: ['mp-tdd', 'mp-to-spec', 'mp-to-tickets', 'mp-handoff', 'mp-pr'],
       pstackAndNoodle: ['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect', 'noodle-adversarial-review', 'noodle-unslop'],
       databricks: ['databricks-core', 'databricks-data-discovery', 'databricks-dbsql', 'databricks-jobs', 'databricks-mlflow-evaluation', 'mcp-databricks'],
@@ -258,7 +261,7 @@ describe('the shipped catalog', () => {
 
   it('marks the skills that post or push, and the ones with scripts', () => {
     const outward = CATALOG.entries.filter((e) => e.flags?.includes('outward')).map((e) => e.id).sort();
-    expect(outward).toEqual(['ac-github-issues', 'archify-pr', 'mp-to-spec', 'mp-to-tickets', 'pstack-poteto-mode', 'sentry-iterate-pr']);
+    expect(outward).toEqual(['ac-github-issues', 'archify-pr', 'mp-to-spec', 'mp-to-tickets', 'pstack-maintain-verification-skill', 'pstack-poteto-mode', 'sentry-iterate-pr']);
     expect(pills(catalogEntry('sentry-skill-scanner')!).map((p) => p.label)).toContain('Has scripts');
   });
 
@@ -338,12 +341,11 @@ describe('the sheet: essentials, packs, filters, similar skills, collections, th
 
   it('keeps the essentials and the packs to what the contract lists, each skill in one pack at most', () => {
     expect(ESSENTIALS).toEqual(['ponytail', 'karpathy-guidelines', 'mp-grill-me', 'gitguardian-scan-secrets', 'sentry-security-review', 'addy-security-and-hardening', 'mp-code-review', 'mp-diagnosing-bugs', 'archify', 'asd-ste100']);
-    expect(PACKS.map((p) => p.label)).toEqual(['More token optimization', 'Security review', 'Architecture diagrams', 'Anthropic Skills', 'OpenAI Skills', 'Google Skills', 'Matt Pocock Skills', 'pstack and Noodle', 'Databricks']);
+    expect(PACKS.map((p) => p.label)).toEqual(['More token optimization', 'Security review', 'Architecture diagrams', 'Anthropic Skills', 'OpenAI Skills', 'Matt Pocock Skills', 'pstack and Noodle', 'Superpowers', 'Databricks']);
     const all = PACKS.flatMap((p) => p.picks);
     expect(new Set(all).size, 'no skill in two packs').toBe(all.length);
     expect(all.filter((id) => ESSENTIALS.includes(id)), 'no essential in a pack').toEqual([]);
-    expect(PACKS.find((p) => p.id === 'pstack-noodle')!.picks).toEqual(['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect', 'noodle-adversarial-review']);
-    expect(PACKS.find((p) => p.id === 'google')!.picks).toEqual(['google-bigquery-basics', 'google-cloud-run-basics']);
+    expect(PACKS.find((p) => p.id === 'pstack-noodle')!.picks).toEqual(['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect', 'pstack-principle-fix-root-causes', 'pstack-create-verification-skill', 'noodle-adversarial-review']);
     // Every pack has something in the shipped catalog, or it is one whose skills are still to come.
     const missing = PACKS.filter((p) => !entriesOf(p.picks, CATALOG.entries).length).map((p) => p.id);
     for (const id of missing) expect(['pstack-noodle'], id).toContain(id);
@@ -465,8 +467,8 @@ describe('the sheet: essentials, packs, filters, similar skills, collections, th
     expect(warnPill(entry('x', { flags: ['heavy', 'outward', 'scripts'] }))?.label).toBe('Posts or pushes');
     expect(warnPill(entry('x', { flags: ['heavy', 'manual'] }))?.label).toBe('Heavy');
     expect(warnPill(list[0])).toBeUndefined();
-    expect(isNewEntry({ id: 'x', collection: 'pstack' })).toBe(true);
-    expect(isNewEntry({ id: 'asd-ste100' })).toBe(true);
+    expect(isNewEntry({ id: 'x', collection: 'cursor' })).toBe(true);
+    expect(isNewEntry({ id: 'pstack-tdd' })).toBe(true);
     expect(isNewEntry({ id: 'mp-tdd', collection: 'matt-pocock' })).toBe(false);
   });
 

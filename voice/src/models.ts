@@ -200,6 +200,24 @@ export const LEVEL_SETTINGS: Record<Level, { threads: (cpus: number) => number; 
 };
 
 /**
+ * How long X-ASR stays loaded: about 350 MB, a third of a Nemotron, so keeping it costs little and
+ * saves a load. Eco gives the memory back as soon as before.
+ */
+const XASR_IDLE_MS: Record<Level, number> = { eco: LEVEL_SETTINGS.eco.idleMs, balanced: 5 * 60_000, performance: 10 * 60_000 };
+
+/**
+ * How long the engine process stays after a recording with `model`; undefined (the default) for
+ * OpenHub versions without levels. `two`: a Nemotron is loaded beside it, after a switch.
+ */
+export function idleAfter(level: Level | undefined, model: ModelId | undefined, two = false): number | undefined {
+  if (!level) return undefined;
+  return model === 'xasr-zh-en' && !two ? XASR_IDLE_MS[level] : LEVEL_SETTINGS[level].idleMs;
+}
+
+/** A model loaded ahead (the pointer rested on the microphone button) and not used is unloaded after this long. */
+export const WARM_IDLE_MS = 20_000;
+
+/**
  * onnxruntime threads: never more than 2. Measured with Nemotron on a four-core laptop
  * (i7-7700HQ): 2 threads needed 0.43 s per second of speech and 4 threads 0.44 s, for about half
  * as much processor time again; 1 thread needed 0.59 s, too close to falling behind when the

@@ -1,3 +1,4 @@
+import { toolImages } from '../../core/toolImages';
 import { clipOutput } from '../../shared/steps';
 import { totalTokens } from '../../shared/types';
 import type { AuthField, AuthMethod, ChatMessage, McpServerInfo, McpStatus, ModelRef, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
@@ -123,6 +124,8 @@ export function mapV2Tool(messageId: string, tool: { id: string; name: string; s
     startedAt: tool.time?.ran ?? tool.time?.created,
     endedAt: tool.time?.completed,
   };
+  const images = status === 'completed' ? toolImages.fromContent(st.content) : undefined;
+  if (images) part.images = images;
   if (tool.name === 'subagent' && st.status !== 'streaming') {
     part.sub = subagentRun(st, status);
     // The call answers at once with a note for the model ("working in the background, do not poll").

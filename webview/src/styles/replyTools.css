@@ -1,0 +1,205 @@
+/* How far to go, what is sent before the first message, second opinions, the backup model. */
+
+/* -- how far to go */
+.run-choices {
+  padding: 0 12px 6px;
+}
+.run-label {
+  margin: 6px 0 3px;
+  color: var(--oh-muted);
+  font-size: 0.9em;
+}
+.run-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+}
+.run-seg > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 4px;
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+.run-seg > button:hover:not(.on) {
+  background: var(--oh-hover);
+}
+.run-seg > button.on {
+  background: var(--vscode-list-activeSelectionBackground, var(--oh-hover));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+.run-added {
+  margin: 9px 0 7px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  line-height: 1.4;
+}
+.run-keep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* -- cards in the chat */
+.tool-card {
+  margin: 8px 0;
+  padding: 9px 11px 10px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oh-muted) 6%, transparent);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tool-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tool-head > strong,
+.tool-head > .spacer {
+  flex: 1;
+  min-width: 0;
+}
+.tool-sub {
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  line-height: 1.4;
+}
+.tool-sub.warn {
+  color: var(--oh-warn);
+}
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 8px 0 4px;
+}
+.tool-actions .btn {
+  text-align: left;
+  white-space: normal;
+}
+
+/* -- second opinion */
+.opinion-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 8px;
+}
+.opinion-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.opinion-list > li + li {
+  border-top: 1px solid var(--oh-border);
+}
+.opinion-list label {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  cursor: pointer;
+}
+.opinion-list label > span {
+  min-width: 0;
+}
+.opinion-list .tool-sub {
+  display: block;
+}
+.opinion-place {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.opinion-list input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--oh-accent);
+}
+.opinion-text {
+  margin-top: 6px;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+/* -- what is sent before the first message */
+.ps-total {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 10px;
+}
+.ps-number {
+  font-size: 2.2em;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.ps-sub {
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  line-height: 1.4;
+}
+.ps-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ps-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 0;
+}
+.ps-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ps-name {
+  text-align: left;
+}
+.ps-line.off .ps-name {
+  color: var(--oh-muted);
+  text-decoration: line-through;
+}
+.ps-meter {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--oh-muted) 18%, transparent);
+  overflow: hidden;
+}
+.ps-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--oh-accent);
+  transition: width 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ps-meter > i {
+    transition: none;
+  }
+}
+.ps-measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.ps-apply {
+  margin-top: 6px;
+}

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { foldedMatches, noteMatches } from '../../../src/shared/find';
 import { IconChevron, IconClose } from '../icons';
+import { drawOlder, leaveEnd } from '../olderMessages';
 import { store } from '../store';
 
 /** One place the search can go to: a match drawn on the page, or the matches inside a closed step. */
@@ -57,6 +58,11 @@ function collect(root: HTMLElement, query: string): Hit[] {
       // Placed after the step's own line, which is on the page and may hold matches of its own.
       if (count) placed.push({ anchor: lastNode(step), hit: { step, count } });
     }
+    // An open search that shows its results as links: its whole input and output are one click further.
+    for (const step of root.querySelectorAll<HTMLElement>('.step[data-part].open')) {
+      const count = rawToggle(step) && folded.get(step.dataset.part ?? '');
+      if (count) placed.push({ anchor: lastNode(step), hit: { step, count } });
+    }
     // A folded group of steps is one stop too: opening it puts its steps on the page, and the search goes on into them.
     for (const group of root.querySelectorAll<HTMLElement>('.step-group[data-parts]:not(.open):not(.work-line)')) {
       let count = 0;
@@ -67,6 +73,9 @@ function collect(root: HTMLElement, query: string): Hit[] {
   placed.sort((a, b) => (a.anchor === b.anchor ? 0 : a.anchor.compareDocumentPosition(b.anchor) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   return placed.map((p) => p.hit);
 }
+
+/** The closed "Raw" of a step that shows links, when it has one. */
+const rawToggle = (step: HTMLElement): HTMLButtonElement | null => step.querySelector<HTMLButtonElement>(':scope > .step-main > .step-body > .found .found-raw[aria-expanded="false"]');
 
 function lastNode(el: Node): Node {
   let node = el;
@@ -83,9 +92,19 @@ export function FindBar() {
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const [hits, setHits] = useState<Hit[]>([]);
+  /** The older part of a long conversation is still being put on the page; the search needs all of it. */
+  const [reading, setReading] = useState(false);
+  /** Counts the times Ctrl+F was pressed. */
+  const [opened, setOpened] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const list = (): HTMLElement | null => bar.current?.parentElement?.querySelector('.messages-list') ?? null;
+
+  // With the drawing that opens the bar, not a frame later: the first letters typed would be selected and typed over.
+  useLayoutEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, [opened]);
 
   // Open with Ctrl+F / Cmd+F; the text selected in the chat becomes the query.
   useEffect(() => {
@@ -96,7 +115,7 @@ export function FindBar() {
         const picked = window.getSelection()?.toString().trim();
         if (picked && picked.length <= 80 && !picked.includes('\n')) setQuery(picked);
         setOpen(true);
-        requestAnimationFrame(() => (input.current?.focus(), input.current?.select()));
+        setOpened((n) => n + 1);
       }
     };
     document.addEventListener('keydown', key, true);
@@ -109,12 +128,17 @@ export function FindBar() {
     if (!open || !root) {
       clearMarks();
       setHits([]);
+      setReading(false);
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = () => {
       timer = undefined;
-      setHits(collect(root, query));
+      // A group at a time, so typing the search goes on meanwhile.
+      const more = drawOlder();
+      setReading(more);
+      if (more) timer = setTimeout(run, 0);
+      else setHits(collect(root, query));
     };
     run();
     const observer = new MutationObserver(() => {
@@ -145,17 +169,19 @@ export function FindBar() {
     }
     for (const el of document.querySelectorAll('.step.find-inside')) el.classList.remove('find-inside');
     if (!current) return;
+    const scroller = list()?.parentElement;
+    const from = scroller?.scrollTop;
     if (current.step) {
       current.step.classList.add('find-inside');
       current.step.scrollIntoView({ block: 'center' });
     } else {
       const rect = current.range.getBoundingClientRect();
-      const scroller = list()?.parentElement;
       if (scroller) {
         const box = scroller.getBoundingClientRect();
         if (rect.top < box.top + 40 || rect.bottom > box.bottom - 40) scroller.scrollTop += rect.top - box.top - box.height / 2;
       }
     }
+    if (scroller?.scrollTop !== from) leaveEnd();
   }, [hits, index]);
 
   useEffect(() => clearMarks, []);
@@ -165,7 +191,12 @@ export function FindBar() {
     const current = hits[index];
     // Arriving at a closed step opens it; its matches are then on the page and the search goes on from its first.
     if (step > 0 && current?.step) {
-      current.step.querySelector<HTMLButtonElement>('.step-head')?.click();
+      const step = current.step;
+      const raw = rawToggle(step);
+      if (raw) return raw.click();
+      step.querySelector<HTMLButtonElement>('.step-head')?.click();
+      // The match may be in the text behind its links.
+      requestAnimationFrame(() => rawToggle(step)?.click());
       return;
     }
     setAt((index + step + hits.length) % hits.length);
@@ -200,7 +231,7 @@ export function FindBar() {
         }}
       />
       <span class="find-count" aria-live="polite">
-        {!query ? '' : total === 0 ? 'No matches' : `${before + 1} of ${total}`}
+        {!query ? '' : reading ? 'Searching…' : total === 0 ? 'No matches' : `${before + 1} of ${total}`}
       </span>
       {current?.step && (
         <button type="button" class="find-open" title="This match is inside a closed step. Enter opens it." onClick={() => go(1)}>

@@ -8,6 +8,8 @@ export interface ProviderConfig {
   models?: string[];
   headers?: Record<string, string>;
   pricing?: Record<string, { input: number; output: number; cacheRead?: number; cacheWrite?: number }>;
+  /** Mark the conversation for Anthropic's prompt cache. Default: only at Anthropic's own address; a gateway in front of it can be switched on. */
+  promptCaching?: boolean;
 }
 
 export interface ProviderPreset extends ProviderConfig {

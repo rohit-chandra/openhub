@@ -1,0 +1,44 @@
+/* An opened search, read or fetch: links to what it found. */
+.found {
+  padding: 1px 0 3px;
+}
+.found-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.found-list > li {
+  margin: 3px 0;
+}
+.found-list > li,
+.found-one {
+  color: var(--oh-muted);
+  overflow-wrap: anywhere;
+}
+.found-link {
+  display: inline;
+  color: var(--vscode-textLink-foreground);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.app.branded .found-link {
+  color: var(--oh-accent);
+}
+.found-link:hover {
+  text-decoration: underline;
+}
+.found-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 6px;
+  color: var(--oh-muted);
+  font-size: 0.9em;
+}
+.found-foot > button {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.found-foot > button:hover {
+  color: var(--vscode-foreground);
+}

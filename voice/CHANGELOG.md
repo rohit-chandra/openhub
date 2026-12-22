@@ -2,6 +2,23 @@
 
 OpenHub Voice versions are released on their own, as `voice-vX.Y.Z`. OpenHub's own changes are in the [main changelog](https://github.com/rohit-chandra/openhub/blob/main/CHANGELOG.md).
 
+## v0.2.1 - 2026-12-22
+
+### Added
+- **The speech model can load before you click.** With an OpenHub version that supports it, resting the pointer on the microphone button loads the model, so the first words appear sooner. That never opens the microphone, and a model that is then not used is unloaded after 20 seconds. New command `openhubVoice.warm`; `status().warm` says it is there.
+- **OpenHub can say when the model is still loading**: a new `model` event (`loading`, then `ready`) while the microphone already records.
+
+### Changed
+- **X-ASR stays loaded longer**: 5 minutes after a recording in Balanced (was 1) and 10 in Performance (was 3), because it needs about a third of Nemotron's memory. Nemotron's times and Eco's 30 seconds are unchanged.
+- What you say while the model loads is kept in a buffer with a limit of 2 minutes. If the model is still not there by then, the recording stops and says so.
+- The 60 seconds without words after which a recording stops now count from when the model is loaded.
+
+### Fixed
+- Stopping while the model was still loading could lose the words when loading took more than 15 seconds. The recording now waits up to a minute for the model, and says so if it never loads.
+- Stopping twice in a row could end the recording before its last words arrived.
+- Stopping right after starting, before the microphone was open, could leave the microphone open until the next recording. It is now closed, or never opened.
+- Changing Processor use between recordings could keep two copies of the same model in memory.
+
 ## v0.2.0 - 2026-12-19
 
 ### Added

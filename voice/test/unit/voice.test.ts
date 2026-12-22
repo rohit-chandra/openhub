@@ -17,7 +17,8 @@ class FakeEngine implements EngineLike {
   private x: ((d: string) => void)[] = [];
   /** How the "child" answers each message. */
   reply: (m: ToChild) => FromChild[] = (m) => {
-    if (m.t === 'start') return [{ t: 'started', rid: m.rid, source: 'fake', sampleRate: 48000 }];
+    if (m.t === 'start') return [{ t: 'loaded', rid: m.rid, model: m.model?.id ?? 'vad', ms: 1 }, { t: 'started', rid: m.rid, source: 'fake', sampleRate: 48000 }];
+    if (m.t === 'warm') return [{ t: 'warmed', rid: m.rid, model: m.model.id, ms: 1 }];
     if (m.t === 'stop') return [{ t: 'flushed', rid: m.rid, cancelled: m.cancel, segments: 0 }];
     if (m.t === 'probe') return [{ t: 'probeResult', mic: 'ok', source: 'fake' }];
     if (m.t === 'test') return [{ t: 'testResult', ok: true, mic: 'ok', peakLevel: 0.42 }];
@@ -55,7 +56,7 @@ class FakeEngine implements EngineLike {
   }
 }
 
-function setup(installed: ModelId[], opts: { vad?: boolean; openhub?: boolean; limits?: { silenceMs?: number; totalMs?: number }; transcribe?: (wav: Buffer) => Promise<string> } = {}) {
+function setup(installed: ModelId[], opts: { loadAfterStopMs?: number; flushMs?: number; vad?: boolean; openhub?: boolean; limits?: { silenceMs?: number; totalMs?: number }; transcribe?: (wav: Buffer) => Promise<string> } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'ohv-voice-'));
   for (const id of installed) {
     mkdirSync(path.join(root, 'models', id), { recursive: true });
@@ -78,6 +79,8 @@ function setup(installed: ModelId[], opts: { vad?: boolean; openhub?: boolean; l
     hasOpenHub: async () => opts.openhub !== false,
     emit: (e) => events.push(e),
     limits: opts.limits,
+    loadAfterStopMs: opts.loadAfterStopMs,
+    flushMs: opts.flushMs,
     transcribe: opts.transcribe ? (_c, wav) => (opts.transcribe as (w: Buffer) => Promise<string>)(wav) : undefined,
   });
   const rid = () => (engine.sent.filter((m) => m.t === 'start').at(-1) as { rid: number }).rid;
@@ -414,5 +417,194 @@ describe('levels', () => {
     const models = (await voice.status()).models;
     expect(models.find((m) => m.id === 'nemotron-en')).toMatchObject({ installed: true, legacy: true });
     expect(models.filter((m) => m.legacy).length).toBe(1);
+  });
+});
+
+describe('loading the model ahead, and recording while it loads', () => {
+  const local = { source: 'local', model: 'nemotron-multi', level: 'balanced', language: 'en' };
+  const kinds = (engine: { sent: ToChild[] }) => engine.sent.map((m) => m.t);
+  /** An engine whose model takes until `load()` to be there; stopping waits for it, like the real one. */
+  const slow = (engine: FakeEngine) => {
+    const waiting: (() => void)[] = [];
+    let loaded = false;
+    engine.reply = (m) => {
+      if (m.t === 'warm') {
+        if (loaded) return [{ t: 'warmed', rid: m.rid, model: m.model.id, ms: 0 }];
+        waiting.push(() => engine.emit({ t: 'warmed', rid: m.rid, model: m.model.id, ms: 4000 }));
+      }
+      if (m.t === 'start') {
+        if (!loaded) waiting.push(() => engine.emit({ t: 'loaded', rid: m.rid, model: 'nemotron-multi', ms: 4000 }));
+        return [...(loaded ? [{ t: 'loaded', rid: m.rid, model: 'nemotron-multi', ms: 0 } as const] : []), { t: 'started', rid: m.rid, source: 'fake', sampleRate: 48000 }];
+      }
+      if (m.t === 'stop') {
+        const done = () => engine.emit({ t: 'flushed', rid: m.rid, cancelled: m.cancel, segments: 0 });
+        if (loaded || m.cancel) return [{ t: 'flushed', rid: m.rid, cancelled: m.cancel, segments: 0 }];
+        waiting.push(() => (engine.emit({ t: 'final', rid: m.rid, text: 'Every word.' }), done()));
+      }
+      return [];
+    };
+    return () => {
+      loaded = true;
+      for (const w of waiting.splice(0)) w();
+    };
+  };
+
+  it('says it can, loads only the model (never the microphone), and lets it go after 20 s unused', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi']);
+    expect((await voice.status()).warm).toBe(true);
+    engine.sent = [];
+    expect(await voice.warm(local)).toEqual({ ok: true, state: 'ready' });
+    expect(kinds(engine)).toEqual(['warm']);
+    expect(engine.idles.at(-1)).toBe(20_000);
+    expect(events).toEqual([]);
+    expect(voice.active).toBeUndefined();
+  });
+
+  it('the recording after it uses the same process and model, and is not announced as loading', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi']);
+    await voice.warm({ ...local, useHotwords: true, hotwords: ['OpenHub'] });
+    await voice.start({ ...local, sessionId: 's', useHotwords: true, hotwords: ['OpenHub'] });
+    const warm = engine.sent.find((m) => m.t === 'warm') as Extract<ToChild, { t: 'warm' }>;
+    const start = engine.sent.find((m) => m.t === 'start') as Extract<ToChild, { t: 'start' }>;
+    expect(start).toMatchObject({ model: warm.model, threads: warm.threads, provider: warm.provider, hotwordsFile: warm.hotwordsFile });
+    expect(engine.disposed).toBe(0);
+    expect(events).toEqual([]);
+  });
+
+  it('loads the lighter model when a recording would start with it', async () => {
+    const { voice, engine, rid } = setup(['nemotron-multi', 'xasr-zh-en']);
+    await voice.start({ ...local, sessionId: 's' });
+    engine.emit({ t: 'speed', rid: rid(), model: 'nemotron-multi', audioSec: 4, decodeSec: 6 });
+    await tick();
+    await voice.stop({ sessionId: 's', cancel: false });
+    await voice.warm(local);
+    expect((engine.sent.at(-1) as { model: { id: string } }).model.id).toBe('xasr-zh-en');
+    expect(engine.disposed).toBe(1); // both were loaded after the switch
+  });
+
+  it('does not shorten the time a model has left after a recording, nor load it again', async () => {
+    const { voice, engine } = setup(['xasr-zh-en']);
+    await voice.start({ sessionId: 's', source: 'local', level: 'balanced', language: 'en' });
+    await voice.stop({ sessionId: 's', cancel: false });
+    await voice.warm({ source: 'local', level: 'balanced', language: 'en' });
+    expect(engine.sent.some((m) => m.t === 'warm')).toBe(false);
+    expect(engine.idles.at(-1)).toBeGreaterThan(290_000);
+  });
+
+  it('does nothing during a recording, and refuses anything but a local model that is there', async () => {
+    const { voice, engine } = setup(['nemotron-multi']);
+    expect(await voice.warm({ source: 'byok' })).toMatchObject({ ok: false, error: { code: 'bad_args' } });
+    expect(await voice.warm({ source: 'local', model: 'xasr-zh-en' })).toMatchObject({ ok: false, error: { code: 'not_installed' } });
+    await voice.start({ ...local, sessionId: 's' });
+    expect(await voice.warm(local)).toEqual({ ok: true, state: 'busy' });
+    expect(engine.sent.some((m) => m.t === 'warm')).toBe(false);
+  });
+
+  it('a load that fails or crashes is not tried again by pointing; a recording tries, and works', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi']);
+    const usual = engine.reply;
+    engine.reply = (m) => (m.t === 'warm' ? [{ t: 'warmFailed', rid: m.rid, message: 'no memory' }] : usual(m));
+    expect(await voice.warm(local)).toEqual({ ok: true, state: 'failed' });
+    expect(await voice.warm(local)).toEqual({ ok: true, state: 'failed' });
+    expect(engine.sent.filter((m) => m.t === 'warm')).toHaveLength(1);
+    expect(events).toEqual([]);
+    expect(await voice.start({ ...local, sessionId: 's' })).toEqual({ ok: true });
+    await voice.stop({ sessionId: 's', cancel: true });
+
+    const b = setup(['nemotron-multi']);
+    b.engine.reply = () => [];
+    const w = b.voice.warm(local);
+    await tick();
+    b.engine.crash('SIGABRT');
+    expect(await w).toEqual({ ok: true, state: 'failed' });
+    expect(b.events).toEqual([]);
+  });
+
+  it('clicked while it loads: recording starts at once, says so, and says when the model is ready', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi']);
+    const load = slow(engine);
+    const w = voice.warm(local);
+    await tick();
+    expect(await voice.start({ ...local, sessionId: 's' })).toEqual({ ok: true });
+    expect(await w).toEqual({ ok: true, state: 'busy' });
+    expect(engine.disposed).toBe(0);
+    expect(events).toEqual([{ sessionId: 's', type: 'model', state: 'loading' }]);
+    load();
+    expect(events.at(-1)).toEqual({ sessionId: 's', type: 'model', state: 'ready' });
+  });
+
+  it('stopped while the model still loads: waits for it and keeps the words, also when stopped twice', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi'], { flushMs: 20, loadAfterStopMs: 2000 });
+    const load = slow(engine);
+    await voice.start({ ...local, sessionId: 's' });
+    const stops = [voice.stop({ sessionId: 's', cancel: false }), voice.stop({ sessionId: 's', cancel: false })];
+    await tick(60); // longer than a loaded engine may be silent
+    expect(events.some((e) => e.type === 'stopped')).toBe(false);
+    load();
+    await Promise.all(stops);
+    expect(events.filter((e) => e.type === 'final' || e.type === 'stopped')).toEqual([
+      { sessionId: 's', type: 'final', text: 'Every word.' },
+      { sessionId: 's', type: 'stopped', reason: 'user' },
+    ]);
+  });
+
+  it('cancelled after that stop: ends at once and nothing heard later is sent', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi'], { loadAfterStopMs: 5000 });
+    const load = slow(engine);
+    await voice.start({ ...local, sessionId: 's' });
+    const stop = voice.stop({ sessionId: 's', cancel: false });
+    await voice.stop({ sessionId: 's', cancel: true });
+    await stop;
+    load();
+    expect(events.filter((e) => e.type !== 'model')).toEqual([{ sessionId: 's', type: 'stopped', reason: 'cancel' }]);
+  });
+
+  it('a model that never loads: the recording ends and says the words are lost', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi'], { loadAfterStopMs: 30 });
+    slow(engine);
+    await voice.start({ ...local, sessionId: 's' });
+    await voice.stop({ sessionId: 's', cancel: false });
+    expect(events.at(-1)).toMatchObject({ type: 'stopped', reason: 'error', message: expect.stringMatching(/did not load in time/) });
+  });
+
+  it('the silence limit counts from when the model is loaded', async () => {
+    const { voice, engine, events } = setup(['nemotron-multi'], { limits: { silenceMs: 60 } });
+    const load = slow(engine);
+    await voice.start({ ...local, sessionId: 's' });
+    await tick(120);
+    expect(events.some((e) => e.type === 'stopped')).toBe(false);
+    load();
+    await tick(120);
+    expect(events.at(-1)).toMatchObject({ type: 'stopped', reason: 'silence' });
+  });
+
+  it('stopped while the engine still starts: the microphone is never opened', async () => {
+    const { voice, engine } = setup(['nemotron-multi']);
+    let up!: () => void;
+    engine.ensure = async () => {
+      await new Promise<void>((r) => (up = r));
+      engine.running = true;
+    };
+    const start = voice.start({ ...local, sessionId: 's' });
+    await tick();
+    await voice.stop({ sessionId: 's', cancel: false });
+    up();
+    expect(await start).toEqual({ ok: true });
+    expect(engine.sent.some((m) => m.t === 'start')).toBe(false);
+  });
+
+  it('X-ASR stays loaded longer than Nemotron, except in Eco', async () => {
+    for (const [model, level, ms] of [
+      ['xasr-zh-en', 'eco', 30_000],
+      ['xasr-zh-en', 'balanced', 300_000],
+      ['xasr-zh-en', 'performance', 600_000],
+      ['nemotron-multi', 'balanced', 60_000],
+      ['nemotron-multi', 'performance', 180_000],
+    ] as const) {
+      const { voice, engine } = setup([model]);
+      await voice.start({ sessionId: 's', source: 'local', model, level, language: 'en' });
+      await voice.stop({ sessionId: 's', cancel: false });
+      expect(engine.idles.at(-1), `${model} ${level}`).toBe(ms);
+    }
   });
 });

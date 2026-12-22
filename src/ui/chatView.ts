@@ -4,6 +4,7 @@ import { panelTitle } from '../shared/attention';
 import { clearedAsNull } from '../shared/protocol';
 import type { HostToWebview, WebviewToHost } from '../shared/protocol';
 import type { ChatController } from './controller';
+import { SurfaceFeed } from './surfaceFeed';
 
 /**
  * Hosts the chat webview. The same chat can be shown in two places at once: the side bar
@@ -17,6 +18,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
   private view: vscode.WebviewView | undefined;
   private panel: vscode.WebviewPanel | undefined;
   private surfaces = new Set<vscode.Webview>();
+  private readonly feed = new SurfaceFeed<vscode.Webview>();
   /** The plan document's tab: a surface of its own that shows only the plan (see `openPlan`). */
   private planPanel: vscode.WebviewPanel | undefined;
   private planView: vscode.Webview | undefined;
@@ -33,6 +35,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     this.attach(webview);
     this.applyAttention();
     view.onDidChangeVisibility(() => {
+      if (this.view === view) this.shown(webview, view.visible);
       if (this.view === view) void webview.postMessage({ type: 'visible', visible: view.visible } satisfies HostToWebview);
       if (this.view === view && view.visible) this.controller?.onShown();
       if (this.view === view) this.controller?.presenceChanged();
@@ -63,6 +66,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     this.attach(webview);
     this.applyAttention();
     panel.onDidChangeViewState(() => {
+      if (this.panel === panel) this.shown(webview, panel.visible);
       if (this.panel === panel) void webview.postMessage({ type: 'visible', visible: panel.visible } satisfies HostToWebview);
       if (this.panel === panel && panel.visible) this.controller?.onShown();
       if (this.panel === panel) this.controller?.presenceChanged();
@@ -93,6 +97,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
       if (this.planPanel === panel) this.planPanel = undefined;
       if (this.planView === webview) this.planView = undefined;
       this.surfaces.delete(webview);
+      this.feed.remove(webview);
     });
   }
 
@@ -103,6 +108,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
   private attach(webview: vscode.Webview, surface: 'chat' | 'plan' = 'chat'): void {
     webview.options = { enableScripts: true, localResourceRoots: this.roots() };
     this.surfaces.add(webview);
+    this.feed.add(webview, surface);
     webview.onDidReceiveMessage((msg: WebviewToHost) => {
       this.controller?.handleMessage(msg).catch((err) => this.log.error(`Failed to handle ${msg?.type}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`));
     });
@@ -110,8 +116,16 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     for (const m of this.queue.splice(0)) void webview.postMessage(m);
   }
 
+  /** A chat that comes back into view is brought up to date with one whole state (see `SurfaceFeed`). */
+  private shown(webview: vscode.Webview, visible: boolean): void {
+    // What still waits to be sent goes out first, while this one counts as hidden: it is in the state already.
+    if (visible) this.controller?.sendWaiting();
+    if (this.feed.setVisible(webview, visible) && this.controller) void webview.postMessage({ type: 'state', state: this.controller.viewState } satisfies HostToWebview);
+  }
+
   private detach(webview: vscode.Webview): void {
     this.surfaces.delete(webview);
+    this.feed.remove(webview);
     // The plan's tab alone is not the chat: the chat is gone when its last chat surface closes.
     if (this.surfaceCount === 0) this.controller?.webviewDisposed();
   }
@@ -121,8 +135,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
       if (message.type === 'insertText' || message.type === 'focusInput') this.queue.push(message);
       return;
     }
-    const wire = message.type === 'patch' ? { ...message, patch: clearedAsNull(message.patch) } : message;
-    for (const webview of this.surfaces) void webview.postMessage(wire);
+    for (const webview of this.surfaces) {
+      const mine = this.feed.route(webview, message);
+      if (mine) void webview.postMessage(mine.type === 'patch' ? { ...mine, patch: clearedAsNull(mine.patch) } : mine);
+    }
   }
 
   /**
@@ -192,7 +208,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
 <title>${surface === 'plan' ? 'Plan' : 'OpenHub'}</title>
 </head>
 <body>
-<div id="root" data-surface="${surface}" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}" data-katex-src="${asset('dist', 'katex.js')}"></div>
+<div id="root" data-surface="${surface}" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}" data-katex-src="${asset('dist', 'katex.js')}" data-visual-src="${asset('dist', 'visual.js')}" data-three-src="${asset('dist', 'visualThree.js')}"></div>
 <script nonce="${nonce}" src="${asset('dist', 'webview.js')}"></script>
 </body>
 </html>`;

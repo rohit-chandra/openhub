@@ -4,6 +4,9 @@ import { promises as fs } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Emitter } from '../../core/emitter';
 import type { Disposable } from '../../core/emitter';
+import { opencodeMcpConfigs } from '../../core/promptSources';
+import type { McpServerConfig } from '../../mcp/manager';
+import type { ProjectOff, ProjectSwitches } from '../../shared/promptSize';
 import type { AsideAnswer, Engine, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
 import { newId } from '../../core/ids';
@@ -31,6 +34,7 @@ import type {
 import { OpencodeClient } from './client';
 import { mapCommand, mapMcp, mapMessage, mapPart, mapPermission, mapProvider, mapQuestion, mergeProviderLists, mapSession, mapUsage, savedLoginKinds, signInLabel } from './mapping';
 import type { OcApiModel, OcMessageInfo, OcPart, OcProvider, OcSession } from './mapping';
+import { LiveOutput } from './liveOutput';
 import { SubAgentTracker, hydrateAgents } from './subagents';
 import { OpencodeV2 } from './v2';
 import { startOpencodeServer } from './server';
@@ -75,6 +79,7 @@ export class OpencodeEngine implements Engine {
   /** Watches opencode's credentials file, so a sign-in made in a terminal shows up here. */
   private credentialWatch: ReturnType<typeof setInterval> | undefined;
   /** Follows the child sessions sub-agents run in (OpenCode 1; `OpencodeV2` has its own). */
+  private liveOutput = new LiveOutput();
   private subagents = new SubAgentTracker((event) => this.emitter.fire(event));
   /** Throw-away sessions a title request runs in (`suggestTitle`): by the title they are created with, then by id. Nothing about them is passed on. */
   private scratchTitles = new Set<string>();
@@ -98,6 +103,15 @@ export class OpencodeEngine implements Engine {
     this.state = { engine: 'opencode', state, detail, version: this.server?.version };
     this.emitter.fire({ type: 'engine.status', status: this.state });
     return this.state;
+  }
+
+  private expected: ModelRef | undefined;
+  expectModel(model: ModelRef | undefined): void {
+    this.expected = model;
+  }
+
+  hasModel(model: ModelRef): boolean {
+    return this.v2?.confirmed?.providerId === model.providerId && this.v2.confirmed.modelId === model.modelId;
   }
 
   start(): Promise<EngineStatus> {
@@ -124,7 +138,7 @@ export class OpencodeEngine implements Engine {
       if (this.server.api === 'v2') {
         this.v2 = new OpencodeV2(this.server.connection, this.server.owned, (event) => this.emitter.fire(event), this.ctx.log);
         this.v2.serverOs = osOfExe(this.server.exe);
-        await this.v2.init();
+        await this.v2.init(this.expected);
       }
       // Only this server's exit counts: after a restart the old one exits late, and must not take the new one down.
       const started = this.server;
@@ -135,7 +149,13 @@ export class OpencodeEngine implements Engine {
         this.setStatus('unavailable', reason);
       });
       this.listen();
-      if (this.server.owned) await this.watchCredentials();
+      if (this.server.owned) {
+        const v2 = this.v2;
+        // OpenCode 2 may still be reading its logins: what is connected is noted once it has.
+        if (v2) void v2.settled.then(() => (this.v2 === v2 ? this.watchCredentials() : undefined)).catch(() => undefined);
+        else await this.watchCredentials();
+        if (v2) await this.v2ProjectOff();
+      }
       return this.setStatus('ready');
     } catch (err) {
       this.teardown();
@@ -407,7 +427,7 @@ export class OpencodeEngine implements Engine {
         if (message.contextTokens && this.subagents.isChild(info.sessionID)) this.subagents.tokens(info.sessionID, message.contextTokens);
         this.emitter.fire({ type: 'message.updated', message, infoOnly: true });
         if (message.usage && message.model) {
-          this.emitter.fire({ type: 'usage', sessionId: message.sessionId, messageId: message.id, model: message.model, usage: message.usage });
+          this.emitter.fire({ type: 'usage', sessionId: message.sessionId, messageId: message.id, model: message.model, usage: message.usage, createdAt: message.createdAt });
         }
         break;
       }
@@ -423,6 +443,8 @@ export class OpencodeEngine implements Engine {
           this.emitter.fire({ type: 'part.updated', sessionId: part.sessionID, messageId: part.messageID, part: mapped });
           break;
         }
+        const live = this.liveOutput.note(mapped.id, mapped.status, part.state?.metadata);
+        if (live) mapped.live = live;
         // A call made by a sub-agent is also shown on the call that started the agent.
         if (this.subagents.isChild(part.sessionID)) this.subagents.tool(part.sessionID, { callId: mapped.id, tool: mapped.tool, title: mapped.title, status: mapped.status });
         this.emitter.fire({ type: 'part.updated', sessionId: part.sessionID, messageId: part.messageID, part: this.subagents.parent(part.sessionID, part.messageID, mapped) });
@@ -491,11 +513,12 @@ export class OpencodeEngine implements Engine {
     // be missing from the history although the terminal still has them.
     const sessions = await this.api().get<OcSession[]>('session', { roots: true, limit: SESSION_LIMIT });
     // Sessions of the worktrees of this project are listed per folder.
+    const listed = new Set(sessions.map((s) => s.id));
     for (const dir of this.extraDirs) {
       const more = await this.api()
         .get<OcSession[]>('session', { roots: true, limit: SESSION_LIMIT, directory: dir })
         .catch(() => [] as OcSession[]);
-      for (const m of more) if (!sessions.some((x) => x.id === m.id)) sessions.push(this.remember(m));
+      for (const m of more) if (!listed.has(m.id) && listed.add(m.id)) sessions.push(this.remember(m));
     }
     return sessions
       .filter((s) => !s.parentID)
@@ -544,10 +567,10 @@ export class OpencodeEngine implements Engine {
    * a child is in no history list and is not named by opencode itself, its events are dropped
    * here, and it is deleted as soon as the answer is read. The session being named is not touched.
    */
-  async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string; system?: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+  async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string; system?: string; apart?: boolean }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     if (this.v2) return this.v2.suggestTitle(sessionId, request, signal);
     // Not a name: the read-only plan agent answers, with the instruction in front of the request.
-    if (request.system) return this.askInScratch(sessionId, `${request.system}\n\n${request.text}`, 'plan', request.model, 5 * 60_000, signal);
+    if (request.system) return this.askInScratch(sessionId, `${request.system}\n\n${request.text}`, 'plan', request.model, 5 * 60_000, signal, request.apart);
     return this.askInScratch(sessionId, request.text, 'title', request.model, 60_000, signal);
   }
 
@@ -569,7 +592,7 @@ export class OpencodeEngine implements Engine {
    * opencode itself, its events are dropped here, and it is deleted as soon as the answer is read.
    * The session it hangs under is not touched.
    */
-  private async askInScratch(sessionId: string, text: string, agent: string, model: ModelRef | undefined, timeoutMs: number, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+  private async askInScratch(sessionId: string, text: string, agent: string, model: ModelRef | undefined, timeoutMs: number, signal?: AbortSignal, noTools = false): Promise<TitleSuggestion | undefined> {
     const api = this.api(sessionId);
     if (signal?.aborted) return undefined;
     const marker = `OpenHub title request ${newId('tmp')}`;
@@ -580,7 +603,8 @@ export class OpencodeEngine implements Engine {
       this.scratchSessions.add(scratch);
       const reply = await api.post<{ info?: OcMessageInfo; parts?: OcPart[] }>(
         `session/${scratch}/message`,
-        { parts: [{ type: 'text', text }], agent, model: model ? { providerID: model.providerId, modelID: model.modelId } : undefined },
+        // The plan agent edits nothing, but it may run commands: a review gets no tools at all.
+        { parts: [{ type: 'text', text }], agent, ...(noTools ? { tools: { '*': false } } : {}), model: model ? { providerID: model.providerId, modelID: model.modelId } : undefined },
         { timeoutMs, signal },
       );
       const answer = (reply?.parts ?? []).map((part) => (part.type === 'text' && !part.synthetic && typeof part.text === 'string' ? part.text : '')).join('');
@@ -938,6 +962,33 @@ export class OpencodeEngine implements Engine {
     if (this.v2) return this.v2.setMcpEnabled(name, enabled);
     await this.api().post(`mcp/${encodeURIComponent(name)}/${enabled ? 'connect' : 'disconnect'}`);
     this.emitter.fire({ type: 'mcp.changed' });
+  }
+
+  /* ------------------------------------------- turned off for this project */
+
+  /** OpenCode 1 reads both from the environment it is started with; OpenCode 2 is told about servers over its API. */
+  projectSwitches(): ProjectSwitches {
+    if (this.server && !this.server.owned) return { why: 'OpenHub did not start this opencode server (opencodeHub.opencode.serverUrl), so it leaves its servers and skills as they are.' };
+    if (this.v2) return { mcp: 'next', why: 'OpenCode 2 gives OpenHub no way to turn skills off for one project.' };
+    return { mcp: 'next', skills: 'next' };
+  }
+
+  async projectOffChanged(before: ProjectOff): Promise<void> {
+    const off = this.ctx.projectOff?.('opencode');
+    if (!off || !this.server?.owned || this.state.state !== 'ready') return;
+    // The skills' rule is part of what the server is started with. Sessions are kept.
+    if (off.skills !== before.skills && !this.v2) return void (await this.restart());
+    for (const name of off.mcp.filter((n) => !before.mcp.includes(n))) await this.setMcpEnabled(name, false);
+    for (const name of before.mcp.filter((n) => !off.mcp.includes(n))) await this.setMcpEnabled(name, true);
+  }
+
+  private async v2ProjectOff(): Promise<void> {
+    for (const name of this.ctx.projectOff?.('opencode').mcp ?? []) await this.v2!.setMcpEnabled(name, false).catch((err) => this.ctx.log.warn(`opencode: could not turn off the MCP server "${name}" for this project: ${errorMessage(err)}`));
+  }
+
+  async mcpConfigs(): Promise<Record<string, McpServerConfig> | undefined> {
+    if (this.v2 || !this.server?.owned) return undefined;
+    return opencodeMcpConfigs((await this.api().get<{ mcp?: unknown }>('config'))?.mcp);
   }
 }
 

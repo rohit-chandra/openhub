@@ -57,6 +57,21 @@ export const SILENT_AFTER_MS = 30_000;
 /** How a running tool call is worded: "Running", "Editing with", "Looking with". */
 export type ToolWork = 'run' | 'edit' | 'search';
 
+/** A command that has printed nothing for this long gets a line that says since when. */
+export const QUIET_AFTER_MS = 5_000;
+/** After this long without output the words change too: "Still running tests". */
+export const LONG_QUIET_MS = 60_000;
+
+/** A running step in plain words (see `stepLine.ts`). */
+export interface StepWords {
+  /** "Running tests", "Reading files", "Editing". */
+  text: string;
+  /** What it works on, in code type: the command, the file. */
+  code?: string;
+  /** How far it is, counted, never guessed: "6 files so far". */
+  detail?: string;
+}
+
 export interface TurnFacts {
   activity: SessionActivity;
   /** What the engine says about a retry ("Rate limited, retrying in 12s"). */
@@ -67,8 +82,19 @@ export interface TurnFacts {
   thinking: boolean;
   /** The reply's text is streaming. */
   writing: boolean;
+  /** The piece of text being written, and when it began. */
+  text?: { id: string; since: number };
   /** A tool call of the reply that is still running in the foreground. */
-  tool?: { callId: string; name: string; work: ToolWork; command?: string; startedAt?: number };
+  tool?: {
+    callId: string;
+    name: string;
+    work: ToolWork;
+    command?: string;
+    startedAt?: number;
+    words?: StepWords;
+    /** From an engine that watches the call's output as it comes (see `ToolPart.live`). */
+    live?: { outputAt?: number };
+  };
   background: BackgroundState;
   /** Agents of the turn, and since when the turn has been kept open for them alone (see `waitingForAgents` in the controller). */
   agents: { running: number; total: number; waitingSince?: number };
@@ -88,6 +114,10 @@ export interface TurnStatus {
   text: string;
   /** A command to show beside the words, in code type. */
   code?: string;
+  /** A count beside them: "6 files so far". */
+  detail?: string;
+  /** A second line about a command that is quiet: when it last printed something, and that it still runs. */
+  note?: string;
   /** `spinner` turns; the others stand still. */
   icon: 'spinner' | 'hourglass' | 'agents' | 'clock';
   /** Whether the line shows the time since `since` (not when the words say a time already). */
@@ -189,12 +219,18 @@ function decide(f: TurnFacts, now: number): Omit<TurnStatus, 'since'> & { since?
   if (f.tool) {
     const t = f.tool;
     const key = `tool:${t.callId}`;
+    if (t.words) {
+      const quiet = quietFor(t, now);
+      const long = quiet !== undefined && quiet >= LONG_QUIET_MS;
+      const text = long ? `Still ${t.words.text.charAt(0).toLowerCase()}${t.words.text.slice(1)}` : t.words.text;
+      return { kind: 'tool', key, since: t.startedAt, ...t.words, text, note: quiet === undefined ? undefined : quietNote(quiet, !!t.live?.outputAt), icon: 'spinner', timed: true };
+    }
     if (t.work === 'run' && t.command) return { kind: 'tool', key, since: t.startedAt, text: 'Running', code: oneLine(t.command, 60), icon: 'spinner', timed: true };
     const verb = t.work === 'edit' ? 'Editing with' : t.work === 'search' ? 'Looking with' : 'Running';
     return { kind: 'tool', key, since: t.startedAt, text: `${verb} ${t.name}`, icon: 'spinner', timed: true };
   }
   if (f.thinking) return { kind: 'thinking', key: 'thinking', text: 'Thinking', icon: 'spinner', timed: true };
-  if (f.writing) return { kind: 'writing', key: 'writing', text: 'Writing…', icon: 'spinner', timed: false };
+  if (f.writing) return { kind: 'writing', key: `writing:${f.text?.id ?? ''}`, since: f.text?.since, text: 'Writing the answer', icon: 'spinner', timed: !!f.text };
 
   const quiet = now - f.lastEventAt;
   if (f.lastEventAt > 0 && quiet >= SILENT_AFTER_MS) {
@@ -202,6 +238,18 @@ function decide(f: TurnFacts, now: number): Omit<TurnStatus, 'since'> & { since?
     return { kind: 'silent', key: 'silent', since: f.lastEventAt, text: `No word from ${f.engineName} for ${formatDuration(quiet)}`, icon: 'clock', timed: false };
   }
   return { kind: 'working', key: 'working', text: 'Working', icon: 'spinner', timed: true };
+}
+
+/** How long a watched command has printed nothing; undefined while it prints, and when nobody can tell. */
+function quietFor(t: NonNullable<TurnFacts['tool']>, now: number): number | undefined {
+  const from = t.live && (t.live.outputAt ?? t.startedAt);
+  const ms = from ? now - from : 0;
+  return ms >= QUIET_AFTER_MS ? ms : undefined;
+}
+
+function quietNote(ms: number, printed: boolean): string {
+  if (ms >= LONG_QUIET_MS) return `No output for ${formatDuration(ms)}. The process is alive.`;
+  return printed ? `Last output ${formatDuration(ms)} ago` : `No output yet`;
 }
 
 function oneLine(text: string, max: number): string {
@@ -218,7 +266,7 @@ export function statusElapsed(status: TurnStatus, now: number): string {
 
 /** The whole line as text: "Waiting for 1 background task · gh run watch · 4m 12s". */
 export function statusText(status: TurnStatus, now: number): string {
-  return [status.text, status.code, statusElapsed(status, now)].filter(Boolean).join(' · ');
+  return [status.text, status.code, status.detail, statusElapsed(status, now)].filter(Boolean).join(' · ');
 }
 
 /** The last line of a task's output that says anything, and how long ago it came. */

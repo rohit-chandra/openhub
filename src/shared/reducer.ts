@@ -1,6 +1,29 @@
 import type { ChatMessage, EngineEvent, Part } from './types';
 
 /**
+ * Where the item with this id is, or -1. Streamed events are nearly always about the last
+ * message and its last part, so those are looked at first however long the list is.
+ */
+function indexById(list: readonly { id: string }[], id: string): number {
+  const last = list.length - 1;
+  return last >= 0 && list[last].id === id ? last : list.findIndex((x) => x.id === id);
+}
+
+/**
+ * The same events with neighbouring pieces of one text joined into one, so a batch of streamed
+ * words is applied once. Order is kept: only pieces with nothing between them are joined.
+ */
+export function joinDeltas(events: readonly EngineEvent[]): EngineEvent[] {
+  const out: EngineEvent[] = [];
+  for (const e of events) {
+    const prev = out[out.length - 1];
+    if (e.type === 'part.delta' && prev?.type === 'part.delta' && prev.partId === e.partId && prev.messageId === e.messageId && prev.sessionId === e.sessionId) out[out.length - 1] = { ...prev, delta: prev.delta + e.delta };
+    else out.push(e);
+  }
+  return out;
+}
+
+/**
  * Apply a streaming engine event to the message list of one session.
  * Pure and shared: the extension host keeps the authoritative copy, the webview applies
  * the same events to its own copy so streaming does not need full re-sends.
@@ -10,7 +33,7 @@ export function applyMessageEvent(messages: ChatMessage[], event: EngineEvent, s
   switch (event.type) {
     case 'message.updated': {
       if (event.message.sessionId !== sessionId) return messages;
-      const i = messages.findIndex((m) => m.id === event.message.id);
+      const i = indexById(messages, event.message.id);
       if (i === -1) return insertSorted(messages, event.message);
       const next = messages.slice();
       next[i] = event.infoOnly ? { ...event.message, parts: messages[i].parts } : event.message;
@@ -24,7 +47,7 @@ export function applyMessageEvent(messages: ChatMessage[], event: EngineEvent, s
     case 'part.updated':
       if (event.sessionId !== sessionId) return messages;
       return withMessage(messages, event.messageId, sessionId, (m) => {
-        const i = m.parts.findIndex((p) => p.id === event.part.id);
+        const i = indexById(m.parts, event.part.id);
         const parts = m.parts.slice();
         if (i === -1) parts.push(event.part);
         else parts[i] = event.part;
@@ -33,7 +56,7 @@ export function applyMessageEvent(messages: ChatMessage[], event: EngineEvent, s
     case 'part.delta':
       if (event.sessionId !== sessionId) return messages;
       return withMessage(messages, event.messageId, sessionId, (m) => {
-        const i = m.parts.findIndex((p) => p.id === event.partId);
+        const i = indexById(m.parts, event.partId);
         const parts = m.parts.slice();
         if (i === -1) {
           parts.push({ id: event.partId, type: 'text', text: event.delta });
@@ -56,7 +79,7 @@ export function applyMessageEvent(messages: ChatMessage[], event: EngineEvent, s
 }
 
 function withMessage(messages: ChatMessage[], messageId: string, sessionId: string, update: (m: ChatMessage) => ChatMessage): ChatMessage[] {
-  const i = messages.findIndex((m) => m.id === messageId);
+  const i = indexById(messages, messageId);
   if (i === -1) {
     // A part arrived before its message header: create a placeholder that `message.updated` will complete.
     const placeholder: ChatMessage = { id: messageId, sessionId, role: 'assistant', createdAt: Date.now(), parts: [] };

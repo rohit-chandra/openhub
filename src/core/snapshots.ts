@@ -6,6 +6,12 @@ import type { FileChange } from '../shared/changes';
 import { parseDiff } from '../shared/changes';
 import type { Logger } from './engine';
 import { findExecutable, killTree, spawnCli } from './process';
+import { noteSnapshot } from './snapshotCleanup';
+
+/** The limit of a snapshot made ahead: the first one of a very large project reads every file. */
+const PREPARE_TIMEOUT_MS = 120_000;
+/** No snapshot runs this long, so a lock this old belongs to a git that is gone. */
+const STALE_LOCK_MS = PREPARE_TIMEOUT_MS + 30_000;
 
 /**
  * Snapshots of the workspace, to show what a turn changed and to put files back.
@@ -37,8 +43,12 @@ export class Snapshots {
       timeoutMs?: number;
     },
   ) {
-    const key = crypto.createHash('sha256').update(path.resolve(options.cwd)).digest('hex').slice(0, 16);
-    this.dir = path.join(options.storageDir, 'snapshots', key);
+    this.dir = Snapshots.dirFor(options.storageDir, options.cwd);
+  }
+
+  static dirFor(storageDir: string, cwd: string): string {
+    const key = crypto.createHash('sha256').update(path.resolve(cwd)).digest('hex').slice(0, 16);
+    return path.join(storageDir, 'snapshots', key);
   }
 
   get cwd(): string {
@@ -54,17 +64,81 @@ export class Snapshots {
     return true;
   }
 
-  /** The workspace as it is now: a tree id, or undefined when it could not be taken. */
-  async snapshot(): Promise<string | undefined> {
+  /** The last whole snapshot and when it was finished, whoever asked for it. */
+  latest: { tree: string; at: number } | undefined;
+  private preparing: Promise<void> | undefined;
+  /** The tree of the index as it is on disk (its file's stamp): git need not be asked again while that holds. */
+  private written: { stamp: string; tree: string } | undefined;
+
+  /**
+   * The workspace as it is now: a tree id, or undefined when it could not be taken. Git always
+   * looks at every file's date and size again, so the answer never rests on an earlier one.
+   */
+  async snapshot(timeoutMs = this.options.timeoutMs ?? 20_000): Promise<string | undefined> {
     if (!(await this.init())) return undefined;
-    const add = await this.git(['add', '-A', '--ignore-errors', '.'], { timeoutMs: this.options.timeoutMs ?? 20_000 });
-    // --ignore-errors: an unreadable file is left out, not a reason to lose the whole snapshot,
-    // so a failed add is only logged; write-tree below says whether there is a snapshot.
-    if (add.code !== 0) this.fail('add', add.stderr);
-    const tree = await this.git(['write-tree']);
+    // In one go: another snapshot's `add` in between would make this tree newer than it says.
+    const tree = await this.exclusive(() => this.take(timeoutMs));
+    if (tree) {
+      this.latest = { tree, at: Date.now() };
+      // Also when git was not asked for the tree again: the weekly clean-up keeps what is noted here.
+      noteSnapshot(this.dir, tree);
+    }
+    return tree;
+  }
+
+  /**
+   * Read what changed since the last snapshot ahead of time, so the one a message waits for has
+   * little left to do. It is only that: the message still takes its own. One at a time, with a
+   * longer limit, as nobody waits for it.
+   */
+  prepare(): Promise<void> {
+    this.preparing ??= this.snapshot(PREPARE_TIMEOUT_MS)
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => (this.preparing = undefined));
+    return this.preparing;
+  }
+
+  private async take(timeoutMs: number): Promise<string | undefined> {
+    const until = Date.now() + timeoutMs;
+    let add = await this.run(['add', '-A', '--ignore-errors', '.'], { timeoutMs });
+    // Another window on the same folder is taking a snapshot: wait for it. A lock left behind by a
+    // git that is gone (VS Code closed in the middle) is removed, or every snapshot would fail from now on.
+    while (add.code !== 0 && !add.cut && (await this.locked()) && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 100));
+      add = await this.run(['add', '-A', '--ignore-errors', '.'], { timeoutMs: Math.max(1000, until - Date.now()) });
+    }
+    // 1: some file could not be read and was left out (--ignore-errors), the rest is there. Anything
+    // else (cut off by the time limit, a fatal error) leaves the index as it was before: its tree
+    // would be an old picture of the workspace, and an Undo from it would take the user's work back.
+    if (add.code !== 0 || add.cut) this.fail('add', add.cut ? `cut off after ${timeoutMs} ms` : add.stderr);
+    if (add.cut) await fs.rm(path.join(this.dir, 'index.lock'), { force: true }).catch(() => undefined);
+    if (add.cut || (add.code !== 0 && add.code !== 1)) return undefined;
+    const before = await this.stamp();
+    if (before && this.written?.stamp === before) return this.written.tree;
+    const tree = await this.run(['write-tree'], {});
     if (tree.code !== 0) return this.fail('write-tree', tree.stderr);
     const id = tree.stdout.toString('utf8').trim();
-    return /^[0-9a-f]{40,64}$/.test(id) ? id : undefined;
+    if (!/^[0-9a-f]{40,64}$/.test(id)) return undefined;
+    // Remembered only when the index was the same file before and after (another window shares it).
+    this.written = before && before === (await this.stamp()) ? { stamp: before, tree: id } : undefined;
+    return id;
+  }
+
+  /** Tells one version of the index file from another; git replaces the file whenever it writes it. */
+  private async stamp(): Promise<string | undefined> {
+    const s = await fs.stat(path.join(this.dir, 'index'), { bigint: true }).catch(() => undefined);
+    return s && `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
+  }
+
+  /** Whether another git holds the index. A lock too old to belong to a running one is removed. */
+  private async locked(): Promise<boolean> {
+    const lock = path.join(this.dir, 'index.lock');
+    const s = await fs.stat(lock).catch(() => undefined);
+    if (s && Date.now() - s.mtimeMs > STALE_LOCK_MS) await fs.rm(lock, { force: true }).catch(() => undefined);
+    return !!s;
   }
 
   /** What changed from one tree to the other, optionally only under `paths`. */
@@ -191,12 +265,17 @@ export class Snapshots {
   }
 
   private git(args: string[], opts: { timeoutMs?: number; bare?: boolean; plain?: boolean } = {}): Promise<{ code: number | null; stdout: Buffer; stderr: Buffer }> {
-    const run = this.chain.then(() => this.run(args, opts));
+    return this.exclusive(() => this.run(args, opts));
+  }
+
+  private exclusive<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.chain.then(job);
     this.chain = run.catch(() => undefined);
     return run;
   }
 
-  private async run(args: string[], opts: { timeoutMs?: number; bare?: boolean; plain?: boolean }): Promise<{ code: number | null; stdout: Buffer; stderr: Buffer }> {
+  /** `cut`: the time limit ended it, whatever its exit code says (on Windows a killed process ends with 1). */
+  private async run(args: string[], opts: { timeoutMs?: number; bare?: boolean; plain?: boolean }): Promise<{ code: number | null; stdout: Buffer; stderr: Buffer; cut?: boolean }> {
     const git = await this.gitPath;
     if (!git) return { code: -1, stdout: Buffer.alloc(0), stderr: Buffer.from('git not found') };
     // The user's GIT_* variables (a GIT_DIR or GIT_INDEX_FILE from a hook or a terminal) must not redirect us.
@@ -215,7 +294,11 @@ export class Snapshots {
       }
       const out: Buffer[] = [];
       const errs: Buffer[] = [];
-      const timer = setTimeout(() => killTree(child), opts.timeoutMs ?? 15_000);
+      let cut = false;
+      const timer = setTimeout(() => {
+        cut = true;
+        killTree(child);
+      }, opts.timeoutMs ?? 15_000);
       child.stdout.on('data', (d: Buffer) => out.push(d));
       child.stderr.on('data', (d: Buffer) => errs.push(d));
       child.on('error', (err) => {
@@ -224,7 +307,7 @@ export class Snapshots {
       });
       child.on('close', (code) => {
         clearTimeout(timer);
-        resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(errs) });
+        resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(errs), cut });
       });
       child.stdin.on('error', () => undefined);
       child.stdin.end();

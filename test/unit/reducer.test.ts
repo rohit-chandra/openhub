@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMessageEvent, messageText } from '../../src/shared/reducer';
+import { applyMessageEvent, joinDeltas, messageText } from '../../src/shared/reducer';
 import type { ChatMessage, EngineEvent } from '../../src/shared/types';
 
 const msg = (id: string, createdAt: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, sessionId: 's', role: 'assistant', createdAt, parts: [], ...extra });
@@ -73,5 +73,30 @@ describe('applyMessageEvent', () => {
     const frozen = JSON.stringify(start);
     applyMessageEvent(start, { type: 'part.delta', sessionId: 's', messageId: 'm1', partId: 'p', delta: 'b' }, 's');
     expect(JSON.stringify(start)).toBe(frozen);
+  });
+});
+
+describe('joinDeltas', () => {
+  const d = (messageId: string, partId: string, delta: string, sessionId = 's'): EngineEvent => ({ type: 'part.delta', sessionId, messageId, partId, delta });
+
+  it('joins neighbouring pieces of one text and leaves everything else in its place', () => {
+    const tool: EngineEvent = { type: 'part.updated', sessionId: 's', messageId: 'm', part: { id: 't', type: 'tool', tool: 'bash', callId: 'c', status: 'running' } };
+    const events = [d('m', 'p', 'a'), d('m', 'p', 'b'), d('m', 'q', 'c'), d('m', 'p', 'd'), tool, d('m', 'p', 'e'), d('m', 'p', 'f'), d('m', 'p', 'g', 'other')];
+    expect(joinDeltas(events)).toEqual([d('m', 'p', 'ab'), d('m', 'q', 'c'), d('m', 'p', 'd'), tool, d('m', 'p', 'ef'), d('m', 'p', 'g', 'other')]);
+    // The events given are not changed, and the result is the same conversation.
+    expect(events[0]).toEqual(d('m', 'p', 'a'));
+    expect(run(joinDeltas(events), [msg('m', 1)])).toEqual(run(events, [msg('m', 1)]));
+  });
+});
+
+describe('looking at the end first', () => {
+  it('finds the last message and part without walking the others, and an earlier one all the same', () => {
+    let looked = 0;
+    const older = Array.from({ length: 50 }, (_, i) => Object.defineProperty(msg('', i), 'id', { enumerable: true, get: () => (looked++, `m${i}`) }) as ChatMessage);
+    const start = [...older, msg('live', 100, { parts: [{ id: 'p', type: 'text', text: 'a' }] })];
+    const out = applyMessageEvent(start, { type: 'part.delta', sessionId: 's', messageId: 'live', partId: 'p', delta: 'b' }, 's');
+    expect(messageText(out[50])).toBe('ab');
+    expect(looked).toBe(0);
+    expect(messageText(applyMessageEvent(start, { type: 'part.delta', sessionId: 's', messageId: 'm3', partId: 'p', delta: 'x' }, 's')[3])).toBe('x');
   });
 });

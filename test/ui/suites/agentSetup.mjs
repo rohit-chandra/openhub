@@ -168,7 +168,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       const first = await t.page.$eval('[data-pack="essentials"] .as-pack-items > :first-child', (el) => ({ id: el.dataset.builtin, role: el.getAttribute('role'), on: el.getAttribute('aria-checked'), text: el.textContent, box: !!el.querySelector('.as-box') }));
       assert.deepEqual(first, { id: 'secretCheck', role: 'switch', on: 'true', text: "Secret check before pushbuilt into OpenHub, not a skillOnStops an agent's git push when the outgoing commits hold a key or password", box: false });
       // The packs, none ticked; a pack whose skills the catalog does not have would not be listed.
-      assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => `${e.querySelector('.as-pack-title').textContent}|${e.querySelector('.as-box')?.getAttribute('aria-checked') ?? '-'}`)), ['More token optimization|false', 'Security review|false', 'Architecture diagrams|false', 'Anthropic Skills|false', 'OpenAI Skills|false', 'Google Skills|false', 'Matt Pocock Skills|false', 'pstack and Noodle|false', 'Databricks|false', 'By role|-']);
+      assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => `${e.querySelector('.as-pack-title').textContent}|${e.querySelector('.as-box')?.getAttribute('aria-checked') ?? '-'}`)), ['More token optimization|false', 'Security review|false', 'Architecture diagrams|false', 'Anthropic Skills|false', 'OpenAI Skills|false', 'Matt Pocock Skills|false', 'pstack and Noodle|false', 'Superpowers|false', 'Databricks|false', 'By role|-']);
       assert.equal(await t.text('[data-pack="token-optimization"] .as-pack-names'), 'caveman, token-efficiency');
       assert.equal(await t.text('[data-pack="token-optimization"] .as-pack-meta'), '2 skills · ~200 tokens');
       assert.equal(await t.text('[data-pack="databricks"] .as-pack-meta'), '5 skills and 1 MCP server · ~500 tokens');
@@ -254,14 +254,12 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     const t = await open('dark', 680, 1300);
     // Without the skills that are still to come: the essentials and packs show what there is, and nothing breaks.
     // A catalog without some of the skills the essentials and packs name: they show what there is, and nothing breaks.
-    const less = catalog.filter((e) => !['pstack', 'noodle', 'karpathy'].includes(e.collection) && !['google-cloud-run-basics', 'gitguardian-install-hooks', 'asd-ste100'].includes(e.id));
+    const less = catalog.filter((e) => !['pstack', 'noodle', 'karpathy', 'superpowers'].includes(e.collection) && !['gitguardian-install-hooks', 'asd-ste100'].includes(e.id));
     await openSheet(t, base({ catalog: less }));
     await t.page.waitForSelector('.as-item[data-entry]');
     assert.deepEqual(await ticked(t), ESSENTIALS.filter((id) => id !== 'karpathy-guidelines' && id !== 'asd-ste100'));
     assert.match(await t.text('[data-pack="essentials"] .as-pack-open'), /One top pick per everyday job: 8 skills across /);
-    assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => e.dataset.pack)), ['token-optimization', 'security-review', 'diagrams', 'anthropic', 'openai', 'google', 'matt-pocock', 'databricks', 'roles']);
-    assert.equal(await t.text('[data-pack="google"] .as-pack-names'), 'bigquery-basics');
-    assert.equal(await t.text('[data-pack="google"] .as-pack-meta'), '1 skill · ~100 tokens');
+    assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => e.dataset.pack)), ['token-optimization', 'security-review', 'diagrams', 'anthropic', 'openai', 'matt-pocock', 'databricks', 'roles']);
     assert.equal(await t.text('[data-pack="security-review"] .as-pack-names'), 'differential-review, gha-security-review');
     await t.host({ type: 'patch', patch: { agentSetup: base().agentSetup } });
     await t.page.waitForSelector('[data-pack="pstack-noodle"]');
@@ -271,10 +269,10 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     const packBox = '[data-pack="anthropic"] > .as-pack-head > .as-box';
     await t.page.click(packBox);
     assert.equal(await t.page.$eval(packBox, (b) => b.getAttribute('aria-checked')), 'true');
-    const anthropic = ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf'];
+    const anthropic = ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf', 'anthropic-webapp-testing'];
     assert.equal(await footer(t), `${selected([...ESSENTIALS, ...anthropic])}OK`);
-    assert.match(await footer(t), /^16 selected~1\.6k /);
-    // Open it: the four, each ticked, each with its category at the right.
+    assert.match(await footer(t), /^17 selected~1\.7k /);
+    // Open it: the five, each ticked, each with its category at the right.
     await t.page.click('[data-pack="anthropic"] .as-pack-open');
     assert.deepEqual(await ticked(t, '[data-pack="anthropic"]'), anthropic);
     assert.equal(await t.text('[data-pack="anthropic"] .as-item[data-entry="anthropic-pdf"] .as-cat'), 'Documents and writing');
@@ -337,7 +335,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.equal(new Set(Object.values(tones)).size, 4, 'four tones, four colours');
     assert.equal(await t.text('.as-item[data-entry="ponytail"] .as-line'), 'ponytailDietrichGebertRecommended~100');
     assert.equal(await t.text('.as-item[data-entry="mcp-serena"] .as-pub'), 'Oraios AI · MCP server');
-    assert.deepEqual(await t.page.$eval('.as-item[data-entry="tool-headroom"]', (el) => ({ box: !!el.querySelector('.as-box, [role="checkbox"]'), line: el.querySelector('.as-line').textContent, link: el.querySelector('.as-right .link-btn').textContent })), { box: false, line: 'HeadroomHeadroom LabsNewExternal toolSetup steps', link: 'Setup steps' });
+    assert.deepEqual(await t.page.$eval('.as-item[data-entry="tool-headroom"]', (el) => ({ box: !!el.querySelector('.as-box, [role="checkbox"]'), line: el.querySelector('.as-line').textContent, link: el.querySelector('.as-right .link-btn').textContent })), { box: false, line: 'HeadroomHeadroom LabsExternal toolSetup steps', link: 'Setup steps' });
     await t.shot('as-c-browse-token-optimization');
     // Setup steps asks the host for the tool's page; a click on the row's name opens details without a way to add it.
     await t.clearPosted();
@@ -354,8 +352,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.match(await footer(t), /^12 selected/);
     // A row: at most New, Recommended and one warning; the rest is in the details.
     await t.page.click('.as-rail [data-category="security"]');
-    assert.equal(await t.text('.as-item[data-entry="gitguardian-install-hooks"] .as-line'), 'install-hooksGitGuardian Agent SkillsNew~100');
-    assert.equal(await t.text('.as-item[data-entry="addy-security-and-hardening"] .as-line'), 'security-and-hardeningAddy Osmani\u2019s Agent SkillsNewRecommended~100');
+    assert.equal(await t.text('.as-item[data-entry="gitguardian-install-hooks"] .as-line'), 'install-hooksGitGuardian Agent Skills~100');
+    assert.equal(await t.text('.as-item[data-entry="addy-security-and-hardening"] .as-line'), 'security-and-hardeningAddy Osmani\u2019s Agent SkillsRecommended~100');
     // Of several warnings only one is on the row: a skill that posts and has scripts says that it posts.
     const loud = catalog.find((e) => e.flags?.includes('outward') && e.flags.includes('scripts')) ?? catalog.find((e) => e.flags?.includes('scripts') && e.flags.includes('heavy'));
     await t.page.click(`.as-rail [data-category="${loud.category}"]`);
@@ -381,8 +379,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.deepEqual(options[0], ['All', String(catalog.length)]);
     const inCollection = (id) => catalog.filter((e) => e.collection === id).length;
     assert.deepEqual(options[1], ['Anthropic Skills', `anthropics/skills · ${inCollection('anthropic')}`]);
-    assert.ok(options.some((o) => o[0] === 'pstackNew' && o[1] === `cursor/plugins · ${inCollection('pstack')}`));
-    assert.ok(options.some((o) => o[0] === 'Noodle skillsNew' && o[1] === `poteto/noodle · ${inCollection('noodle')}`));
+    assert.ok(options.some((o) => o[0] === 'Cursor SkillsNew' && o[1] === `cursor/plugins · ${inCollection('cursor')}`));
+    assert.ok(options.some((o) => o[0] === 'Noodle skills' && o[1] === `poteto/noodle · ${inCollection('noodle')}`));
     assert.ok(options.some((o) => o[0] === 'Matt Pocock Skills'), 'a collection that is not new has no tag');
     assert.match(options.at(-1).join('|'), /^Other publishers\|.* and \d+ more · \d+$/);
     assert.equal(options.slice(1).reduce((n, o) => n + Number(o[1].split(' · ').at(-1)), 0), catalog.length);
@@ -521,8 +519,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.deepEqual(await shown(t), rows.map((r) => r.head));
     const groups = rows.filter((r) => r.similar.length);
     assert.deepEqual(await t.page.$$eval('.as-similar', (els) => els.map((b) => [b.dataset.similar, b.textContent, b.getAttribute('aria-expanded')])), groups.map((r) => [r.group, r.similar.length === 1 ? '1 similar skill' : `${r.similar.length} similar skills`, 'false']));
-    assert.deepEqual(rows.find((r) => r.group === 'tdd'), { head: 'mp-tdd', similar: ['addy-test-driven-development'], group: 'tdd' });
-    assert.deepEqual(rows.find((r) => r.group === 'debugging'), { head: 'mp-diagnosing-bugs', similar: ['addy-debugging-and-error-recovery', 'noodle-debugging'], group: 'debugging' });
+    assert.deepEqual(rows.find((r) => r.group === 'tdd'), { head: 'mp-tdd', similar: ['addy-test-driven-development', 'pstack-tdd'], group: 'tdd' });
+    assert.deepEqual(rows.find((r) => r.group === 'debugging'), { head: 'mp-diagnosing-bugs', similar: ['addy-debugging-and-error-recovery', 'noodle-debugging', 'superpowers-systematic-debugging'], group: 'debugging' });
     assert.equal(rows.reduce((n, r) => n + 1 + r.similar.length, 0), catalog.filter((e) => e.category === 'testing').length);
     await t.page.click('.as-similar[data-similar="tdd"]');
     assert.deepEqual((await shown(t)).slice(0, 2), ['mp-tdd', 'addy-test-driven-development']);

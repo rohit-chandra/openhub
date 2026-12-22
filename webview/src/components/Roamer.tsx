@@ -301,6 +301,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves }: { moo
       <div class="roamer" ref={el} data-state="stand" data-mood={mood}>
         <Avatar
           gaze={gaze}
+          covered={hidden}
           mood={mood}
           work={work}
           style={style}

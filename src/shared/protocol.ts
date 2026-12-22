@@ -1,4 +1,5 @@
 import type { AgentSetupAction, AgentSetupView } from './agentSetup';
+import type { MenuUse } from './menuUse';
 import type { NewFeature } from './newFeatures';
 import type { GitAction, GitAttributionView } from './gitAttribution';
 import type { MovesSetting } from './avatarMoves';
@@ -17,6 +18,8 @@ import type { MarkAction, SessionMark } from './sessionStates';
 import type { SecretDecision, SecretsView } from './vault';
 import type { BackgroundState } from './turnStatus';
 import type { DictationAction, DictationView, VoiceEvent } from './voice';
+import type { ReplyTiming } from './replyTiming';
+import type { ReplyToolsAction, ReplyToolsState } from './replyTools';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -102,6 +105,8 @@ export interface ViewState {
   zoom: number;
   /** Draw `html-preview` blocks of a reply in the chat, and offer Preview on HTML and SVG code blocks. */
   htmlPreview: boolean;
+  /** Run `openhub-visual` blocks of a reply in a sealed frame (`opencodeHub.chat.liveVisuals`). */
+  liveVisuals: boolean;
   trusted: boolean;
   /** Bumped when the host wants the webview to open a panel (e.g. from a command). */
   /** The last turn failed or was stopped, so the chat offers to send the message again. */
@@ -112,7 +117,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -151,6 +156,8 @@ export interface ViewState {
   fileLinks: FileLinkMode;
   /** The changed-files card under a turn starts open (`opencodeHub.changes.cardStartsOpen`); otherwise it starts folded to one line. */
   changesCardOpen: boolean;
+  /** Where the time to the first words of the latest replies went (see `src/shared/replyTiming.ts`). */
+  replyTimings: ReplyTiming[];
   /** The secret check, saved secrets and the agent's requests with them that wait for the user (see `src/shared/vault.ts`). */
   secrets: SecretsView;
   /** The clean environment, protected files and the command guard (see `src/shared/guard.ts`). */
@@ -163,6 +170,19 @@ export interface ViewState {
   git: GitAttributionView;
   /** Optional agent setup: skills and MCP servers from OpenHub's pinned catalog (see `src/shared/agentSetup.ts`). */
   agentSetup: AgentSetupView;
+  /** How far to go, what is sent before the first message, second opinions, the backup model (see `src/shared/replyTools.ts`). */
+  replyTools: ReplyToolsState;
+  /** Files of the project folder with uncommitted changes, for the welcome screen; undefined when there are none or git cannot say (see `src/ui/workspaceChanges.ts`). */
+  workspaceChanges: WorkspaceChanges | undefined;
+  /** How often each row of the "/" menu was used, for "You use these most" (see `src/shared/menuUse.ts`). */
+  menuUse: MenuUse;
+}
+
+/** `added` and `removed` are lines; absent when not every file could be counted. */
+export interface WorkspaceChanges {
+  files: number;
+  added?: number;
+  removed?: number;
 }
 
 export type HostToWebview =
@@ -174,7 +194,8 @@ export type HostToWebview =
   | { type: 'fileResults'; requestId: number; files: { path: string; relative: string }[] }
   /** `messages` is left out when the engine keeps no session for its agents; `error` when reading it failed. */
   | { type: 'agentTranscript'; requestId: number; messages?: ChatMessage[]; error?: string }
-  | { type: 'insertText'; text: string }
+  /** `once`: not again when the box already has this text. */
+  | { type: 'insertText'; text: string; once?: boolean }
   /** The answer to a side question (`aside`); `error` when it could not be answered. */
   | { type: 'asideAnswer'; requestId: number; text?: string; error?: string; model?: string; cost?: number; tokens?: number; branched: boolean }
   | { type: 'focusInput' }
@@ -188,6 +209,8 @@ export type HostToWebview =
   | { type: 'compareTab'; run: CompareRun }
   /** What the OpenHub Voice add-on heard of the recording in progress: levels, partial and final text, how it stopped. */
   | { type: 'voice'; event: VoiceEvent }
+  /** The bytes of a tool's picture, in answer to `toolImage`; without `dataUrl` when it is not kept any more. */
+  | { type: 'toolImage'; id: string; dataUrl?: string }
   /** The dictation shortcut, from VS Code's keybinding (the webview also sees the key itself while it has the focus). */
   | { type: 'dictateKey' };
 
@@ -197,6 +220,8 @@ export type WebviewToHost =
   | { type: 'dictation'; action: DictationAction }
   /** The user clicked a place that carried a "NEW" tag: the tag goes away for good. */
   | { type: 'seenFeature'; id: NewFeature }
+  /** A row of the "/" menu was used: counted for "You use these most". */
+  | { type: 'menuUsed'; id: string }
   /** The "Commits and pull requests" sheet and the chat's notes about commits and pull requests. */
   | { type: 'git'; action: GitAction }
   /** Agent setup: open the sheet, install, remove, link, ask for a catalog entry (see `src/ui/agentSetup.ts`). */
@@ -236,6 +261,10 @@ export type WebviewToHost =
   | { type: 'steerQueued'; id: string; stop?: boolean }
   /** "Don't ask again" on the Stop and send card. */
   | { type: 'steerNoAsk'; engine: EngineId; on: boolean }
+  /** The first text of a streaming reply is on screen; `sinceEnter`: ms since Enter was last pressed in this view. */
+  | { type: 'replyShown'; messageId: string; sinceEnter?: number }
+  /** Open VS Code's Source Control view (a turn whose changes are not tracked). */
+  | { type: 'openSourceControl' }
   /** The user has started writing a message (sent once per message, not per key). */
   | { type: 'composing' }
   /** The message box's unsent text for `key` (`engine:session`), kept so it survives a reload; empty forgets it. */
@@ -335,6 +364,9 @@ export type WebviewToHost =
   | { type: 'insertCode'; text: string }
   /** Save a rendered preview as a self-contained HTML file. */
   | { type: 'saveHtml'; html: string }
+  /** A picture a tool returned (`ToolPart.images`): its bytes, to show it, or a copy in a file of the user's choice. */
+  | { type: 'toolImage'; id: string }
+  | { type: 'saveImage'; id: string }
   | { type: 'setAvatar'; enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting }
   | { type: 'moveView'; to: 'left' | 'right' | 'editor' }
   | { type: 'zoom'; delta: number }
@@ -364,6 +396,7 @@ export type WebviewToHost =
   /** Open a pre-filled GitHub issue in the browser. */
   | { type: 'feedback'; kind: FeedbackKind; title: string; description: string; includeDiagnostics: boolean; /** Copy the link instead of opening the browser. */ copyLink?: boolean }
   | { type: 'openSettings' }
+  | { type: 'replyTools'; action: ReplyToolsAction }
   /** Sent once the companion is on screen; tells the host which renderer the webview ended up with. */
   | { type: 'avatarReady'; renderer: 'webgl' | '2d' }
   | { type: 'log'; level: 'info' | 'warn' | 'error'; message: string }

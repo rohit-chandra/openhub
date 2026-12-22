@@ -8,6 +8,7 @@ import type { AgentSystem } from '../../src/ui/agentSetup';
 import type { DiffSide } from '../../src/ui/changeTracker';
 import type { CompareRun } from '../../src/shared/compare';
 import type { DebugSnapshot } from '../../src/core/debugContext';
+import { applyPatch } from '../../src/shared/patch';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
 import { MemoryStore } from './context';
@@ -91,7 +92,7 @@ export class FakeHost implements ControllerHost {
   post(message: HostToWebview): void {
     this.posted.push(message);
     if (message.type === 'state') this.view = message.state;
-    else if (message.type === 'patch' && this.view) this.view = { ...this.view, ...message.patch };
+    else if (message.type === 'patch' && this.view) this.view = applyPatch(this.view, message.patch);
     else if ((message.type === 'event' || message.type === 'events') && this.view?.sessionId) {
       let messages = this.view.messages;
       for (const event of message.type === 'event' ? [message.event] : message.events) messages = applyMessageEvent(messages, event, this.view.sessionId);
@@ -155,9 +156,18 @@ export class FakeHost implements ControllerHost {
   async saveText(name: string, content: string): Promise<void> {
     this.saved.push({ name, content });
   }
+  readonly savedImages: { name: string; content: Uint8Array }[] = [];
+  async saveImage(name: string, content: Uint8Array): Promise<void> {
+    this.savedImages.push({ name, content });
+  }
   readonly texts: string[] = [];
   async openText(content: string): Promise<void> {
     this.texts.push(content);
+  }
+  /** How often Source Control was opened. */
+  sourceControl = 0;
+  async openSourceControl(): Promise<void> {
+    this.sourceControl++;
   }
   readonly settingsOpened: { query: string; scope?: 'workspace' }[] = [];
   async openSettings(query: string, scope?: 'workspace'): Promise<void> {

@@ -1,7 +1,7 @@
 // Starts and keeps the engine child process. Forked with the editor's own runtime
 // (process.execPath is Electron inside VS Code; ELECTRON_RUN_AS_NODE=1 makes it plain Node), so
-// nothing has to be installed. Ended a minute after the last recording to give back the ~1 GB a
-// loaded Nemotron model holds (loading it again takes about 4 s, while the microphone already records).
+// nothing has to be installed. Ended some time after the last recording (a minute unless voice.ts
+// says otherwise) to give back the ~1 GB a loaded Nemotron model holds (loading it again takes about 4 s, while the microphone already records).
 
 import { fork, type ChildProcess } from 'node:child_process';
 import type { FromChild, ToChild } from './engine/protocol';

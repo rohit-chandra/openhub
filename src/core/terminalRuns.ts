@@ -2,6 +2,7 @@ import type { TerminalRun } from '../shared/context';
 
 /** Output kept per command; a longer output keeps its end (where errors and summaries are). */
 export const TERMINAL_KEEP_CHARS = 512 * 1024;
+const EARLIER_KEEP_CHARS = 16 * 1024;
 /** Commands kept per terminal. */
 export const TERMINAL_KEEP_RUNS = 5;
 
@@ -39,7 +40,9 @@ export class TerminalRuns<K = unknown> {
       run.output = run.output.slice(-TERMINAL_KEEP_CHARS);
       run.truncated = true;
     }
-    const list = [...(this.runs.get(l.key) ?? []), run].slice(-TERMINAL_KEEP_RUNS);
+    // Only the latest one is offered to the chat: of the earlier ones the end is enough.
+    const earlier = (this.runs.get(l.key) ?? []).map((r) => (r.output.length > EARLIER_KEEP_CHARS ? { ...r, output: r.output.slice(-EARLIER_KEEP_CHARS), truncated: true } : r));
+    const list = [...earlier, run].slice(-TERMINAL_KEEP_RUNS);
     this.runs.set(l.key, list);
   }
 

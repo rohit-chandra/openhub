@@ -262,16 +262,71 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     await t.page.close();
   });
 
+  for (const [theme, width] of [['dark', 400], ['light', 400], ['dark', 300]]) {
+    await test(`dictation: ready when you are, the model loads while you point and while you talk (${theme}, ${width})`, async () => {
+      const t = await open(theme, width, 460);
+      await t.host({ type: 'state', state: { ...chat, dictation: ready } });
+      const at = await t.page.$eval('.mic-btn', (el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      });
+      // Passing over it does nothing; resting on it loads the model, once, and records nothing.
+      await t.clearPosted();
+      await t.page.mouse.move(at.x, at.y);
+      await sleep(60);
+      await t.page.mouse.move(5, 5);
+      await sleep(400);
+      assert.deepEqual(await dictPosts(t), []);
+      await t.page.mouse.move(at.x, at.y);
+      await sleep(450);
+      assert.deepEqual(await dictPosts(t), [{ kind: 'warm' }]);
+      await t.host({ type: 'patch', patch: { dictation: { ...ready, warming: true } } });
+      assert.equal(await t.text('.mic-tip'), 'Getting ready');
+      const tip = await t.page.$eval('.mic-tip', (el) => el.getBoundingClientRect().toJSON());
+      assert.ok(tip.left >= 0 && tip.right <= width, 'the words are in view');
+      const after = await t.page.$eval('.mic-btn', (el) => el.getBoundingClientRect().x + el.getBoundingClientRect().width / 2);
+      assert.equal(after, at.x, 'the mic did not move under the pointer');
+      await t.shot(`d-12-getting-ready-${theme}-${width}`);
+      // Clicked: it records at once, in an empty box and beside a draft.
+      const rec = { sessionId: 'rec_l', startedAt: Date.now(), source: 'local', model: 'nemotron-multi', loading: true };
+      await t.host({ type: 'patch', patch: { dictation: { ...ready, recording: rec } } });
+      assert.equal(await t.page.$eval('textarea', (el) => el.placeholder), 'Getting ready, already recording');
+      await t.shot(`d-13-already-recording-${theme}-${width}`);
+      await t.host({ type: 'patch', patch: { dictation: { ...ready, recording: { ...rec, loading: undefined } } } });
+      assert.equal(await t.page.$eval('textarea', (el) => el.placeholder), 'Listening… speak now');
+      assert.equal(await t.page.$('.dict-sr'), null);
+      await t.host({ type: 'patch', patch: { dictation: ready } });
+      await typed(t, 'my draft');
+      await t.host({ type: 'patch', patch: { dictation: { ...ready, recording: { ...rec, sessionId: 'rec_m' } } } });
+      assert.equal(await t.text('.dict-loading'), 'Getting ready, already recording');
+      await t.shot(`d-14-already-recording-draft-${theme}-${width}`);
+      await t.host({ type: 'patch', patch: { dictation: { ...ready, recording: { ...rec, sessionId: 'rec_m', finishing: true } } } });
+      assert.equal(await t.text('.dict-loading'), 'Turning what you said into text');
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    });
+  }
+
   await test('dictation: the shortcut, a tap and a hold, and from VS Code’s keybinding once', async () => {
     const t = await open();
     await t.host({ type: 'state', state: { ...chat, dictation: ready } });
     await t.page.focus('textarea');
     const chord = async (holdMs, recordingOnDown) => {
+      // The page's clock stands still from the key going down until it comes up `holdMs` later: a busy machine must not make a tap a hold.
+      await t.page.evaluate(() => {
+        window.__now ??= Date.now;
+        const at = window.__now();
+        Date.now = () => at;
+      });
       await t.page.keyboard.down('Control');
       await t.page.keyboard.down('Shift');
       await t.page.keyboard.down('Space');
       if (recordingOnDown) await record(t, 'rec_k');
       await sleep(holdMs);
+      await t.page.evaluate((ms) => {
+        const at = Date.now() + ms;
+        Date.now = () => at;
+      }, holdMs);
       await t.page.keyboard.up('Space');
       await t.page.keyboard.up('Shift');
       await t.page.keyboard.up('Control');
@@ -292,6 +347,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     await chord(40, false);
     await t.host({ type: 'dictateKey' });
     assert.deepEqual(await dictPosts(t), [{ kind: 'mic' }], 'the key and its keybinding count once');
+    await t.page.evaluate(() => (Date.now = window.__now));
     await sleep(450);
     await t.clearPosted();
     await t.host({ type: 'dictateKey' });

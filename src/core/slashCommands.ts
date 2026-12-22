@@ -11,7 +11,7 @@ export const BUILTIN_COMMANDS: SlashCommand[] = [
   { name: 'mcp', description: 'Show MCP servers and toggle them', source: 'builtin' },
   { name: 'usage', description: 'Show token usage for this session and overall', source: 'builtin' },
   { name: 'attach', description: 'Attach files to the next message', source: 'builtin' },
-  { name: 'context', description: 'Bring another session into this chat as condensed context', source: 'builtin', argumentHint: '[title]' },
+  { name: 'context', description: 'See what is sent before your first message, or bring another session into this chat', source: 'builtin', argumentHint: '[title]' },
   { name: 'compact', description: 'Summarize the conversation to free up context', source: 'builtin' },
   { name: 'undo', description: 'Revert the last message and its file changes', source: 'builtin' },
   { name: 'redo', description: 'Restore reverted messages', source: 'builtin' },

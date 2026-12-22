@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../src/shared/turns';
+import { messageRows, splitTurn, turnDuration, turnFailed, turnReply, workSummary } from '../../src/shared/turns';
 import type { ChatMessage, Part } from '../../src/shared/types';
 
 let n = 0;
@@ -42,8 +42,23 @@ describe('workSummary', () => {
   it('says when a step failed', () => {
     const work = [tool('bash', { status: 'error' }), tool('bash')];
     expect(workSummary(work)).toBe('2 commands, 1 failed');
-    expect(workFailed(work)).toBe(true);
-    expect(workFailed([tool('bash')])).toBe(false);
+  });
+});
+
+describe('turnFailed', () => {
+  const failed = tool('bash', { status: 'error', error: 'exit 1' });
+  const notice = (text: string) => ({ id: 'n', type: 'notice' as const, level: 'warn' as const, text });
+
+  it('is about the reply, not about a step that failed on the way', () => {
+    expect(turnFailed([msg('a', 'assistant', [failed, text('Done anyway.')])])).toBe(false);
+    expect(turnFailed([msg('a', 'assistant', [failed]), msg('b', 'assistant', [text('Done.')])])).toBe(false);
+    expect(turnFailed([msg('a', 'assistant', [tool('bash'), text('Half')], { error: 'The model stopped.' })])).toBe(true);
+  });
+
+  it('counts a reply that a limit cut off, and no other note', () => {
+    expect(turnFailed([msg('a', 'assistant', [text('Half'), notice('The reply was cut off: it reached the most tokens this model may write in one answer. Send "continue" for the rest.')])])).toBe(true);
+    expect(turnFailed([msg('a', 'assistant', [text('Half'), notice('Stopped after 50 tool rounds.')])])).toBe(true);
+    expect(turnFailed([msg('a', 'assistant', [text('All'), notice('Images are not supported by this engine and were skipped.')])])).toBe(false);
   });
 });
 

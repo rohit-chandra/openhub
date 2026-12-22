@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -5,9 +6,11 @@ import * as vscode from 'vscode';
 import type { Engine, EngineContext } from './core/engine';
 import { newId } from './core/ids';
 import { TerminalRuns } from './core/terminalRuns';
+import { BulkChanges } from './core/bulkChanges';
 import { collectDebugSnapshot } from './core/debugContext';
 import type { TestItemInfo } from './shared/testRuns';
 import { LEGACY_EXTENSION_ID, migrateLegacyStorage } from './core/legacyStorage';
+import { FileState, dropDeletedFolders } from './core/fileState';
 import { UsageLedger, folderScopedState } from './core/usageLedger';
 import { ClaudeCodeEngine } from './engines/cli/claudeCode';
 import { CodexEngine } from './engines/cli/codex';
@@ -18,6 +21,7 @@ import { Safety } from './core/safety';
 import { McpManager } from './mcp/manager';
 import { SKILLS_SERVER, SkillLoader } from './core/skillLoader';
 import { downloadArchive } from './core/skillDownload';
+import { readProjectOff } from './ui/promptSize';
 import { VaultBridge } from './core/vaultBridge';
 import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
 import { NO_ADDON, VOICE_COMMANDS, VOICE_EVENT_COMMAND, VOICE_EXTENSION_ID, isMissingCommand } from './shared/voice';
@@ -38,6 +42,8 @@ import type { ControllerHost, PickItem } from './ui/controller';
 const SECTION = 'opencodeHub';
 /** Global state: the session a folder is being opened for (see `ControllerHost.openFolder`). */
 const PENDING_SESSION = 'pendingSession';
+/** The @ search under way, stopped when a newer one starts. */
+let fileSearch: vscode.CancellationTokenSource | undefined;
 const CONTAINER_LEFT = 'workbench.view.extension.opencodeHub';
 const CONTAINER_RIGHT = 'workbench.view.extension.opencodeHubSecondary';
 
@@ -80,7 +86,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   }
 
   // The clean environment, protected files and the command guard: one instance for the engines and the chat.
-  const projectState = folderScopedState(context.globalState, context.workspaceState, cwd);
+  // Large values (usage, drafts, messages for later, comparisons) are kept in files, not in VS Code's settings storage.
+  const largeState = new FileState(path.join(context.globalStorageUri.fsPath, 'state'), context.globalState, log);
+  void largeState
+    .moveOut()
+    .then(() => dropDeletedFolders(largeState, createHash('sha256').update(`${os.hostname()}|${process.platform}|${vscode.env.remoteName ?? ''}`).digest('hex').slice(0, 16), cwd()))
+    .then((gone) => gone.length && log.info(`Removed what was kept for ${gone.length} deleted project folder(s).`))
+    .catch((err) => log.warn(`Tidying up the stored state failed: ${String(err)}`));
+  const projectState = folderScopedState(largeState, context.workspaceState, cwd);
   const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd, storageDir: context.globalStorageUri.fsPath, pushCheck: { script: path.join(context.extensionUri.fsPath, 'dist', 'prePush.js') } });
 
   const engineContext: EngineContext = {
@@ -95,7 +108,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     storageDir: context.globalStorageUri.fsPath,
     vaultServer: (engine) => vaultBridge.launch(engine),
-    skillsPrompt: (dir) => skillLoader.prompt(dir ?? cwd()),
+    skillsPrompt: async (dir) => (readProjectOff(projectState, 'direct').skills ? undefined : skillLoader.prompt(dir ?? cwd())),
+    projectOff: (engine) => readProjectOff(projectState, engine),
   };
 
   // Installed skills for Direct BYOK and Copilot, which have no skills of their own (src/core/skillLoader.ts).
@@ -115,6 +129,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     log,
     cwd,
     cleanEnv: (env, explicit) => safety.env('direct', env, { explicit, quiet: true }),
+    projectOff: () => readProjectOff(projectState, 'direct').mcp,
     readConfig: () => cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {},
     writeEnabled: async (name, enabled) => {
       const servers = { ...(cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
@@ -132,7 +147,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     ['vscode-lm', new VscodeLmEngine(engineContext, vscode, mcp)],
   ]);
 
-  const ledger = new UsageLedger(context.globalState);
+  const ledger = new UsageLedger(largeState);
   const view = new ChatViewProvider(context.extensionUri, log);
 
   /**
@@ -254,9 +269,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     pickFiles: async (options) =>
       ((await vscode.window.showOpenDialog({ canSelectMany: options?.many ?? true, canSelectFolders: false, defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri, openLabel: 'Attach', title: options?.title, filters: options?.filters })) ?? []).map((u) => u.fsPath),
     findFiles: async (query, limit) => {
+      // The search before this one is for a name that has been typed on since: stop it.
+      fileSearch?.cancel();
+      const search = (fileSearch = new vscode.CancellationTokenSource());
       const clean = query.replace(/[[\]{}*?]/g, '');
       const glob = clean ? `**/*${clean.split('').join('*')}*` : '**/*';
-      const found = await vscode.workspace.findFiles(glob, '**/{node_modules,.git,dist,out,build,.venv,__pycache__}/**', 200);
+      const found = await vscode.workspace.findFiles(glob, '**/{node_modules,.git,dist,out,build,.venv,__pycache__}/**', 200, search.token);
       const q = clean.toLowerCase();
       return found
         .map((u) => ({ path: u.fsPath, relative: vscode.workspace.asRelativePath(u, false) }))
@@ -313,10 +331,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
       await vscode.window.showTextDocument(uri);
     },
+    saveImage: async (name, content) => {
+      const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters: { Pictures: [path.extname(name).slice(1)] } });
+      if (uri) await vscode.workspace.fs.writeFile(uri, content);
+    },
     openText: async (content) => {
       const doc = await vscode.workspace.openTextDocument({ content });
       await vscode.window.showTextDocument(doc, { preview: true });
     },
+    openSourceControl: async () => void (await vscode.commands.executeCommand('workbench.view.scm')),
     openSettings: async (query, scope) => void (await vscode.commands.executeCommand(scope === 'workspace' ? 'workbench.action.openWorkspaceSettings' : 'workbench.action.openSettings', scope === 'workspace' ? { query } : query)),
     editorSetting: (key) => {
       const at = key.lastIndexOf('.');
@@ -489,7 +512,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   ref.controller = controller;
   // Direct BYOK and Copilot call the saved-secrets tool in this process, with the same rules.
   mcp.setBuiltin({ server: VAULT_SERVER, active: () => controller.vault.size > 0, inactive: 'No secrets are saved in OpenHub any more.', tools: VAULT_TOOLS, call: (caller, tool, args, signal) => controller.vaultCall(caller, tool === 'openhub_saved_secrets' ? 'openhub_saved_secrets' : 'openhub_request', args, signal) });
-  mcp.setBuiltin({ server: SKILLS_SERVER, active: () => skillLoader.any, inactive: 'No skills are installed any more.', tools: skillLoader.tools, call: (_caller, _tool, args) => skillLoader.call(args) });
+  mcp.setBuiltin({ server: SKILLS_SERVER, active: () => skillLoader.any && !readProjectOff(projectState, 'direct').skills, inactive: 'No skills are installed any more.', tools: skillLoader.tools, call: (_caller, _tool, args) => skillLoader.call(args) });
   if (controller.vault.size > 0) void vaultBridge.start().catch(() => undefined);
   context.subscriptions.push(controller.vault.onDidChange(() => controller.vault.size > 0 && void vaultBridge.start().catch(() => undefined)));
   view.controller = controller;
@@ -737,11 +760,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
       if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`) || e.affectsConfiguration(`${SECTION}.changes`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
+      if (e.affectsConfiguration(`${SECTION}.backup`)) controller.tools.backup.publish();
       if (e.affectsConfiguration(`${SECTION}.dictation`)) void controller.dictation.configChanged();
       if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.models`) || e.affectsConfiguration(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
     }),
+    // The editor watches the folder already; this only counts its events (see `BulkChanges`).
+    ...watchFiles(() => controller.fileTouched(), () => controller.filesChanged()),
     vscode.workspace.onDidGrantWorkspaceTrust(() => void controller.onTrustChanged()),
     // Back from the browser or a terminal: a sign-in may have happened there.
     vscode.window.onDidChangeWindowState((state) => {
@@ -765,6 +791,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   void controller.activate().catch((err) => log.error(`Activation failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`));
   activeEngines = engines;
   closing = () => controller.windowClosing();
+  saving = async () => {
+    await Promise.all([controller.flush(), ledger.flush()]);
+    await largeState.flush();
+  };
   shutdown = undefined;
   return { controller, view, engines, ledger };
 }
@@ -772,6 +802,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
 let activeEngines: Map<EngineId, Engine> | undefined;
 /** Told first when VS Code closes or reloads, so replies still running are remembered as cut off. */
 let closing: (() => void) | undefined;
+/** Resolves once what is saved in the background is on disk. */
+let saving: (() => Promise<void>) | undefined;
 let shutdown: Promise<void> | undefined;
 
 /** Stop every engine once; local engines save running replies to disk first. */
@@ -782,9 +814,16 @@ function shutdownEngines(): Promise<void> {
 }
 
 /** VS Code waits for this promise (a few seconds) on shutdown: running replies are saved to disk. */
+function watchFiles(touched: () => void, report: () => void): vscode.Disposable[] {
+  const bulk = new BulkChanges(report);
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*');
+  const note = () => (bulk.note(), touched());
+  return [watcher, watcher.onDidCreate(note), watcher.onDidChange(note), watcher.onDidDelete(note), bulk];
+}
+
 export function deactivate(): Promise<void> {
   closing?.();
-  return shutdownEngines();
+  return Promise.all([shutdownEngines(), saving?.().catch(() => undefined)]).then(() => undefined);
 }
 
 function truncateLine(text: string, max: number): string {

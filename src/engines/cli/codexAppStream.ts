@@ -1,0 +1,254 @@
+import { MAX_TOOL_OUTPUT } from '../../shared/steps';
+import type { TurnSink } from './claudeStream';
+import type { Params } from './codexServer';
+import { CodexStreamTranslator } from './codexStream';
+import { codexTotals, codexTurnUsage } from './usageRepair';
+import type { CodexTotals } from './usageRepair';
+
+type Json = Record<string, unknown>;
+
+/** How often the output of a running command is passed on; a whole part goes out each time. */
+const OUTPUT_EVERY_MS = 200;
+
+/**
+ * Translates the notifications of `codex app-server` for one turn. Text, reasoning summaries and
+ * command output are passed on piece by piece; everything else is brought into the shape of
+ * `codex exec --json` and handled by `CodexStreamTranslator`, so both ways look the same.
+ *
+ * A process serves several conversations, and a sub-agent is a conversation of its own: only what
+ * carries this turn's thread is shown. Sub-agents are recognised by the turn they stem from.
+ */
+export class CodexAppTranslator {
+  /** The thread's token totals after this turn, or as far as it got when it was stopped. */
+  totals: CodexTotals | undefined;
+  error: string | undefined;
+  turnId: string | undefined;
+  finished = false;
+  private readonly base: CodexStreamTranslator;
+  private readonly warned = new Set<string>();
+  /** The message or thought that is being written, and what has been passed on of each. */
+  private open: string | undefined;
+  private readonly sent = new Map<string, string>();
+  /** Steps that report while a message is being written wait for its end, or they would cut it in two. */
+  private held: (() => void)[] = [];
+  /** Commands and other steps that have started and not ended. */
+  private readonly running = new Map<string, Json>();
+  private readonly output = new Map<string, { text: string; at: number; timer?: ReturnType<typeof setTimeout> }>();
+  private plan: Json | undefined;
+  /** Sub-agents of this turn: thread → the turn it is working on, if any. */
+  private readonly agents = new Map<string, string | undefined>();
+
+  constructor(private readonly sink: TurnSink, private readonly threadId: string, private before?: CodexTotals) {
+    this.base = new CodexStreamTranslator(sink);
+  }
+
+  /** Whether the turn started agents: they are conversations of their own and work on without it. */
+  get startedAgents(): boolean {
+    return this.agents.size > 0;
+  }
+
+  /** The sub-agents that are working now, with the turn to interrupt. */
+  workingAgents(): { threadId: string; turnId: string }[] {
+    return [...this.agents].flatMap(([threadId, turnId]) => (turnId ? [{ threadId, turnId }] : []));
+  }
+
+  handle(method: string, p: Params): void {
+    if (this.finished) return;
+    if (p.threadId !== this.threadId) return this.onOther(method, p);
+    switch (method) {
+      case 'turn/started':
+        this.turnId ??= (p.turn as { id?: string } | undefined)?.id;
+        return;
+      case 'item/agentMessage/delta':
+        return this.write('text', String(p.itemId), String(p.delta ?? ''));
+      case 'item/reasoning/summaryPartAdded':
+        if (this.sent.get(String(p.itemId))) this.write('reasoning', String(p.itemId), '\n\n');
+        return;
+      case 'item/reasoning/summaryTextDelta':
+        return this.write('reasoning', String(p.itemId), String(p.delta ?? ''));
+      case 'item/commandExecution/outputDelta':
+        return this.onOutput(String(p.itemId), String(p.delta ?? ''));
+      case 'item/fileChange/patchUpdated':
+        return this.step({ type: 'file_change', id: String(p.itemId), changes: changesOf(p.changes), status: 'in_progress' }, false);
+      case 'item/started':
+      case 'item/completed':
+        return this.onItem((p.item ?? {}) as Json, method === 'item/completed');
+      case 'turn/plan/updated': {
+        const steps = Array.isArray(p.plan) ? (p.plan as { step?: string; status?: string }[]) : [];
+        this.plan = { type: 'todo_list', id: `plan_${String(p.turnId)}`, items: steps.map((s) => ({ text: s.step ?? '', completed: s.status === 'completed' })) };
+        return this.step(this.plan, false);
+      }
+      case 'thread/tokenUsage/updated': {
+        const total = (p.tokenUsage as { total?: Record<string, number> } | undefined)?.total;
+        if (!total) return;
+        const totals = codexTotals({ input_tokens: total.inputTokens, cached_input_tokens: total.cachedInputTokens, cache_write_input_tokens: total.cacheWriteInputTokens, output_tokens: total.outputTokens, reasoning_output_tokens: total.reasoningOutputTokens });
+        // Loading a conversation reports where it stood: that is what this turn starts from.
+        if (!this.turnId || p.turnId !== this.turnId) this.before = totals;
+        else this.totals = totals;
+        return;
+      }
+      case 'warning':
+        return this.notice(String(p.message ?? ''));
+      case 'model/rerouted':
+        return this.notice(`model rerouted: ${String(p.fromModel)} -> ${String(p.toModel)} (${String(p.reason)})`);
+      case 'error':
+        // A dropped connection that Codex tries again: what follows is a new message.
+        this.closeText();
+        if (p.willRetry !== true) this.error = (p.error as { message?: string } | undefined)?.message;
+        return;
+      case 'turn/completed':
+        return this.onEnd(p.turn as { id?: string; status?: string; error?: { message?: string } | null } | undefined);
+      default:
+        return;
+    }
+  }
+
+  /** What another conversation of the process says: only the turns of this turn's sub-agents matter. */
+  private onOther(method: string, p: Params): void {
+    if (typeof p.threadId !== 'string') return;
+    if (method === 'turn/started') {
+      const turn = p.turn as { id?: string; rootTurnId?: string } | undefined;
+      if (this.turnId && turn?.rootTurnId === this.turnId) this.agents.set(p.threadId, turn.id);
+    } else if (method === 'turn/completed' && this.agents.has(p.threadId)) this.agents.set(p.threadId, undefined);
+  }
+
+  private write(kind: 'text' | 'reasoning', id: string, delta: string): void {
+    if (!delta) return;
+    if (this.open !== id) this.closeText();
+    this.open = id;
+    this.sent.set(id, (this.sent.get(id) ?? '') + delta);
+    this.sink[kind](delta);
+  }
+
+  /** The message being written is complete: the steps that waited for it can be shown. */
+  private closeText(): void {
+    if (this.open !== undefined) this.sink.breakText();
+    this.open = undefined;
+    const held = this.held;
+    this.held = [];
+    for (const f of held) f();
+  }
+
+  private whenTextEnds(f: () => void): void {
+    if (this.open === undefined) f();
+    else this.held.push(f);
+  }
+
+  private onItem(item: Json, completed: boolean): void {
+    const id = String(item.id ?? '');
+    if (!id) return;
+    if (item.type === 'agentMessage' || item.type === 'reasoning') {
+      if (!completed) return;
+      const kind = item.type === 'reasoning' ? 'reasoning' : 'text';
+      const whole = kind === 'text' ? String(item.text ?? '') : (Array.isArray(item.summary) ? item.summary : []).join('\n\n');
+      const sent = this.sent.get(id) ?? '';
+      // Usually nothing is missing; a Codex that sends no pieces is shown the whole text here.
+      if (whole.startsWith(sent)) this.write(kind, id, whole.slice(sent.length));
+      this.sent.delete(id);
+      if (this.open === id) this.closeText();
+      return;
+    }
+    const step = execItem(item);
+    if (!step) return;
+    if (completed) this.running.delete(id);
+    else this.running.set(id, step);
+    if (completed) this.dropOutput(id);
+    this.step(step, completed);
+    if (completed && item.type === 'collabAgentToolCall') for (const t of (step.receiver_thread_ids as string[]) ?? []) if (!this.agents.has(t)) this.agents.set(t, undefined);
+  }
+
+  private step(item: Json, completed: boolean): void {
+    this.whenTextEnds(() => this.base.handle({ type: completed ? 'item.completed' : 'item.updated', item }));
+  }
+
+  private notice(message: string): void {
+    if (!message || this.warned.has(message)) return;
+    this.warned.add(message);
+    this.whenTextEnds(() => this.sink.notice('warn', message));
+  }
+
+  private onOutput(id: string, delta: string): void {
+    const o = this.output.get(id) ?? { text: '', at: 0 };
+    this.output.set(id, o);
+    // The complete output comes with the end of the command; this is what is seen until then.
+    if (o.text.length < MAX_TOOL_OUTPUT) o.text += delta;
+    if (o.timer) return;
+    const wait = Math.max(0, o.at + OUTPUT_EVERY_MS - Date.now());
+    const show = () => {
+      o.timer = undefined;
+      o.at = Date.now();
+      this.whenTextEnds(() => {
+        if (this.running.has(id)) this.sink.tool(id, { output: o.text });
+      });
+    };
+    if (wait === 0) return show();
+    o.timer = setTimeout(show, wait);
+    o.timer.unref?.();
+  }
+
+  private dropOutput(id: string): void {
+    clearTimeout(this.output.get(id)?.timer);
+    this.output.delete(id);
+  }
+
+  private onEnd(turn: { id?: string; status?: string; error?: { message?: string } | null } | undefined): void {
+    if (this.turnId && turn?.id && turn.id !== this.turnId) return;
+    if (turn?.status === 'failed') this.error = turn.error?.message ?? this.error ?? 'Codex turn failed';
+    else if (turn?.status === 'interrupted') this.error = 'Codex stopped this reply before it was finished.';
+    else this.error = undefined;
+    // A command that runs on in the background ends with the reply, like the process of `codex exec` did.
+    // After a Stop the engine marks what was open itself.
+    if (turn?.status !== 'interrupted') for (const [id, item] of this.running) {
+      const command = item.type === 'command_execution';
+      const text = this.output.get(id)?.text ?? '';
+      const patch = command ? { status: 'completed' as const, output: `${text}${text && !text.endsWith('\n') ? '\n' : ''}(still running when the reply ended, so it was stopped)` } : { status: 'error' as const, error: 'This step did not finish.' };
+      this.whenTextEnds(() => this.sink.tool(id, patch));
+    }
+    this.finish();
+  }
+
+  /** Nothing more is read from the turn: show what waited, and count its tokens. */
+  finish(): void {
+    if (this.finished) return;
+    if (this.plan) this.step(this.plan, true);
+    this.closeText();
+    for (const id of [...this.output.keys()]) this.dropOutput(id);
+    if (this.totals) this.sink.setUsage(codexTurnUsage(this.totals, this.before));
+    this.finished = true;
+  }
+}
+
+const snake = (s: unknown): string => String(s ?? '').replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+function changesOf(changes: unknown): { path: string; kind: string }[] {
+  if (!Array.isArray(changes)) return [];
+  return (changes as { path?: string; kind?: { type?: string } | string }[]).map((c) => ({ path: c.path ?? '', kind: typeof c.kind === 'string' ? c.kind : (c.kind?.type ?? 'update') }));
+}
+
+/** An item of the app-server as `codex exec --json` writes it; undefined for one it does not report. */
+function execItem(item: Json): Json | undefined {
+  const base = { id: item.id, status: snake(item.status) };
+  switch (item.type) {
+    case 'commandExecution':
+      return { ...base, type: 'command_execution', command: item.command, aggregated_output: item.aggregatedOutput ?? '', exit_code: item.exitCode };
+    case 'fileChange':
+      return { ...base, type: 'file_change', changes: changesOf(item.changes) };
+    case 'mcpToolCall': {
+      const r = item.result as { content?: unknown; structuredContent?: unknown } | null | undefined;
+      return { ...base, type: 'mcp_tool_call', server: item.server, tool: item.tool, arguments: item.arguments, result: r ? { content: r.content, structured_content: r.structuredContent } : null, error: item.error };
+    }
+    case 'webSearch':
+      return { ...base, type: 'web_search', query: item.query };
+    case 'collabAgentToolCall':
+      return {
+        ...base,
+        type: 'collab_tool_call',
+        tool: snake(item.tool),
+        prompt: item.prompt,
+        receiver_thread_ids: item.receiverThreadIds,
+        agents_states: Object.fromEntries(Object.entries((item.agentsStates ?? {}) as Record<string, { status?: string; message?: string | null }>).map(([k, v]) => [k, { status: snake(v?.status), message: v?.message }])),
+      };
+    default:
+      return undefined;
+  }
+}

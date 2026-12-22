@@ -1,6 +1,8 @@
 import type { FormReply } from '../shared/elicitation';
 import type { PlanReply } from '../shared/plan';
 import type { BackgroundState } from '../shared/turnStatus';
+import type { ProjectOff, ProjectSwitches } from '../shared/promptSize';
+import type { McpServerConfig, McpTool } from '../mcp/manager';
 import type {
   AgentInfo,
   AuthMode,
@@ -67,6 +69,11 @@ export interface EngineContext {
    * do not exercise it: then nothing is removed or refused.
    */
   safety?: Safety;
+  /**
+   * MCP servers and skills the user turned off for this project ("What is slowing my replies").
+   * Engines apply it with what they start or send, never by writing the user's config files.
+   */
+  projectOff?(engine: EngineId): ProjectOff;
 }
 
 /** A model's answer to a title request, as it came, with what the call used when the engine can tell. */
@@ -87,6 +94,13 @@ export interface Engine {
   readonly capabilities: EngineCapabilities;
   onEvent(listener: (event: EngineEvent) => void): Disposable;
   status(): EngineStatus;
+  /**
+   * The model the chat is set to, told before `start`: an engine whose lists fill up slowly
+   * (OpenCode 2) is ready once it has that model, and reads the rest meanwhile.
+   */
+  expectModel?(model: ModelRef | undefined): void;
+  /** Whether the running engine has been seen to have this model, while its full list is still being read. */
+  hasModel?(model: ModelRef): boolean;
   /** Idempotent. Resolves when the engine is usable or definitively unavailable. */
   start(): Promise<EngineStatus>;
   restart(): Promise<EngineStatus>;
@@ -116,9 +130,10 @@ export interface Engine {
    * as it came (the caller tidies it); rejects, or resolves to undefined, when it cannot be asked.
    * Engines that cannot do this cleanly leave the method out, and the session is named after
    * the user's own words instead. `system`: the call is not for a name (a comparison, a copy of
-   * the conversation): engines that give the call a naming instruction of their own use this instead.
+   * the conversation): engines that give the call a naming instruction of their own use this instead. `apart`: the
+   * answer must not come from the conversation, for engines that otherwise answer from it.
    */
-  suggestTitle?(sessionId: string, request: { model?: ModelRef; text: string; maxTokens?: number; system?: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined>;
+  suggestTitle?(sessionId: string, request: { model?: ModelRef; text: string; maxTokens?: number; system?: string; apart?: boolean }, signal?: AbortSignal): Promise<TitleSuggestion | undefined>;
   /**
    * A side question: answered from the session as it stands (the model reads the conversation)
    * without adding anything to it, in this history or the backend's own, and without tools or
@@ -207,6 +222,14 @@ export interface Engine {
 
   listMcp(): Promise<McpServerInfo[]>;
   setMcpEnabled(name: string, enabled: boolean): Promise<void>;
+  /** What `EngineContext.projectOff` really turns off in this engine now, and when. Absent: nothing. */
+  projectSwitches?(): ProjectSwitches;
+  /** The project's switches changed: engines that read them with every message leave this out. */
+  projectOffChanged?(before: ProjectOff): Promise<void>;
+  /** The MCP servers' definitions, to ask them for their tools; undefined when the engine does not give them. */
+  mcpConfigs?(): Promise<Record<string, McpServerConfig> | undefined>;
+  /** Tools of the servers that are connected in this process, for engines that use OpenHub's own MCP client. */
+  mcpTools?(): McpTool[];
 
   /** Whether a session is still working (it may have been started before this view opened it). */
   sessionActivity?(sessionId: string): Promise<SessionActivity>;
@@ -260,6 +283,8 @@ export interface EngineAccount {
   /** Shell command that signs in with the account in a terminal (opens the browser). */
   loginCommand(options?: { deviceCode?: boolean }): string;
   logoutCommand(): string;
+  /** The file the CLI writes a sign-in to (never read here, only watched). On macOS Claude Code uses the Keychain instead. */
+  credentialsFile?(): string;
   /** Secret Storage key of the API key used in `apiKey` mode. */
   readonly secretKey: string;
 }

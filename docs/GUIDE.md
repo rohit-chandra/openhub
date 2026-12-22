@@ -16,11 +16,12 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Protected files](#protected-files) and [Command guard](#command-guard) |  |  |
 |  | [No AI co-author on commits](#no-ai-co-author-on-commits-and-pull-requests) |  |  |
 |  | [Pick up after a reload](#pick-up-after-a-reload) |  |  |
-|  | [Review changes](#review-changes) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
+|  | [Review changes](#review-changes) and [Second opinion](#second-opinion) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
 |  | [Fork and rewind](#fork-and-rewind) |  |  |
 |  | [Search, diagrams, math and bookmarks](#search-diagrams-math-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
 |  | [Queue and steering](#queue-and-steering) |  |  |
+|  | [Say how far to go](#say-how-far-to-go) |  |  |
 |  | [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf) |  |  |
 |  | [Monthly spend and a budget](#monthly-spend-and-a-budget) |  |  |
 |  | [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests) |  |  |
@@ -34,7 +35,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [`!` commands](#-commands) |  |  |
 |  | [Quote and side questions](#quote-and-side-questions) |  |  |
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
-|  | [Visual answers](#visual-answers-html-previews) |  |  |
+|  | [Visual answers](#visual-answers-html-previews) and [Live visuals, charts and pictures](#live-visuals-charts-and-pictures) |  |  |
 |  | [The message box](#the-message-box) |  |  |
 |  | [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) |  |  |
 |  | [Dictation](#dictation) |  |  |
@@ -45,6 +46,8 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Sub-agents](#sub-agents) |  |  |
 |  | [MCP servers](#mcp-servers) |  |  |
 |  | [Token usage and cost](#token-usage) |  |  |
+|  | [What is slowing my replies](#what-is-slowing-my-replies) |  |  |
+|  | [Backup model](#backup-model) |  |  |
 |  | [Agent Smith, the companion](#agent-smith-the-companion) |  |  |
 
 ## Engines
@@ -272,7 +275,7 @@ Type `/` to see every command, filtered as you type. Commands defined by the eng
 |---|---|
 | `/new`, `/clear` | Start a new session |
 | `/sessions` | Search and switch sessions, rename or delete them |
-| `/context [title]` | Bring another session into this chat as condensed context |
+| `/context [title]` | See what is sent before your first message (see [What is slowing my replies](#what-is-slowing-my-replies)), or bring another session into this chat as condensed context |
 | `/model [name]`, `/agent [name]`, `/engine [name]` | Change model, agent or engine |
 | `/effort [level\|default]` | How hard the model thinks (see [Effort](#effort)) |
 | `/mcp` | Show MCP servers with their status and a toggle each |
@@ -289,7 +292,7 @@ Type `/` to see every command, filtered as you type. Commands defined by the eng
 | `/move [left\|right\|editor]` | Put the chat on the left, on the right, or in an editor tab |
 | `/zoom [in\|out\|reset\|125%]` | Change the chat's text size |
 | `/avatar [on\|off\|buddy\|dots]` | Show, hide or restyle Agent Smith, the companion |
-| `/doctor` | Versions, your system, the state of every engine, and how soon the last replies started (**Reply start**, see [How soon a reply starts](#how-soon-a-reply-starts)) |
+| `/doctor` | Versions, your system, the state of every engine, how soon the last replies started and where the time went (**Reply start**, see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `/feedback [bug\|idea\|other] [text]` | Report a bug or share an idea (opens a pre-filled GitHub issue) |
 | `/help` | List all commands |
 
@@ -520,7 +523,7 @@ The message names the commit, the file, the line and the kind of secret, and sho
 
 ### Sessions
 
-The History button in the header (or `/sessions`) lists your saved sessions, newest first, each tagged with its engine in that engine's colour; opening one switches to that engine. The engine filter in the search row shows **All engines** or only the current one. After a restart the chat opens on the engine and session you were last using, even in a window with no folder open. A new, empty chat lists your most recent sessions of this project (up to five, from every engine); click one to open it.
+The History button in the header (or `/sessions`) lists your saved sessions, newest first, each tagged with its engine in that engine's colour; opening one switches to that engine. The engine filter in the search row shows **All engines** or only the current one. After a restart the chat opens on the engine and session you were last using, even in a window with no folder open. A new, empty chat puts your next step first. **Continue** has your latest session of this project and, when files in the open folder have changes that are not committed, **Review 4 changed files** with the lines added and removed. Clicking that puts a request to review them in the message box; nothing goes to a model until you send it. The four sessions before it are under **Recent sessions**, from every engine. The changes are counted with git on your computer, never for a home folder or a whole drive.
 
 ![The session history with All projects on: sessions grouped by folder, the open project first, each tagged with its engine](images/readme/history.png)
 
@@ -569,7 +572,8 @@ With Claude Code and Codex the name is OpenHub's; the list in the terminal keeps
 | opencode | opencode's own storage (`~/.local/share/opencode`), managed by opencode |
 | Claude Code, Codex, Direct BYOK, Copilot | Your VS Code profile folder (`globalStorage/rohit-chandra.openhub/sessions/`), one JSON file per session, readable only by your user account on macOS and Linux (Windows keeps it in your private profile folder). Claude Code and Codex also keep their own transcripts as usual |
 
-- **Saved as you go.** A conversation is written when you send a message and every few seconds while the reply streams, so closing VS Code mid-reply keeps it. Claude Code and Codex conversations can be continued after a restart.
+- **Saved as you go.** A conversation is written when you send a message and every few seconds while the reply streams (only what is new), and as a whole when the reply ends, so closing VS Code mid-reply keeps it. Claude Code and Codex conversations can be continued after a restart.
+- **The last chat, at once.** While an engine starts, OpenHub shows the conversation you had open last from a copy on this computer (at most its newest 40 messages, with long tool output cut) and the session list as it was. "opencode is starting" stands at the top. You can read and type; a message you send waits under **Queued** and goes out once, when the engine is ready. The engine's own history then takes the copy's place. The copy is kept per project and engine, secrets are masked in it, and it goes when you delete the session or do not open the project for 30 days.
 - **Memory stays flat.** Listing reads a small index of titles and dates; a conversation's messages are read from disk when you open it, and only the last few opened stay in memory.
 - **Carry context into a new chat, when you want it.** A new session starts clean. To build on an older one, click the link icon next to it in the sessions list, or type `/context`. A condensed copy (what you asked, what was answered and which tools ran; no tool output) is attached to your next message as a chip you can remove. It works across engines, calls no model and costs nothing until you send it.
 - **Old sessions are cleaned up.** Sessions not used for 30 days are deleted when VS Code starts, like Claude Code's default. Change it with `opencodeHub.sessions.keepDays` (`0` keeps everything). opencode's sessions follow opencode's own rules.
@@ -652,6 +656,12 @@ When you change or undo files the agent had changed, your next message tells the
 
 **How the changes are found.** Before each message, OpenHub takes a snapshot of the project folder, and another when the reply ends; the card is the difference. The snapshots are git trees in a private repository in the extension's storage, with its own index: your repository, index, branches and stash are never touched, and a folder that is not a repository works too. `.gitignore` is honoured, and `node_modules/` and `.openhub/` are left out. Because the whole folder is compared, files changed by commands the agent ran (a formatter, `npm install`, a code generator) show up too, on every engine. It needs `git` on the machine where the extension runs (for WSL, SSH and containers, that machine); without it there are no cards. A home folder or a drive root is not snapshotted.
 
+OpenHub reads your files for this ahead of time (when the chat opens, while you type, after each turn), but it always checks every file again after you press Enter. If the agent began before that snapshot was ready (after 1.5 seconds), the turn says **Changes not tracked for this turn** and has no Undo, because Undo could take out the wrong lines. **Open Source Control** shows the changes when the folder is a git repository. Once a week OpenHub removes snapshots older than two weeks that no turn in any chat still needs for Undo.
+
+### Second opinion
+
+Under the latest reply that changed files, **Second opinion** asks a fresh agent (same engine and model, no memory of the chat, no tools) to read your request, the answer and the diff, and to say what it would fix. The button shows about how many tokens it sends before you press it. It changes nothing: tick the findings you agree with and **Fix the ticked ones** sends them to the chat as a message. Protected files are left out of the diff, and of a very large change only the first part is sent; the card says so.
+
 ### Fork and rewind
 
 Point at one of your messages and click **Message actions** in its top right corner:
@@ -673,7 +683,7 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 |---|---|
 | ![Searching the conversation with Ctrl+F: matches marked, "1 of 4", including one inside an open step](images/readme/search.png) | ![A mermaid flowchart drawn in a reply, with Code, Expand and Copy](images/readme/diagram.png) |
 
-- **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. The same goes for a finished turn's work line ("Worked for 3m 42s") and for a folded group of steps: the search stops on the line, and `Enter` opens it and goes on inside.
+- **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. The same goes for a finished turn's work line ("Worked for 3m 42s") and for a folded group of steps: the search stops on the line, and `Enter` opens it and goes on inside. In a very long chat it says *Searching…* for a moment while the older messages are read.
 - **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** copies it. The drawing library ships with the extension and loads only when a reply has a diagram.
 - **Math.** Replies draw LaTeX: `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` as blocks. A block has **LaTeX** (copy) at its top right, which copies the formula's source. Only clear math is drawn: dollar amounts stay text (`$5 and $10`, `$5-$10`, `US$5`), and nothing inside code spans or code blocks changes. A formula KaTeX cannot read shows as code, in red, with the reason on hover. The renderer (KaTeX, about 260 KB plus 250 KB of fonts) loads only when a reply has math. Formulas are model output: KaTeX runs with `trust` off (no `\href`, `\url`, `\includegraphics`), sizes and macro expansion are capped, and what it draws is sanitized again before it is shown.
 - **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
@@ -713,7 +723,7 @@ A computer that goes to sleep stops the agents working on it. OpenHub keeps it a
 
 ### Send later
 
-The clock next to **Send**, in the message box, schedules the message in the box, with its attachments and the model, agent and effort that are selected:
+**Send later**, behind the sliders button next to the model's name, schedules the message in the box, with its attachments and the model, agent and effort that are selected. It opens once there is something to send:
 
 - **In 30 minutes**, **In 1 hour**, **In 3 hours**, **This evening**, **Tomorrow at 9:00**, or **Choose date and time…**
 - **When this reply is done** (offered while a reply is being written) queues the message behind it, like pressing Send during a reply. Queued messages have a list of their own: see [Queue and steering](#queue-and-steering).
@@ -749,6 +759,18 @@ A message you send while a reply is being written is not lost and does not inter
 | OpenCode 1, Codex | **Stop and send**: they cannot take a message during a reply, so the reply is stopped and the message is sent straight after. What was done stays. A card asks first; tick **Don't ask again for …** to skip it for that engine |
 
 After a Stop and send, the rest of the queue goes on as usual; after a plain Stop it waits for you.
+
+### Say how far to go
+
+**How far to go**, behind the sliders button next to the model's name, sets how far the agent should go with your next message:
+
+| | Choices |
+|---|---|
+| **Depth** | Quick pass, Normal, Polished |
+| **Aim for** | No limit, 10 min, 1 hour |
+| **Tests** | Agent decides, What changed, None |
+
+Your choice becomes one short line at the end of the message, for example "This is final work: review it once yourself before you finish. Aim for about 1 hour.", and the list shows that line before you send. It is a request to the model, not a limit OpenHub enforces. With everything on its default nothing is added. The options go back to Normal after the message unless you tick **Keep for the messages after it**. They work with queued, scheduled and steered messages; slash commands and `!` commands are left alone.
 
 ### More context: terminal, GitHub and PDF
 
@@ -895,7 +917,7 @@ Only what you type in the form goes to that server, and nothing of it is saved. 
 | Claude Code | Yes, with `opencodeHub.claudeCode.keepProcess` on (the default): Claude Code passes the server's request to OpenHub. With it off (a process per message), Claude Code has nobody to ask and cancels the request |
 | OpenCode 2 | OpenCode 2 takes the request itself and turns it into one of its forms, which OpenHub shows as a question card |
 | OpenCode 1 | No: it does not tell MCP servers it can ask you, so a server that needs details has to do without |
-| Codex | No: `codex exec` cannot ask anyone, so it cancels such a call |
+| Codex | No: OpenHub cancels such a call |
 
 ### Visual answers (HTML previews)
 
@@ -907,6 +929,18 @@ Only what you type in the form goes to that server, and nothing of it is saved. 
 - Any ` ```html ` or ` ```svg ` code block in a reply gets a **Preview** button, and a model can produce a preview on its own by writing a ` ```html-preview ` block.
 - `opencodeHub.chat.htmlPreview` turns all of this off; the blocks are then shown as code.
 
+### Live visuals, charts and pictures
+
+Ask for something to look at ("show how a hash ring spreads keys", "chart these numbers", "show me a planetary gear in 3D") and the reply can hold a drawing that moves, or a chart. It works with every engine. OpenHub tells the model what the chat can draw only with such a message, so other messages cost nothing extra; the bubble shows only what you typed.
+
+![A live visual in a reply: keys on a ring coloured by server, a slider for the number of servers, and Pause, Reset, Full size, Code, Copy code and Save as HTML](images/features/live-visual.png)
+
+- **A live visual** is an `openhub-visual` code block: HTML, CSS and JavaScript, with three.js built in. It starts once the block is complete and in view. At most two run at once; the others wait, and all of them stop while out of view. With *reduce motion* on it waits for **Run**. Under it are **Pause**, **Reset**, **Full size**, **Code**, **Copy code** and **Save as HTML**.
+- **It is sealed off.** It cannot use the network, your files, storage or the chat. A visual that keeps the chat busy for about a second is stopped, and code OpenHub cannot check is not run; a note says why. **Ask to fix it** puts a message in the box; nothing is sent until you send it.
+- **A chart** is an `openhub-chart` block of JSON that OpenHub draws itself, in your theme, as bars, a line or shares. The arrow keys read its values and **Show the numbers** opens a table. No code of the model runs for it.
+- **Pictures** that a tool or an engine returned (a screenshot, an image from an MCP server, an image Codex made) show under the answer. Click one for its full size, **Save** and **Attach to message**. They are kept on this computer for up to 60 days (300 MB at most). A picture shows only when one was really returned.
+- `opencodeHub.chat.liveVisuals` turns live visuals off; the block is then shown as code. Charts stay on.
+
 ### The message box
 
 The header of the chat has three things: the session title, **History** and **New session**. Everything else is in the message box, on the row under the text ("Ask OpenHub"):
@@ -916,37 +950,38 @@ The header of the chat has three things: the session title, **History** and **Ne
 | `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), the file or selection you have open, **Terminal output**, **Terminal selection**, **GitHub issue or PR** and **PDF** (see [More context](#more-context-terminal-github-and-pdf)), and **Debug session** and **Failed tests** (see [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests)) |
 | `/` | Opens the menu below. A red dot on it means an MCP server failed or needs a sign-in |
 | The model's name | The model first, then who serves it: "Opus 5.5" for Claude Code and Codex (their own provider), "Sonnet 5.5 · Copilot" for the Copilot engine, "Qwen3 Coder · OpenRouter" for opencode and Direct BYOK. Claude models drop the word "Claude" ("Claude Sonnet 5.5" reads "Sonnet 5.5"); GitHub Copilot reads "Copilot". The engine is added only where the provider alone would be ambiguous: opencode's or Direct's GitHub Copilot shows "Copilot (opencode)", so it is not taken for the Copilot engine. The effort level follows ("Med"). Point at it for a card with the engine, the provider, how you are signed in and the model. Click it for the model picker: five models, **More models** with search, the engine switch in its header, the effort slider and the agent. The dot before the name is the engine's state. In a narrow side bar the engine, then the provider, give way to the model's name (the card still has them, and the full model name) |
-| The agent | With opencode: **build**, **plan** and your own agents |
+| The sliders | What the next message goes out with, each with its current value: the **Agent** (with opencode: **build**, **plan** and your own), [How far to go](#say-how-far-to-go), [Approvals](#ask-or-auto) and [Send later](#send-later). A row opens its choices; `Esc` goes back, then closes. The button has words only for what is not on its usual setting: another agent, how far to go, and always **Auto** when the agent does not ask |
 | A pill with a number | Appears while a reply uses [sub-agents](#sub-agents) |
 | The ring | How full the model's context window is; click it for the usage panel |
-| The shield, **Ask** or **Auto** | See [Ask or Auto](#ask-or-auto) |
-| The clock | [Send later](#send-later) |
 | The microphone | [Dictation](#dictation): talk instead of typing (`Ctrl+Shift+Space`, hold to talk). While it listens it is a pill with the time and Stop |
 | The arrow | Send. While a reply is being written there are two: Stop (`Esc`), and the arrow, which queues the message (`Enter`) or steers it in (`Ctrl+Enter`, see [Queue and steering](#queue-and-steering)) |
 
-In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
+When the row is too full for a narrow side bar, the least important things give way first: the effort level and other labels, then the words on the sliders button, then the microphone (its shortcut works on), the ring and the sub-agents. **Auto** always stays in view.
 
-What you type but do not send is kept, per session: after the view reloads or VS Code restarts it comes back, with "Draft restored from before the reload" and **Clear** over the box. The newest 30 drafts are kept, in VS Code's storage for this folder, on your computer only. Sending a message (or clearing the box) forgets its draft.
+What you type but do not send is kept, per session: after the view reloads or VS Code restarts it comes back, with "Draft restored from before the reload" and **Clear** over the box. The newest 30 drafts are kept per project, in OpenHub's own files on your computer. Sending a message (or clearing the box) forgets its draft.
 
 **Paste a web address over selected words** and they become a Markdown link, `[the rounding rules](https://…)`, instead of being replaced. The message box is plain text, so the link shows as Markdown there; the model reads it as a link. Without a selection, or when the clipboard holds more than one address, a paste is an ordinary paste. Undo takes the link back.
 
 A message that starts with `!` is a [command](#-commands) for your shell, not for the model; the box shows it in a shell colour. A [quote](#quote-and-side-questions) waiting to go with the next message stands over the box.
 
-![The / menu over the message box: the Agent Smith switch first, then the sections Context and Session](images/readme/slash-menu.png)
+![The / menu over the message box: You use these most with three rows first, then the sections Context and Session](images/readme/slash-menu.png)
 
 The `/` menu has everything that is not the message itself. Type to filter it; the filter also finds slash commands. The arrow keys move, `Enter` chooses and `Esc` closes.
 
 | Section | Rows |
 |---|---|
-| **Companion** | The Agent Smith switch, first in the menu, and the companion's style |
-| **Context** | Attach file, Mention file |
+| **You use these most** | The three rows you have used most, moved up from their sections. Until you have used some: History, Review session changes and What is slowing my replies |
+| **Context** | Attach file, Mention file, [What is slowing my replies](#what-is-slowing-my-replies) |
 | **Session** | History, Review session changes, Bookmarks, Export session (as Markdown), New session |
-| **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
+| **Model** | Engine, Switch model, [Backup model](#backup-model), the effort slider when the model has levels, Agent |
 | **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Notifications, [Dictation](#dictation-settings), [Saved secrets](#saved-secrets), Slash commands (the full list) |
 | **While agents work** | [Goal…](#goal-mode), [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
 | **Options** | [Protected files](#protected-files), Environment… (the [clean environment](#engines-start-without-your-secrets) card), and "Codex sandbox: full access" when it is |
 | **View** | Usage and cost (what this session has cost so far), **Open file links**: Here, To the side or Preview |
 | **Support** | Doctor, Feedback |
+| **Companion** | The Agent Smith switch, his moves and the companion's style |
+
+OpenHub counts how often you use each row, on this computer and for all your windows: a number per row and nothing else.
 
 While the agent works, waits for you or has failed, one dim line above the message box says so. When nothing is going on there is no line.
 
@@ -958,7 +993,7 @@ Open it from the welcome screen's **Set up your agents** line (**Choose…**; **
 
 The sheet has three tabs, **Start here**, **Browse all** and **Installed**, and a search box on each. Typing in the box shows flat results across all categories with the match marked and each result's category at the right; **Not here? Request a skill** ends the list.
 
-**Start here.** The **Essentials** are ticked for everyone: one top pick per everyday job (the smallest change that solves the task, thinking before coding, a plan interview, a secret scan, two security reviews, code review, debugging, architecture diagrams and clear writing). Open the card to see them and untick any. Two of them need a helper skill each (grill-me needs grilling, code-review needs setup-matt-pocock-skills); the card names those under the list, and the footer counts them. Its first row is not a skill: **Secret check before push** is built into OpenHub and shows **On** or **Off** (`opencodeHub.git.secretCheckBeforePush`); click the row to change it. Under it, **Add a pack** offers sets that are not ticked: more token optimization, security review, architecture diagrams, Anthropic, OpenAI, Google and Matt Pocock skills, pstack and Noodle, Databricks, and **By role** (software developer, AI engineer, ML engineer, data engineer, data analyst, lead or reviewer, manager, security-minded). A pack's box ticks or unticks all its skills; its name opens it. **Skills are advice, not a barrier: what OpenHub blocks itself** opens the safety information.
+**Start here.** The **Essentials** are ticked for everyone: one top pick per everyday job (the smallest change that solves the task, thinking before coding, a plan interview, a secret scan, two security reviews, code review, debugging, architecture diagrams and clear writing). Open the card to see them and untick any. Two of them need a helper skill each (grill-me needs grilling, code-review needs setup-matt-pocock-skills); the card names those under the list, and the footer counts them. Its first row is not a skill: **Secret check before push** is built into OpenHub and shows **On** or **Off** (`opencodeHub.git.secretCheckBeforePush`); click the row to change it. Under it, **Add a pack** offers sets that are not ticked: more token optimization, security review, architecture diagrams, Anthropic, OpenAI and Matt Pocock skills, pstack and Noodle, Superpowers, Databricks, and **By role** (software developer, AI engineer, ML engineer, data engineer, data analyst, lead or reviewer, manager, security-minded). A pack's box ticks or unticks all its skills; its name opens it. **Skills are advice, not a barrier: what OpenHub blocks itself** opens the safety information.
 
 **Browse all.** Every entry is listed once, in one of eleven categories: a rail of categories with counts in a wide view, a **Category** dropdown in a narrow one. **All / Skills / MCP servers** filters by type and **Collection** by publisher's set (Anthropic Skills, Matt Pocock Skills, pstack …, or **Other publishers**). A row shows the name, its collection or publisher, **New**, **Recommended**, one warning (**Posts or pushes**, **Has scripts** or **Heavy**), one line of description and what it adds to every session. Click a name for its details: publisher kind, licence, source repository, folder, the commit it is pinned to, what it needs (and whether that is on this computer), its files, its context cost, which engines see it, and anything to know before you add it. **Read SKILL.md** opens the pinned file on GitHub, or your installed copy.
 
@@ -998,10 +1033,11 @@ Talk instead of typing: what you say goes into the message box, at the cursor, a
 ![The message box while dictating: Please refactor, then the token check in grey, and a pill with a red dot, an orange-to-violet ribbon, 0:06 and Stop](images/features/dictation-recording.png)
 
 - **Start and stop.** Click the microphone next to Send, or press `Ctrl+Shift+Space` while the chat has the focus (the same keys on Windows, macOS and Linux; VS Code uses them for parameter hints only inside the editor, so the two don't clash). A tap starts, the next tap stops. Holding the keys for a moment (350 ms or more) is push-to-talk: letting go stops. Change the keys in VS Code's Keyboard Shortcuts (**OpenHub: Dictate**).
+- **Ready when you are.** Rest the pointer on the microphone and the speech model starts loading (**Getting ready**); nothing records until you click. Recording starts at once either way: while the model still loads the box says **Getting ready, already recording**, and what you say is kept, up to 2 minutes of it. A model loaded this way and not used is unloaded after 20 seconds. This needs OpenHub Voice 0.2.1 or later and a model on this computer.
 - **While it listens** the microphone is one pill: a slowly pulsing red dot, a ribbon that swells with your voice and settles into a thin thread in pauses, the time, and Stop. The message box's edge slowly circles in the same colours, the placeholder says "Listening… speak now", and Agent Smith listens. With your system's *reduce motion* on, the ribbon holds still and nothing circles or pulses.
 - **The text.** Words still being worked out are grey after the cursor; final ones are normal text. What you had typed stays around them. The box is read-only while it listens.
 - **When you stop**: click the pill to keep the text, or press `Esc` to put the box back exactly as it was before you started. Nothing is sent until you press Send, unless **When I stop** is set to **Send it**: then a dictation of three words or more is sent as if you had pressed Send, through the same [secret check](#tokens-and-passwords-in-messages).
-- **Stopped by itself.** After a minute without words, after ten minutes in all, or when the chat is hidden, dictation stops, keeps your text, and one amber line in the box says why ("Dictation stopped after 1 minute with no words. Your text is kept. Click the mic to go on.").
+- **Stopped by itself.** After a minute without words (counted from when the model is loaded), after ten minutes in all, or when the chat is hidden, dictation stops, keeps your text, and one amber line in the box says why ("Dictation stopped after 1 minute with no words. Your text is kept. Click the mic to go on.").
 - **One recording at a time**: while another window records or a microphone test runs, the mic says so instead of starting.
 - **Something wrong** is one red line with the fix: "VS Code is not allowed to use the microphone" with **Open the system's microphone settings** (Windows and macOS, only when the microphone is refused right then), "No microphone found", "The microphone stopped (…). Your text is kept." with the system's own words for anything else, a key the service refused. On Linux, where there is no one settings page, the line says what to check (muted input, PulseAudio or PipeWire).
 
@@ -1054,7 +1090,7 @@ Instead of a model on your computer, a speech service: **OpenAI** (`gpt-4o-mini-
   |---|---|---|---|
   | Processor threads | 1 | 2 | 2 |
   | Moves to a lighter model | when Nemotron needs more than 0.5 s of work for each second of speech | when Nemotron can't keep up (0.9 s) | never |
-  | Model unloaded after the last recording | 30 s | 1 minute | 3 minutes |
+  | Model unloaded after the last recording | 30 s | 1 minute (X-ASR: 5) | 3 minutes (X-ASR: 10) |
   | Microphone level updates | 10 a second | 15 a second | 15 a second |
 
   The add-on measures Nemotron a few seconds into a recording. When it moves to the lighter model (X-ASR if downloaded, else Moonshine for English), a quiet line says so the first time ("Using X-ASR · balanced: Nemotron kept this computer's processor busy. Dictation starts with it here from now on."), and later recordings start with the lighter model at once. The line under the choices says what this computer does (for example "On this computer: Nemotron · all languages keeps up (0.43 s of work for each second of speech)"); **Measure again** forgets the measurement, after a hardware change for example. At every level the models rest while you pause and do not keep a processor busy between pieces of audio.
@@ -1067,7 +1103,7 @@ Instead of a model on your computer, a speech service: **OpenAI** (`gpt-4o-mini-
 
 #### Privacy and platforms
 
-OpenHub itself sends no audio anywhere and keeps none of it. On this computer, speech becomes text in the add-on, on your machine. With your own key, OpenHub hands the key to the add-on in memory for one recording at a time; it is never written to settings, logs or the chat's state. Dictated text is like typed text: it goes through the secret check when you send it.
+OpenHub itself sends no audio anywhere and keeps none of it. Resting the pointer on the microphone only loads the speech model into memory; it does not record. On this computer, speech becomes text in the add-on, on your machine. With your own key, OpenHub hands the key to the add-on in memory for one recording at a time; it is never written to settings, logs or the chat's state. Dictated text is like typed text: it goes through the secret check when you send it.
 
 The add-on runs on Windows, macOS and Linux, on your own computer also when the project is in WSL, SSH or a container. VS Code for the Web cannot record. The first time, your system may ask whether VS Code may use the microphone.
 
@@ -1079,8 +1115,9 @@ The line names what is actually happening, with an icon for the kind of state an
 |---|---|---|
 | *Thinking · 12s* | The model's thinking is streaming | Spinner |
 | *Working · 8s* | The turn is open and nothing else is known: the model has not answered yet, or is between steps | Spinner |
-| *Running* `npm test` *· 1m 05s* | A command of the reply is running. Other tools keep their verbs: *Editing with edit*, *Looking with grep* | Spinner |
-| *Writing…* | The reply's text is streaming | Spinner |
+| *Running tests* `npm test` *· 1m 05s* | A step of the reply is running, in plain words: *Running*, *Running tests*, *Installing packages*, *Building*, *Reading files · 6 files so far*, *Editing* `login.test.ts` *· 2 changes*, *Searching the project*, *Searching the web*, *Running an agent* | Spinner |
+| *Still running tests*, and below it *No output for 1m 02s. The process is alive.* | The command has printed nothing for a minute. From 5 seconds on the second line says *Last output 8s ago*. Only with opencode, which reports a command's output as it runs; the other engines do not, so nothing is said about it | Spinner |
+| *Writing the answer · 12s* | The reply's text is streaming | Spinner |
 | *Waiting for 1 background task* `gh run watch` *· 4m 12s* | The model's reply has ended, and a command, a Monitor or an agent it started in the background has not finished (see below) | Hourglass, standing still |
 | *Waiting for agents · 1 of 3 done · 2m 40s* | Only the agents of the turn are still at work | Agent, standing still |
 | *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
@@ -1113,10 +1150,10 @@ When the output was last seen to change is right to within about four seconds: O
 
 ### Ask or Auto
 
-The shield button in the message box chooses whether the agent asks before it acts.
+**Approvals**, behind the sliders button in the message box, chooses whether the agent asks before it acts.
 
 - **Ask** (default): commands, file edits and tool calls wait for **Allow once**, **Always allow** or **Deny**.
-- **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button turns into a yellow **Auto** so you can see it.
+- **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button then says **Auto** in yellow, at every width, so you can see it.
 
 A [dangerous command](#command-guard) is asked about in Auto mode too, and so is the first read and every change made with a [saved secret](#what-the-agent-does-with-a-saved-secret).
 
@@ -1154,6 +1191,8 @@ What the agent does on the way to its answer is shown as small, dim lines betwee
 
 - **Steps of the same kind fold.** Two or more finished steps of one kind in a row become one line: "Wrote 3 files  classify.py, schema.py, sources.py", "Ran 2 commands". Click the line to see the single steps. A failed step, a running step, thinking and sub-agents are never folded.
 - **Click a step** to open it, and again to close it. It shows the step's complete input and output; a block that gets tall scrolls inside itself, and a copy button takes the whole text.
+- **An opened search** ("Searched for" and the pattern) lists what it found as links to the file and line, with "14 matches in 2 files" under it: the first ten, then **Show all**. A file read links to the file and says which lines were read, and a fetched page to its address. **Raw** shows the input and output as they are. Output OpenHub does not recognise for certain is shown raw from the start.
+- **Red means it failed.** A step that failed on the way keeps a red line of its own, and the summary only counts it ("1 failed"). The summary turns red when the reply itself was cut off.
 - **File paths are short.** A file inside the project is shown relative to the project folder; point at the line for the full path.
 - **File links** in a reply (`src/vat.ts:57`, `src/vat.ts#L57`) open the file at that line. Where is your choice: `/` → **Open file links**: **Here** (the editor in front, a tab of its own), **To the side** (the default) or **Preview** (the editor in front, in the preview tab the next file you open replaces). **Ctrl-click** (Cmd-click on macOS) always opens to the side. The setting is `opencodeHub.fileLinks.open`.
 - **A command** keeps the look of a terminal: a box with what went **IN** and what came **OUT**.
@@ -1175,7 +1214,7 @@ Everything the agent does between two of your messages is one turn, however the 
 
 - **While the turn runs** every step shows as it happens, with no icons under the single replies.
 - **When it has finished**, a turn with three or more steps and notes folds them into one line above the answer: "Worked for 3m 42s · 4 agents, 3 commands, 1 search". Click it to see the steps again, with what the model wrote on the way in grey between them. A failed step turns the line red and is counted ("1 failed"). A turn that was stopped, failed, or ended without an answer is not folded, so nothing is hidden.
-- **Copy, Bookmark, Quote, Side question and ⓘ stand once**, under the answer. Copy takes the answer; Quote and Side question take it too (see [Quote and side questions](#quote-and-side-questions)); **ⓘ** adds up the tokens, cost and model calls of the whole turn.
+- **Copy, Bookmark, Quote, Side question and ⓘ stand once**, under the answer. Copy takes the answer; Quote and Side question take it too (see [Quote and side questions](#quote-and-side-questions)); **ⓘ** adds up the tokens, cost and model calls of the whole turn, and shows [where the time went](#how-soon-a-reply-starts).
 
 ### Sub-agents
 
@@ -1206,7 +1245,7 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 | opencode | `mcp` in `opencode.json` | Connects or disconnects the server in the running opencode instance |
 | Direct BYOK, Copilot | `opencodeHub.mcp.servers` in VS Code settings | Connects or disconnects the extension's own MCP client. Tool calls ask for your approval. A server that asks for details gets a form in the chat ([Forms for MCP servers](#forms-for-mcp-servers)) |
 | Claude Code | `.mcp.json`, `~/.claude.json` | Starts the CLI with only the enabled servers. A change takes effect with your next message, which starts a new process |
-| Codex | `~/.codex/config.toml` | Passes `mcp_servers.<name>.enabled` for each run |
+| Codex | `~/.codex/config.toml` | Starts the CLI with `mcp_servers.<name>.enabled` set for each server. A change takes effect with your next message |
 
 ```jsonc
 // settings.json — MCP servers for the Direct BYOK and Copilot engines
@@ -1217,6 +1256,8 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 ```
 
 `${workspaceFolder}` and `${env:NAME}` are expanded in `command`, `args`, `env`, `cwd`, `url` and `headers`.
+
+With Direct BYOK and Copilot, a message waits at most 1.5 seconds for a server that is starting. After that it goes on with the servers that are ready and the reply says which one is missing; the server's tools join between two steps of the reply once it is up. A server that did not start in time does not hold the next message.
 
 ### Token usage
 
@@ -1230,19 +1271,19 @@ Every reply records what it used, plus cost when the engine reports it.
 | **cached** | Input read back from the cache: the conversation so far, read again on every model call |
 | **out** | What the model wrote, thinking included |
 
-Token totals (the session figure, the status bar, the bars in `/usage`) leave out the cache reads, which have a figure of their own. A reply of ten tool steps on a 50k-token conversation reads 500k tokens from the cache; counting those would make one question look like half a million tokens.
+Token totals (the session figure, the status bar, the bars in `/usage`) leave out the cache reads, which have a figure of their own. A reply of ten tool steps on a 50k-token conversation reads 500k tokens from the cache; counting those would make one question look like half a million tokens. A fork or a rewind does not count the replies it copied again. A Claude Code reply includes its sub-agents, and one you stop shows what it was billed. opencode reports no tokens for a stopped reply, so there it shows none.
 
 - Under the answer of each turn, behind the **ⓘ** icon: the model that answered, **in**, **cached**, **out**, the number of model calls when there were several, the cost, and the size of the context after the reply. The numbers are the whole turn's: with an engine that sends a reply per model call (opencode), they are added up. The reply itself stays clean: Copy, Bookmark, Quote, Side question and ⓘ are icons that name themselves when you point at them, and they stand once per turn.
 - **Usage and cost** in the `/` menu: what the **open session** has cost so far (its tokens when no cost is known). Click it to open the usage panel. The status bar shows the session's tokens and cost.
-- `/usage`: opens on **Month** (see [Monthly spend and a budget](#monthly-spend-and-a-budget)); **Session** has this session with a **per-reply breakdown** (model, in, cache, out, cost of each reply), all sessions, a breakdown by provider and model across every engine, tokens per day and recent sessions.
+- `/usage`: opens on **Month** (see [Monthly spend and a budget](#monthly-spend-and-a-budget)); **Session** leads with the figure the engine's own app shows (opencode: the context now; Claude Code: the session's cost; Codex: token usage), then all replies together, **OpenHub's own requests** (session names, suggestions, side questions, comparisons) on a line of their own, and a **per-reply breakdown** (model, in, cache, out, cost of each reply). **All time** has all sessions, a breakdown by provider and model across every engine, tokens per day and recent sessions.
 - The sessions list shows each session's total.
-- In the message box: a ring that fills as the conversation approaches the model's context window. It turns into a warning with a percentage at 75% and again at 90%, and its tooltip gives the numbers. It shows the size of the context after the last model call, not the sum over a reply's calls. Codex does not report that figure, so there is no ring for Codex.
+- In the message box: a ring that fills as the conversation approaches the model's context window. It turns into a warning with a percentage at 75% and again at 90%, and its tooltip gives the numbers. It shows the size of the context after the last model call, not the sum over a reply's calls. There is no ring for Codex.
 
-**A first reply that already shows a few hundred thousand tokens** means the first request was that large before you typed anything: it carries the engine's own instructions, your project's instruction files (`AGENTS.md`, `CLAUDE.md`), the definition of every tool including those of each connected MCP server, and whatever you attached. `/usage` says so when it happens. The usual cause is MCP servers with many tools; turn off the ones you do not need for the project (**MCP servers** in the `/` menu).
+**A first reply that already shows a few hundred thousand tokens** means the first request was that large before you typed anything: it carries the engine's own instructions, your project's instruction files (`AGENTS.md`, `CLAUDE.md`), the definition of every tool including those of each connected MCP server, and whatever you attached. `/usage` says so when it happens. The usual cause is MCP servers with many tools; turn off the ones you do not need for the project, in **What is slowing my replies** (below).
 
 **Per turn, not running totals.** Codex reports a resumed thread's token counters from the thread's start, and Claude Code reports a resumed conversation's cost the same way. The extension subtracts what the conversation had reached before each turn, so every reply shows its own share. Sessions saved by versions before 0.7.0, which showed the running totals, are corrected when you open them.
 
-Statistics are stored locally in VS Code and survive restarts. *OpenHub: Reset Token Usage Statistics* clears them.
+Statistics are stored in OpenHub's own files on this computer and survive restarts. *OpenHub: Reset Token Usage Statistics* clears them.
 
 **Where the dollars come from**
 
@@ -1257,6 +1298,26 @@ Statistics are stored locally in VS Code and survive restarts. *OpenHub: Reset T
 
 Estimates use a price table that ships with the extension. It is regenerated every week from [models.dev](https://github.com/anomalyco/models.dev), the open model catalogue opencode itself uses, and released automatically when a price changed or a model was added; nothing is downloaded while you work, so a model released this week has no estimate until that update arrives. With a subscription (a ChatGPT plan in Codex, a Claude plan in Claude Code) you are not billed per token: the figure is what the same tokens would cost through the API. Prices you set under `pricing` always win, and `opencodeHub.usage.estimateCost` turns estimates off.
 
+### What is slowing my replies
+
+Everything an engine sends before your first word is read by the model first: MCP servers' tools, instruction files, the list of skills and the engine's own instructions. **What is slowing my replies** (in the `/` menu, or `/context`) shows how much each part adds and lets you turn servers and skills off for this project only. Your own config files are not edited. OpenHub offers the sheet when a new chat starts with 50,000 tokens or more.
+
+![What is slowing my replies: about 98k tokens before the first message, a line and a switch for each MCP server and the skills, AGENTS.md as a link, Measure 1 server and Use for this project](images/features/prompt-size.png)
+
+- **Sizes are estimates**, about four characters a token. A size nobody reports is shown as not known.
+- **Measure** starts the MCP servers whose size is missing for a moment and asks for their list of tools. No tool is run. OpenHub does this only when you press it.
+- **Use for this project** applies the switches. Servers change with your next message. Skills change with the next message in opencode 1 (it starts again), Direct BYOK and Copilot, and in the next new chat in Claude Code and Codex. OpenCode 2 has no switch for skills and does not report the size of its servers. A server you attached to with `opencodeHub.opencode.serverUrl` is left as it is.
+- **Instruction files have no switch**: click one to open and shorten it.
+
+### Backup model
+
+Pick a **Backup model** in the `/` menu: any model of any engine. When a reply ends because a plan's limit is reached or the provider is down, a card offers to go on:
+
+- **Continue with …** opens a new chat on the backup model with a condensed copy of this one and sends your message there. The card then has a way back to the first chat.
+- **Wait for the reset** sends your message when the limit resets, if the engine said when that is. VS Code has to be open then.
+
+OpenHub always asks first, and the card says how the backup is paid for: included in a plan, or billed per token to your key. A limit or an outage is recognised from the engine's own error message, so one in words OpenHub does not know shows as an ordinary failed reply. The setting is `opencodeHub.backup.model`.
+
 ### Agent Smith, the companion
 
 Agent Smith is a small 3D character who stands on the top edge of the message box and acts out what the session is doing, so you can tell how things are going without reading the log.
@@ -1269,8 +1330,8 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 | You are typing | Leans in with raised brows | |
 | The model is thinking | Looks up with a hand on his chin, thought bubbles rise | *Thinking* |
 | The turn is open and nothing else is known | The same thoughtful look | *Working* |
-| Text is streaming | Mouth moves in time with the incoming text | *Writing…* |
-| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running* `npm test`, *Editing with edit*, *Looking with grep* |
+| Text is streaming | Mouth moves in time with the incoming text | *Writing the answer* |
+| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running tests* `npm test`, *Editing* `login.test.ts`, *Searching the project* |
 | The turn waits for a background command or its agents | Stands calm, as when nothing is happening, and keeps looking up and to the left at the waiting strip instead of following the pointer. He does not stroll | *Waiting for 1 background task*, *Waiting for agents* (in the strip) |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
@@ -1290,7 +1351,7 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 - **Carry him.** Press him with the mouse and drag: you can take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the message box below. He stays where you put him along the box.
 - **Click him** to poke him. **Double-click him** for a dance: the robot, the twist or the floss, picked at random.
 - **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
-- He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
+- He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden, while a panel covers him and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
 
 #### His moves
 
@@ -1342,7 +1403,7 @@ The extension has three layers:
 | opencode | Starts `opencode serve` on `127.0.0.1` with a random password (or attaches to a server you run), sends requests over HTTP and listens to its event stream | opencode |
 | Direct BYOK | Calls `/chat/completions` or Anthropic's `/v1/messages` directly and streams the answer. Runs MCP tools itself, asking you before each call | The extension |
 | Claude Code | Keeps one `claude -p` process open per conversation and writes each message to it as a JSON line; a new process resumes the same CLI session when one has to be started (see [How soon a reply starts](#how-soon-a-reply-starts)). With `claudeCode.keepProcess` off: one process per message | The extension, mirroring the CLI's session |
-| Codex | Runs `codex exec --json` for each message and resumes the same thread | The extension, mirroring the CLI's thread |
+| Codex | Keeps one `codex app-server` running and streams each reply from it; runs `codex exec --json` for a message when that is not possible | The extension, mirroring the CLI's thread |
 | Copilot / VS Code models | Uses VS Code's Language Model API, with the same MCP tool loop as Direct BYOK | The extension |
 
 ### What happens when you send a message
@@ -1374,12 +1435,12 @@ What happens next: a maintainer reads the issue. For something the project's Cla
 
 The chat is built to stay out of the editor's way.
 
-- **Fast start.** The extension activates only when you open the chat or run one of its commands. The chat bundle is about 230 KB; the 3D companion is a separate bundle that loads when the browser is idle.
+- **Fast start.** The extension activates only when you open the chat or run one of its commands. The chat bundle is about 660 KB; the 3D companion is a separate bundle that loads when the browser is idle, and diagrams, math and live visuals load only when a reply has one.
 - **Models without the wait.** Asking an engine for its models can take seconds (a CLI has to start and ask your account, opencode's server has to boot, a BYOK endpoint has to answer). The last list of each engine is kept and shown the moment you select the engine or open VS Code, and the fresh one replaces it when it arrives. Only an engine's first use in a workspace waits.
 - **Smooth streaming.** Tokens are grouped on the extension side and applied once per animation frame. Text is written out at an even pace however the provider chunks it: within a few hundredths of a second of what has arrived for providers that send small pieces, and about a quarter of a second behind for providers that send a paragraph at a time. Markdown is parsed block by block, and only the block that is still growing is parsed again. Finished messages are not re-rendered at all.
-- **Steady scrolling.** The list follows a streaming reply until you scroll up, and follows again when you are back at the end. Whether to follow is decided from what you did (wheel, keys, touch, dragging the scroll bar), not from how close to the end the view happens to be, so a new chunk of text never pulls the view back while you start to scroll. Every message keeps its real height, so the scroll bar does not jump as you move through a long session, and the **Latest** button floats over the list instead of sitting in it.
-- **Long conversations.** Each message is its own layout island (`contain: layout`), so a streaming reply lays out only itself. Large model lists are capped and searched as you type.
-- **A cheap companion.** Agent Smith renders only when something moves: about 60 frames per second during a celebration, fewer when idle, and none when the chat is hidden, when he is out of view or when he has fallen asleep (after two minutes without activity). While he stands still nothing runs but one timer for his next stroll. His face is redrawn only when the expression changes.
+- **Steady scrolling.** The list follows a streaming reply until you scroll up, and follows again when you are back at the end. Whether to follow is decided from what you did (wheel, keys, touch, dragging the scroll bar), not from how close to the end the view happens to be, so a new chunk of text never pulls the view back while you start to scroll. Every message keeps its real height, and the **Latest** button floats over the list instead of sitting in it.
+- **Long conversations.** The newest messages are drawn first and older ones are added as you scroll up, without a jump (the scroll bar's handle gets smaller as they come in). Search, bookmarks and the agent map still reach the whole conversation. Each message is its own layout island (`contain: layout`), so a streaming reply lays out only itself. Large model lists are capped and searched as you type.
+- **A cheap companion.** Agent Smith renders only when something moves: about 60 frames per second during a celebration, fewer when idle, and none when the chat is hidden, when a panel covers him, when he is out of view or when he has fallen asleep (after two minutes without activity). While he stands still nothing runs but one timer for his next stroll. His face is redrawn only when the expression changes.
 
 Measured with the UI test suite (headless Chrome, software rendering): a reply streamed as 977 chunks (11.7 KB of Markdown with code blocks) is on screen in about 1.2 seconds at 60 frames per second with no long tasks. Before these changes the same reply took about 7.8 seconds. `npm run test:ui` repeats the measurement and fails if streaming gets slow again.
 
@@ -1389,12 +1450,17 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 
 - **Claude Code** pays this once per conversation. OpenHub keeps one Claude Code process open for each conversation and hands it every further message, so only the first message waits. Measured with two MCP servers that take 1.5 seconds to start: the first message showed its first text after 1.7 seconds, each later one after about 15 milliseconds (with a test model that answers at once). **Stop** interrupts the reply without ending the process.
 - **The first message of a chat** has its process started while you write it: as soon as you type the first character of a message (not of a slash command), OpenHub starts the process for that chat, so the CLI and its MCP servers are usually up by the time you send. Nothing goes to the model before you send. If you send sooner than the start-up takes, the message waits for the rest. A process started for a message you never send stops after 10 minutes like any idle one.
-- **The process starts again** when you change the model, the effort, the permission mode, the MCP servers, the account or the API key, and when you fork or rewind. It is stopped after 10 minutes without a message, at most 3 are kept (the one used longest ago goes first), and all of them stop when VS Code closes. The next message after any of these waits like a first message.
+- **The process starts again** when you change the model, the effort, the permission mode, the MCP servers, the account or the API key, and when you fork or rewind. It is stopped after 10 minutes without a message, at most 3 are kept (the one used longest ago goes first), and all of them stop when VS Code closes. When the computer is short of memory, only one is kept, for 2 minutes. The next message after any of these waits like a first message.
 - **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`. Background commands are then listed while a turn waits for them, but without their output and without **Stop this task**: a process that has been handed its one message takes no further requests.
-- **Codex** starts a process for every message. Its only long-lived mode is the experimental `codex app-server`, which speaks a different protocol.
-- **opencode** runs as a local server that stays up, and **Direct BYOK** and **Copilot** have nothing to start.
+- **Codex** keeps one `codex app-server` process (about 155 MB on Linux) and streams from it. A conversation is loaded for one reply and closed after it, because Codex locks an open conversation and `codex resume` in a terminal would be refused. Its MCP servers therefore start with each message, but the program itself is already running. The process ends after 10 minutes without a message, and when the account, the sandbox, an MCP switch or Codex's config changes. With `opencodeHub.codex.stream` off, or when the app-server does not start, every message runs `codex exec`, which shows a message once it is complete.
+- **opencode** runs as a local server that stays up, and **Direct BYOK** and **Copilot** have nothing to start but their MCP servers (see [MCP servers](#mcp-servers)).
+- **Direct BYOK with Anthropic** marks the conversation for Anthropic's prompt cache, so follow-up messages in a longer chat cost less and can start sooner. This is on at `api.anthropic.com`. For a gateway that passes requests on to Anthropic, set `"promptCaching": true` on the provider.
 
-**To see where the time went,** run **OpenHub: Show Logs**. Every reply of every engine writes one line:
+**To see where the time went,** point at the **ⓘ** under a reply sent in this window. It splits the time from Enter to the first words into OpenHub's **checks**, the **file snapshot** (for Undo), the **engine and model**, and **showing the text**, and says in one sentence whether OpenHub slowed it. `/doctor` shows the same for the last reply of each engine.
+
+![Where the time went: Checks 9 ms, File snapshot 1.5 s, Engine and model 2.9 s, Showing the text 60 ms](images/features/reply-timing.png)
+
+For more detail, run **OpenHub: Show Logs**. Every reply of every engine writes one line:
 
 ```
 Claude Code: first text after 412 ms (process reused; CLI ready after 3 ms; engine answered after 1 ms)
@@ -1420,13 +1486,15 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.opencode.serverPassword` | | Password of that server |
 | `opencodeHub.sessions.keepDays` | `30` | Delete saved sessions unused for this many days (`0` keeps them) |
 | `opencodeHub.approvals` | `ask` | `ask` before the agent acts, or `auto` to proceed without asking (user setting only) |
-| `opencodeHub.providers` | `[]` | Direct BYOK providers (no keys here) |
+| `opencodeHub.providers` | `[]` | Direct BYOK providers (no keys here). `promptCaching` on a provider that speaks Anthropic's format: use the prompt cache (default: on at `api.anthropic.com`, off elsewhere) |
 | `opencodeHub.mcp.servers` | `{}` | MCP servers for Direct BYOK and Copilot |
 | `opencodeHub.claudeCode.auth` | `subscription` | `subscription` (your Claude account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.claudeCode.path`, `.permissionMode`, `.models` | `acceptEdits` | Claude Code CLI location, permission mode, extra model names |
 | `opencodeHub.claudeCode.keepProcess` | `true` | Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers. Off: a new process for every message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
+| `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
+| `opencodeHub.backup.model` | `{}` | The [backup model](#backup-model): `engine`, `provider`, `model` and `name`. Easiest to set from the `/` menu. Empty: none |
 | `opencodeHub.worktrees.folder` | `""` | Where **New session in a worktree** puts its worktrees. Empty: `<project>.worktrees/<session>` next to the project; a relative path is taken from the project folder |
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from the session's model (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.suggestNext` | `true` | After a turn that did work and left something undone, show one **Suggested next** task under the answer (one small extra request). See [Suggested next](#suggested-next) |
@@ -1435,6 +1503,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
+| `opencodeHub.chat.liveVisuals` | `true` | Run live visuals (3D, animations, drawings with controls) of a reply in a sealed frame. Off: shown as code (see [Live visuals, charts and pictures](#live-visuals-charts-and-pictures)) |
 | `opencodeHub.chat.sendLater.sendMissed` | `true` | Send a scheduled message whose time passed while VS Code was closed as soon as the chat runs again |
 | `opencodeHub.chat.askQuestions` | `true` | Direct BYOK and Copilot: let the model ask you clarifying questions through the chat |
 | `opencodeHub.plan.openAsDocument` | `true` | Open a plan the agent proposes as a document in an editor tab. Off: it waits in a card in the chat until you click **Open plan** (see [Plans as documents](#plans-as-documents)) |
@@ -1493,33 +1562,35 @@ A custom provider looks like this:
 
 - API keys for Direct BYOK, and for Claude Code or Codex in API-key mode, live in VS Code Secret Storage (your OS keychain), never in settings files. Account logins (Claude, ChatGPT, opencode) stay with each CLI; the extension only asks the CLI whether it is signed in (`claude auth status`, `codex login status`) and does not read the credentials.
 - The opencode server the extension starts listens on `127.0.0.1` only and is protected with a random password for each run.
-- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with three exceptions you start yourself: a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself.
+- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with three exceptions you start yourself: a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself. **Measure** in [What is slowing my replies](#what-is-slowing-my-replies) starts or contacts the MCP servers you configured, to list their tools.
 - Saved secrets are kept in VS Code Secret Storage (values) and VS Code's global state (names, sites, dates). The tool the agents call (`dist/vaultServer.js`) holds no values: it forwards each call to the extension over a private socket (a named pipe on Windows) with a random token.
 - The git hooks OpenHub writes (no AI co-author, the secret check before a push) live in its storage folder, never in a repository, and only the processes OpenHub starts for an engine point git at them. The secret check before a push starts only git and, when installed, gitleaks or Betterleaks, on your computer; it sends nothing. A pull request is checked from the agent's own tool call; nothing is fetched from GitHub, and **Remove it** runs `gh pr edit` only when you click it.
 - Engines start without secret-looking environment variables, their file tools are refused protected files, and dangerous commands are stopped or asked about: see [Engines start without your secrets](#engines-start-without-your-secrets), [Protected files](#protected-files) and [Command guard](#command-guard). None of this is a sandbox. What it protects, and what it doesn't, is in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 - The debugger chip carries your program's variables, and spend figures stay on this computer.
 - Model output is sanitized before it is shown. The chat view loads no remote content.
 - HTML previews are model output too. Before one is drawn, scripts, event handlers, forms, frames, embedded media and link targets are removed, and so are `@import` and remote `url()` references in its CSS. It is drawn in a shadow root, so its styles cannot restyle the chat, inside a box that contains layout and paint, so nothing in it can be placed over the chat's own buttons. The chat view's content security policy allows no remote images, styles or fonts either way.
+- Live visuals run code the model wrote, in a frame with an origin of its own and no network, storage or access to the chat, with a guard in every loop and function. The guard cannot interrupt one endless built-in call, so code written to do that could still freeze the chat until you reload it. Pictures that tools return are kept in the extension's own folder.
+- The copy of your last chat, shown while an engine starts, is a file in the extension's storage folder with secrets masked.
 - `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
 - A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
 - Side questions go to the engine and model of the chat, like any message; on engines that cannot branch a session they carry a copy of the conversation. Nothing of them is saved.
 - Dictation: OpenHub sends no audio anywhere. The OpenHub Voice add-on records on your computer only while you dictate; with a model on your computer the speech becomes text there, and with your own key it goes to the service you chose. That key is handed to the add-on for one recording at a time and never stored outside Secret Storage. The add-on is installed only when you click **Install OpenHub Voice** (see [The OpenHub Voice add-on](#the-openhub-voice-add-on)).
 - Agent setup writes only into the skill folders (`.agents/skills`, links in `.claude/skills`) and the engines' MCP configuration, and records what it installed in its own manifest (`agent-setup.json` in the extension's storage). It never runs a skill's scripts, never changes or removes what it did not install, and writes no key anywhere: servers that need one read it from a variable you set. A catalog request opens a pre-filled GitHub issue in your browser.
 - Keeping the computer awake starts the system's own tool (`caffeinate`, `systemd-inhibit`, PowerShell) and nothing else.
-- Scheduled messages (Send later) are stored in VS Code's own storage on your machine, with the attachments you chose. They are sent only from this window, at their time.
+- Scheduled messages (Send later) are stored in the extension's storage folder on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
 - In an untrusted workspace no engine is started and chat is off, because engines run executables, load project configuration (MCP servers, plugins) and can run tools. Engine settings stored in the workspace (CLI paths, providers, MCP servers) are ignored there.
 - Tool permissions: in Ask mode, opencode permission requests, Claude Code tool calls and MCP tool calls in Direct BYOK and Copilot are shown for approval. Claude Code's requests, and the questions it asks you, come through a small MCP server the extension writes to its storage folder and gives the CLI with `--permission-prompt-tool`; it talks only to `127.0.0.1` with a random token for each Claude Code process (for each message when `claudeCode.keepProcess` is off). Codex runs non-interactively, so what it may do is set by `codex.sandbox`. In Auto mode everything is approved without asking.
 
 ## Limits worth knowing
 
-- Codex starts a new process for every message, so each message waits for the CLI and its MCP servers to start (see [How soon a reply starts](#how-soon-a-reply-starts)).
+- Codex loads the conversation and starts its MCP servers again for every message (see [How soon a reply starts](#how-soon-a-reply-starts)).
 - Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.
 - Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot's effort level and context size are set in VS Code's own model picker and cannot be read or changed from here.
 - Desktop notifications need VS Code on the same machine as your screen (or WSL); clicking one does not bring VS Code forward, so switch to VS Code yourself, where the badges point to the session. Sound plays only once you have clicked in the chat since it loaded.
 - Send later needs VS Code open with the chat loaded at that time. The model cannot schedule a follow-up by itself; you schedule messages.
-- Codex reports token totals for a whole turn only, so the context ring is not shown for it, and a reply's "in" adds up every model call of the turn.
+- The context ring is not shown for Codex, and a reply's "in" adds up every model call of the turn.
 - Direct BYOK keeps a long conversation going by leaving the oldest turns out of the request once the provider reports that the context window is full (the chat tells you when that starts). It does not summarize them. Local servers that cut long prompts silently need `opencodeHub.direct.maxContextTokens`.
 - A new session does not remember earlier ones on its own. Use `/context` to bring one in, or keep lasting instructions in the files your engine reads (`AGENTS.md`, `CLAUDE.md`).
 - Sharing, undo and compaction are available where the engine has them (opencode has all three).
@@ -1538,7 +1609,7 @@ A custom provider looks like this:
 - Dictation needs the OpenHub Voice add-on, on a desktop VS Code (not VS Code for the Web). The shortcut's hold-to-talk needs the chat to have the keyboard focus; from elsewhere the keybinding is a tap.
 - Goals live in the window: a reload ends them. An engine whose replies carry no cost has only the round limit.
 - Spend before v0.28 had no dates: each session's earlier replies count toward the month it was last used.
-- Review changes needs `git`. Changes you make while a reply is being written count as the turn's. Turns of a session started outside the chat (in the engine's own terminal) are not compared. The first snapshot of a very large folder can take a while; when it is not ready within a second and a half the message is sent anyway.
+- Review changes needs `git`. Changes you make while a reply is being written count as the turn's. Turns of a session started outside the chat (in the engine's own terminal) are not compared. The first snapshot of a very large folder can take a while; when it is not ready within a second and a half the message is sent anyway and that turn's changes are not tracked.
 
 ## Development
 

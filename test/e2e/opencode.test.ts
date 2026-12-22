@@ -223,6 +223,22 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
     expect(rec.events.some((e) => e.type === 'permission.resolved' && e.requestId === request.id)).toBe(true);
   });
 
+  it('says when a running command last printed something, and drops that once it is done', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const asked = rec.waitFor('permission.asked', (e) => e.request.sessionId === session.id);
+    const from = Date.now();
+    await engine.sendPrompt(session.id, { text: 'run it [[tool:bash {"command":"echo one && sleep 2 && echo two","description":"print two words"}]]', attachments: [], model: MODEL });
+    await engine.replyPermission(session.id, (await asked).request.id, 'once');
+    await rec.waitIdle(session.id);
+    const calls = rec.events.flatMap((e) => (e.type === 'part.updated' && e.part.type === 'tool' ? [e.part] : []));
+    const times = calls.filter((c) => c.status === 'running').flatMap((c) => c.live?.outputAt ?? []);
+    expect(times[0]).toBeGreaterThanOrEqual(from);
+    expect(times[times.length - 1] - times[0]).toBeGreaterThan(1000);
+    expect(calls[calls.length - 1]).toMatchObject({ status: 'completed' });
+    expect(calls[calls.length - 1].live).toBeUndefined();
+  });
+
   it('rejecting a permission request fails the tool call', async () => {
     const rec = record(engine);
     const session = await engine.createSession();

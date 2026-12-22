@@ -350,6 +350,37 @@ export class Batcher {
 }
 
 // ---------------------------------------------------------------------------------------------
+// What is said while the model loads
+
+/** The most audio kept while the model loads, in seconds (about 23 MB at 48 kHz). Loading takes a few seconds. */
+export const BACKLOG_SEC = 120;
+
+/**
+ * Audio from the first moment of a recording, kept in order until the model is ready. It never
+ * drops anything by itself: once `full`, the recording has to stop.
+ */
+export class Backlog {
+  private parts: { samples: Float32Array; sampleRate: number }[] = [];
+  private sec = 0;
+  constructor(private readonly maxSec = BACKLOG_SEC) {}
+
+  push(samples: Float32Array, sampleRate: number): void {
+    this.parts.push({ samples, sampleRate });
+    this.sec += samples.length / sampleRate;
+  }
+  get full(): boolean {
+    return this.sec >= this.maxSec;
+  }
+  /** Everything kept, oldest first; the backlog is empty afterwards. */
+  take(): { samples: Float32Array; sampleRate: number }[] {
+    const out = this.parts;
+    this.parts = [];
+    this.sec = 0;
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Only speech reaches the streaming model
 
 /**

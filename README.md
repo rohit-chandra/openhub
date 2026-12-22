@@ -1,192 +1,265 @@
 <p align="center">
-  <a href="https://github.com/rohit-chandra/openhub/releases/latest">
+  <a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">
     <img src="docs/images/readme/hero.png" alt="OpenHub: one chat for every coding agent. opencode, Claude Code, Codex, Copilot or any model with your own key, inside VS Code" width="100%">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub"><img src="https://img.shields.io/badge/VS%20Code-Marketplace-007acc?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="On the Visual Studio Marketplace"></a>
-  <a href="https://github.com/rohit-chandra/openhub/releases/latest"><img src="https://img.shields.io/github/v/release/rohit-chandra/openhub?style=for-the-badge&label=latest&color=d97757" alt="Latest release"></a>
-  <a href="https://github.com/rohit-chandra/openhub/releases"><img src="https://img.shields.io/github/downloads/rohit-chandra/openhub/total?style=for-the-badge&color=e8c547&label=downloads" alt="Downloads"></a>
-  <a href="https://github.com/rohit-chandra/openhub/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rohit-chandra/openhub/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-10a37f?style=for-the-badge" alt="MIT licence"></a>
-  <img src="https://img.shields.io/badge/telemetry-none-22d3ee?style=for-the-badge" alt="No telemetry">
+  <b>A free, open-source chat for VS Code that works with the AI coding agents and plans you already have.</b>
 </p>
+
+<p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub"><img src="docs/images/readme/marketplace.png" alt="Install OpenHub, free, from the VS Code Marketplace" width="400"></a>
+  &nbsp;
+  <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix"><img src="docs/images/readme/install.png" alt="Download OpenHub: the latest .vsix for Windows, macOS, Linux and WSL" width="400"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/rohit-chandra/openhub/releases/latest"><img src="https://img.shields.io/github/v/release/rohit-chandra/openhub?label=latest&color=d97757" alt="Latest release"></a>
+  <a href="https://github.com/rohit-chandra/openhub/releases"><img src="https://img.shields.io/github/downloads/rohit-chandra/openhub/total?color=e8c547&label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/rohit-chandra/openhub/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rohit-chandra/openhub/ci.yml?branch=main&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-10a37f" alt="MIT licence"></a>
+  <a href="#privacy"><img src="https://img.shields.io/badge/telemetry-none-22d3ee" alt="No telemetry"></a>
+</p>
+
+## Install
+
+```bash
+code --install-extension rohit-chandra.openhub
+```
+
+Or in VS Code: open Extensions (`Ctrl+Shift+X`, `Cmd+Shift+X` on macOS), search for **OpenHub** and click **Install**.
+
+1. **Open the chat.** Press `Ctrl+Alt+O` (`Cmd+Alt+O` on macOS), or click Agent Smith in the activity bar.
+2. **Pick an engine.** Click the model's name in the message box, then the engine at the top of the popup, and [sign in](#engines-and-plans) with the plan you have.
+3. **Say what you want.** "Why does this test fail?" is a good first message.
+
+Works on Windows, macOS and Linux, and in WSL, SSH and dev-container windows. Needs VS Code 1.98 or newer.
+
+<details>
+<summary><b>Cursor, VSCodium, Devin Desktop, Antigravity IDE: install the .vsix</b></summary>
+
+<br>
+
+These editors search Open VSX, where OpenHub is not listed yet.
+
+1. Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)**. The link always fetches the newest version, and the same file works on every system.
+2. In the Extensions view click **⋯** → **Install from VSIX…** and choose the file. Or use a terminal in the folder it is in:
+
+   ```bash
+   cursor --install-extension openhub.vsix        # or: codium, antigravity
+   ```
+
+3. Press `Ctrl+Alt+O` (`Cmd+Alt+O` on macOS).
+
+These editors do not update it by themselves: install the new file when there is a [new release](https://github.com/rohit-chandra/openhub/releases/latest). The Copilot engine shows only models that another installed extension provides, so outside VS Code it may have none; the other four engines work the same. Antigravity 2.0, the agent app, is not a VS Code editor and can't run extensions: use Antigravity IDE.
+
+</details>
+
+<details>
+<summary><b>Coming from OpenCode Hub, the old name?</b></summary>
+
+<br>
+
+OpenHub was called *OpenCode Hub* until v0.19.0, and its extension ID changed to `rohit-chandra.openhub` in v0.20.0. Install OpenHub from the Marketplace, then uninstall the old one (OpenHub offers **Uninstall old version**). Sessions, sign-ins and settings carry over; API keys have to be entered once more. Details in the [v0.20.0 notes](CHANGELOG.md#v0200---2026-12-13).
+
+</details>
 
 <br>
 
 <p align="center">
-  <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">
-    <img src="docs/images/readme/install.png" alt="Download OpenHub: the latest .vsix for Windows, macOS, Linux and WSL" width="520">
-  </a>
-  <br>
-  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Install from the VS Code Marketplace</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ or download the .vsix</a> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Devin Desktop, Antigravity IDE</sub>
+  <img src="docs/images/readme/gifs/hero.gif" alt="Asking OpenHub to retry failed uploads: it reads a file, edits it and runs the tests, one line each, then writes the answer and shows Changed 2 files with Keep all and Review, while Agent Smith works at his laptop on the message box" width="720">
 </p>
 
-<br>
-
-## 👋 What is OpenHub?
-
-**OpenHub is a free, open-source chat panel for VS Code that puts every AI coding agent you use in one place.** Instead of one extension per vendor, each with its own window, history and habits, you get a single chat that talks to opencode, Claude Code, Codex, GitHub Copilot, or any model you bring a key for.
-
-- **One chat, any model.** Pick an engine and a model, ask for a change, and watch it read, edit and run commands in your workspace. Switch to another engine at any time; the chat, the commands and the shortcuts stay the same.
-- **Use what you already pay for.** Sign in with your Claude, ChatGPT, Copilot or OpenCode subscription. An API key is only needed if you want one, and local models (Ollama, LM Studio) need neither.
-- **Nothing in between.** OpenHub has no server and no account of its own. Your prompts go straight from your editor to the engine you chose, and your sessions and keys stay on your machine.
-
-It is for developers who use more than one AI tool, or who want to try a new one without learning a new interface.
-
-<br>
-
-## ⚡ Install in under a minute
-
-> [!TIP]
-> **1.** In VS Code open the Extensions view (`Ctrl+Shift+X`, `Cmd+Shift+X` on macOS), search for **OpenHub** and click **Install**. Or open its **[Marketplace page](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub)** and click *Install* there.
->
-> **2.** Press **`Ctrl+Alt+O`** (`Cmd+Alt+O` on macOS) and say hello. 👋
-
-Prefer a terminal? `code --install-extension rohit-chandra.openhub`. VS Code then keeps it up to date by itself. It works on **Windows, macOS, Linux**, and in **WSL, SSH and dev-container** windows.
-
-**Cursor, VSCodium, Devin Desktop (formerly Windsurf) or Antigravity IDE?** These editors search Open VSX, where OpenHub is not listed yet. Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)** (the link always fetches the newest version), then in the Extensions view click **⋯** → **Install from VSIX…**, or run `cursor --install-extension openhub.vsix` (`codium` or `antigravity` for those editors). The **Copilot / VS Code models** engine shows only models that another installed extension provides, so outside VS Code it may have none; the other four engines work the same everywhere. Antigravity 2.0, the agent app, is not a VS Code editor and can't run extensions: use Antigravity IDE.
-
-Then connect the engine you already use, with the subscription you already pay for: see [Connect an engine](#-connect-an-engine) below.
-
-<br>
-
-> **Coming from an older `.vsix`?** OpenHub was called *OpenCode Hub* until v0.19.0, and its extension ID changed to `rohit-chandra.openhub` in v0.20.0. Install OpenHub from the Marketplace, then uninstall the old one (OpenHub offers **Uninstall old version**). Sessions, sign-ins and settings carry over; API keys have to be entered once more. Details in the [v0.20.0 notes](CHANGELOG.md#v0200).
-
-<br>
-
-## ✨ Why OpenHub
+## What you can do
 
 <table>
 <tr>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 
-### 🔀 Five engines, one chat
-**opencode** first, plus **Claude Code**, **Codex**, **GitHub Copilot** and **Direct BYOK** (OpenAI, Anthropic, OpenRouter, Gemini, Hugging Face, Ollama, LM Studio…). Switch with `/engine`; every feature works on all of them.
+### Use any engine in one chat
+Click the model's name to change engine or model. The chat takes the colour of the model's maker, and commands and shortcuts stay the same.
 
-</td>
-<td width="33%" valign="top">
-
-### 💳 Your subscription first
-Sign in with Claude Pro/Max, ChatGPT Plus/Pro, Copilot or your OpenCode account **from the chat**. API keys are always the last option, and they live in VS Code Secret Storage.
+<img src="docs/images/readme/gifs/engines.gif" alt="Switching from Claude Code to Codex in the model popup: the accent colour and Agent Smith change from orange to green, then GPT-6.2 Sol is picked">
 
 </td>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 
-### 🔒 Private by design
-**No telemetry.** Sessions stay on your machine, in your CLI's own store. Your prompts go only to the model you picked, after a check for tokens and passwords. Nothing else leaves your computer unless you ask for it.
+### Get a second opinion
+A fresh agent checks the changes and lists what it would fix. You see about how many tokens that takes first. Tick what you agree with; the reviewer changes nothing.
+
+<img src="docs/images/readme/gifs/second-opinion.gif" alt="Second opinion under a reply: a fresh agent finds two things to look at, one is unticked, and Fix the ticked ones sends the other to the chat">
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-### 🧭 See what the agent does
-Every thought, read, edit and command is one quiet line you can open for its **complete output**. Sub-agents get a live **agent map**, and each one has a full **transcript**.
+### Ask for something you can see
+"Show me how a planetary gear works in 3D" runs right in the reply. Turn it, pause it, or save it as a file. Charts and diagrams work too.
+
+<img src="docs/images/readme/gifs/visual.gif" alt="A 3D planetary gear running inside a reply: the pointer turns it, then pauses it and runs it again">
 
 </td>
 <td valign="top">
 
-### ⏪ Undo with confidence
-**Fork** or **rewind** from any message you sent: the session, the code, or both. Try another path without losing the first.
+### Go back to any message
+Fork the session, rewind the code, or both, from any message you sent. All four actions work with opencode and Claude Code; [other engines do less](docs/GUIDE.md#fork-and-rewind).
+
+<img src="docs/images/readme/gifs/fork.gif" alt="The menu on a message with Fork session from here, Rewind code to here, Fork session and rewind code, and Rewind session to here. Fork opens a new session with the message back in the box, ready to change">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### See what is slowing your replies
+MCP servers, skills and instruction files are sent before your first word. See how much each one adds, and switch servers and skills off for this project only.
+
+<img src="docs/images/readme/gifs/slow-replies.gif" alt="What is slowing my replies: switching off two MCP servers takes the tokens before the first message from about 88k to about 9k">
 
 </td>
 <td valign="top">
 
-### 🎨 Always know who's talking
-The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI green, opencode yellow, Gemini blue, Grok pink, Copilot purple, local cyan. The message box names the model and who serves it ("Sonnet 5.5 · OpenRouter"), and pointing at it shows the engine, the full model name and how you are signed in. And **Agent Smith**, a small 3D companion on the message box, acts out how the work is going.
+### Talk instead of typing
+Click the mic and your words appear as you speak. Speech becomes text on your computer with a free model, or with your own OpenAI or Groq key. Needs the small OpenHub Voice add-on, which OpenHub offers the first time.
+
+<img src="docs/images/readme/gifs/dictation.gif" alt="Dictation: words appear in the message box as they are spoken, grey until they are final, next to a moving orange-to-violet ribbon and a timer">
 
 </td>
 </tr>
 </table>
 
-<br>
+## Engines and plans
 
-## 🆕 New lately
+You need one engine. Use the plan you already pay for; an API key is always the last option.
 
-| Version | What you get |
-|---|---|
-| **v0.36** | 🧭 **Set up your agents, reorganised**: Start here, Browse all and Installed, with every skill in one of 11 categories and listed once. **Essentials** come ticked (ponytail, karpathy-guidelines, grill-me, scan-secrets, security-review, security-and-hardening, code-review, diagnosing-bugs, archify, asd-ste100); packs add the rest with one tick. 170 entries: Addy Osmani's Agent Skills, pstack, Noodle, more of Awesome GitHub Copilot. Filter by collection, see the most installed first, what independent tests say about each token saver, a warning before you install two skills for the same job, and what your selection costs in every session. **Secret check before an agent pushes**, on by default: the push stops when its commits hold a key or password, checked on your computer. |
-| **v0.35** | 🌿 **Dictation that is easy on your laptop**: the speech model rests while you pause and uses at most two processor threads, about half the processor time it took before. **Processor use** (Eco, Balanced, Performance) decides when it moves to a lighter model, and remembers it on your computer. Three models: Nemotron · all languages (now the default, 80+ languages), the new X-ASR · balanced (English and Chinese, words as you speak, 134 MB) and Moonshine · light. Needs OpenHub Voice 0.2.0 |
-| **v0.34** | 🧰 **Set up your agents**: optional skills and MCP servers from a catalog OpenHub checks and pins (security reviews, PR and code review, diagrams, token savers, Databricks, official Anthropic, OpenAI, Google and Cloudflare skills; Context7, GitHub, Playwright and more), installed once for opencode, Claude Code, Codex, Copilot and your own endpoint. Each shows its token cost; checksum and secret checks before anything is written. Missing something? Request it from the sheet |
-| **v0.33** | 🕺 **Agent Smith has moves**: a power-up when a big job starts, a see-through copy of him for each sub-agent (and a glowing floor at 3+ and 6+ agents), a shuffle when tests pass and a pratfall when they fail, a new dot on a branch for a commit, a packet thrown for a push, a shield when the guard steps in, and he sings into a mic while you speak during dictation. Double-click him to dance. `/` › Agent Smith moves: All, Subtle or Off |
-| **v0.32** | ✍️ **Commits and pull requests carry only your name**: no `Co-Authored-By: Claude …` and no "Generated with …" line, whichever engine did the work. Each engine's own switch, one instruction and a git hook for the agent's own git commands keep it off; your repo's hooks still run, and a card offers to remove an AI line from a pull request. Turn it back on in `/` › Options › AI co-author |
+| Engine | Works with | Install | Sign in |
+|---|---|---|---|
+| **opencode** (default) | An OpenCode account, ChatGPT Plus or Pro, GitHub Copilot, or API keys | `npm i -g @opencode/cli` (OpenCode 2) or `npm i -g opencode-ai` (OpenCode 1) | Nothing to do after `opencode auth login`. Otherwise `/providers` → **Sign in with a subscription** |
+| **Claude Code** | Claude Pro or Max, or an API key | `npm i -g @anthropic-ai/claude-code` | **Sign in with Claude** |
+| **Codex** | ChatGPT Plus, Pro or Team, or an API key | `npm i -g @openai/codex` | **Sign in with ChatGPT** |
+| **GitHub Copilot** | Your Copilot plan | The Copilot Chat extension | **Allow** on the first message |
+| **Direct BYOK** | OpenAI, Anthropic, OpenRouter, Gemini, Hugging Face and more with your own key; Ollama and LM Studio with none | Nothing | `/providers`, then paste a key |
 
-Full history in the [changelog](CHANGELOG.md).
+`/doctor` in the chat shows which engines are installed and ready. Copilot and Direct BYOK answer questions and use MCP tools, but do not edit files or run commands by themselves. Step by step: [Connect an engine](docs/GUIDE.md#step-4-connect-an-engine).
 
-<br>
-
-## 🖼️ A quick tour
+## Also in the box
 
 <table>
 <tr>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
 
-#### Talk instead of typing
-Click the mic next to Send (or hold `Ctrl+Shift+Space`) and your words appear in the message box as you speak, with an aurora ribbon while it listens. Speech becomes text on your computer with a free model, or with your own OpenAI or Groq key. It needs the small **OpenHub Voice** add-on, which OpenHub offers the first time and never installs by itself.
+**Every step in plain words**<br>
+One quiet line for each read, edit and command. Click it for the full output.
 
-<img src="docs/images/readme/dictation.png" alt="The message box while dictating: the words so far in the box, and an orange-to-violet aurora ribbon with a 0:06 timer and a stop button in the bottom row">
-
-</td>
-<td width="50%" valign="top">
-
-#### Waiting, not thinking
-The status line says what a turn is doing: *Thinking*, *Running* with the command, *Writing*. When the reply has ended but a background command or agents still run, a strip says what it is waiting for, with the command, its last output and **Details**.
-
-<img src="docs/images/readme/waiting.png" alt="A turn waiting on CI: the reply says it is watching the run, and a strip above the message box reads Waiting for 1 background task, 4m 18s, with gh run watch, its last output and Details">
+<img src="docs/images/readme/steps.png" alt="A reply's steps: folded lines such as Wrote 3 files and Ran 2 commands, a failed command in red, and a read that is still running">
 
 </td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
 
-#### Every step, one quiet line
-Thinking, reads, searches, edits and commands are one small line each. Finished steps of the same kind fold into one ("Wrote 3 files"). Click a line for its input and output; a long output shows 10 lines, the rest on request or in an editor tab. A failed step is always red and on its own line.
-
-<img src="docs/images/readme/steps.png" alt="A reply's steps: folded lines such as Wrote 3 files and Ran 2 commands, a failed command in red, a read that is still running, and Agent Smith at his laptop on the message box">
-
-</td>
-<td width="50%" valign="top">
-
-#### A live map of sub-agents
-When the model hands work to sub-agents, a pill says how many are running. The **agent map** shows who started whom (Claude Code nests agents started by agents), how long each has run and how big its context is.
+**A map of sub-agents**<br>
+Who started whom, how long each has run, and each one's full transcript.
 
 <img src="docs/images/readme/agent-map.png" alt="The agent map with nested sub-agents, opened from the agents pill in the message box">
+
+</td>
+<td width="33%" valign="top">
+
+**Keep or undo each file**<br>
+A turn that changed files ends with a list of them. Keep, review or undo each one.
+
+<img src="docs/images/features/changes-card.png" alt="Changed 16 files +415 −15, 13 to review: the files with their added and removed lines, three of them kept, a tick and an undo arrow on each, and Keep all, Review and Undo all">
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-#### Open any agent's transcript
-The prompt it was given, then every step it took with its output, exactly like a reply in the chat.
+**Compare two models**<br>
+Send one message to two models and keep the better answer.
+
+<img src="docs/images/readme/compare.png" alt="A Compared 2 models card: Sonnet 5.5 on Claude Code and GPT-5.6 Terra on Codex, each answer with its time and cost, and a Keep button for each">
+
+</td>
+<td valign="top">
+
+**One history**<br>
+Every engine and project in one list, with the chats you started in a terminal.
+
+<img src="docs/images/readme/history.png" alt="Session history across all projects">
+
+</td>
+<td valign="top">
+
+**Tokens and cost**<br>
+This session, this month against a budget, and each model.
+
+<img src="docs/images/readme/usage.png" alt="The Usage panel: this month's spend of $34.10 against a $50 budget, spend per API key, and the subscriptions that are not billed per use">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Secrets are caught**<br>
+Paste a key by mistake and a card stops it before it is sent.
+
+<img src="docs/images/readme/secrets.png" alt="A card over the message box: Your message has a personal access token, with Save for the agent to use (recommended), Mask it and Send anyway">
+
+</td>
+<td valign="top">
+
+**Skills for every engine**<br>
+Pick from 215 checked and pinned skills and MCP servers, and install them once.
+
+<img src="docs/images/readme/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first">
+
+</td>
+<td valign="top">
+
+**Send later**<br>
+In 30 minutes, tomorrow at 9, or when this reply is done.
+
+<img src="docs/images/readme/send-later.png" alt="The send later menu">
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>More, with pictures</b>: background tasks, diagrams, search, <code>!</code> commands, side questions, model prices, keep awake</summary>
+
+<br>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Waiting, not thinking.** The status line says what a turn is doing: *Thinking*, *Running* with the command, *Writing*. When the reply has ended but a background command or agents still run, a strip says what it is waiting for, with its last output and **Details**.
+
+<img src="docs/images/readme/waiting.png" alt="A turn waiting on CI: a strip above the message box reads Waiting for 1 background task, 4m 18s, with gh run watch, its last output and Details">
+
+</td>
+<td width="50%" valign="top">
+
+**One turn, one answer.** A finished turn folds its steps into one line and the answer stands under it. An opened search is a list of links to file and line. **ⓘ** holds the model that answered, its tokens and cost, and where the time went.
+
+<img src="docs/images/readme/turn.png" alt="A finished turn: its work folded into the line Worked for 3m 41s, and the answer under it">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Any agent's transcript.** The prompt it was given, then every step it took with its output, like a reply in the chat.
 
 <img src="docs/images/readme/transcript.png" alt="The transcript of one sub-agent">
 
 </td>
 <td valign="top">
 
-#### Fork and rewind from any message
-**Fork session**, **Rewind code**, **both**, or **Rewind session**: four actions on every message you sent. Full support on opencode and Claude Code.
-
-<img src="docs/images/readme/rewind.png" alt="The message actions menu with fork and rewind">
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-#### Search everything, even inside steps
-`Ctrl+F` marks every match and steps through them, including matches hidden in a closed step's output.
-
-<img src="docs/images/readme/search.png" alt="Searching the conversation">
-
-</td>
-<td valign="top">
-
-#### Diagrams, drawn right in the reply
-A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**. Nothing is fetched from the network.
+**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**. Nothing is fetched from the network.
 
 <img src="docs/images/readme/diagram.png" alt="A mermaid flowchart in a reply">
 
@@ -195,220 +268,163 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 <tr>
 <td valign="top">
 
-#### One history: every engine, every project, your terminal
-Sessions come from each CLI's own store, so a chat started in the terminal is here too. Switch to **All projects** to find anything. A new session **names itself** after what the chat is about, once; a name you give it is never replaced.
+**Search inside steps.** `Ctrl+F` marks every match and steps through them, also those hidden in a closed step's output.
 
-<img src="docs/images/readme/history.png" alt="Session history across all projects">
+<img src="docs/images/readme/search.png" alt="Searching the conversation">
 
 </td>
 <td valign="top">
 
-#### Every model, newest first
-The model's name says where it runs ("Claude Code / Opus 5.5"); point at it to see the provider and how you are signed in. Click it: a small popup lists the five newest models, **More models** has the rest with search, and the engine switch is in its header. Effort is a slider where the model has levels. Models come live from the engine and your account, so a model released today shows up today.
+**`!` runs a command.** `!npm test` runs in your project, not through the model. **Send to agent** hands over the output with your next message; a long one is shortened, with the full log saved for the agent.
 
-<img src="docs/images/readme/models.png" alt="The model popup over the message box: five models, More models, the engine switch, an effort slider from Default to Max, and the agent">
+<img src="docs/images/readme/shell.png" alt="Two command cards: git status, and npm test failing with one test, the error lines in red and a Send to agent button">
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-#### Know what a model costs before you pick it
-Context size, effort levels and prices per million tokens, with where each figure comes from. Copilot's in AI credits. The price table is refreshed every week from [models.dev](https://github.com/anomalyco/models.dev) and ships as an update.
-
-<img src="docs/images/readme/model-details.png" alt="Model details with context size and prices">
-
-</td>
-<td valign="top">
-
-#### Send later
-Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is done**. It is kept on your machine and sent exactly as if you pressed Send. Messages sent during a reply wait under **Queued**, where you can edit, reorder or remove them, or **Steer now** to hand one to the agent mid-reply.
-
-<img src="docs/images/readme/send-later.png" alt="The send later menu">
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-#### One turn, one answer, one footer
-When a turn has finished, its steps fold into one line ("Worked for 3m 41s · 4 agents, 2 commands…") and the answer stands under it; click the line to see the steps again. Copy, Bookmark, Quote, Side question and **ⓘ** stand once, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
-
-<img src="docs/images/readme/turn.png" alt="A finished turn: its work folded into the line Worked for 3m 41s, the answer under it, and one row of icons: copy, bookmark and details">
-
-</td>
-<td valign="top">
-
-#### Every changed file, on one line
-A turn that edited files ends with one line: "Changed 16 files +415 −15" with **Keep all** and **Review**. Click it for the files, each with **Keep** and **Undo**. Once you have decided, it becomes a quiet "✓ Kept 16 files".
-
-<img src="docs/images/readme/changes.png" alt="A finished turn with one folded line under the answer: Changed 16 files +415 −15, Keep all and Review">
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-#### `!` runs a command
-Type `!npm test` and it runs in your project, not through the model. The card folds repeats and shows the errors; **Send to agent** hands over the output with your next message, shortened to the first lines, every error and the last lines when it is long, with the full log saved for the agent to read.
-
-<img src="docs/images/readme/shell.png" alt="Two command cards: git status, and npm test failing with one test, the error lines in red and a Send to agent button with about 912 tokens">
-
-</td>
-<td valign="top">
-
-#### Side questions
-Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead.
+**Side questions.** Select text in a reply and ask about it. The answer comes from the conversation but is not added to it. **Quote** puts the text in your next message instead.
 
 <img src="docs/images/readme/side-question.png" alt="A side question sheet over the chat, marked Not added to this session, with the quoted text, the question and the answer">
 
 </td>
-</tr>
-<tr>
 <td valign="top">
 
-#### Your computer stays awake while agents work
-A long run no longer stops because the laptop went to sleep. Choose **While agents run** or **While any reply runs**, give up after a few hours, and keep the screen on if you like; an **Awake** chip in the header shows when it is on. Only on mains power.
+**Stay awake.** Your computer does not go to sleep while agents run, on mains power only, and gives up after a few hours. An **Awake** chip shows when it is on.
 
-<img src="docs/images/readme/keep-awake.png" alt="The Keep computer awake menu over the message box: Never, While agents run (chosen), While any reply runs, Give up after 3 hours, and Also keep the screen on">
-
-</td>
-<td valign="top">
-
-#### Ask two models, keep the better answer
-Send the next message to two models, from any engines, and see both answers with their time and cost, then **Keep** the one you prefer or open them **Side by side**. Two agents can also each work in a worktree of their own, and you keep the better change.
-
-<img src="docs/images/readme/compare.png" alt="A Compared 2 models card: Sonnet 5.5 on Claude Code and GPT-5.6 Terra on Codex, each answer with its time and cost, a line saying where they agree and differ, and Keep Sonnet's and Keep GPT-5.6's buttons">
+<img src="docs/images/readme/keep-awake.png" alt="The Keep computer awake menu: Never, While agents run (chosen), While any reply runs, Give up after 3 hours, and Also keep the screen on">
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-#### Tokens and cost, without the noise
-**Usage and cost** in the `/` menu (or `/usage`) shows this month's spend against an optional budget, this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
+**Models, newest first.** The list comes live from the engine and your account. Effort is a slider where the model has levels.
 
-<img src="docs/images/readme/usage.png" alt="The Usage panel: this month's spend of $34.10 against a $50 budget, spend per API key, and the subscriptions that are not billed per use">
+<img src="docs/images/readme/models.png" alt="The model popup: five models, More models, the engine switch, an effort slider from Default to Max, and the agent">
 
 </td>
 <td valign="top">
 
-#### Secrets stay out of the model
-Paste a token by mistake and a card stops it before anything is sent: **save it for the agent to use** (it calls the site through `openhub_request` and never sees the token), mask it, or send anyway. Engines also start without your secret environment variables, and `.env` files and keys are protected.
+**The price before you pick.** Context size, effort levels and prices per million tokens, with where each figure comes from (Copilot's in AI credits). The price table is refreshed every week from [models.dev](https://github.com/anomalyco/models.dev) and ships as an update.
 
-<img src="docs/images/readme/secrets.png" alt="A card over the message box: Your message has a personal access token, with Save for the agent to use (recommended), Mask it and Send anyway">
+<img src="docs/images/readme/model-details.png" alt="Model details with context size and prices">
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-#### Everything else is one `/` away
-The header has the session title, History and New session. The rest is in the message box: `+` adds context, and `/` opens one menu for the session, model, MCP servers, usage, bookmarks, providers, Doctor and Feedback. Type to filter; it finds slash commands too.
+**Everything is one `/` away.** The three commands you use most, then session, model, MCP servers, usage, bookmarks, providers, Doctor and feedback in one menu. Type to filter; it finds the engine's own commands and skills too. `+` adds context.
 
-<img src="docs/images/readme/slash-menu.png" alt="The / menu over the message box: the Agent Smith switch first, then the sections Context and Session">
-
-</td>
-<td valign="top">
-
-#### Back to where you were
-A new chat shows your recent sessions of this project, from every engine. One click opens one.
-
-<img src="docs/images/readme/welcome.png" alt="The welcome screen: the OpenHub name, three recent sessions, and Agent Smith standing on the message box">
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-#### Skills and MCP servers for every engine, if you want them
-Optional: pick skills and MCP servers from a short catalog the maintainers read and pinned, and one install works in opencode, Claude Code, Codex, Copilot and your own endpoint. The essentials come ticked, packs and roles add more, and Browse all lists every entry once by category, with a meter for what your selection adds to every session. Each skill is checked against its pin before anything is written; MCP servers start read-only where they can. Missing something? Request it in one click.
+<img src="docs/images/readme/slash-menu.png" alt="The / menu over the message box: You use these most with three rows first, then the sections Context and Session">
 
 </td>
 <td valign="top">
 
-<img src="docs/images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first">
+**Back to where you were.** The chat you had open last is on screen as soon as VS Code opens. A new chat offers to continue your latest session, or to review the files you changed, and lists the sessions before it from every engine.
+
+<img src="docs/images/readme/welcome.png" alt="The welcome screen: Continue with the latest session and Review 4 changed files, two recent sessions, and Agent Smith standing on the message box">
 
 </td>
 </tr>
 </table>
 
+</details>
+
+<details>
+<summary><b>The full list</b></summary>
+
+<br>
+
+- **Steering:** edit, reorder or remove queued messages, or **Steer now** to hand one to the agent mid-reply; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
+- **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
+- **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
+- **Context:** `@` file mentions, image paste, PDFs, terminal output, GitHub issues, failing tests, the debugger.
+- **Safety:** protected files, a command guard, saved secrets an agent uses without seeing them, a secret check before an agent pushes, no AI co-author on commits and pull requests.
+- **Tools:** MCP servers with a toggle each, forms for MCP servers that need details, Explain / Fix Selection and a lightbulb fix.
+- **Reading:** HTML previews, LaTeX math, pictures from tools, bookmarks, the chat on the left, the right or in an editor tab.
+- **When something is off:** `/doctor`, and a line in the log that says how soon each reply started.
+
+</details>
+
+Every feature has a picture in the **[feature gallery](docs/FEATURES.md)**, and every detail is in the **[guide](docs/GUIDE.md)**.
+
+## Meet Agent Smith
+
 <p align="center">
   <img src="docs/images/moods.png" alt="Agent Smith's moods: idle, listening, thinking, speaking, waiting, three kinds of working, happy, excited, sad and sleepy" width="88%">
-  <br>
-  <sub><b>Meet Agent Smith.</b> He thinks while the model thinks, puts on his shades and types at a laptop while tools run, and celebrates when things work.</sub>
 </p>
+
+He stands on the message box and acts out how the work is going: he thinks while the model thinks, types at a laptop while tools run, and celebrates when things work. Pick him up with the mouse, or double-click him to dance. Prefer quiet? Type `/avatar dots` or `/avatar off`.
+
+<details>
+<summary><b>His walks and his moves</b></summary>
+
+<br>
 
 <p align="center">
   <img src="docs/images/readme/agent-smith.png" alt="Agent Smith standing on the top edge of the message box, strolling along it, being carried over a reply, and floating back down with his antenna spinning" width="88%">
-  <br>
-  <sub>He stands on the message box, strolls along it when nothing happens, and falls asleep after two minutes (then he stops drawing and uses no CPU). Pick him up with the mouse and he floats back down under his antenna. Prefer quiet? The Agent Smith switch in the <code>/</code> menu, <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
 </p>
+
+He strolls along the box when nothing happens and falls asleep after two minutes; then he stops drawing and uses no CPU. Drop him and he floats back down under his antenna.
 
 <p align="center">
   <img src="docs/images/features/avatar-moves.png" alt="Agent Smith's sixteen moves: power-up, afterimages, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing" width="88%">
-  <br>
-  <sub><b>His moves.</b> A power-up when a big job starts, a copy of himself for each running sub-agent, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate, and a dance when you double-click him. One at a time and never while you type; <b>Agent Smith moves</b> in the <code>/</code> menu makes them subtle or turns them off.</sub>
 </p>
 
-And there is more: **no AI co-author** on the commits and pull requests agents make, a **secret check** before every send and before an agent pushes, and **saved secrets** an agent uses without seeing them, **protected files** and a **command guard**, a **status line that tells thinking from waiting** for a background command, a **monthly budget**, the **debugger** and **failing tests** as context, **`/goal`**, **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, optional **skills and MCP servers** for every engine from a pinned catalog, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, LaTeX math, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
+A power-up when a big job starts, a copy of himself for each running sub-agent, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate. One at a time and never while you type; **Agent Smith moves** in the `/` menu makes them subtle or turns them off.
+
+</details>
+
+## Privacy
+
+- **No telemetry, no server, no account.** Your prompts go from your editor to the engine and model you chose.
+- **Sessions stay on your computer.** Keys go to VS Code Secret Storage, never to settings files.
+- **Tokens in your messages are caught before they are sent.** Agents' file tools are kept from `.env` files and keys. This helps a lot but is not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
+- **Only your name on an agent's commits.** No `Co-Authored-By` or "Generated with" line, whichever engine it is.
+
+<details>
+<summary><b>The details</b></summary>
 
 <br>
 
-## 🔌 Connect an engine
-
-You need just one. `/doctor` in the chat shows which are installed and ready.
-
-| | Engine | Install | Sign in |
-|:-:|---|---|---|
-| 🟡 | **opencode** (default) | `npm i -g @opencode/cli` (OpenCode 2) or `npm i -g opencode-ai` (OpenCode 1) | Already signed in with `opencode auth login`? Nothing to do. Otherwise `/providers` → **Sign in with a subscription** |
-| 🟠 | **Claude Code** | `npm i -g @anthropic-ai/claude-code` | `/engine` → Claude Code → **Sign in with Claude** (Pro / Max) |
-| 🟢 | **Codex** | `npm i -g @openai/codex` | `/engine` → Codex → **Sign in with ChatGPT** (Plus / Pro / Team) |
-| 🟣 | **GitHub Copilot** | The Copilot Chat extension | `/engine` → Copilot, then **Allow** on the first message |
-| 🔵 | **Direct BYOK** | Nothing | `/engine` → Direct BYOK → `/providers`, paste a key. Ollama and LM Studio need none |
-
-Step-by-step instructions for each engine are in the guide: **[Connect an engine](docs/GUIDE.md#step-4-connect-an-engine)**.
-
-<br>
-
-## 🛡️ The privacy promise
-
-- **No telemetry**, and no network request other than to the engine and model you chose (and to GitHub, only when you add an issue or pull request as context or click **Install** in agent setup, which downloads the pinned skill, and to a site you saved a secret for, only when an agent asks and your approval rules allow it).
-- **Tokens in your messages are caught before they are sent**, engines start without your secret variables, and agents' file tools are kept from `.env` and keys. These help a lot but are not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
-- **Sessions stay on your computer**, in each CLI's own store or your VS Code profile.
-- **Keys go to VS Code Secret Storage** (your OS keychain), never to settings files.
-- **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that.
-- **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote.
+- **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*.
+- **Engines start without your secret variables.**
+- **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that. Pointing at the mic only gets the speech model ready; it does not record.
+- **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote. Live visuals run in a sealed frame with no network, files or access to the chat; `opencodeHub.chat.liveVisuals` turns them off.
 - **Untrusted folders start no engine.**
-- **Only your name on an agent's commits.** No `Co-Authored-By` or "Generated with" line goes on a commit or pull request an agent makes from OpenHub, whichever engine it is (`opencodeHub.git.aiAttribution`, off by default; switch it on per workspace from **/ → AI co-author**). Commits you make yourself are never touched.
+- **AI co-author lines** are off by default (`opencodeHub.git.aiAttribution`); switch them on per workspace from **/ → AI co-author**. Commits you make yourself are never touched.
 
-Details: [Security and privacy](docs/GUIDE.md#security-and-privacy).
+More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
-<br>
+</details>
 
-## 📚 Learn more
+## New lately
 
-<p align="center">
-  <a href="docs/GUIDE.md"><img src="docs/images/readme/guide.png" alt="Read the full guide: every engine, command and setting" width="420"></a>
-</p>
-
-| Where | What's there |
+| Version | What you get |
 |---|---|
-| 📖 [**The full guide**](docs/GUIDE.md) | Install, every engine, every feature, settings, troubleshooting |
-| 🖼️ [**Feature gallery**](docs/FEATURES.md) | Every feature shipped so far, each with a screenshot |
-| 🏗️ [**Architecture**](docs/ARCHITECTURE.md) | How the webview, the controller and the five engines fit together |
-| 📝 [**Changelog**](CHANGELOG.md) | What changed in each release |
-| 🤝 [**Contributing**](CONTRIBUTING.md) | Build, test, and add an engine of your own |
-| 🐞 [**Feedback**](https://github.com/rohit-chandra/openhub/issues) | `/feedback` in the chat opens a pre-filled GitHub issue; nothing is sent until you submit it |
+| **v0.37** | Codex replies appear word by word. Second opinion, backup model, how far to go, what is slowing my replies. Live 3D visuals, charts and pictures in replies. Your last chat at once, and safer Undo. A calmer message box. 47 more skills. |
+| **v0.36** | Set up your agents, reorganised: Start here, Browse all and Installed. A secret check before an agent pushes. |
+| **v0.35** | Dictation that is easier on your laptop: the speech model rests while you pause, and Processor use sets how much it may take. |
+| **v0.34** | Set up your agents: skills and MCP servers from a checked and pinned catalog, installed once for every engine. |
+| **v0.33** | Agent Smith has moves. Double-click him to dance. |
 
-<br>
+Everything else is in the [changelog](CHANGELOG.md).
 
-<p align="center">
-  <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix"><img src="docs/images/readme/install.png" alt="Download OpenHub" width="420"></a>
-  <br>
-  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Get it on the VS Code Marketplace</a></b></sub>
-  <br><br>
-  <sub>If OpenHub saves you time, a ⭐ on GitHub helps others find it.</sub>
-  <br>
-  <sub>MIT licence. An independent community project, not built by or affiliated with the opencode team, Anthropic, OpenAI, GitHub or Microsoft.</sub>
-</p>
+## Help and contributing
+
+| Where | What is there |
+|---|---|
+| [The full guide](docs/GUIDE.md) | Every engine, feature and setting, and what to do when something does not work |
+| [Feature gallery](docs/FEATURES.md) | Every feature, each with a picture |
+| [Feedback](https://github.com/rohit-chandra/openhub/issues) | `/feedback` in the chat opens a pre-filled GitHub issue; nothing is sent until you submit it |
+| [Contributing](CONTRIBUTING.md) | Build it, test it, and add an engine of your own |
+| [Architecture](docs/ARCHITECTURE.md) | How the chat view, the controller and the five engines fit together |
+
+If OpenHub saves you time, a star on GitHub helps others find it.
+
+## Licence
+
+[MIT](LICENSE). OpenHub is an independent community project, not built by or affiliated with the opencode team, Anthropic, OpenAI, GitHub or Microsoft.

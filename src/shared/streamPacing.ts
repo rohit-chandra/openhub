@@ -44,6 +44,21 @@ export function createPacer(shown = 0): Pacer {
   return { shown, gap: 0, chunk: 0, arrivedAt: 0, endedAt: 0 };
 }
 
+/** The most characters of a new text that are shown at once, about one line of the side bar. */
+export const FIRST_WORDS_MAX = 60;
+
+/**
+ * How much of a text that has just begun is shown in the frame it arrives in: its first words,
+ * up to a line, never half a word when it can be helped. The rest is paced as usual.
+ */
+export function firstWords(text: string): number {
+  const start = text.length - text.trimStart().length;
+  const end = start + FIRST_WORDS_MAX;
+  if (text.length <= end) return text.length;
+  for (let i = end; i > start; i--) if (/\s/.test(text[i])) return i;
+  return end;
+}
+
 /** Text came in: `added` more characters at time `now` (ms). */
 export function arrived(p: Pacer, now: number, added: number): void {
   if (added <= 0) return;

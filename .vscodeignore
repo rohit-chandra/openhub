@@ -8,6 +8,8 @@
 !dist/webview.css
 !dist/avatar.js
 !dist/mermaid.js
+!dist/visual.js
+!dist/visualThree.js
 !dist/katex.js
 !dist/katex.css
 !dist/katex-fonts/*.woff2

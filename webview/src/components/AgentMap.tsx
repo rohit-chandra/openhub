@@ -7,6 +7,7 @@ import type { AgentNode, AgentState, AgentTurn } from '../../../src/shared/subag
 import { compact, contextAfter } from '../format';
 import { useTick } from '../hooks';
 import { IconCheck, IconClose, IconCopy } from '../icons';
+import { drawMessage } from '../olderMessages';
 import { send, store } from '../store';
 import { PartList } from './Messages';
 import { Sheet } from './Panels';
@@ -265,6 +266,7 @@ function AgentDetails({ agent, parent, now, onPick, onRead, onClose }: { agent: 
   const elapsed = agentElapsed(agent, now);
   const showInChat = () => {
     onClose();
+    drawMessage(agent.messageId);
     // After the sheet is gone: find the call that started the agent in the conversation.
     requestAnimationFrame(() => {
       const find = () => [...document.querySelectorAll<HTMLElement>('[data-part]')].find((el) => el.dataset.part === agent.id);

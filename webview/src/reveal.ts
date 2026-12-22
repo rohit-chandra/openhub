@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { closeInline, holdBack } from '../../src/shared/streamMarkdown';
-import { advance, arrived, createPacer, ended } from '../../src/shared/streamPacing';
+import { advance, arrived, createPacer, ended, firstWords } from '../../src/shared/streamPacing';
 import type { Pacer } from '../../src/shared/streamPacing';
 import { store } from './store';
 
@@ -53,8 +53,10 @@ export function useReveal(text: string, streaming: boolean): { text: string; par
   const now = performance.now();
   if (!ref.current) {
     // Paced from its first character only if the stream has just brought it (not a conversation being opened).
-    const start = streaming && store.streamed && text.length <= FRESH_MAX && !still() ? 0 : text.length;
-    ref.current = { pacer: createPacer(start), total: start, shown: start, frame: 0, at: now };
+    const fresh = streaming && store.streamed && text.length <= FRESH_MAX && !still();
+    // Its first words show in this very frame; the pace starts after them.
+    const start = fresh ? firstWords(text) : text.length;
+    ref.current = { pacer: createPacer(start), total: fresh ? 0 : start, shown: start, frame: 0, at: now };
   }
   const r = ref.current;
   if (still() || (!streaming && r.shown >= r.total)) {

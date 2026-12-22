@@ -4,7 +4,7 @@ import type { VaultCaller, VaultTool } from '../core/vaultBridge';
 import { checkCall, runVaultCall } from '../core/vaultRequest';
 import type { VaultCall } from '../core/vaultRequest';
 import { newId } from '../core/ids';
-import { maskText, replaceMatches, savedText, scanSecrets } from '../shared/secretScan';
+import { maskSecrets, maskText, replaceMatches, savedText, scanSecrets } from '../shared/secretScan';
 import type { ScanOptions, SecretMatch } from '../shared/secretScan';
 import type { SecretDecision, VaultAsk } from '../shared/vault';
 import { bodyTitle, bytesText, lineChange } from '../shared/vault';
@@ -69,6 +69,16 @@ export class SecretGate {
     let out = text;
     for (const [name, value] of this.savedValues()) out = out.split(value).join(savedText(name));
     return out;
+  }
+
+  /**
+   * A text for a copy OpenHub keeps on disk (the last chat): masked always, whatever the settings
+   * or a "Send anyway" say, with saved secrets by their names. Call `vault.values()` before.
+   */
+  forDisk(text: string): string {
+    if (!text) return text;
+    const { extraPatterns, ignore } = this.host.options();
+    return this.replaceSaved(maskSecrets(text, { extraPatterns, ignore }).text);
   }
 
   /** Apply the user's choices to a message. `store`: the id under which "send anyway" values wait (queued and scheduled messages). */

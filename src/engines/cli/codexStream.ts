@@ -1,3 +1,4 @@
+import { toolImages } from '../../core/toolImages';
 import type { TurnSink } from './claudeStream';
 import { codexTotals, codexTurnUsage } from './usageRepair';
 import type { CodexTotals } from './usageRepair';
@@ -128,6 +129,7 @@ export class CodexStreamTranslator {
           input: item.arguments,
           status: !completed ? 'running' : failed || item.error ? 'error' : 'completed',
           output: completed && !failed && !item.error ? out : undefined,
+          images: completed && !failed && !item.error ? toolImages.fromContent(item.result?.content) : undefined,
           error: completed && (failed || item.error) ? (item.error?.message ?? 'MCP tool call failed') : undefined,
         });
         return;

@@ -21,6 +21,7 @@ import {
   gestureDown,
   gestureUp,
   isDictationKey,
+  loadingText,
   modelFor,
   ribbonPaths,
   shouldAutoSend,
@@ -34,6 +35,7 @@ import { IconCheck, IconClose, IconMic, IconWarn } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
 import { voiceLevel } from '../voiceLevel';
+import { useRest } from '../useRest';
 import '../styles/dictation.css';
 
 export const act = (action: DictationAction): void => send({ type: 'dictation', action });
@@ -44,10 +46,15 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 
 /* ------------------------------------------------------------------ ribbon */
 
+/** The ribbon is drawn about 30 times a second: a little under two 60 Hz frames, so jitter does not cost one. */
+const RIBBON_FRAME_MS = 30;
+const FRAME_60_MS = 1000 / 60;
+
 /**
  * The aurora ribbon: three glowing bands mirrored around the centre line, orange to rose to
- * violet, that swell with the voice and settle into a calm thread in pauses. Drawn with
- * requestAnimationFrame only while it is on screen (a recording); held still for reduce motion.
+ * violet, that swell with the voice and settle into a calm thread in pauses. Its glow is a
+ * few faint outlines, not a blur, which had to be worked out again for every picture. Drawn only
+ * while it is on screen (a recording); held still for reduce motion.
  */
 export function Ribbon() {
   const svg = useRef<SVGSVGElement>(null);
@@ -69,10 +76,14 @@ export function Ribbon() {
     if (still) return draw(1, RIBBON_STILL);
     let amp = 0.15;
     let raf = 0;
+    let last = performance.now();
     const step = (now: number) => {
-      amp = smoothLevel(amp, voiceLevel.level);
-      draw(now / 1000, amp);
       raf = requestAnimationFrame(step);
+      if (now - last < RIBBON_FRAME_MS) return;
+      // It swells and settles as fast as before, however many frames lie between two pictures.
+      for (let n = Math.min(12, Math.round((now - last) / FRAME_60_MS)); n > 0; n--) amp = smoothLevel(amp, voiceLevel.level);
+      last = now;
+      draw(now / 1000, amp);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
@@ -87,11 +98,13 @@ export function Ribbon() {
           <stop offset="0.82" stop-color="#a27bff" />
           <stop offset="1" stop-color="#a27bff" stop-opacity="0" />
         </linearGradient>
-        <filter id="ohGlow" x="-20%" y="-80%" width="140%" height="260%">
-          <feGaussianBlur stdDeviation="2.4" />
-        </filter>
+        <path ref={glow} id="ohGlow" d={first.glow} />
       </defs>
-      <path ref={glow} d={first.glow} fill="url(#ohRib)" opacity="0.7" filter="url(#ohGlow)" />
+      <g class="dict-glow" fill="url(#ohRib)" stroke="url(#ohRib)">
+        {[7, 5, 3, 1].map((w) => (
+          <use key={w} href="#ohGlow" stroke-width={w} />
+        ))}
+      </g>
       <path ref={back} d={first.back} fill="url(#ohRib)" opacity="0.45" />
       <path ref={middle} d={first.middle} fill="url(#ohRib)" opacity="0.6" />
       <path ref={front} d={first.front} fill="url(#ohRib)" opacity="0.85" />
@@ -126,10 +139,30 @@ export function DictationPill({ d }: { d: DictationView }) {
 export function MicButton({ d }: { d: DictationView }) {
   const bad = d.line?.level === 'error';
   const title = d.download ? 'Getting the speech model…' : `Dictate · ${d.shortcut} · hold to talk`;
+  // Resting the pointer on the mic loads the speech model, so the first words appear sooner. Nothing records.
+  const rest = useRest(() => act({ kind: 'warm' }));
   return (
-    <button type="button" class={`icon-btn mic-btn ${bad ? 'bad' : ''} ${d.download ? 'waiting' : ''}`} aria-label="Dictate" title={title} aria-disabled={!!d.download} onClick={() => !d.download && act({ kind: 'mic' })}>
-      <IconMic />
-    </button>
+    <span class="mic-anchor">
+      <button type="button" class={`icon-btn mic-btn ${bad ? 'bad' : ''} ${d.download ? 'waiting' : ''}`} aria-label="Dictate" title={title} aria-disabled={!!d.download} {...rest} onClick={() => !d.download && act({ kind: 'mic' })}>
+        <IconMic />
+      </button>
+      {d.warming && (
+        <span class="mic-tip" role="status">
+          Getting ready
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** While the speech model loads: the recording already runs and keeps every word. An empty box says it in its placeholder. */
+export function DictationLoading({ d, empty }: { d: DictationView; empty: boolean }) {
+  const text = loadingText(d.recording);
+  if (!text) return null;
+  return (
+    <div class={empty ? 'dict-sr' : 'dict-line info dict-loading'} role="status">
+      <span class="dict-line-text">{text}</span>
+    </div>
   );
 }
 
@@ -778,16 +811,3 @@ export function DictationSheet({ s, onClose }: { s: ViewState; onClose: () => vo
 }
 
 export { chosenModel };
-
-/** Whether the view is narrow (340 px or less), following the panel as it is resized. */
-export function useNarrow(query = '(max-width: 340px)'): boolean {
-  const [narrow, setNarrow] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const m = matchMedia(query);
-    const on = () => setNarrow(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, [query]);
-  return narrow;
-}

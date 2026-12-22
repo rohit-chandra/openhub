@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
@@ -107,6 +107,20 @@ describe('Claude Code: signing in with a subscription and the models that follow
     expect(ids().slice(0, 7)).toEqual(['default', 'opus', 'fable', 'sonnet', 'haiku', 'claude-opus-5', 'opusplan']);
     expect(new Set(ids()).size).toBe(ids().length);
     expect(names().some((n) => /latest/i.test(n))).toBe(false);
+  });
+
+  it('notices the sign-in as soon as the CLI has written its credentials, not at the next slow check', async () => {
+    const dir = path.join(ctx.dir, 'claude-config');
+    mkdirSync(dir, { recursive: true });
+    ctx.env!.CLAUDE_CONFIG_DIR = dir;
+    const began = Date.now();
+    await controller.signIn(false);
+    set({ loggedIn: true, email: 'other@example.com', subscriptionType: 'max', models: MAX_PLAN });
+    writeFileSync(path.join(dir, '.credentials.json'), '{}');
+    await host.until((x) => !x.auth?.pending && !!x.auth?.label?.includes('other@example.com'), 20_000, 'the other account');
+    expect(Date.now() - began).toBeLessThan(2_300);
+    delete ctx.env!.CLAUDE_CONFIG_DIR;
+    set({ loggedIn: true, email: 'dev@example.com', subscriptionType: 'max', models: MAX_PLAN });
   });
 
   it('notices a sign-in made outside the chat when the window gets the focus back', async () => {

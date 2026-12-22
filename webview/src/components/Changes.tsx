@@ -134,6 +134,7 @@ export function TurnChangesCard({ replyId, userId }: { replyId: string; userId?:
   if (changes.turns.length === 0) return null;
   const turnId = userId ?? turnOf(replyId);
   const turn = turnId ? changes.turns.find((t) => t.turnId === turnId) : undefined;
+  if (turn?.untracked) return <UntrackedCard turnId={turn.turnId} git={turn.untracked === 'git'} />;
   if (!turn || turn.files.length === 0) return null;
   const newest = changes.turns[changes.turns.length - 1] === turn;
   const sum = totals(turn.files);
@@ -221,6 +222,21 @@ export function TurnChangesCard({ replyId, userId }: { replyId: string; userId?:
   );
 }
 
+/** A turn that began before the file snapshot was ready: no list and no Undo, which could take back the wrong lines. */
+function UntrackedCard({ turnId, git }: { turnId: string; git: boolean }) {
+  return (
+    <div class="change-card untracked" data-turn-changes={turnId}>
+      <div class="change-title">Changes not tracked for this turn</div>
+      <div class="change-foot-text muted">The agent began before the snapshot was ready, so Undo could remove the wrong lines.{git ? ' Git still shows every change.' : ''}</div>
+      {git && (
+        <button type="button" class="btn small" onClick={() => send({ type: 'openSourceControl' })}>
+          Open Source Control
+        </button>
+      )}
+    </div>
+  );
+}
+
 type Scope = 'session' | 'last' | 'review';
 
 /** "Turns 2 and 4", from the user's messages of the session. */
@@ -260,7 +276,7 @@ export function ChangesPanel({ s, onClose }: { s: ViewState; onClose: () => void
         </button>
       </div>
       {c.session.length === 0 ? (
-        <p class="empty-note">The agent has not changed any files in this session yet. When a turn changes files, they show up here and under the turn's answer.</p>
+        <p class="empty-note">{c.turns.some((t) => t.untracked) ? 'No tracked changes in this session yet. A turn that began before the file snapshot was ready says so under its answer.' : "The agent has not changed any files in this session yet. When a turn changes files, they show up here and under the turn's answer."}</p>
       ) : (
         <>
           <div class="change-summary">

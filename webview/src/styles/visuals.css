@@ -1,0 +1,419 @@
+/* Live visuals, charts and pictures in replies (see visuals.ts, chart.ts, Pictures.tsx). */
+:root {
+  --oh-series-1: #257de0;
+  --oh-series-2: #f47230;
+  --oh-series-3: #00b894;
+  --oh-series-4: #f2a600;
+  --oh-series-5: #ee7fac;
+  --oh-series-6: #008a17;
+  --oh-series-7: #6a4ce2;
+  --oh-series-8: #ec4647;
+}
+body.vscode-dark,
+body.vscode-high-contrast:not(.vscode-high-contrast-light) {
+  --oh-series-1: #338ced;
+  --oh-series-2: #e76624;
+  --oh-series-3: #00a888;
+  --oh-series-4: #d28e05;
+  --oh-series-5: #e24d8b;
+  --oh-series-6: #0aac23;
+  --oh-series-7: #9887ef;
+  --oh-series-8: #eb6263;
+}
+.code[data-visual].drawn > pre {
+  display: none;
+}
+.code[data-visual='live'].drawn > .code-bar {
+  display: none;
+}
+.code[data-visual='live'].show-code > pre {
+  display: block;
+  border-top: 1px solid var(--oh-border);
+}
+.visual {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+}
+.visual-stage {
+  position: relative;
+  min-height: var(--visual-height, 300px);
+}
+.visual-stage iframe {
+  display: block;
+  width: 100%;
+  height: var(--visual-height, 300px);
+  border: 0;
+  background: transparent;
+  /* The frame's own colour scheme must match, or the browser paints it opaque. */
+  color-scheme: inherit;
+}
+body.vscode-dark .visual-stage iframe,
+body.vscode-high-contrast:not(.vscode-high-contrast-light) .visual-stage iframe {
+  color-scheme: dark;
+}
+body.vscode-light .visual-stage iframe,
+body.vscode-high-contrast-light .visual-stage iframe {
+  color-scheme: light;
+}
+.visual[data-state='over'] .visual-stage iframe {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.visual[data-state='over'] .visual-stage:not(:has(iframe)) {
+  min-height: 0;
+}
+.visual-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--oh-border);
+  overflow-wrap: anywhere;
+  font-size: 0.92em;
+}
+.visual-note:empty {
+  display: none;
+}
+.visual-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--oh-border);
+}
+.visual-right {
+  margin-left: auto;
+}
+.visual.full {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+.visual.full .visual-stage {
+  flex: 1;
+  min-height: 0;
+}
+.visual.full .visual-stage iframe {
+  height: 100%;
+}
+
+/* ---------------------------------------------------------------- charts */
+.chart {
+  padding: 10px 12px;
+}
+.chart button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.chart button:focus-visible,
+.chart-plot:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+.chart-title {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-bottom: 8px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chart-key {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.chart-group {
+  margin-bottom: 9px;
+}
+.chart-label {
+  margin-bottom: 1px;
+  overflow-wrap: anywhere;
+}
+.chart button.chart-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 0;
+  border-radius: 3px;
+}
+.chart button.chart-bar:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.chart-track {
+  position: relative;
+  flex: 1;
+  height: 13px;
+}
+.chart-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  border-radius: 0 3px 3px 0;
+}
+.chart-value {
+  flex: none;
+  min-width: 5.5em;
+  color: var(--oh-muted);
+  font-variant-numeric: tabular-nums;
+}
+.chart-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  padding: 8px 6px 0 0;
+}
+.chart-y {
+  position: relative;
+  font-size: 0.92em;
+}
+.chart-y span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  color: var(--oh-muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.chart-plot {
+  position: relative;
+  height: 190px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.chart-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.chart-grid {
+  stroke: var(--oh-border);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.chart-line {
+  fill: none;
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.chart-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--oh-muted);
+}
+.chart-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+.chart [hidden] {
+  display: none;
+}
+.chart-x {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--oh-muted);
+  font-size: 0.85em;
+}
+.chart-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.chart-pie svg {
+  flex: none;
+  width: 140px;
+  height: 140px;
+}
+.chart-pie circle {
+  fill: none;
+  stroke-width: 7;
+}
+.chart-shares {
+  flex: 1;
+  min-width: 150px;
+}
+.chart button.chart-share {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 3px 4px;
+  border-radius: 3px;
+}
+.chart button.chart-share:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.chart-share span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chart-share b {
+  font-variant-numeric: tabular-nums;
+}
+.chart-pick {
+  min-height: 1.5em;
+  margin-top: 6px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.chart-pick.on {
+  color: inherit;
+}
+.chart-table summary {
+  width: fit-content;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  cursor: pointer;
+}
+.chart-scroll {
+  max-height: 260px;
+  margin-top: 6px;
+  overflow: auto;
+}
+.chart-table table {
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.chart-table th,
+.chart-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--oh-border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.chart-table th[scope='row'] {
+  text-align: left;
+  font-weight: 400;
+}
+
+/* -------------------------------------------------------------- pictures */
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.picture {
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+  background: none;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.picture:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+.picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+}
+.picture-wait {
+  width: 160px;
+  height: 100px;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+}
+.picture-gone {
+  margin: 0;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.picture-full {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 0;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+  overflow: hidden;
+}
+.picture-full[open] {
+  display: flex;
+  flex-direction: column;
+}
+.picture-full::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+.picture-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.picture-scroll img {
+  display: block;
+  margin: auto;
+}
+
+/* ---------------------------------------------------------------- tokens */
+.token-board {
+  margin-bottom: 12px;
+}
+.token-what {
+  color: var(--oh-muted);
+}
+.token-figure {
+  font-size: 2.4em;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.token-board p {
+  margin: 2px 0 8px;
+}
+.token-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--oh-border);
+}
+.token-row b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

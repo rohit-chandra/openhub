@@ -274,8 +274,15 @@ export async function run(): Promise<void> {
       assert.equal(api.view.visible, true);
       await api.controller.handleMessage({ type: 'send', text: 'from the right side' });
       await until('reply', () => state().activity === 'idle' && state().messages.filter((m) => m.role === 'assistant' && m.completedAt).length >= 2);
-      await vscode.commands.executeCommand('opencodeHub.moveToLeft');
-      await until('chat usable on the left', () => api.controller.isWebviewReady && api.view.visible, 20_000);
+      // A test window that is not in front can miss the request to show the view (seen on macOS): ask again, as a user would.
+      let asked = 0;
+      await until('chat usable on the left', () => {
+        if (Date.now() - asked > 5_000) {
+          asked = Date.now();
+          void vscode.commands.executeCommand('opencodeHub.moveToLeft');
+        }
+        return api.controller.isWebviewReady && api.view.visible;
+      }, 40_000);
     });
 
     it('opens the MCP and usage panels from commands', async () => {

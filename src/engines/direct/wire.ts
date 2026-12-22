@@ -1,5 +1,6 @@
 import { readSse } from '../../core/sse';
 import type { TokenUsage } from '../../shared/types';
+import { markForCache, maxOutputTokens, refusesCache, repair } from './anthropicRequest';
 
 /** Provider-neutral transcript kept per session; converted to each wire format on send. */
 export type WireBlock =
@@ -50,6 +51,8 @@ export interface ChatRequest {
   maxTokens?: number;
   /** Thinking effort (`low`, `medium`, `high`, ...); left out of the request when absent. */
   effort?: string;
+  /** Anthropic: mark what the next request repeats, so the provider reads it from its cache (see `anthropicRequest.ts`). */
+  cache?: boolean;
   signal?: AbortSignal;
 }
 
@@ -233,23 +236,30 @@ function safeJson(text: string): unknown {
 export async function streamAnthropic(req: ChatRequest, handlers: StreamHandlers): Promise<StreamResult> {
   const body: Record<string, unknown> = {
     model: req.model,
-    max_tokens: req.maxTokens ?? 8192,
+    max_tokens: req.maxTokens ?? maxOutputTokens(req.baseUrl, req.model, req.effort),
     messages: toAnthropicMessages(req.messages),
     stream: true,
   };
   if (req.system) body.system = req.system;
-  if (req.effort) {
-    body.output_config = { effort: req.effort };
-    // Thinking counts toward max_tokens, so the higher levels need room for it as well as the reply.
-    if (!req.maxTokens && /^(high|xhigh|max)$/.test(req.effort)) body.max_tokens = req.effort === 'high' ? 32_000 : 64_000;
-  }
+  if (req.effort) body.output_config = { effort: req.effort };
   if (req.tools?.length) body.tools = req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
   const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'text/event-stream', 'anthropic-version': '2023-06-01', ...req.headers };
   if (req.apiKey) headers['x-api-key'] = req.apiKey;
 
   const base = req.baseUrl.replace(/\/+$/, '');
-  const res = await fetch(joinUrl(/\/v1$/.test(base) ? base : base + '/v1', 'messages'), { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal });
-  if (!res.ok) throw await failure(res, 'Chat request');
+  const url = joinUrl(/\/v1$/.test(base) ? base : base + '/v1', 'messages');
+  if (req.cache && !refusesCache(req.baseUrl, req.model)) markForCache(body);
+  let res: Response;
+  // A request refused for its cache marks or its max_tokens is sent again without, or with less; each at most once.
+  for (const tried = new Set<string>(); ; ) {
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal });
+    if (res.ok) break;
+    if (res.status !== 400 && res.status !== 422) throw await failure(res, 'Chat request');
+    const text = await res.text().catch(() => '');
+    const fix = repair(body, text, req.baseUrl);
+    if (!fix || tried.has(fix)) throw await failure(new Response(text, { status: res.status }), 'Chat request');
+    tried.add(fix);
+  }
 
   const result: StreamResult = { text: '', toolCalls: [], usage: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, cost: 0 } };
   const blocks = new Map<number, ToolCall>();
@@ -289,6 +299,7 @@ export async function streamAnthropic(req: ChatRequest, handlers: StreamHandlers
         if (ev.usage?.output_tokens !== undefined) result.usage.output = ev.usage.output_tokens;
         if (ev.usage?.input_tokens !== undefined) result.usage.input = ev.usage.input_tokens;
         if (ev.usage?.cache_read_input_tokens !== undefined) result.usage.cacheRead = ev.usage.cache_read_input_tokens;
+        if (ev.usage?.cache_creation_input_tokens !== undefined) result.usage.cacheWrite = ev.usage.cache_creation_input_tokens;
         if (ev.delta?.stop_reason) result.stopReason = ev.delta.stop_reason;
         break;
       case 'error':

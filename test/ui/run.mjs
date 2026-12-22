@@ -50,17 +50,25 @@ let lastOpened;
 async function open(theme = 'dark', width = 400, height = 760, query = '') {
   const page = await browser.newPage();
   await page.setViewport({ width, height, deviceScaleFactor: 2 });
+  // UI_SLOW=6: a processor that many times slower, to find what only fails on a busy machine.
+  if (process.env.UI_SLOW) await page.emulateCPUThrottling(Number(process.env.UI_SLOW));
   const consoleErrors = [];
   page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
   page.on('pageerror', (e) => consoleErrors.push(String(e)));
   await page.goto(`${origin}/?theme=${theme}${query}`);
+  // UI_FONT="DejaVu Sans": the wide font GitHub's Linux machines draw with.
+  if (process.env.UI_FONT) await page.addStyleTag({ content: `body { --vscode-font-family: "${process.env.UI_FONT}" !important; }` });
   await page.waitForFunction(() => window.__posted.some((m) => m.type === 'ready'));
   // The webview renders at most once per animation frame, and effects run after paint. Give
   // both a chance before the test looks, so slow CI runners see the same thing as fast laptops.
   const host = (m) =>
     page.evaluate(async (msg) => {
+      // The message arrives in a task of its own, which a busy machine may run only after the next
+      // frames: count them from its arrival. The timeout lets the drawing the second one started end.
+      const arrived = new Promise((r) => window.addEventListener('message', r, { once: true }));
       window.__host(msg);
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await arrived;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
     }, m);
   const posted = (type) =>
     page.evaluate(async (t) => {
@@ -109,6 +117,22 @@ async function menuRow(t, id) {
   await slashMenu(t);
   await t.page.click(`.cmd-menu [data-row="${id}"]`);
 }
+/**
+ * What the next message goes out with, behind the message box's one button: open its list and,
+ * with `row` (`agent`, `run`, `approvals`, `later`), that row's own choices.
+ */
+async function nextMessage(t, row) {
+  if (!(await t.page.$('.next-menu'))) await t.page.click('.options-btn');
+  await t.page.waitForSelector('.next-menu [data-row]');
+  if (!row) return;
+  await t.page.click(`.next-menu [data-row="${row}"]`);
+  await t.page.waitForSelector('.next-menu .cmd-sub');
+}
+/** The value a row of that list shows. */
+async function nextMessageValue(t, row) {
+  await nextMessage(t);
+  return t.text(`.next-menu [data-row="${row}"] .cmd-value-text`);
+}
 /** A tab of the usage panel (Month, Session, All time). */
 async function usageTab(t, label) {
   await t.page.waitForSelector('.wf-tabs button');
@@ -143,6 +167,9 @@ await test('empty state: the mark, recent sessions and a live 3D companion on th
   assert.equal(await t.page.$eval('.input-box textarea', (el) => el.placeholder), 'Ask OpenHub');
   // The latest sessions of this project, newest first, each one click away.
   assert.deepEqual(await t.page.$$eval('.recent-row', (els) => els.map((e) => [e.querySelector('.recent-title').textContent, e.querySelector('.recent-time').textContent])), [['Refactor the auth middleware', '2m'], ['Why is the CI job flaky?', '5h'], ['Write tests for the usage ledger', '2d']]);
+  await t.host({ type: 'patch', patch: { workspaceChanges: { files: 4, added: 86, removed: 12 } } });
+  assert.equal(await t.text('.recent-changes .recent-title'), 'Review 4 changed files');
+  assert.deepEqual(await t.page.$$eval('.recent h2', (els) => els.map((e) => e.textContent)), ['Continue', 'Recent sessions']);
   // The companion bundle loads lazily and must render real WebGL frames.
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.renderer === 'webgl', { timeout: 15000 });
   const f1 = await t.page.$eval('canvas.oki', (c) => Number(c.dataset.frames || 0));
@@ -174,10 +201,10 @@ await test('empty state: the mark, recent sessions and a live 3D companion on th
   assert.deepEqual(await t.posted('switchSession'), [{ type: 'switchSession', sessionId: 'ses_1' }]);
   // Sessions of the other engines are in the list too, and open in their engine. At most five are shown.
   const older = Array.from({ length: 6 }, (_, i) => ({ id: `old_${i}`, engine: 'opencode', title: `Older ${i}`, createdAt: 1, updatedAt: Date.now() - (10 + i) * 86400_000 }));
-  await t.host({ type: 'patch', patch: { sessions: [...base.sessions, ...older], otherSessions: [{ id: 'cx_1', engine: 'codex', title: 'Fix flaky checkout test', createdAt: 1, updatedAt: Date.now() - 60 * 60_000 }] } });
+  await t.host({ type: 'patch', patch: { workspaceChanges: null, sessions: [...base.sessions, ...older], otherSessions: [{ id: 'cx_1', engine: 'codex', title: 'Fix flaky checkout test', createdAt: 1, updatedAt: Date.now() - 60 * 60_000 }] } });
   assert.deepEqual(await t.page.$$eval('.recent-title', (els) => els.map((e) => e.textContent)), ['Refactor the auth middleware', 'Fix flaky checkout test', 'Why is the CI job flaky?', 'Write tests for the usage ledger', 'Older 0']);
   await t.clearPosted();
-  await t.page.click('.recent li:nth-child(2) .recent-row');
+  await t.page.click('.recent h2 + ul:last-of-type li:first-child .recent-row');
   assert.deepEqual(await t.posted('switchSession'), [{ type: 'switchSession', sessionId: 'cx_1', engine: 'codex' }]);
   // Nothing to go back to yet: one line on how to start.
   await t.host({ type: 'patch', patch: { sessions: [], otherSessions: [] } });
@@ -210,7 +237,7 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 0);
   assert.equal(await t.text('.work-line .step-label'), 'Worked for 19s');
   assert.equal(await t.text('.work-line > .step-main > .step-head > .step-title'), '· 1 command, 1 search, 1 failed');
-  assert.ok(await t.page.$('.work-line.failed'), 'a failed step shows on the closed line');
+  assert.equal(await t.page.$('.work-line.failed'), null, 'the reply went on after the failed step: only the count says so');
   await t.page.click('.work-line > .step-main > .step-head');
   assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 2);
   assert.equal(await t.page.$eval('.step.tool.failed .step-label', (el) => el.textContent), 'Command failed');
@@ -244,8 +271,10 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   await t.page.keyboard.press('Escape');
   assert.ok(await t.page.$('.md table'), 'tables render');
 
-  // A step opens to show its input and output.
+  // A search opens to links; its input and output are one click further.
   await t.page.click('.step.tool .step-head');
+  assert.deepEqual(await t.page.$$eval('.step.tool.open .found-list li', (els) => els.map((e) => e.textContent)), ['src/middleware/auth.ts line 14', 'src/routes/users.ts line 9']);
+  await t.page.click('.step.tool.open .found-raw');
   assert.match(await t.text('.step.tool.open .tool-io'), /verify/);
   // Copy and insert buttons on code blocks go through the host.
   await t.clearPosted();
@@ -284,12 +313,12 @@ await test('streaming: deltas append text and the companion follows along', asyn
     await sleep(40);
   }
   await t.page.waitForFunction(() => document.querySelector('[data-message-id="m4"] .md')?.textContent.trim() === 'Run npm test to check them.');
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Writing…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Writing the answer');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'speaking');
   await t.shot('03-streaming-dark');
   // A running tool switches the companion to its working mood.
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'bash', callId: 'c9', status: 'running', title: 'npm test' } } });
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running bash');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running tests');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'working');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.work), 'build');
   // Stop button and Esc both abort.
@@ -311,7 +340,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm5', sessionId: sid, role: 'assistant', createdAt: Date.now() + 5, parts: [{ id: 'tl', type: 'tool', tool: 'grep', callId: 'c10', status: 'running' }] } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'search');
-  assert.equal(await statusText(t), 'Looking with grep');
+  assert.equal(await statusText(t), 'Searching the project');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'running' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'edit');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'error', error: 'old_string not found' } } });
@@ -1010,10 +1039,10 @@ await test('usage panel: this session, totals, per provider and model, per day',
   await showPanel(t, 'usage');
   // The panel opens on Month; this session and the totals are the other two tabs.
   await usageTab(t, 'Session');
-  await t.page.waitForSelector('.sheet .stats');
+  await t.page.waitForSelector('.sheet .token-board');
   assert.equal((await t.posted('usageRefresh')).length, 1);
-  const stats = await t.page.$$eval('.usage-section:first-of-type .stat', (els) => els.map((e) => `${e.querySelector('.stat-label').textContent}=${e.querySelector('.stat-value').textContent}`));
-  assert.deepEqual(stats, ['input=8.2k', 'output=612', 'thinking=240', 'cache reads=15k', 'cost=$0.04', 'reply=1']);
+  assert.equal(await t.text('.token-what'), 'Context now');
+  assert.deepEqual(await t.page.$$eval('.token-row', (els) => els.map((e) => [...e.children].map((c) => c.textContent))), [['All replies in this session (1)', 'new 8.2k, cached 15k, out 852, $0.04'], ["OpenHub's own requests", 'none']]);
   await usageTab(t, 'All time');
   await t.page.waitForSelector('.usage-group');
   const totals = await t.page.$$eval('.usage-section:first-of-type .stat-value', (els) => els.map((e) => e.textContent));
@@ -1321,16 +1350,17 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   // Seven sections, each with its rows: a label, a dim hint, and what is set now.
   const sections = await t.page.$$eval('.cmd-section', (els) => els.map((e) => [e.querySelector('h3').textContent, [...e.querySelectorAll('[data-row]')].map((r) => r.dataset.row).join(' ')]));
   assert.deepEqual(sections, [
-    // The mascot's switch comes first.
-    ['Companion', 'avatar avatar-moves avatar-style'],
+    // Before there are counts: the usual three.
+    ['You use these most', 'history changes prompt-size'],
     ['Context', 'attach mention'],
-    ['Session', 'history changes bookmarks export new'],
-    ['Model', 'engine model agent'],
+    ['Session', 'bookmarks export new'],
+    ['Model', 'engine model backup agent'],
     ['Customize', 'agentSetup mcp providers notifications dictation secrets commands'],
     ['While agents work', 'goal awake'],
     ['Options', 'git-attribution protected environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
+    ['Companion', 'avatar avatar-moves avatar-style'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);
   assert.deepEqual(await rowText('attach'), ['Attach file', 'From your computer', '']);
@@ -1348,7 +1378,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
 
   // Keyboard: the arrows move, Enter runs, Esc closes and gives the keyboard back to the message box.
   const cursor = () => t.page.$eval('.cmd-menu .cursor', (el) => el.dataset.row);
-  assert.equal(await cursor(), 'avatar');
+  assert.equal(await cursor(), 'history');
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('ArrowDown');
@@ -1356,9 +1386,10 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   assert.equal(await t.page.$eval('.cmd-filter', (el) => document.getElementById(el.getAttribute('aria-activedescendant'))?.dataset.row), 'attach');
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('ArrowDown');
-  assert.equal(await cursor(), 'history');
-  for (let i = 0; i < 6; i++) await t.page.keyboard.press('ArrowUp');
-  assert.equal(await cursor(), 'feedback', 'the cursor wraps around');
+  await t.page.keyboard.press('ArrowDown');
+  assert.equal(await cursor(), 'export');
+  for (let i = 0; i < 7; i++) await t.page.keyboard.press('ArrowUp');
+  assert.equal(await cursor(), 'avatar-style', 'the cursor wraps around');
   assert.ok(await t.page.$eval('.cmd-menu .cursor', (el) => { const r = el.getBoundingClientRect(); const l = document.querySelector('.cmd-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom + 1; }), 'the cursor is scrolled into view');
   for (let i = 0; i < 4; i++) await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'attach');
@@ -1522,7 +1553,7 @@ await test('composer: one box with everything on its bottom row, and nothing ove
   // The fullest row there is: effort, an agent with a long name, running sub-agents, a context ring with its percentage, Auto.
   const agents = agentsState();
   const reply = { id: 'm9', sessionId: 'ses_1', role: 'assistant', createdAt: Date.now() - 500, completedAt: Date.now() - 400, model: conversation.model, usage: { input: 900_000, output: 500, reasoning: 0, cacheRead: 0, cacheWrite: 0, cost: 1 }, parts: [{ id: 'm9p', type: 'text', text: 'Done.' }] };
-  const full = { ...conversation, providers, effort: 'xhigh', approvals: 'auto', agents: [{ name: 'documentation-writer' }, { name: 'plan' }], agent: 'documentation-writer', activity: 'busy', messages: [...agents.messages.slice(0, 2), reply, agents.messages[2]] };
+  const full = { ...conversation, providers, effort: 'xhigh', approvals: 'auto', agents: [{ name: 'plan' }, { name: 'documentation-writer' }], agent: 'documentation-writer', activity: 'busy', messages: [...agents.messages.slice(0, 2), reply, agents.messages[2]] };
   for (const [width, theme] of [[300, 'dark'], [400, 'light'], [700, 'dark']]) {
     const t = await open(theme, width, 700);
     await t.host({ type: 'state', state: full });
@@ -1531,22 +1562,22 @@ await test('composer: one box with everything on its bottom row, and nothing ove
     await t.page.focus('textarea');
     await t.page.keyboard.type('a message, so that Send and Stop are both there');
     await t.page.waitForSelector('.send.stop.beside');
-    const row = await t.page.$eval('.input-row', (el) => ({ fits: el.scrollWidth <= el.clientWidth, order: [...el.children].map((c) => (c.querySelector('button') ?? c).className.split(' ').find((x) => ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'mic-btn', 'send'].includes(x))), out: [...el.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); const p = el.getBoundingClientRect(); return r.width < 14 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.className) }));
+    const row = await t.page.$eval('.input-row', (el) => ({ fits: el.scrollWidth <= el.clientWidth, order: [...el.children].map((c) => (c.querySelector('button') ?? c).className.split(' ').find((x) => ['plus-btn', 'slash-btn', 'model-chip', 'options-btn', 'spacer', 'agents-pill', 'context-meter', 'mic-btn', 'send'].includes(x))), out: [...el.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); if (!r.width) return false; const p = el.getBoundingClientRect(); return r.width < 14 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.className) }));
     assert.equal(row.fits, true, `the row fits at ${width} px`);
     assert.deepEqual(row.out, [], `every control is whole at ${width} px`);
-    // Left to right: +, /, the model, the agent; then sub-agents, the context ring, approvals, Send later, Stop and Send.
-    // The mic sits next to Send; at 300 px, with Stop and Send both there, it gives way (the shortcut still works).
-    assert.deepEqual(row.order, ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', ...(width === 300 ? [] : ['mic-btn']), 'send', 'send'], `order at ${width} px`);
+    // Left to right: +, /, the model, the options; then sub-agents, the context ring, the mic, Stop and Send.
+    assert.deepEqual(row.order, ['plus-btn', 'slash-btn', 'model-chip', 'options-btn', 'spacer', 'agents-pill', 'context-meter', 'mic-btn', 'send', 'send'], `order at ${width} px`);
     assert.equal(await t.page.$eval('.input-box', (el) => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
     // Nothing sits under the box any more.
     assert.equal(await t.page.$('.controls, .session-tokens'), null);
     assert.ok(await t.page.$eval('.composer', (el) => el.lastElementChild.classList.contains('input-box')));
     // Labels give way before icons do: the effort first, then the model's name is cut short; the icons all stay.
-    const shown = await t.page.evaluate(() => { const vis = (sel) => { const el = document.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0; }; const name = document.querySelector('.chip-name'); return { effort: vis('.chip-effort'), agentName: vis('.agent-btn .pill-text'), agentIcon: vis('.agent-btn svg'), autoLabel: vis('.pill.approvals .pill-text'), autoIcon: vis('.pill.approvals svg'), nameCut: name.scrollWidth > name.clientWidth, nameWidth: name.clientWidth, dot: vis('.model-chip .dot') }; });
-    assert.ok(shown.agentIcon && shown.autoIcon && shown.dot && shown.nameWidth >= 16, `icons stay at ${width} px: ${JSON.stringify(shown)}`);
-    if (width === 300) assert.deepEqual([shown.effort, shown.agentName, shown.nameCut], [false, false, true], JSON.stringify(shown));
-    if (width === 700) assert.deepEqual([shown.effort, shown.agentName, shown.autoLabel], [true, true, true], JSON.stringify(shown));
+    const shown = await t.page.evaluate(() => { const vis = (sel) => { const el = document.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0; }; const name = document.querySelector('.chip-name'); return { effort: vis('.chip-effort'), words: vis('.options-btn .pill-text'), icon: vis('.options-btn > svg'), auto: vis('.options-auto'), mic: vis('.mic-btn'), nameCut: name.scrollWidth > name.clientWidth, nameWidth: name.clientWidth, dot: vis('.model-chip .dot') }; });
+    assert.ok(shown.icon && shown.auto && shown.dot && shown.nameWidth >= 16, `icons stay at ${width} px: ${JSON.stringify(shown)}`);
+    // At 300 px, with Stop and Send both there, the mic gives way too (its shortcut still works).
+    if (width === 300) assert.deepEqual([shown.effort, shown.words, shown.nameCut, shown.mic], [false, false, true, false], JSON.stringify(shown));
+    if (width === 700) assert.deepEqual([shown.effort, shown.words, shown.mic], [true, true, true], JSON.stringify(shown));
     // The ring keeps its click, and the icons of the row are not tinted with the accent.
     await t.clearPosted();
     await t.page.click('.input-row .context-meter');
@@ -1555,7 +1586,7 @@ await test('composer: one box with everything on its bottom row, and nothing ove
     assert.deepEqual([tint.plus, tint.slash], [tint.fg, tint.fg]);
     await t.shot(`62-composer-${width}`);
     // Every menu of the row opens inside the view.
-    for (const [button, menu] of [['.plus-btn', '.plus-menu'], ['.agent-btn', '.agent-menu'], ['.pill.approvals', '.approvals-menu'], ['.later-btn', '.later-anchor .menu'], ['.slash-btn', '.cmd-menu'], ['.model-chip', '.model-pop']]) {
+    for (const [button, menu] of [['.plus-btn', '.plus-menu'], ['.options-btn', '.next-menu'], ['.slash-btn', '.cmd-menu'], ['.model-chip', '.model-pop']]) {
       await t.page.click(button);
       await t.page.waitForSelector(menu);
       const r = await t.page.$eval(menu, (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top }; });
@@ -1658,18 +1689,22 @@ await test('model popup: the five newest, More models with search, the engine sw
   assert.deepEqual(await t.posted('setAgent'), [{ type: 'setAgent', agent: 'plan' }]);
   await t.page.keyboard.press('Escape');
   assert.equal(await t.page.$('.model-pop'), null);
-  assert.equal(await t.text('.agent-btn'), 'build');
-  await t.page.click('.agent-btn');
-  await t.page.waitForSelector('.agent-menu .agent-item');
-  assert.deepEqual(await t.page.$$eval('.agent-menu .agent-item', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-checked')])), [['build', 'true'], ['plan', 'false']]);
+  assert.equal(await nextMessageValue(t, 'agent'), 'build');
+  await nextMessage(t, 'agent');
+  assert.deepEqual(await t.page.$$eval('.next-menu .agent-item', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-checked')])), [['build', 'true'], ['plan', 'false']]);
   await t.shot('10b-agent-menu-dark');
   await t.clearPosted();
-  await t.page.click('.agent-menu .agent-item:nth-child(2)');
+  await t.page.click('.next-menu [data-row="agent:plan"]');
   assert.deepEqual(await t.posted('setAgent'), [{ type: 'setAgent', agent: 'plan' }]);
-  assert.equal(await t.page.$('.agent-menu'), null);
-  // An engine without agents has neither the button nor the row.
+  assert.equal(await t.page.$('.next-menu'), null);
+  // Another agent than the usual one is said on the button.
+  await t.host({ type: 'patch', patch: { agent: 'plan' } });
+  assert.equal(await t.text('.options-btn .pill-text'), 'plan');
+  // An engine without agents has neither row.
   await t.host({ type: 'patch', patch: { agents: [], agent: null } });
-  assert.equal(await t.page.$('.agent-btn'), null);
+  await nextMessage(t);
+  assert.deepEqual(await t.page.$$eval('.next-menu [data-row]', (els) => els.map((e) => e.dataset.row)), ['run', 'approvals', 'later']);
+  assert.equal(await t.page.$('.options-btn .pill-text'), null);
   await modelPopup(t);
   assert.equal(await t.page.$('.model-pop > .cmd-row:not(.compare-row)'), null);
   // A click outside closes the popup.
@@ -2241,8 +2276,8 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   ];
   const state = { ...conversation, messages: [...conversation.messages, ...extra], approvals: 'ask' };
   await t.host({ type: 'state', state });
-  await t.page.waitForSelector('.pill.approvals');
-  assert.equal(await t.text('.pill.approvals'), 'Ask');
+  await t.page.waitForSelector('.options-btn');
+  assert.equal(await t.text('.options-btn'), '', 'Ask is the usual setting: no word for it');
   // What the open session has cost is the "Usage and cost" row of the "/" menu; it opens the usage panel.
   assert.equal(await t.page.$('.session-tokens'), null);
   await slashMenu(t);
@@ -2253,16 +2288,16 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   assert.deepEqual(await t.posted('send'), [{ type: 'send', text: '/usage' }]);
 
   // Ask / Auto menu.
-  await t.page.click('.pill.approvals');
-  await t.page.waitForSelector('.approvals-menu');
-  assert.deepEqual(await t.page.$$eval('.approvals-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Ask before acting', 'Auto']);
+  assert.equal(await nextMessageValue(t, 'approvals'), 'Ask first');
+  await nextMessage(t, 'approvals');
+  assert.deepEqual(await t.page.$$eval('.next-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Ask before acting', 'Auto']);
   await t.shot('22-approvals-menu-dark');
   await t.clearPosted();
-  await t.page.$$eval('.approvals-menu .menu-item', (els) => els[1].click());
+  await t.page.click('.next-menu [data-row="approvals:auto"]');
   assert.deepEqual(await t.posted('setApprovals'), [{ type: 'setApprovals', mode: 'auto' }]);
   await t.host({ type: 'patch', patch: { approvals: 'auto' } });
-  assert.equal(await t.text('.pill.approvals'), 'Auto');
-  assert.ok(await t.page.$('.pill.approvals.auto'));
+  assert.equal(await t.text('.options-btn'), 'Auto');
+  assert.match(await t.page.$eval('.options-btn', (el) => el.getAttribute('aria-label')), /approvals: Auto/);
 
   // A permission prompt offers to switch to Auto.
   await t.host({ type: 'patch', patch: { approvals: 'ask', permissions: [{ id: 'per_1', sessionId: 'ses_1', kind: 'bash', title: 'Run a command: run the tests', detail: 'npm test' }] } });
@@ -2281,6 +2316,7 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   const rows = await t.page.$$eval('.usage-table.replies tbody tr', (els) => els.map((e) => [...e.children].map((c) => c.textContent.trim()).join('|')));
   // In, cached (read back from the prompt cache), out, cost.
   assert.deepEqual(rows, ['2|claude-haiku-5-5|2.1k||300|$0.0020', '1|claude-sonnet-5-5|8.2k|15k|852|$0.04']);
+  await sleep(550); // the sheet has faded in
   await t.shot('23-usage-per-reply-dark');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
@@ -2719,7 +2755,7 @@ await test('light theme and a narrow sidebar', async () => {
   await t.shot('15-conversation-light-narrow');
   await showPanel(t, 'usage');
   await usageTab(t, 'Session');
-  await t.page.waitForSelector('.sheet .stats');
+  await t.page.waitForSelector('.sheet .token-board');
   await t.shot('16-usage-light-narrow');
   const t2 = await open('light');
   await t2.host({ type: 'state', state: base });
@@ -2834,33 +2870,33 @@ await test('scrolling: follows a streaming reply, lets go when you scroll up, an
 await test('send later: menu, presets, a time of your own, and the Scheduled list', async () => {
   const t = await open('dark', 420, 760);
   await t.host({ type: 'state', state: conversation });
-  await t.page.waitForSelector('.later-btn');
+  await nextMessage(t);
   // Nothing to schedule yet.
-  assert.equal(await t.page.$eval('.later-btn', (el) => el.disabled), true);
+  assert.deepEqual(await t.page.$eval('.next-menu [data-row="later"]', (el) => [el.getAttribute('aria-disabled'), el.querySelector('.cmd-hint').textContent]), ['true', 'Type a message first']);
+  await t.page.keyboard.press('Escape');
   await t.page.type('.input-box textarea', 'run the tests again');
-  await t.page.waitForFunction(() => !document.querySelector('.later-btn').disabled);
-  await t.page.click('.later-btn');
-  await t.page.waitForSelector('.when-menu');
-  const labels = await t.page.$$eval('.when-menu .menu-item:not([hidden]) .menu-label', (els) => els.map((e) => e.textContent));
+  await nextMessage(t, 'later');
+  await t.page.waitForSelector('.when-rows');
+  const labels = await t.page.$$eval('.when-rows .menu-item:not([hidden]) .menu-label', (els) => els.map((e) => e.textContent));
   assert.deepEqual(labels.slice(0, 3), ['In 30 minutes', 'In 1 hour', 'In 3 hours']);
   assert.equal(labels.at(-1), 'Choose date and time…');
   assert.ok(labels.includes('Tomorrow at 9:00'));
   await t.shot('25-send-later-menu-dark');
   await t.clearPosted();
   const clicked = Date.now();
-  await t.page.$$eval('.when-menu .menu-item', (els) => els.find((e) => e.textContent.includes('In 30 minutes')).click());
+  await t.page.$$eval('.when-rows .menu-item', (els) => els.find((e) => e.textContent.includes('In 30 minutes')).click());
   const [sent] = await t.posted('schedule');
   assert.equal(sent.text, 'run the tests again');
   assert.ok(Math.abs(sent.at - (clicked + 30 * 60_000)) < 10_000, 'thirty minutes from now');
   // The message box is empty again and the menu is closed.
-  await t.page.waitForFunction(() => document.querySelector('.input-box textarea').value === '' && !document.querySelector('.when-menu'));
+  await t.page.waitForFunction(() => document.querySelector('.input-box textarea').value === '' && !document.querySelector('.when-rows'));
 
   // A date and time of your own. The menu stays open while you pick.
   await t.page.type('.input-box textarea', 'ship it');
-  await t.page.click('.later-btn');
-  await t.page.$$eval('.when-menu .menu-item', (els) => els.find((e) => e.textContent.includes('Choose date')).click());
+  await nextMessage(t, 'later');
+  await t.page.$$eval('.when-rows .menu-item', (els) => els.find((e) => e.textContent.includes('Choose date')).click());
   await t.page.waitForSelector('.when-custom input');
-  assert.ok(await t.page.$('.when-menu'), 'the menu is still open');
+  assert.ok(await t.page.$('.when-rows'), 'the menu is still open');
   const target = new Date(Date.now() + 2 * 86400_000);
   target.setHours(14, 30, 0, 0);
   const pad = (n) => String(n).padStart(2, '0');
@@ -2876,12 +2912,12 @@ await test('send later: menu, presets, a time of your own, and the Scheduled lis
   // While a reply is being written, "when this reply is done" comes first and sends a time that has come.
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.page.type('.input-box textarea', 'then commit');
-  await t.page.click('.later-btn');
-  await t.page.waitForSelector('.when-menu');
-  assert.equal(await t.page.$eval('.when-menu .menu-item .menu-label', (el) => el.textContent), 'When this reply is done');
+  await nextMessage(t, 'later');
+  await t.page.waitForSelector('.when-rows');
+  assert.equal(await t.page.$eval('.when-rows .menu-item .menu-label', (el) => el.textContent), 'When this reply is done');
   await t.clearPosted();
   const queued = Date.now();
-  await t.page.click('.when-menu .menu-item');
+  await t.page.click('.when-rows .menu-item');
   const [next] = await t.posted('schedule');
   assert.ok(next.at <= queued + 1000 && next.text === 'then commit');
   await t.host({ type: 'patch', patch: { activity: 'idle' } });
@@ -3431,6 +3467,7 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   // A step opens to its complete output, as in the chat.
   await t.page.click('.agent-read-steps .step .step-head');
   await t.page.waitForSelector('.agent-read-steps .step.open .step-body');
+  await t.page.click('.agent-read-steps .step.open .found-raw');
   assert.match(await t.text('.agent-read-steps .step.open .step-body'), /A harness runs the same task many times and scores each run\./);
   assert.deepEqual(await t.posted('agentTranscript'), []);
   assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
@@ -3621,8 +3658,10 @@ await test('steps: quiet one-line steps with an icon each, complete output on cl
   assert.match(await t.text(`${step(1)} .reasoning-text`), /the middleware is the first place to look/);
   await t.page.click(head(1));
   assert.equal(await t.page.$(`${step(1)} .step-body`), null);
-  // A file read opens to its input and output, without a box.
+  // A file read opens to a link to the file; its input and output are under Raw, without a box.
   await t.page.click(head(2));
+  assert.equal(await t.text(`${step(2)} .found-link`), 'src/middleware/auth.ts');
+  await t.page.click(`${step(2)} .found-raw`);
   assert.deepEqual(await t.page.$$eval(`${step(2)} .fold-label`, (els) => els.map((e) => e.textContent)), ['Input', 'Output']);
   assert.match(await t.text(`${step(2)} .step-text:last-of-type .tool-io`), /req\.auth = verify/);
   assert.equal(await t.page.$(`${step(2)} .io-box`), null);
@@ -3675,6 +3714,8 @@ await test('steps: quiet one-line steps with an icon each, complete output on cl
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 's2', part: { ...part, status: 'completed', output: 'Using middleware', endedAt: part.startedAt + 2600 } } });
   await t.page.waitForFunction(() => document.querySelector('.steps:last-of-type .step-meta')?.textContent === '2.6s');
   assert.ok(await t.page.$('.steps:last-of-type .step.done.open'));
+  assert.equal(await t.text('.steps:last-of-type .found-link'), 'https://expressjs.com/en/guide/using-middleware.html');
+  await t.page.click('.steps:last-of-type .found-raw');
   assert.match(await t.text('.steps:last-of-type .step-body'), /Using middleware/);
   assert.deepEqual(t.consoleErrors, []);
 
@@ -4137,7 +4178,7 @@ await test('turns: one footer per turn, the work of a finished turn in one line,
   // Opened: the steps as they were, the notes in between, quieter.
   await t.page.click('.work-line > .step-main > .step-head');
   await t.page.waitForSelector('.work-body .agent-step');
-  assert.deepEqual(await t.page.$$eval('.work-body > .steps > .step, .work-body > .md', (els) => els.map((e) => (e.classList.contains('md') ? 'note' : e.querySelector('.step-label')?.textContent))), ['Skill', 'Ran a command', 'Searched', 'Ran a command', 'note', 'Agent', 'Agent', 'Agent', 'note', 'Agent']);
+  assert.deepEqual(await t.page.$$eval('.work-body > .steps > .step, .work-body > .md', (els) => els.map((e) => (e.classList.contains('md') ? 'note' : e.querySelector('.step-label')?.textContent))), ['Skill', 'Ran a command', 'Searched for', 'Ran a command', 'note', 'Agent', 'Agent', 'Agent', 'note', 'Agent']);
   const colors = await t.page.evaluate(() => [getComputedStyle(document.querySelector('.work-body > .md p')).color, getComputedStyle(document.querySelector('[data-message-id="t6"] > .md p')).color]);
   assert.notEqual(colors[0], colors[1], 'a note is quieter than the answer');
   assert.ok(await t.page.$eval('.work-line', (el) => el.querySelector('.step-title') && getComputedStyle(el.querySelector('.step-title')).display !== 'none'), 'the summary stays while the line is open');
@@ -5040,7 +5081,7 @@ const suitesDir = path.join(root, 'test', 'ui', 'suites');
 if (existsSync(suitesDir)) {
   for (const f of readdirSync(suitesDir).filter((n) => n.endsWith('.mjs')).sort()) {
     const suite = await import(pathToFileURL(path.join(suitesDir, f)).href);
-    await suite.default({ test, open, sleep, slashMenu, menuRow, modelPopup, assert, fixtures, outDir, origin, browser });
+    await suite.default({ test, open, sleep, slashMenu, menuRow, nextMessage, nextMessageValue, modelPopup, assert, fixtures, outDir, origin, browser });
   }
 }
 

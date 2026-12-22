@@ -58,6 +58,8 @@ export interface AvatarHandle {
   setGaze(x: number, y: number): void;
   /** Follow the pointer again. */
   clearGaze(): void;
+  /** Something lies over all of him (a panel): he stops drawing until it is gone, and goes on from there. */
+  setCovered(on: boolean): void;
   /**
    * Play one of Agent Smith's moves on top of the mood (see `src/shared/avatarMoves.ts` for when).
    * A colour sweep takes `to`, the accent it changes to halfway round (undefined: his own teal);
@@ -172,6 +174,8 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     visible: true,
     /** False while VS Code keeps the view alive but hidden (retainContextWhenHidden). */
     hostVisible: true,
+    /** A panel lies over him: nothing of him can be seen, so nothing is drawn. */
+    covered: false,
     disposed: false,
     reduced: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
     /** The move playing, and when it started (performance.now). */
@@ -268,6 +272,11 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     setWalk(0);
     nudge();
   };
+  const setCovered = (on: boolean): void => {
+    if (s.covered === on) return;
+    s.covered = on;
+    nudge();
+  };
   const clearGaze = (): void => {
     if (!s.gaze) return;
     s.gaze = undefined;
@@ -339,7 +348,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
   canvas.dataset.falling = 'false';
   canvas.dataset.gaze = 'pointer';
   canvas.dataset.reach = '1';
-  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, play, moveTime, stopMove, setAura, setClones, setSinging, reach };
+  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, setCovered, play, moveTime, stopMove, setAura, setClones, setSinging, reach };
 }
 
 type Shared = ReturnType<typeof sharedState>['s'];
@@ -368,7 +377,7 @@ function runLoop(canvas: HTMLCanvasElement, s: Shared, step: (now: number) => bo
   };
   const frame = (now: number) => {
     raf = 0;
-    if (s.disposed || document.hidden || !s.visible || !s.hostVisible) return stop();
+    if (s.disposed || document.hidden || !s.visible || !s.hostVisible || s.covered) return stop();
     raf = requestAnimationFrame(frame);
     if (step(now) && now >= s.awakeUntil) stop();
   };
@@ -1114,6 +1123,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setWalk: shared.setWalk,
     setGaze: shared.setGaze,
     clearGaze: shared.clearGaze,
+    setCovered: shared.setCovered,
     setCarried(on) {
       if (on) endMove();
       shared.setCarried(on);
@@ -1370,6 +1380,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setWalk: shared.setWalk,
     setGaze: shared.setGaze,
     clearGaze: shared.clearGaze,
+    setCovered: shared.setCovered,
     setCarried(on) {
       if (on) endMove();
       shared.setCarried(on);

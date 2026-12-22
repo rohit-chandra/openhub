@@ -19,6 +19,7 @@ import yaml from 'highlight.js/lib/languages/yaml';
 import { Marked } from 'marked';
 import { settledLength } from './blocks';
 import { mathBlockExtension, mathInlineExtension } from './mathMarkdown';
+import { CHART_LANG, LIVE_LANG, isChartLang, isLiveLang } from '../../src/shared/visuals';
 import { PREVIEW_LANG, isPreviewLang, isPreviewable } from '../../src/shared/htmlPreview';
 
 const LANGS = { bash, cpp, csharp, css, diff, go, java, javascript, json, markdown: markdownLang, python, rust, sql, typescript, xml, yaml };
@@ -27,14 +28,14 @@ hljs.registerAliases(['sh', 'shell', 'zsh', 'console'], { languageName: 'bash' }
 hljs.registerAliases(['js', 'jsx', 'mjs', 'cjs'], { languageName: 'javascript' });
 hljs.registerAliases(['ts', 'tsx'], { languageName: 'typescript' });
 hljs.registerAliases(['py'], { languageName: 'python' });
-hljs.registerAliases(['html', 'svg', 'vue', PREVIEW_LANG], { languageName: 'xml' });
+hljs.registerAliases(['html', 'svg', 'vue', PREVIEW_LANG, LIVE_LANG], { languageName: 'xml' });
 hljs.registerAliases(['yml'], { languageName: 'yaml' });
 hljs.registerAliases(['c', 'h', 'hpp', 'cc'], { languageName: 'cpp' });
 hljs.registerAliases(['cs'], { languageName: 'csharp' });
 hljs.registerAliases(['rs'], { languageName: 'rust' });
 hljs.registerAliases(['md'], { languageName: 'markdown' });
 hljs.registerAliases(['patch'], { languageName: 'diff' });
-hljs.registerAliases(['jsonc', 'json5'], { languageName: 'json' });
+hljs.registerAliases(['jsonc', 'json5', CHART_LANG], { languageName: 'json' });
 
 const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -61,6 +62,15 @@ export function setPreviews(on: boolean): void {
   cache.clear();
 }
 
+/** Whether `openhub-visual` blocks run (the `opencodeHub.chat.liveVisuals` setting). Charts are drawn either way: no model code runs for them. */
+let live = true;
+
+export function setLiveVisuals(on: boolean): void {
+  if (live === on) return;
+  live = on;
+  cache.clear();
+}
+
 const marked = new Marked({
   gfm: true,
   breaks: false,
@@ -70,9 +80,11 @@ const marked = new Marked({
       // `auto`: drawn in place of the code once the block is complete. `manual`: a Preview button.
       // A `mermaid` block is drawn as a diagram, whatever the HTML preview setting says.
       const diagram = name.toLowerCase() === 'mermaid';
+      // Drawn once the block is complete, by `visuals.ts`: a sealed frame, or a chart from its numbers.
+      const visual = isChartLang(name) ? 'chart' : live && isLiveLang(name) ? 'live' : '';
       const preview = diagram ? 'auto' : !previews ? '' : isPreviewLang(name) ? 'auto' : isPreviewable(name, text) ? 'manual' : '';
-      const attrs = `${diagram ? ' data-mermaid="1"' : ''}${preview ? ` data-preview="${preview}"` : ''}${openFence ? ' data-open="1"' : ''}`;
-      const label = diagram ? 'diagram' : preview === 'auto' ? 'preview' : name || 'text';
+      const attrs = `${visual ? ` data-visual="${visual}"` : ''}${diagram ? ' data-mermaid="1"' : ''}${preview ? ` data-preview="${preview}"` : ''}${openFence ? ' data-open="1"' : ''}`;
+      const label = visual === 'live' ? 'live visual' : visual ? visual : diagram ? 'diagram' : preview === 'auto' ? 'preview' : name || 'text';
       const toggle = diagram
         ? '<button type="button" data-action="preview" title="Switch between the diagram and its code">Code</button><button type="button" data-action="expand" title="Show the diagram at its full size, or fit it to the chat again">Expand</button>'
         : preview
@@ -104,7 +116,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 });
 
 const SANITIZE = {
-  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open', 'data-mermaid', 'data-tex', 'data-math'],
+  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open', 'data-mermaid', 'data-visual', 'data-tex', 'data-math'],
   FORBID_TAGS: ['style', 'form', 'input', 'iframe', 'object', 'embed', 'video', 'audio', 'link', 'meta', 'base'],
   FORBID_ATTR: ['style', 'onerror', 'onclick'],
 };
@@ -120,6 +132,8 @@ export interface MarkdownBlock {
   /** Source text of this top-level block; identical text means identical HTML. */
   raw: string;
   html: string;
+  /** Code being written: what comes after the coloured lines in `html`, as plain text (see `openCode`). */
+  tail?: string;
 }
 
 /**
@@ -147,7 +161,7 @@ type Tokens = ReturnType<typeof marked.lexer>;
  * The blocks of `tokens[from…]`. `open`: a fence had to be closed for the lexer, so the last
  * code block is still being written. `keep`: remember the HTML of each block for next time.
  */
-function renderTokens(tokens: Tokens, from: number, open: boolean, keep: boolean, until = tokens.length): MarkdownBlock[] {
+function renderTokens(tokens: Tokens, from: number, open: boolean, keep: boolean, until = tokens.length, code?: OpenCode): MarkdownBlock[] {
   let lastCode = -1;
   if (open) for (let i = tokens.length - 1; i >= 0 && lastCode < 0; i--) if (tokens[i].type === 'code') lastCode = i;
   // Reference-style link definitions live on the token list, so they are part of the cache key.
@@ -157,6 +171,10 @@ function renderTokens(tokens: Tokens, from: number, open: boolean, keep: boolean
     const token = tokens[index];
     if (token.type === 'space') continue;
     const isOpen = index === lastCode;
+    if (isOpen && code && token.type === 'code') {
+      blocks.push(openCode(token as Tokens[number] & { text: string }, code));
+      continue;
+    }
     const key = (isOpen ? '\u0000open' : '') + refs + token.raw;
     let html = keep ? cache.get(key) : undefined;
     if (html === undefined) {
@@ -176,6 +194,49 @@ function renderTokens(tokens: Tokens, from: number, open: boolean, keep: boolean
   return blocks;
 }
 
+/** The coloured lines of the code block being written, kept from one frame to the next. */
+interface OpenCode {
+  lang?: string;
+  head: string;
+  html: string;
+}
+/** A block of up to this many lines is coloured again with every finished line; a longer one once per this share of its lines. */
+const COLOUR_SHARE = 40;
+
+/**
+ * A code block that is still being written. Colouring, sanitizing and replacing the whole block
+ * for every few characters gets slower with its length, so only finished lines are coloured,
+ * and what follows them is a plain `tail` the view adds as text. In a long block the colour
+ * comes a few lines at a time. Once the fence closes the block is rendered whole, as ever.
+ */
+function openCode(token: Tokens[number] & { text: string }, kept: OpenCode): MarkdownBlock {
+  const { text } = token;
+  const lang = (token as { lang?: string }).lang;
+  const end = text.lastIndexOf('\n') + 1;
+  let recolour = !kept.html || kept.lang !== lang || !text.startsWith(kept.head);
+  if (!recolour && end > kept.head.length) {
+    const fresh = countLines(text, kept.head.length, end);
+    recolour = fresh * COLOUR_SHARE >= countLines(text, 0, end);
+  }
+  if (recolour) {
+    kept.lang = lang;
+    kept.head = text.slice(0, end);
+    try {
+      openFence = true;
+      kept.html = DOMPurify.sanitize(marked.parser([{ ...token, text: kept.head }] as unknown as Tokens), SANITIZE);
+    } finally {
+      openFence = false;
+    }
+  }
+  return { raw: token.raw, html: kept.html, tail: text.slice(kept.head.length) };
+}
+
+function countLines(text: string, from: number, to: number): number {
+  let n = 0;
+  for (let i = text.indexOf('\n', from); i !== -1 && i < to; i = text.indexOf('\n', i + 1)) n++;
+  return n;
+}
+
 /**
  * `renderBlocks` for a text that grows at its end, one call per frame while a reply streams.
  *
@@ -189,6 +250,7 @@ export function streamRenderer(): (text: string) => MarkdownBlock[] {
   let settled: MarkdownBlock[] = [];
   // Reference-style links can change blocks far above their definition: no shortcut then.
   let whole = false;
+  const code: OpenCode = { head: '', html: '' };
   return (text) => {
     if (whole) return renderBlocks(text);
     if (!text.startsWith(settledText)) {
@@ -216,7 +278,7 @@ export function streamRenderer(): (text: string) => MarkdownBlock[] {
       settled = settled.concat(renderTokens(tokens, 0, open, true, count));
       settledText += tail.slice(0, offset);
     }
-    return settled.concat(renderTokens(tokens, count, open, false));
+    return settled.concat(renderTokens(tokens, count, open, false, tokens.length, code));
   };
 }
 

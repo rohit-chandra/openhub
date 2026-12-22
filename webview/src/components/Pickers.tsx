@@ -2,7 +2,7 @@ import { effortHint, effortLabel, effortShortLabel, isCostlyEffort } from '../..
 import type { ViewState } from '../../../src/shared/protocol';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { EngineId, ModelInfo } from '../../../src/shared/types';
-import { IconCheck, IconWarn } from '../icons';
+import { IconCheck, IconShield, IconWarn, IconZap } from '../icons';
 import { send } from '../store';
 
 // Subscription sign-ins first; API keys (Direct BYOK) last.
@@ -114,6 +114,30 @@ export function AgentRows({ s, onDone }: { s: ViewState; onDone: () => void }) {
           <span class="menu-label">{a.name}</span>
         </button>
       ))}
+    </>
+  );
+}
+
+/** Ask before acting, or Auto. */
+export function ApprovalRows({ s, onDone }: { s: ViewState; onDone: () => void }) {
+  const pick = (mode: ViewState['approvals']) => () => (onDone(), send({ type: 'setApprovals', mode }));
+  return (
+    <>
+      <button type="button" role="menuitemradio" data-nav data-row="approvals:ask" aria-checked={s.approvals === 'ask'} class={`menu-item two-line ${s.approvals === 'ask' ? 'active' : ''}`} onClick={pick('ask')}>
+        <IconShield size={13} />
+        <span class="menu-text">
+          <span class="menu-label">Ask before acting</span>
+          <span class="menu-desc">You approve commands, file edits and tool calls</span>
+        </span>
+      </button>
+      <button type="button" role="menuitemradio" data-nav data-row="approvals:auto" aria-checked={s.approvals === 'auto'} class={`menu-item two-line ${s.approvals === 'auto' ? 'active' : ''}`} onClick={pick('auto')}>
+        <IconZap size={13} />
+        <span class="menu-text">
+          <span class="menu-label">Auto</span>
+          <span class="menu-desc">Proceeds without asking for permission</span>
+        </span>
+      </button>
+      {s.engine === 'codex' && <div class="menu-note">Codex never stops to ask here; its sandbox setting limits what it can do.</div>}
     </>
   );
 }

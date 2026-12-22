@@ -63,10 +63,11 @@ export default async function ({ test, open, sleep, slashMenu, menuRow, assert, 
     await t.host({ type: 'state', state: { ...fixtures.base, newFeatures: ['avatarMoves'] } });
     await slashMenu(t);
     // Right under the Agent Smith switch, with NEW by its label.
-    const rows = await t.page.$$eval('.cmd-section', (els) => [...els[0].querySelectorAll('[data-row]')].map((r) => r.dataset.row));
+    const rows = await t.page.$$eval('.cmd-section', (els) => [...els.at(-1).querySelectorAll('[data-row]')].map((r) => r.dataset.row));
     assert.deepEqual(rows, ['avatar', 'avatar-moves', 'avatar-style']);
     assert.equal(await t.text('.cmd-menu [data-row="avatar-moves"] .new-tag'), 'NEW');
     assert.equal(await t.text('.cmd-menu [data-row="avatar-moves"] .cmd-value-text'), 'All');
+    await t.page.$eval('.cmd-list', (el) => (el.scrollTop = el.scrollHeight));
     await t.shot('18d-moves-menu-row');
     await t.clearPosted();
     await menuRow(t, 'avatar-moves');

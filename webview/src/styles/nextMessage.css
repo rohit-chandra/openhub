@@ -1,0 +1,84 @@
+/* The button for the next message's options, and its list. */
+.input-row .pill.options-btn {
+  flex: 0 1 auto;
+  min-width: 26px;
+  max-width: 45%;
+}
+/* Room for the icon and "Auto", which is never cut. */
+.input-row .pill.options-btn.auto {
+  min-width: calc(45px + 2.7em);
+}
+.options-btn > .icon {
+  flex: none;
+}
+.options-btn.set {
+  color: var(--vscode-foreground);
+}
+/* Said by the icon too: a narrow row has no room for the words. */
+.options-btn.set > .icon {
+  color: var(--oh-accent);
+}
+.options-btn > .pill-text {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.options-auto {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--oh-warn);
+}
+.next-menu .cmd-list {
+  padding-bottom: 1px;
+}
+.next-menu .menu-note {
+  padding: 4px 12px 2px;
+}
+.next-menu .menu-item:focus-visible {
+  background: var(--oh-hover);
+}
+
+/*
+ * A row that is too full for its width (`useFitRow`): each step leaves out one more thing, all of
+ * which can be reached elsewhere. The icons of the options and "Auto" always stay.
+ */
+.input-row[data-tight] :is(.chip-source, .chip-effort, .agents-word, .context-pct, .compare-tag .pill-text) {
+  display: none;
+}
+.input-row[data-tight='1'] > .pill.options-btn {
+  max-width: none;
+}
+.input-row:is([data-tight='2'], [data-tight='3'], [data-tight='4'], [data-tight='5'], [data-tight='6']) .options-btn > .pill-text {
+  display: none;
+}
+/* The mic gives way first (its shortcut works on), then the context ring, then the sub-agents. */
+.input-row:is([data-tight='3'], [data-tight='4'], [data-tight='5'], [data-tight='6']) .mic-anchor,
+.input-row:is([data-tight='4'], [data-tight='5'], [data-tight='6']) .context-meter,
+.input-row:is([data-tight='5'], [data-tight='6']) .agents-pill {
+  display: none;
+}
+/* Last, the model is its dot: the name is in its tooltip and its list. */
+.input-row[data-tight='6'] > .model-chip {
+  flex: none;
+  justify-content: center;
+  min-width: 21px;
+}
+.input-row[data-tight='6'] .chip-name {
+  display: none;
+}
+.input-row[data-tight='6'] > .compare-tag {
+  gap: 2px;
+  padding-inline: 3px 1px;
+}
+/* While recording, the pill with the time needs the room: the rest waits. */
+.input-row.dictating:is([data-tight='3'], [data-tight='4'], [data-tight='5'], [data-tight='6']) :is(.context-meter, .agents-pill, .compare-tag),
+.input-row.dictating:is([data-tight='4'], [data-tight='5'], [data-tight='6']) > .model-chip {
+  display: none;
+}
+.input-row.dictating:is([data-tight='5'], [data-tight='6']) .dict-ribbon {
+  width: 50px;
+}
+.input-row.dictating[data-tight='6'] .dict-ribbon {
+  display: none;
+}

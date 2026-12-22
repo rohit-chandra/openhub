@@ -266,3 +266,41 @@ describe('waiting is never "needs you"', () => {
     expect(panelTitle(2, 0)).toBe('OpenHub · 2 need you');
   });
 });
+
+describe('turnStatus: the step in plain words, and a quiet command', () => {
+  const tool = (over: object = {}) => ({ callId: 'c1', name: 'bash', work: 'run' as const, command: 'npm test', startedAt: T0 - 90_000, words: { text: 'Running tests', code: 'npm test' }, ...over });
+
+  it('uses the words of the step', () => {
+    const s = turnStatus(facts({ tool: tool({ words: { text: 'Reading files', detail: '6 files so far' }, startedAt: T0 - 12_000 }) }), T0)!;
+    expect(s).toMatchObject({ kind: 'tool', text: 'Reading files', detail: '6 files so far', timed: true });
+    expect(statusText(s, T0)).toBe('Reading files · 6 files so far · 12s');
+  });
+
+  it('says nothing about output or the process for an engine that does not report them', () => {
+    const s = turnStatus(facts({ tool: tool() }), T0)!;
+    expect(s.text).toBe('Running tests');
+    expect(s.note).toBeUndefined();
+  });
+
+  it('says how long a watched command has been quiet, and after a minute that it still runs', () => {
+    const at = (ago: number | undefined, startedAt = T0 - 90_000) => turnStatus(facts({ tool: tool({ startedAt, live: ago === undefined ? {} : { outputAt: T0 - ago } }) }), T0)!;
+    expect(at(1000)).toMatchObject({ text: 'Running tests', note: undefined });
+    expect(at(8000)).toMatchObject({ text: 'Running tests', note: 'Last output 8s ago' });
+    expect(at(62_000)).toMatchObject({ text: 'Still running tests', note: 'No output for 1m 02s. The process is alive.' });
+    expect(at(undefined, T0 - 20_000)).toMatchObject({ text: 'Running tests', note: 'No output yet' });
+    // The step is the same one: its time goes on.
+    expect(at(62_000).key).toBe(at(1000).key);
+  });
+
+  it('times the text being written from its start, through a pause between two chunks', () => {
+    const text = { id: 'p1', since: T0 };
+    const [a, b, c] = play([
+      [T0 + 2000, { writing: true, text }],
+      [T0 + 3000, { text }],
+      [T0 + 4000, { writing: true, text }],
+    ]);
+    expect(a).toMatchObject({ kind: 'writing', text: 'Writing the answer', since: T0, timed: true });
+    expect(b).toMatchObject({ kind: 'working' });
+    expect(c).toMatchObject({ kind: 'writing', since: T0 });
+  });
+});

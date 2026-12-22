@@ -7,9 +7,11 @@ import type { FeedbackKind } from '../../../src/shared/feedback';
 import { engineBrand } from '../../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
+import { TokenBoard } from './TokenBoard';
 import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn, IconBranch } from '../icons';
 import { folderName, otherProjects } from '../../../src/shared/projects';
+import { drawMessage } from '../olderMessages';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
 import { AttentionMark, attentionKey } from './Attention';
@@ -19,7 +21,7 @@ import type { EngineId, SessionInfo } from '../../../src/shared/types';
 import { IconAsked, IconDone, IconHold, IconResume, IconStar, IconTriangle } from '../sessionIcons';
 import '../styles/sessions.css';
 
-export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup';
+export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -631,7 +633,7 @@ export function UsagePanel({ s, onClose }: { s: ViewState; onClose: () => void }
           <h3>This session{session?.title ? <span class="usage-session-title">: {session.title}</span> : null}</h3>
           {session ? (
             <>
-              <Stats u={session.usage} messages={session.messages} />
+              <TokenBoard s={s} session={session} />
               <FirstRequestNote s={s} />
               <ReplyRows s={s} />
               {session.byModel.length > 1 && <ModelRows rows={session.byModel} providerNames={providerNames} />}
@@ -779,6 +781,7 @@ export function BookmarksPanel({ s, onClose }: { s: ViewState; onClose: () => vo
   });
   const go = (id: string) => {
     onClose();
+    drawMessage(id);
     requestAnimationFrame(() => {
       // A reply that its turn folded into the work line is found by the turn it belongs to.
       const el = document.querySelector<HTMLElement>(`.msg[data-message-id="${CSS.escape(id)}"]`) ?? [...document.querySelectorAll<HTMLElement>('.turn[data-turn]')].find((t) => (t.dataset.turn ?? '').split(' ').includes(id));

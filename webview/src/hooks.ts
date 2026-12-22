@@ -3,6 +3,8 @@ import type { ViewState } from '../../src/shared/protocol';
 import { agentTurn } from '../../src/shared/subagents';
 import type { AgentTurn } from '../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../src/shared/types';
+import type { ToolPart } from '../../src/shared/types';
+import { stepLine } from '../../src/shared/stepLine';
 import { isWaitingKind, statusText, turnStatus } from '../../src/shared/turnStatus';
 import type { ToolWork, TurnStatus } from '../../src/shared/turnStatus';
 import type { Mood, Reaction, WorkKind } from './avatar/face';
@@ -10,8 +12,30 @@ import { store } from './store';
 
 export function useStore(): ViewState {
   const [, force] = useState(0);
-  useEffect(() => store.subscribe(() => force((n) => n + 1)), []);
+  const drawn = useRef(store.state);
+  drawn.current = store.state;
+  useEffect(() => {
+    const stop = store.subscribe(() => force((n) => n + 1));
+    // The host's first state may arrive between the drawing and this effect: nobody was listening then.
+    if (drawn.current !== store.state) force((n) => n + 1);
+    return stop;
+  }, []);
   return store.state;
+}
+
+/** One plain value worked out from the store; draws again only when the value is another one. */
+export function useStoreValue<T extends string | number | boolean | undefined>(read: () => T): T {
+  const [, force] = useState(0);
+  const value = read();
+  const shown = useRef(value);
+  shown.current = value;
+  useEffect(() => {
+    const check = () => read() !== shown.current && force((n) => n + 1);
+    const stop = store.subscribe(check);
+    check();
+    return stop;
+  }, []);
+  return value;
 }
 
 /** The sub-agents of the reply on screen. Recomputed only when a message or the activity changes. */
@@ -113,6 +137,7 @@ export function workKind(tool: string): WorkKind {
 const SLEEP_AFTER_MS = 2 * 60_000;
 
 interface Tracker {
+  text?: { id: string; since: number };
   activity: ViewState['activity'];
   sessionId: string | undefined;
   /** tool call id -> last seen status, for the turn in progress */
@@ -216,10 +241,21 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
   if (s.permissions.length || s.questions.length) return { mood: 'waiting', caption: s.permissions.length ? 'Waiting for your approval' : s.questions.some((q) => q.plan) ? 'Plan waiting for you' : s.questions.some((q) => q.form) ? 'The agent is waiting for the form above' : 'Waiting for your answer', work: tr.work };
   if (busy) {
     const part = last?.role === 'assistant' ? last.parts[last.parts.length - 1] : undefined;
+    // The text being written, and since when: a pause between two chunks does not start its time again.
+    if (part?.type !== 'text') tr.text = undefined;
+    else if (tr.text?.id !== part.id) tr.text = { id: part.id, since: now };
     const waitsOnly = s.agentsWaitingSince !== undefined || s.background.replyEndedAt !== undefined;
     // A call that started an agent stays open while the agent works. Once the turn only waits for
     // such agents (or the agent runs in the background), that call is not something in the foreground.
-    const running = part?.type === 'tool' && (part.status === 'running' || part.status === 'pending') && !(part.sub && (waitsOnly || part.sub.background)) ? part : undefined;
+    // Of several calls made at once, the latest that still runs.
+    let running: ToolPart | undefined;
+    for (let i = (last?.role === 'assistant' ? last.parts.length : 0) - 1; i >= 0 && !running; i--) {
+      const p = last.parts[i];
+      if (p.type !== 'tool') break;
+      // A call an agent made further up is the agent's business.
+      if (p.parentCallId && i < last.parts.length - 1) continue;
+      if ((p.status === 'running' || p.status === 'pending') && !(p.sub && (waitsOnly || p.sub.background))) running = p;
+    }
     if (running) tr.work = workKind(running.tool);
     const command = running && tr.work === 'build' ? commandOf(running.input) : undefined;
     const fresh = now - store.lastDelta;
@@ -230,7 +266,8 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
         engineName: ENGINE_LABELS[s.engine],
         thinking: part?.type === 'reasoning' && fresh < THINKING_FRESH_MS,
         writing: part?.type === 'text' && fresh < WRITING_FRESH_MS,
-        tool: running ? { callId: running.callId, name: running.tool, work: toolWork(tr.work), command, startedAt: running.startedAt } : undefined,
+        text: tr.text,
+        tool: running ? { callId: running.callId, name: running.tool, work: toolWork(tr.work), command, startedAt: running.startedAt, words: stepLine(running, turn.flatMap((m) => m.parts), s.folder), live: running.live } : undefined,
         background: s.background,
         agents: { running: turn.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool' && p.sub?.status === 'running').length, 0), total: turn.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool' && !!p.sub).length, 0), waitingSince: s.agentsWaitingSince },
         lastEventAt: store.lastEvent,
@@ -361,11 +398,52 @@ export function useFitMenus(): void {
         sizes.unobserve(el);
       }
     };
-    const added = new MutationObserver(scan);
+    // Most changes to the page are a reply being written: only an added menu, or one taken away, needs a look.
+    const brings = (n: Node): boolean => n instanceof HTMLElement && (n.matches('.menu, .popup') || (n.childElementCount > 0 && n.querySelector('.menu, .popup') !== null));
+    const added = new MutationObserver((changes) => {
+      if (changes.some((c) => (watched.size > 0 && c.removedNodes.length > 0) || (!(c.target as Element).closest('.md') && [...c.addedNodes].some(brings)))) scan();
+    });
     added.observe(document.body, { childList: true, subtree: true });
     const all = () => watched.forEach(fit);
     window.addEventListener('resize', all);
     scan();
     return () => (added.disconnect(), sizes.disconnect(), window.removeEventListener('resize', all));
+  }, []);
+}
+
+/** How far the message box's row can close ranks: `data-tight` 1 to this (see `nextMessage.css`). */
+const TIGHTEST = 6;
+
+/**
+ * Keeps the controls of the message box inside it at every width, whatever is on the row: while
+ * they need more room than there is, `data-tight` goes up a step and the styles leave out the next
+ * least important thing. Measured rather than tied to widths, since a comparison, sub-agents, a
+ * long agent name or another font each change what fits.
+ */
+export function useFitRow(row: { current: HTMLElement | null }): void {
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const over = () => {
+      const edge = el.getBoundingClientRect().right + 0.5;
+      return [...el.children].some((c) => c.getBoundingClientRect().right > edge);
+    };
+    // A name cut to a letter or two says nothing: the words of the options go before it comes to that.
+    const cut = (what: string, px: number) => {
+      const name = el.querySelector(what);
+      return !!name && name.scrollWidth > name.clientWidth && name.clientWidth < px;
+    };
+    const cramped = () => cut('.chip-name', 64) || cut('.options-btn > .pill-text', 48);
+    const fit = () => {
+      delete el.dataset.tight;
+      for (let step = 1; step <= TIGHTEST && (over() || (step <= 2 && cramped())); step++) el.dataset.tight = String(step);
+    };
+    fit();
+    // Both report before the next frame is drawn, so nobody sees the row too wide.
+    const size = new ResizeObserver(fit);
+    size.observe(el);
+    const content = new MutationObserver(fit);
+    content.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => (size.disconnect(), content.disconnect());
   }, []);
 }

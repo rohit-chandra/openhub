@@ -1,5 +1,8 @@
+import { claudeTotals } from './usageRepair';
+import type { ClaudeTotals } from './usageRepair';
 import { createHash } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { memoryIsLow, memoryNow } from '../../core/freeMemory';
 import { killTree, spawnCli } from '../../core/process';
 import { LineSplitter } from '../../core/sse';
 
@@ -152,6 +155,8 @@ export class ClaudeProcess {
   cliSessionId: string | undefined;
   /** `total_cost_usd` of the last result this process reported (it counts up over the process's replies). */
   lastCost: number | undefined;
+  /** The conversation's token totals in that result, sub-agents included. */
+  lastTokens: ClaudeTotals | undefined;
   /** The last `system/init` event, for a CLI that sends it once per process rather than once per reply. */
   lastInit: Record<string, unknown> | undefined;
   /** Milliseconds from the start of the process to its first event. */
@@ -247,6 +252,7 @@ export class ClaudeProcess {
     if (typeof ev.session_id === 'string' && (ev.type === 'result' || (ev.type === 'system' && ev.subtype === 'init'))) this.cliSessionId = ev.session_id;
     if (ev.type === 'system' && ev.subtype === 'init') this.lastInit = ev;
     if (ev.type === 'result' && typeof ev.total_cost_usd === 'number' && ev.total_cost_usd >= 0) this.lastCost = ev.total_cost_usd;
+    if (ev.type === 'result') this.lastTokens = claudeTotals(ev.modelUsage) ?? this.lastTokens;
     const cur = this.current;
     if (!cur) return;
     if (cur.settle) clearTimeout(cur.settle);
@@ -408,6 +414,10 @@ export const IDLE_MS = 10 * 60_000;
 /** At most this many processes are kept; the one used longest ago goes first. */
 export const MAX_KEPT = 3;
 
+/** With little memory left on the computer: one process, and not for long. */
+export const LOW_IDLE_MS = 2 * 60_000;
+export const LOW_MAX_KEPT = 1;
+
 /** Which kept processes to stop so that one more can start: idle ones, least recently used first. */
 export function overLimit<T extends { lastUsed: number; busy: boolean }>(kept: T[], max: number): T[] {
   const idle = kept.filter((p) => !p.busy).sort((a, b) => a.lastUsed - b.lastUsed);
@@ -422,8 +432,14 @@ export class ClaudeProcessPool {
   private owner = new WeakMap<ClaudeProcess, string>();
   idleMs = IDLE_MS;
   max = MAX_KEPT;
+  /** Between looks at an idle process: how long it has rested is held against the memory there is then. */
+  lowIdleMs = LOW_IDLE_MS;
 
-  constructor(private readonly log: (message: string) => void) {}
+  constructor(
+    private readonly log: (message: string) => void,
+    /** Whether the computer is short of memory now. */
+    private readonly low: () => Promise<boolean> = async () => memoryIsLow(await memoryNow().catch(() => undefined)),
+  ) {}
 
   get(sessionId: string): ClaudeProcess | undefined {
     return this.procs.get(sessionId);
@@ -440,10 +456,11 @@ export class ClaudeProcessPool {
   async start(sessionId: string, start: ProcessStart): Promise<ClaudeProcess> {
     await this.stop(sessionId);
     for (const [id, p] of [...this.procs]) if (!p.alive) this.forget(id, p);
-    const extra = overLimit([...this.procs.values()], this.max);
+    const max = this.procs.size > 0 && (await this.low()) ? Math.min(this.max, LOW_MAX_KEPT) : this.max;
+    const extra = overLimit([...this.procs.values()], max);
     for (const [id, p] of [...this.procs]) {
       if (!extra.includes(p)) continue;
-      this.log(`Claude Code: stopped the process kept for an older session (at most ${this.max} are kept).`);
+      this.log(`Claude Code: stopped the process kept for an older session (at most ${max} ${max === 1 ? 'is' : 'are'} kept${max < this.max ? ' while memory is low' : ''}).`);
       this.forget(id, p);
       void p.stop();
     }
@@ -480,13 +497,22 @@ export class ClaudeProcessPool {
     this.clearTimer(sessionId);
     const proc = this.procs.get(sessionId);
     if (!proc) return;
-    const timer = setTimeout(() => {
-      if (this.procs.get(sessionId) !== proc || proc.busy) return;
-      this.log(`Claude Code: stopped a process that was idle for ${Math.round(this.idleMs / 60_000)} minutes. The next message starts a new one.`);
-      void this.stop(sessionId);
-    }, this.idleMs);
-    timer.unref();
-    this.timers.set(sessionId, timer);
+    const since = Date.now();
+    const look = () => {
+      const timer = setTimeout(async () => {
+        const rested = Date.now() - since;
+        const over = rested >= this.idleMs - 5;
+        const low = !over && (await this.low());
+        // Meanwhile it may have been given another message, or another session.
+        if (this.timers.get(sessionId) !== timer || this.procs.get(sessionId) !== proc || proc.busy) return;
+        if (!over && !low) return look();
+        this.log(`Claude Code: stopped a process that was idle for ${Math.round(rested / 60_000)} minutes${low ? ', because memory is low' : ''}. The next message starts a new one.`);
+        void this.stop(sessionId);
+      }, Math.max(0, Math.min(this.lowIdleMs, this.idleMs - (Date.now() - since))));
+      timer.unref();
+      this.timers.set(sessionId, timer);
+    };
+    look();
   }
 
   /** A reply starts: the idle clock stops. */

@@ -3,7 +3,7 @@
  * telling a placeholder name from a real one, the request a model is asked for a name with,
  * and tidying what it answers. Pure text handling; no `vscode`, no Node.
  */
-import { PREVIEW_MARKER } from './htmlPreview';
+import { addedInstructionsAt } from './htmlPreview';
 
 /** About how long a name made from the user's own words may get. */
 export const FALLBACK_TITLE_CHARS = 50;
@@ -56,7 +56,7 @@ function cleanLine(line: string): string {
 function cleanLines(raw: string): string[] {
   let text = String(raw ?? '');
   // What `/preview` appends for the model is not part of the request.
-  const marker = text.indexOf(PREVIEW_MARKER);
+  const marker = addedInstructionsAt(text);
   if (marker !== -1) text = text.slice(0, marker);
   text = text.replace(/\r\n?/g, '\n').replace(INJECTED_BLOCKS, '\n\n');
   text = dropLeadingBlocks(text);
@@ -130,7 +130,7 @@ export function isWeakTitle(title: string | undefined, firstMessage?: string): b
   const cut = /(?:…|\.{3})$/.test(t);
   const name = normalize(t);
   if (!name) return true;
-  const preview = firstMessage.indexOf(PREVIEW_MARKER);
+  const preview = addedInstructionsAt(firstMessage);
   const typed = preview === -1 ? firstMessage : firstMessage.slice(0, preview);
   for (const source of [firstMessage, typed, cleanMessageText(firstMessage)]) {
     const s = normalize(source);

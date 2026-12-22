@@ -1,6 +1,9 @@
 import { MAX_SUBAGENT_NOTE_CHARS } from '../../shared/types';
 import type { SubAgentRun, TokenUsage } from '../../shared/types';
+import { claudeTotals, claudeTurnTokens } from './usageRepair';
+import type { ClaudeTotals } from './usageRepair';
 import type { ToolPatch } from '../../core/localEngine';
+import { toolImages } from '../../core/toolImages';
 
 /** The part of `AssistantWriter` the CLI translators need. Kept as an interface so they can be unit-tested. */
 export interface TurnSink {
@@ -71,14 +74,18 @@ export class ClaudeStreamTranslator {
   private taskCalls = new Map<string, string>();
   /** Tool calls each sub-agent has made, by the call that started it. */
   private subToolCounts = new Map<string, number>();
+  /** The conversation's token totals after this turn, sub-agents included, when the CLI reported them. */
+  tokensTotal: ClaudeTotals | undefined;
   /** Tokens of the results seen so far in this turn (see `onResult`). */
   private turnUsage: TokenUsage | undefined;
 
   /**
    * @param costBefore What the conversation had cost before this turn (the `costTotal` of
    *   its previous turn), so a resumed session's reply is charged its own cost only.
+   * @param tokensBefore The same for its tokens (`tokensTotal`). Undefined when it is not known:
+   *   the reply then counts the main conversation's calls only, without its sub-agents'.
    */
-  constructor(private readonly sink: TurnSink, private readonly costBefore = 0) {}
+  constructor(private readonly sink: TurnSink, private readonly costBefore = 0, private readonly tokensBefore?: ClaudeTotals) {}
 
   get finished(): boolean {
     return this.done;
@@ -199,7 +206,7 @@ export class ClaudeStreamTranslator {
         if (!agent.background) this.sink.tool(block.tool_use_id, { sub: { background: true } });
         continue;
       }
-      const done = block.is_error ? ({ status: 'error', error: text } as const) : ({ status: 'completed', output: text } as const);
+      const done = block.is_error ? ({ status: 'error', error: text } as const) : ({ status: 'completed', output: text, images: toolImages.fromContent(block.content) } as const);
       this.sink.tool(block.tool_use_id, agent ? { ...done, sub: { status: done.status } } : done);
     }
   }
@@ -279,7 +286,13 @@ export class ClaudeStreamTranslator {
         cacheWrite: (t?.cacheWrite ?? 0) + (u.cache_creation_input_tokens ?? 0),
         cost: total === undefined ? (t?.cost ?? 0) : cumulative ? total - this.costBefore : total,
       };
-      this.sink.setUsage(this.turnUsage);
+      // `usage` leaves out what sub-agents used, although the cost includes it. The running totals
+      // per model have everything, so the reply counts those when they reach at least as far.
+      this.tokensTotal = claudeTotals(ev.modelUsage) ?? this.tokensTotal;
+      const all = claudeTurnTokens(this.tokensTotal, this.tokensBefore);
+      const own = this.turnUsage;
+      const covers = !!all && all.input >= own.input && all.output >= own.output && all.cacheRead >= own.cacheRead && all.cacheWrite >= own.cacheWrite;
+      this.sink.setUsage(covers ? { ...own, ...all } : own);
     }
     const resultText = typeof ev.result === 'string' ? ev.result : '';
     if (ev.is_error || (typeof ev.subtype === 'string' && ev.subtype !== 'success')) {

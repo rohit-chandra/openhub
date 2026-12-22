@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FINISH_MS, advance, arrived, createPacer, ended, paceRate } from '../../src/shared/streamPacing';
+import { FINISH_MS, advance, arrived, createPacer, ended, firstWords, FIRST_WORDS_MAX, paceRate } from '../../src/shared/streamPacing';
 
 /** Deterministic random numbers. */
 function rng(seed: number): () => number {
@@ -133,3 +133,15 @@ function createPacerWith(waiting: number) {
   arrived(p, 1000, waiting);
   return p;
 }
+
+describe('firstWords', () => {
+  it('shows a short beginning whole and a long one up to a line, at the end of a word', () => {
+    expect(firstWords('Yes, that')).toBe(9);
+    const long = 'The middleware validates the token again on every request, which is where all of the time goes.';
+    const n = firstWords(long);
+    expect(n).toBeGreaterThan(30);
+    expect(n).toBeLessThanOrEqual(FIRST_WORDS_MAX);
+    expect(long[n]).toBe(' ');
+    expect(firstWords('x'.repeat(200))).toBe(FIRST_WORDS_MAX);
+  });
+});

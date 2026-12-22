@@ -60,6 +60,7 @@ export const base = {
   companionCue: undefined,
   zoom: 1,
   htmlPreview: true,
+  liveVisuals: true,
   providerColors: true,
   activeFile: undefined,
   trusted: true,
@@ -91,6 +92,7 @@ export const base = {
   sessionMarks: {},
   fileLinks: 'side',
   changesCardOpen: false,
+  replyTimings: [],
   secrets: { check: true, extraPatterns: [], ignore: [], local: false, save: { ok: true }, saved: [], asks: [] },
   guard: {
     envClean: true, notices: {}, hint: undefined, allowed: [], protectedOn: true,
@@ -114,6 +116,9 @@ export const base = {
   newFeatures: [],
   git: { mode: 'off', workspaceScoped: false, checkPullRequests: true, secretCheckBeforePush: true, outside: false, removed: 0, userPatterns: [], notes: [] },
   agentSetup: { offer: false, scope: 'user', hasProject: true, engines: [], installed: [], found: [], tools: {} },
+  replyTools: { run: { depth: 'normal', time: 'none', tests: 'agent', keep: false }, prompt: undefined, promptOffer: undefined, opinions: [], backup: { target: undefined, cards: [] } },
+  workspaceChanges: undefined,
+  menuUse: {},
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

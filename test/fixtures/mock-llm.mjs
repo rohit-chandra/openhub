@@ -11,8 +11,8 @@
 //     offered, it emits a tool call instead; after the tool result it replies
 //     "TOOL_RESULT: <result text>". `[[tool!:NAME {json}]]` skips the "was offered" check.
 //   - If the last user text contains `[[think]]` it emits reasoning first.
-//   - If the last user text contains `[[error]]` it responds with HTTP 500.
-//   - If the last user text contains `[[slow]]` the chat-completions and Anthropic messages streams pause 150 ms per text chunk.
+//   - If the last user text contains `[[error]]` it responds with HTTP 500 (400 on /responses: Codex tries a 500 again).
+//   - If the last user text contains `[[slow]]` all three streams pause 150 ms per text chunk.
 //   - A model whose name contains `-notools` rejects requests that carry tools, and one whose name
 //     contains `-noeffort` rejects a reasoning effort, both with HTTP 400.
 //   - A request for a session's name (an engine's own, or the extension's `titleRequest`) is answered
@@ -39,9 +39,10 @@ function lastUserText(messages) {
 
 function lastToolResult(messages) {
   // Claude Code puts notes of its own (`role: system`) into the conversation, sometimes after a
-  // tool result. They are not a turn: the result before them is still what the model answers.
+  // tool result, and Codex does the same (`role: developer`) while a command runs on in the
+  // background. They are not a turn: the result before them is still what the model answers.
   let end = messages.length - 1;
-  while (end >= 0 && messages[end].role === 'system') end--;
+  while (end >= 0 && (messages[end].role === 'system' || messages[end].role === 'developer')) end--;
   const m = messages[end];
   if (!m) return undefined;
   if (m.role === 'tool') return typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
@@ -286,6 +287,8 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       // A namespace tool groups functions (`multi_agent_v1` holds `spawn_agent`): `[[tool:multi_agent_v1.spawn_agent {...}]]` calls one.
       const pl = plan(body, input, (body.tools || []).flatMap((t) => (t.type === 'namespace' ? (t.tools || []).map((f) => `${t.name}.${f.name}`) : [t.name])));
       if (await titleReply(pl, input, body, res)) return;
+      const slowly = lastUserText(input).includes('[[slow]]'); // stream slowly enough to be stopped
+      if (lastUserText(input).includes('[[error]]')) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'mock failure', type: 'invalid_request_error' } })); return; }
       const usage = { input_tokens: USAGE.prompt, input_tokens_details: { cached_tokens: USAGE.cached }, output_tokens: USAGE.completion, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: USAGE.prompt + USAGE.completion };
       const id = 'resp_mock' + Date.now();
       const base = { id, object: 'response', created_at: Math.floor(Date.now() / 1000), model: body.model, status: 'in_progress', output: [] };
@@ -303,10 +306,19 @@ export function createMockLlm({ delayMs = 2 } = {}) {
         ev('response.function_call_arguments.done', { item_id: item.id, output_index: 0, arguments: pl.args });
         ev('response.output_item.done', { output_index: 0, item });
       } else {
+        if (pl.think) {
+          const text = 'Thinking about it...';
+          const thought = { type: 'reasoning', id: `rs_mock${++callSeq}`, summary: [{ type: 'summary_text', text }] };
+          ev('response.output_item.added', { output_index: 0, item: { ...thought, summary: [] } });
+          ev('response.reasoning_summary_part.added', { item_id: thought.id, output_index: 0, summary_index: 0, part: { type: 'summary_text', text: '' } });
+          for (const c of chunks(text)) { ev('response.reasoning_summary_text.delta', { item_id: thought.id, output_index: 0, summary_index: 0, delta: c }); await sleep(slowly ? 150 : delayMs); }
+          ev('response.reasoning_summary_text.done', { item_id: thought.id, output_index: 0, summary_index: 0, text });
+          ev('response.output_item.done', { output_index: 0, item: thought });
+        }
         item = { type: 'message', id: 'msg_mock1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: pl.text, annotations: [] }] };
         ev('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } });
         ev('response.content_part.added', { item_id: item.id, output_index: 0, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } });
-        for (const c of chunks(pl.text)) { ev('response.output_text.delta', { item_id: item.id, output_index: 0, content_index: 0, delta: c }); await sleep(delayMs); }
+        for (const c of chunks(pl.text)) { ev('response.output_text.delta', { item_id: item.id, output_index: 0, content_index: 0, delta: c }); await sleep(slowly ? 150 : delayMs); }
         ev('response.output_text.done', { item_id: item.id, output_index: 0, content_index: 0, text: pl.text });
         ev('response.content_part.done', { item_id: item.id, output_index: 0, content_index: 0, part: item.content[0] });
         ev('response.output_item.done', { output_index: 0, item });

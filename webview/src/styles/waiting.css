@@ -25,6 +25,52 @@
   flex: 0 1 auto;
 }
 
+.status-line > .status-text:not(:last-child) {
+  flex-shrink: 0;
+  max-width: 70%;
+}
+.status-line > .status-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A command that is quiet: a second line says since when, under the words and not under the icon. */
+.status-line.with-note {
+  display: grid;
+  grid-template-columns: auto max-content minmax(0, auto) auto;
+  grid-template-areas: 'icon text what time' '. note note note';
+  justify-content: start;
+}
+.status-line.with-note > .status-icon {
+  grid-area: icon;
+}
+.status-line.with-note > .status-text {
+  grid-area: text;
+  max-width: none;
+}
+.status-line.with-note > :is(.status-code, .status-detail) {
+  grid-area: what;
+}
+.status-line.with-note > .status-time {
+  grid-area: time;
+}
+.status-line > .status-note {
+  grid-area: note;
+  /* Wraps in the room the first line leaves; it must not widen the columns above it. */
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  font-size: 0.95em;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Agent Smith stands at the right end of the message box, over this line. */
+.with-avatar .status-line > .status-note {
+  padding-right: 86px;
+}
+
 /* The strip under the last message, in place of the status line. Grey and still: nothing spins. */
 .waiting-strip {
   flex: none;
