@@ -213,7 +213,10 @@ jobs:
       - name: Install Ollama and the model
         run: |
           curl -fsSL --retry 3 https://ollama.com/install.sh | sh
-          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          # The installer does not start Ollama when the machine is still booting ("systemctl is-system-running").
+          sudo systemctl daemon-reload
+          sudo systemctl enable --now ollama
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version || { sudo journalctl -u ollama --no-pager -n 50; exit 1; }
           ollama pull "$OLLAMA_MODEL"
       - run: npx vitest run --config vitest.e2e.config.mts test/e2e/localModels.test.ts
 
