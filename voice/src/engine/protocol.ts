@@ -29,8 +29,19 @@ export interface StartMsg {
   levelsPerSecond?: number;
 }
 
+/** Load a model and nothing else: no microphone. */
+export interface WarmMsg {
+  t: 'warm';
+  rid: number;
+  model: ModelLoad;
+  hotwordsFile?: string;
+  threads: number;
+  provider?: string;
+}
+
 export type ToChild =
   | StartMsg
+  | WarmMsg
   | { t: 'switch'; rid: number; model: ModelLoad }
   | { t: 'stop'; rid: number; cancel: boolean }
   | { t: 'test'; seconds: number }
@@ -47,6 +58,10 @@ export type FromChild =
   | { t: 'segment'; rid: number; seq: number; wav: Buffer; startSec: number }
   | { t: 'speed'; rid: number; model: ModelId | 'vad'; audioSec: number; decodeSec: number }
   | { t: 'loaded'; rid: number; model: ModelId | 'vad'; ms: number }
+  | { t: 'warmed'; rid: number; model: ModelId; ms: number }
+  | { t: 'warmFailed'; rid: number; message: string }
+  /** The model is still loading and no more audio can be kept: the microphone was closed. */
+  | { t: 'backlogFull'; rid: number }
   | { t: 'micError'; rid: number; code: 'none' | 'denied' | 'mic'; message: string }
   | { t: 'error'; rid: number; message: string }
   | { t: 'flushed'; rid: number; cancelled: boolean; segments: number }
@@ -56,6 +71,7 @@ export type FromChild =
 /** Main thread of the child → recogniser thread. */
 export type ToWorker =
   | { t: 'begin'; rid: number; mode: 'local' | 'byok'; model?: ModelLoad; language?: string; hotwordsFile?: string; vadPath?: string; threads: number; provider?: string }
+  | WarmMsg
   | { t: 'switch'; rid: number; model: ModelLoad }
   | { t: 'audio'; rid: number; samples: Float32Array; sampleRate: number }
   | { t: 'end'; rid: number; cancel: boolean };

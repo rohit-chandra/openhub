@@ -250,6 +250,31 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
     }
   });
 
+  it('marks an Anthropic conversation for the prompt cache where the provider is set to, and not elsewhere', async () => {
+    const ant = { id: 'cachedant', name: 'Gateway', type: 'anthropic', baseUrl: `http://127.0.0.1:${port}`, models: ['claude-sonnet-5-6'], promptCaching: true };
+    const providers = ctx.settings.providers as { id: string }[];
+    ctx.settings.providers = [...providers, ant];
+    await ctx.secrets.set(secretKeyFor('cachedant'), 'k');
+    try {
+      for (const [providerId, modelId, marks] of [['cachedant', 'claude-sonnet-5-6', true], ['mockant', 'claude-mock', false]] as const) {
+        const session = await engine.createSession();
+        for (const text of ['one', 'two']) {
+          const rec = record(engine);
+          await engine.sendPrompt(session.id, { text, attachments: [], model: { providerId, modelId } });
+          await rec.waitIdle(session.id);
+        }
+        const body = mock.log.filter((l) => l.path === '/messages').at(-1)!.body as { max_tokens: number };
+        const count = (JSON.stringify(body).match(/cache_control/g) ?? []).length;
+        if (marks) expect(count).toBeGreaterThanOrEqual(3);
+        else expect(count).toBe(0);
+        expect(count).toBeLessThanOrEqual(4);
+        expect(body.max_tokens).toBe(marks ? 32_000 : 8192);
+      }
+    } finally {
+      ctx.settings.providers = providers;
+    }
+  });
+
   it('talks to an Anthropic-style endpoint with x-api-key and inlines attachments', async () => {
     const rec = record(engine);
     const session = await engine.createSession();

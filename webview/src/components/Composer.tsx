@@ -1,14 +1,15 @@
 import { compareKind, compareLabel } from '../../../src/shared/compare';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { shellCommand } from '../../../src/shared/shell';
 import { filterCommands } from '../../../src/core/slashCommands';
 import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
 import { modelSource, shortModelName } from '../../../src/shared/modelSource';
 import type { ViewState } from '../../../src/shared/protocol';
+import { loadingText } from '../../../src/shared/voice';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
-import { IconAgent, IconClip, IconClock, IconClose, IconCompare, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconShield, IconSlash, IconStop, IconTerminal, IconZap } from '../icons';
+import { IconClip, IconClose, IconCompare, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconSlash, IconStop, IconTerminal } from '../icons';
 import { pastedGithubLink } from '../../../src/shared/context';
 import { linkPaste } from '../../../src/shared/sessionStates';
 import { AgentsPill } from './AgentMap';
@@ -17,15 +18,20 @@ import { goalUnsupportedReason } from '../../../src/shared/goal';
 import { CommandMenu, menuNeedsAttention } from './CommandMenu';
 import { ModelPopup } from './ModelPopup';
 import type { PanelName } from './Panels';
-import { AgentRows, moveFocus } from './Pickers';
-import { WhenMenu } from './Scheduled';
+import { NextMessageButton, NextMessageSheet } from './NextMessage';
+import { moveFocus } from './Pickers';
 import { askStopAndSend } from './Queue';
 import { SecretCard, SecretMirror, findSecrets } from './Secrets';
-import { DictationCard, DictationLineView, DictationMirror, DictationPill, DownloadBar, MicButton, useDictation, useNarrow } from './Dictation';
+import { DictationCard, DictationLineView, DictationLoading, DictationMirror, DictationPill, DownloadBar, MicButton, useDictation } from './Dictation';
 import type { OutboundMatch } from '../../../src/shared/secretScan';
 import type { SecretDecision } from '../../../src/shared/vault';
+import { useRunOptions } from './RunOptions';
 import { compact, contextAfter } from '../format';
+import { useFitRow, useStoreValue } from '../hooks';
 import { send, store } from '../store';
+
+/** A pause this long in typing after an @ starts the search for files. */
+const SEARCH_PAUSE_MS = 120;
 
 type Popup = { kind: 'slash'; items: SlashCommand[]; index: number } | { kind: 'file'; items: { path: string; relative: string }[]; index: number; start: number; query: string } | undefined;
 
@@ -65,11 +71,12 @@ export function droppedPaths(dt: DataTransfer): string[] {
   return [...out];
 }
 
-type Menu = 'plus' | 'commands' | 'model' | 'agent' | 'approvals' | 'later' | undefined;
+type Menu = 'plus' | 'commands' | 'model' | 'options' | undefined;
 
 /**
  * The message box. Everything else lives on its bottom row: context (+), commands and settings
- * (/), the model, the agent, and on the right the context ring, approvals, Send later and Send.
+ * (/), the model, one button for what the next message goes out with (the agent, how far to go,
+ * approvals, Send later), and on the right the sub-agents, the context ring, the mic and Send.
  * `openModels` is bumped by the host's `/model`.
  */
 export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; /** The open turn only waits: for a background task (`background`) or for its agents (`agents`). */ waiting?: string; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
@@ -89,6 +96,8 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   /** Start of the goal popup that is open, so Enter in the message box starts it too. */
   const goalStart = useRef<(() => void) | undefined>(undefined);
   const [menu, setMenu] = useState<Menu>();
+  /** Depth, time and tests for this message: one line at its end (see `src/shared/runOptions.ts`). */
+  const runOptions = useRunOptions(s);
   // The unsent text is kept by the host per engine and session, so a reload or a restart of VS Code does not lose it.
   const draftKey = `${s.engine}:${s.sessionId ?? 'new'}`;
   const draftKeyRef = useRef(draftKey);
@@ -101,7 +110,8 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   const draftAsked = useRef(false);
   const draftSaved = useRef('');
   useEffect(() => {
-    if (s.loading || draftAsked.current) return;
+    // With the last chat on screen while the engine starts, the box belongs to it already.
+    if ((s.loading && !s.sessionId) || draftAsked.current) return;
     draftAsked.current = true;
     send({ type: 'draftLoad', key: draftKey });
   }, [s.loading, draftKey]);
@@ -119,8 +129,11 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   const [modelLeft, setModelLeft] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  useFitRow(row);
   const chip = useRef<HTMLButtonElement>(null);
   const searchSeq = useRef(0);
+  const searchWait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The lists of the message box close a moment after it loses the focus; coming back to it calls that off.
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = s.activity !== 'idle';
@@ -146,7 +159,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
           });
         }
         if (m.type === 'insertText') {
-          setText((t) => (t ? `${t}\n${m.text}` : m.text));
+          setText((t) => (m.once && t.includes(m.text) ? t : t ? `${t}\n${m.text}` : m.text));
           input.current?.focus();
         }
       }),
@@ -155,7 +168,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   useEffect(() => {
     // The path is the one the click took: a row that its own click has since removed still counts as inside.
     const close = (e: MouseEvent) => {
-      if (!e.composedPath().some((el) => el instanceof HTMLElement && (el.classList.contains('menu-anchor') || el.classList.contains('oh-pop') || el.classList.contains('slash-btn') || el.classList.contains('model-chip')))) setMenu(undefined);
+      if (!e.composedPath().some((el) => el instanceof HTMLElement && (el.classList.contains('menu-anchor') || el.classList.contains('oh-pop') || el.classList.contains('slash-btn') || el.classList.contains('model-chip') || el.classList.contains('options-btn')))) setMenu(undefined);
     };
     // Esc closes whichever menu is open, wherever the focus is, and the message box has the keyboard again.
     const esc = (e: KeyboardEvent) => {
@@ -203,7 +216,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   // A small menu that has just opened takes the keyboard, so the arrow keys work at once.
   // (Before the browser paints, so no key can arrive between the menu showing and it having the focus.)
   useLayoutEffect(() => {
-    if (menu === 'plus' || menu === 'agent' || menu === 'approvals') box.current?.querySelector<HTMLElement>('.menu [aria-checked="true"], .menu [data-nav]')?.focus();
+    if (menu === 'plus') box.current?.querySelector<HTMLElement>('.menu [aria-checked="true"], .menu [data-nav]')?.focus();
   }, [menu]);
 
   const refreshPopup = (value: string, caret: number) => {
@@ -218,10 +231,17 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
       const query = at[2];
       const start = caret - query.length - 1;
       const seq = ++searchSeq.current;
-      void store.searchFiles(query).then((items) => {
+      const search = () => {
         if (seq !== searchSeq.current) return;
-        setPopup(items.length ? { kind: 'file', items, index: 0, start, query } : undefined);
-      });
+        void store.searchFiles(query).then((items) => {
+          if (seq !== searchSeq.current) return;
+          setPopup(items.length ? { kind: 'file', items, index: 0, start, query } : undefined);
+        });
+      };
+      clearTimeout(searchWait.current);
+      // The bare @ lists files at once; a name being typed is looked for when the typing pauses.
+      if (query) searchWait.current = setTimeout(search, SEARCH_PAUSE_MS);
+      else search();
       return;
     }
     searchSeq.current++;
@@ -243,6 +263,14 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
     setPopup(undefined);
     setSecretCheck({ matches: found, go: (d) => (setSecretCheck(undefined), go(d)) });
   };
+  /**
+   * Empty the box. The element too: typed and sent before the next drawing, the text went from ''
+   * to '' as far as the state knows, and nothing would be drawn again.
+   */
+  const empty = () => {
+    setText('');
+    if (input.current) input.current.value = '';
+  };
   const submit = (value = text, steer = false) => {
     if (!value.trim() && s.attachments.length === 0) return;
     // `/goal …` is not sent as it is: the popup above the box takes it (Start, or Enter in it).
@@ -257,12 +285,12 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
     // While a reply is being written the message waits its turn (the host queues it); it is never dropped.
     // Ctrl+Enter hands it to the agent now instead ("Steer now"); an engine that cannot take it mid-reply asks first.
     if (steer && busy && shellCommand(value) === undefined) {
-      const text = withQuote(value);
+      const text = runOptions.take(withQuote(value));
       if (s.capabilities.steer || s.steerNoAsk.includes(s.engine)) send({ type: 'steer', text, stop: !s.capabilities.steer, secrets });
       else askStopAndSend({ text, secrets });
-    } else send({ type: 'send', text: withQuote(value), secrets });
+    } else send({ type: 'send', text: runOptions.take(withQuote(value)), secrets });
     history.current = -1;
-    setText('');
+    empty();
     // A file search still on its way must not open its list over the emptied box and swallow the next Enter.
     searchSeq.current++;
     setPopup(undefined);
@@ -273,8 +301,8 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
     setMenu(undefined);
     if (!text.trim() && s.attachments.length === 0) return;
     checked(text, (secrets) => {
-      send({ type: 'schedule', text: withQuote(text), at, secrets });
-      setText('');
+      send({ type: 'schedule', text: runOptions.take(withQuote(text)), at, secrets });
+      empty();
       setPopup(undefined);
       input.current?.focus();
     });
@@ -283,12 +311,10 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   const autoSend = useRef<((t: string) => void) | undefined>(undefined);
   autoSend.current = (t: string) => submit(t);
   const dict = useDictation(s, input, text, setText, autoSend);
-  // In a narrow panel, with Stop and Send both on the row, the mic gives way (the shortcut still works).
-  const narrow = useNarrow();
   const nothingToSend = !text.trim() && s.attachments.length === 0;
   const shellMode = shellCommand(text) !== undefined || /^\s*!$/.test(text);
-  // The ! commands run in this chat, newest first, each once.
-  const commands = useMemo(() => [...new Set(s.messages.filter((m) => m.shell).map((m) => m.shell!.command).reverse())], [s.messages]);
+  // The ! commands run in this chat, newest first, each once. Read when a key asks for them: the box is not drawn again with every word of a reply.
+  const shellHistory = () => [...new Set(store.state.messages.filter((m) => m.shell).map((m) => m.shell!.command).reverse())];
   const history = useRef(-1);
   const quote = store.quote;
 
@@ -325,7 +351,9 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
       const file = p.items[index];
       if (!file) return;
       const before = text.slice(0, p.start);
-      const after = text.slice(p.start + 1 + p.query.length);
+      // Up to the cursor: a letter may have been typed since the list was made.
+      const caret = input.current?.selectionStart ?? 0;
+      const after = text.slice(caret > p.start && /^[^\s@]*$/.test(text.slice(p.start + 1, caret)) ? caret : p.start + 1 + p.query.length);
       setText(`${before}@${file.relative} ${after.replace(/^\s/, '')}`);
       send({ type: 'addPaths', paths: [file.path] });
       setPopup(undefined);
@@ -357,7 +385,8 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
       return setMenu(undefined);
     }
     // Up and Down walk the ! commands run in this chat, while the box is empty or holds one of them.
-    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && commands.length > 0 && (!text || (history.current >= 0 && text === `!${commands[history.current]}`))) {
+    const commands = (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey ? shellHistory() : [];
+    if (commands.length > 0 && (!text || (history.current >= 0 && text === `!${commands[history.current]}`))) {
       const next = e.key === 'ArrowUp' ? Math.min(history.current + 1, commands.length - 1) : history.current - 1;
       e.preventDefault();
       history.current = next;
@@ -533,7 +562,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
         />
       )}
       <DictationCard s={s} />
-      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck || dict.interim ? 'has-mirror' : ''} ${dict.recording ? 'dictating' : ''}`} ref={box}>
+      <div class={`input-box ${menu === 'commands' || menu === 'model' || menu === 'options' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck || dict.interim ? 'has-mirror' : ''} ${dict.recording ? 'dictating' : ''}`} ref={box}>
         {dict.recording && <span class="dict-edge" aria-hidden="true" />}
         {secretCheck && <SecretMirror input={input} text={text} s={s} />}
         {!secretCheck && dict.interim && <DictationMirror input={input} text={text} range={dict.interim} />}
@@ -562,12 +591,13 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
         )}
         {menu === 'commands' && <CommandMenu s={s} model={modelInfo} onClose={closeMenu} onMention={mention} onPanel={onOpenPanel} onModels={() => openMenu('model')} onCommand={runCommand} />}
         {menu === 'model' && <ModelPopup s={s} model={modelInfo} left={modelLeft} onClose={closeMenu} onDetails={onModelDetails} />}
+        {menu === 'options' && <NextMessageSheet s={s} run={runOptions.run} busy={busy} empty={nothingToSend} onRun={runOptions.set} onLater={later} onClose={closeMenu} />}
         <textarea
           ref={input}
           rows={1}
           value={text}
           readOnly={dict.recording}
-          placeholder={dict.recording ? 'Listening… speak now' : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : 'Ask OpenHub'}
+          placeholder={dict.recording ? (loadingText(s.dictation.recording) ?? 'Listening… speak now') : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : 'Ask OpenHub'}
           aria-label="Message"
           onInput={(e) => {
             const el = e.currentTarget;
@@ -593,7 +623,8 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
         {s.dictation.download && <DownloadBar d={s.dictation} />}
         {s.dictation.line && !dict.recording && <DictationLineView line={s.dictation.line} />}
         {s.dictation.line?.level === 'info' && dict.recording && <DictationLineView line={s.dictation.line} />}
-        <div class={`input-row ${dict.recording ? 'dictating' : ''}`}>
+        <DictationLoading d={s.dictation} empty={!text} />
+        <div class={`input-row ${dict.recording ? 'dictating' : ''}`} ref={row}>
           <span class="menu-anchor">
             <button type="button" class={`icon-btn plus-btn ${menu === 'plus' ? 'on' : ''}`} title="Add context" aria-label="Add context" aria-haspopup="menu" aria-expanded={menu === 'plus'} onClick={() => toggleMenu('plus')}>
               <IconPlus />
@@ -759,73 +790,13 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
               </button>
             </span>
           )}
-          {s.agents.length > 0 && (
-            <span class="menu-anchor agent-anchor">
-              <button type="button" class={`pill agent-btn ${menu === 'agent' ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu === 'agent'} title={`Agent: ${s.agent ?? 'none chosen'}`} aria-label={`Agent: ${s.agent ?? 'none chosen'}`} onClick={() => toggleMenu('agent')}>
-                <IconAgent size={13} />
-                <span class="pill-text">{s.agent ?? 'agent'}</span>
-              </button>
-              {menu === 'agent' && (
-                <div class="menu agent-menu" role="menu" aria-label="Agent" onKeyDown={menuKeys}>
-                  <AgentRows s={s} onDone={() => closeMenu(true)} />
-                </div>
-              )}
-            </span>
-          )}
+          <NextMessageButton s={s} run={runOptions.run} open={menu === 'options'} onToggle={() => toggleMenu('options')} />
 
           <span class="spacer" />
 
           <AgentsPill turn={agents} onOpen={() => onOpenPanel('agents')} />
           <ContextMeter s={s} limit={modelInfo?.contextWindow} onOpen={() => send({ type: 'send', text: '/usage' })} />
-          <span class="menu-anchor approvals-anchor">
-            <button
-              type="button"
-              class={`pill approvals ${s.approvals}`}
-              aria-haspopup="menu"
-              aria-expanded={menu === 'approvals'}
-              title={s.approvals === 'auto' ? 'Auto mode: the agent proceeds without asking' : 'Ask mode: the agent asks before it acts'}
-              aria-label={s.approvals === 'auto' ? 'Approvals: Auto' : 'Approvals: Ask'}
-              onClick={() => toggleMenu('approvals')}
-            >
-              {s.approvals === 'auto' ? <IconZap size={13} /> : <IconShield size={13} />}
-              <span class="pill-text">{s.approvals === 'auto' ? 'Auto' : 'Ask'}</span>
-            </button>
-            {menu === 'approvals' && (
-              <div class="menu approvals-menu" role="menu" onKeyDown={menuKeys}>
-                <button type="button" role="menuitemradio" data-nav aria-checked={s.approvals === 'ask'} class={`menu-item two-line ${s.approvals === 'ask' ? 'active' : ''}`} onClick={() => (closeMenu(true), send({ type: 'setApprovals', mode: 'ask' }))}>
-                  <IconShield size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Ask before acting</span>
-                    <span class="menu-desc">You approve commands, file edits and tool calls</span>
-                  </span>
-                </button>
-                <button type="button" role="menuitemradio" data-nav aria-checked={s.approvals === 'auto'} class={`menu-item two-line ${s.approvals === 'auto' ? 'active' : ''}`} onClick={() => (closeMenu(true), send({ type: 'setApprovals', mode: 'auto' }))}>
-                  <IconZap size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Auto</span>
-                    <span class="menu-desc">Proceeds without asking for permission</span>
-                  </span>
-                </button>
-                {s.engine === 'codex' && <div class="menu-note">Codex never stops to ask here; its sandbox setting limits what it can do.</div>}
-              </div>
-            )}
-          </span>
-          <span class="menu-anchor later-anchor">
-            <button
-              type="button"
-              class={`icon-btn later-btn ${menu === 'later' ? 'on' : ''}`}
-              title={nothingToSend ? 'Send later: type a message first' : busy ? 'Send later, or when this reply is done' : 'Send later'}
-              aria-label="Send later"
-              aria-haspopup="menu"
-              aria-expanded={menu === 'later'}
-              disabled={nothingToSend || !s.trusted}
-              onClick={() => toggleMenu('later')}
-            >
-              <IconClock />
-            </button>
-            {menu === 'later' && <WhenMenu busy={busy} onPick={later} />}
-          </span>
-          {dict.recording ? <DictationPill d={s.dictation} /> : s.dictation.settings.showButton && s.trusted && !(narrow && busy && !nothingToSend) && <MicButton d={s.dictation} />}
+          {dict.recording ? <DictationPill d={s.dictation} /> : s.dictation.settings.showButton && s.trusted && <MicButton d={s.dictation} />}
           {busy && (
             <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title={waiting ? `Stop (Esc): ends the turn and its ${waiting === 'agents' ? 'agents' : 'background task'}` : 'Stop (Esc)'} aria-label="Stop" aria-describedby={waiting ? 'stop-hint' : undefined} onClick={() => send({ type: 'abort' })}>
               <IconStop />
@@ -849,19 +820,24 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   );
 }
 
+/** Tokens in the context after the last reply that says; 0 when it is not known. */
+function contextUsed(): number {
+  const { messages, engine } = store.state;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    // A reply whose context size is unknown says nothing about the ones before it either.
+    if (m.role === 'assistant' && m.usage) return contextAfter(m, engine) ?? 0;
+  }
+  return 0;
+}
+
 /**
  * How full the model's context window is, judged by the last reply: its input already
  * contains the whole conversation so far. A ring, plus the percentage once it matters.
  */
 function ContextMeter({ s, limit, onOpen }: { s: ViewState; limit: number | undefined; onOpen: () => void }) {
+  const used = useStoreValue(contextUsed);
   if (!limit) return null;
-  let used = 0;
-  for (let i = s.messages.length - 1; i >= 0 && !used; i--) {
-    const m = s.messages[i];
-    if (m.role === 'assistant' && m.usage) used = contextAfter(m, s.engine) ?? 0;
-    // A reply whose context size is unknown says nothing about the ones before it either.
-    if (m.role === 'assistant' && m.usage && !used) break;
-  }
   if (!used) return null;
   const ratio = Math.min(1, used / limit);
   const pct = Math.round(ratio * 100);

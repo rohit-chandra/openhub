@@ -1,148 +1,97 @@
 <!doctype html>
 <meta charset="utf-8" />
 <title>OpenHub: system design</title>
-<!-- Drawn as one SVG so every arrow lands exactly where it should. Edit the coordinates here, then run `npm run diagrams`. -->
+<!-- Drawn as one SVG on a fixed grid, so every arrow is straight. Change the lists and coordinates below, then run
+     `npm run diagrams`. GitHub shows the picture about 900 px wide: keep text at 19 px or more. -->
 <style>
   body { margin: 0; width: 1600px; background: #0d1017; }
-  svg { display: block; }
+  svg { display: block; font-family: Inter, system-ui, sans-serif; }
 </style>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1010" viewBox="0 0 1600 1010" font-family="Inter, system-ui, sans-serif">
-<defs><marker id="ae" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="as" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M9 1.5L1.5 5L9 8.5" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
-<rect width="1600" height="1010" fill="#0d1017"/>
-<text x="40" y="66" font-family="'Inter Display',Inter,sans-serif" font-size="32" font-weight="600" letter-spacing="-0.5" fill="#f4f6fb">How OpenHub is put together</text>
-<text x="40" y="98" font-size="17" fill="#8e98ab">One chat in front of five engines, and no server of ours in between.</text>
-<rect x="40" y="372" width="250" height="290" rx="18" fill="#2dd4bf" fill-opacity="0.045" stroke="#2dd4bf" stroke-opacity="0.45" stroke-width="1"/>
-<text x="60" y="403" font-size="12" font-weight="700" letter-spacing="1.6" fill="#2dd4bf">CHAT WEBVIEW</text>
-<text x="60" y="422" font-size="12.5" fill="#8e98ab">sandboxed, no network</text>
-<rect x="400" y="140" width="500" height="770" rx="18" fill="#60a5fa" fill-opacity="0.045" stroke="#60a5fa" stroke-opacity="0.45" stroke-width="1"/>
-<text x="420" y="171" font-size="12" font-weight="700" letter-spacing="1.6" fill="#60a5fa">EXTENSION HOST</text>
-<text x="420" y="190" font-size="12.5" fill="#8e98ab">Node.js inside VS Code</text>
-<rect x="1010" y="140" width="220" height="668" rx="18" fill="#c4b5fd" fill-opacity="0.045" stroke="#c4b5fd" stroke-opacity="0.45" stroke-width="1"/>
-<text x="1030" y="171" font-size="12" font-weight="700" letter-spacing="1.6" fill="#c4b5fd">ENGINES</text>
-<text x="1030" y="190" font-size="12.5" fill="#8e98ab">switch with /engine</text>
-<rect x="1320" y="140" width="240" height="770" rx="18" fill="#94a3b8" fill-opacity="0.045" stroke="#94a3b8" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="5 6"/>
-<text x="1340" y="171" font-size="12" font-weight="700" letter-spacing="1.6" fill="#94a3b8">OUTSIDE THE EXTENSION</text>
-<text x="1340" y="190" font-size="12.5" fill="#8e98ab">your CLIs, accounts and keys</text>
-<rect x="58" y="450" width="214" height="84" rx="12" fill="#2dd4bf" fill-opacity="0.13" stroke="#2dd4bf" stroke-width="1.5"/>
-<text x="74" y="480.0" font-size="17" font-weight="600" fill="#f4f6fb">Chat UI</text>
-<text x="74" y="502.0" font-size="13" fill="#aab3c5">Preact: messages, composer,</text>
-<text x="74" y="520.0" font-size="13" fill="#aab3c5">pickers and panels</text>
-<rect x="58" y="562" width="214" height="76" rx="12" fill="#2dd4bf" fill-opacity="0.13" stroke="#2dd4bf" stroke-width="1.5"/>
-<text x="74" y="597.0" font-size="17" font-weight="600" fill="#f4f6fb">Companion</text>
-<text x="74" y="619.0" font-size="13" fill="#aab3c5">Three.js, acts out the session</text>
-<path d="M165 534V562" fill="none" stroke="#2dd4bf" stroke-width="1.6"/>
-<rect x="420" y="450" width="190" height="84" rx="12" fill="#60a5fa" fill-opacity="0.13" stroke="#60a5fa" stroke-width="1.5"/>
-<text x="436" y="480.0" font-size="17" font-weight="600" fill="#f4f6fb">ChatViewProvider</text>
-<text x="436" y="502.0" font-size="13" fill="#aab3c5">Side bar view and</text>
-<text x="436" y="520.0" font-size="13" fill="#aab3c5">editor tab</text>
-<rect x="690" y="432" width="190" height="120" rx="12" fill="#60a5fa" fill-opacity="0.92" stroke="#60a5fa" stroke-width="1.5"/>
-<text x="706" y="471.0" font-size="17" font-weight="600" fill="#0b1020">ChatController</text>
-<text x="706" y="493.0" font-size="13" fill="#16203a">Owns the one view state.</text>
-<text x="706" y="511.0" font-size="13" fill="#16203a">Runs slash commands,</text>
-<text x="706" y="529.0" font-size="13" fill="#16203a">routes approvals.</text>
-<path d="M272 492H420" fill="none" stroke="#c3cad8" stroke-width="1.6" marker-start="url(#as)" marker-end="url(#ae)"/>
-<rect x="294.85" y="457" width="102.3" height="26" rx="13" fill="#0d1017" stroke="#2dd4bf" stroke-width="1.2"/>
-<text x="346" y="474.5" font-size="12.5" font-weight="600" fill="#f4f6fb" text-anchor="middle">postMessage</text>
-<text x="346" y="516" font-size="12" font-weight="500" fill="#8e98ab" text-anchor="middle">state, patches,</text>
-<text x="346" y="532" font-size="12" font-weight="500" fill="#8e98ab" text-anchor="middle">stream events</text>
-<path d="M610 492H690" fill="none" stroke="#c3cad8" stroke-width="1.6" marker-start="url(#as)" marker-end="url(#ae)"/>
-<text x="420" y="232" font-size="11.5" font-weight="700" fill="#fbbf24" text-anchor="start">ON YOUR DISK ONLY</text>
-<rect x="420" y="246" width="146" height="72" rx="12" fill="#fbbf24" fill-opacity="0.13" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="6 5"/>
-<text x="436" y="279.0" font-size="17" font-weight="600" fill="#f4f6fb">Local sessions</text>
-<text x="436" y="301.0" font-size="13" fill="#aab3c5">One JSON file each</text>
-<path d="M785 432C785 375 493 380 493 322" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="5 5" marker-end="url(#ae)"/>
-<rect x="577" y="246" width="146" height="72" rx="12" fill="#fbbf24" fill-opacity="0.13" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="6 5"/>
-<text x="593" y="279.0" font-size="17" font-weight="600" fill="#f4f6fb">UsageLedger</text>
-<text x="593" y="301.0" font-size="13" fill="#aab3c5">Tokens and cost</text>
-<path d="M785 432C785 375 650 380 650 322" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="5 5" marker-end="url(#ae)"/>
-<rect x="734" y="246" width="146" height="72" rx="12" fill="#fbbf24" fill-opacity="0.13" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="6 5"/>
-<text x="750" y="279.0" font-size="17" font-weight="600" fill="#f4f6fb">SecretStore</text>
-<text x="750" y="301.0" font-size="13" fill="#aab3c5">OS keychain</text>
-<path d="M785 432C785 375 807 380 807 322" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="5 5" marker-end="url(#ae)"/>
-<rect x="690" y="800" width="190" height="76" rx="12" fill="#f472b6" fill-opacity="0.13" stroke="#f472b6" stroke-width="1.5"/>
-<text x="706" y="835.0" font-size="17" font-weight="600" fill="#f4f6fb">MCP client</text>
-<text x="706" y="857.0" font-size="13" fill="#aab3c5">Asks you before each tool</text>
-<path d="M785 552V800" fill="none" stroke="#f472b6" stroke-width="1.6" stroke-dasharray="5 5" marker-end="url(#ae)"/>
-<rect x="1338" y="800" width="204" height="76" rx="12" fill="#f472b6" fill-opacity="0.13" stroke="#f472b6" stroke-width="1.5"/>
-<text x="1354" y="835.0" font-size="17" font-weight="600" fill="#f4f6fb">MCP servers</text>
-<text x="1354" y="857.0" font-size="13" fill="#aab3c5">stdio or HTTP</text>
-<path d="M880 838H1338" fill="none" stroke="#f472b6" stroke-width="1.6" marker-end="url(#ae)"/>
-<rect x="978.55" y="825" width="262.9" height="26" rx="13" fill="#0d1017" stroke="#f472b6" stroke-width="1.2"/>
-<text x="1110" y="842.5" font-size="12.5" font-weight="600" fill="#f4f6fb" text-anchor="middle">tools for Direct BYOK and Copilot</text>
-<rect x="1028" y="210" width="184" height="84" rx="12" fill="#e8c547" fill-opacity="0.13" stroke="#e8c547" stroke-width="1.5"/>
-<circle cx="1049" cy="234.0" r="5" fill="#e8c547"/>
-<text x="1062" y="240.0" font-size="17" font-weight="600" fill="#f4f6fb">opencode</text>
-<text x="1044" y="262.0" font-size="13" fill="#aab3c5">The default: agents,</text>
-<text x="1044" y="280.0" font-size="13" fill="#aab3c5">custom commands, undo</text>
-<path d="M880 492C960 492 950 252 1028 252" fill="none" stroke="#e8c547" stroke-width="1.6" marker-end="url(#ae)"/>
-<rect x="1028" y="330" width="184" height="84" rx="12" fill="#e2805c" fill-opacity="0.13" stroke="#e2805c" stroke-width="1.5"/>
-<circle cx="1049" cy="354.0" r="5" fill="#e2805c"/>
-<text x="1062" y="360.0" font-size="17" font-weight="600" fill="#f4f6fb">Claude Code</text>
-<text x="1044" y="382.0" font-size="13" fill="#aab3c5">Your Claude plan,</text>
-<text x="1044" y="400.0" font-size="13" fill="#aab3c5">or an API key</text>
-<path d="M880 492C960 492 950 372 1028 372" fill="none" stroke="#e2805c" stroke-width="1.6" marker-end="url(#ae)"/>
-<rect x="1028" y="450" width="184" height="84" rx="12" fill="#34d399" fill-opacity="0.13" stroke="#34d399" stroke-width="1.5"/>
-<circle cx="1049" cy="474.0" r="5" fill="#34d399"/>
-<text x="1062" y="480.0" font-size="17" font-weight="600" fill="#f4f6fb">Codex</text>
-<text x="1044" y="502.0" font-size="13" fill="#aab3c5">Your ChatGPT plan,</text>
-<text x="1044" y="520.0" font-size="13" fill="#aab3c5">or an API key</text>
-<path d="M880 492H1028" fill="none" stroke="#34d399" stroke-width="1.6" marker-end="url(#ae)"/>
-<rect x="1028" y="570" width="184" height="84" rx="12" fill="#22d3ee" fill-opacity="0.13" stroke="#22d3ee" stroke-width="1.5"/>
-<circle cx="1049" cy="594.0" r="5" fill="#22d3ee"/>
-<text x="1062" y="600.0" font-size="17" font-weight="600" fill="#f4f6fb">Direct BYOK</text>
-<text x="1044" y="622.0" font-size="13" fill="#aab3c5">Your own keys,</text>
-<text x="1044" y="640.0" font-size="13" fill="#aab3c5">or a local model</text>
-<path d="M880 492C960 492 950 612 1028 612" fill="none" stroke="#22d3ee" stroke-width="1.6" marker-end="url(#ae)"/>
-<rect x="1028" y="690" width="184" height="84" rx="12" fill="#a78bfa" fill-opacity="0.13" stroke="#a78bfa" stroke-width="1.5"/>
-<circle cx="1049" cy="714.0" r="5" fill="#a78bfa"/>
-<text x="1062" y="720.0" font-size="17" font-weight="600" fill="#f4f6fb">Copilot</text>
-<text x="1044" y="742.0" font-size="13" fill="#aab3c5">VS Code's language</text>
-<text x="1044" y="760.0" font-size="13" fill="#aab3c5">models</text>
-<path d="M880 492C960 492 950 732 1028 732" fill="none" stroke="#a78bfa" stroke-width="1.6" marker-end="url(#ae)"/>
-<rect x="885.6" y="163" width="138.8" height="26" rx="13" fill="#0d1017" stroke="#c4b5fd" stroke-width="1.2"/>
-<text x="955" y="180.5" font-size="12.5" font-weight="600" fill="#f4f6fb" text-anchor="middle">Engine interface</text>
-<text x="955" y="206" font-size="12" font-weight="500" fill="#8e98ab" text-anchor="middle">prompts down,</text>
-<text x="955" y="222" font-size="12" font-weight="500" fill="#8e98ab" text-anchor="middle">same events up</text>
-<rect x="1338" y="210" width="204" height="84" rx="12" fill="#94a3b8" fill-opacity="0.13" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="1354" y="240.0" font-family="'DejaVu Sans Mono',monospace" font-size="15.5" font-weight="600" fill="#f4f6fb">opencode serve</text>
-<text x="1354" y="262.0" font-size="13" fill="#aab3c5">Local server on 127.0.0.1,</text>
-<text x="1354" y="280.0" font-size="13" fill="#aab3c5">random password per run</text>
-<path d="M1212 252H1338" fill="none" stroke="#e8c547" stroke-width="1.6" marker-start="url(#as)" marker-end="url(#ae)"/>
-<text x="1275" y="243" font-size="11.5" font-weight="500" fill="#c9d0dd" text-anchor="middle">HTTP + events</text>
-<rect x="1338" y="330" width="204" height="84" rx="12" fill="#94a3b8" fill-opacity="0.13" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="1354" y="360.0" font-family="'DejaVu Sans Mono',monospace" font-size="15.5" font-weight="600" fill="#f4f6fb">claude</text>
-<text x="1354" y="382.0" font-size="13" fill="#aab3c5">One process per chat,</text>
-<text x="1354" y="400.0" font-size="13" fill="#aab3c5">asks the chat before tools</text>
-<path d="M1212 372H1338" fill="none" stroke="#e2805c" stroke-width="1.6" marker-start="url(#as)" marker-end="url(#ae)"/>
-<text x="1275" y="363" font-size="11.5" font-weight="500" fill="#c9d0dd" text-anchor="middle">CLI, JSON lines</text>
-<rect x="1338" y="450" width="204" height="84" rx="12" fill="#94a3b8" fill-opacity="0.13" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="1354" y="480.0" font-family="'DejaVu Sans Mono',monospace" font-size="15.5" font-weight="600" fill="#f4f6fb">codex</text>
-<text x="1354" y="502.0" font-size="13" fill="#aab3c5">One CLI run per turn,</text>
-<text x="1354" y="520.0" font-size="13" fill="#aab3c5">inside its sandbox</text>
-<path d="M1212 492H1338" fill="none" stroke="#34d399" stroke-width="1.6" marker-start="url(#as)" marker-end="url(#ae)"/>
-<text x="1275" y="483" font-size="11.5" font-weight="500" fill="#c9d0dd" text-anchor="middle">CLI, JSON lines</text>
-<rect x="1338" y="570" width="204" height="84" rx="12" fill="#94a3b8" fill-opacity="0.13" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="1354" y="600.0" font-size="17" font-weight="600" fill="#f4f6fb">Model APIs</text>
-<text x="1354" y="622.0" font-size="13" fill="#aab3c5">OpenAI-style, Anthropic,</text>
-<text x="1354" y="640.0" font-size="13" fill="#aab3c5">OpenRouter, Ollama, more</text>
-<path d="M1212 612H1338" fill="none" stroke="#22d3ee" stroke-width="1.6" marker-start="url(#as)" marker-end="url(#ae)"/>
-<text x="1275" y="603" font-size="11.5" font-weight="500" fill="#c9d0dd" text-anchor="middle">HTTPS</text>
-<rect x="1338" y="690" width="204" height="84" rx="12" fill="#94a3b8" fill-opacity="0.13" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="1354" y="720.0" font-size="17" font-weight="600" fill="#f4f6fb">Language Model API</text>
-<text x="1354" y="742.0" font-size="13" fill="#aab3c5">GitHub Copilot and models</text>
-<text x="1354" y="760.0" font-size="13" fill="#aab3c5">other extensions register</text>
-<path d="M1212 732H1338" fill="none" stroke="#a78bfa" stroke-width="1.6" marker-start="url(#as)" marker-end="url(#ae)"/>
-<text x="1275" y="723" font-size="11.5" font-weight="500" fill="#c9d0dd" text-anchor="middle">VS Code API</text>
-<rect x="40" y="951" width="24" height="15" rx="4" fill="#60a5fa" fill-opacity="0.18" stroke="#60a5fa" stroke-width="1.4"/>
-<text x="73" y="963" font-size="13" font-weight="500" fill="#aab3c5" text-anchor="start">extension code</text>
-<rect x="203.60000000000002" y="951" width="24" height="15" rx="4" fill="#2dd4bf" fill-opacity="0.18" stroke="#2dd4bf" stroke-width="1.4"/>
-<text x="236.60000000000002" y="963" font-size="13" font-weight="500" fill="#aab3c5" text-anchor="start">webview</text>
-<rect x="318.90000000000003" y="951" width="24" height="15" rx="4" fill="#fbbf24" fill-opacity="0.18" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="4 3"/>
-<text x="351.90000000000003" y="963" font-size="13" font-weight="500" fill="#aab3c5" text-anchor="start">data on your disk</text>
-<rect x="503.20000000000005" y="951" width="24" height="15" rx="4" fill="#c4b5fd" fill-opacity="0.18" stroke="#c4b5fd" stroke-width="1.4"/>
-<text x="536.2" y="963" font-size="13" font-weight="500" fill="#aab3c5" text-anchor="start">engine adapters (each in its provider's colour)</text>
-<rect x="894.5" y="951" width="24" height="15" rx="4" fill="#f472b6" fill-opacity="0.18" stroke="#f472b6" stroke-width="1.4"/>
-<text x="927.5" y="963" font-size="13" font-weight="500" fill="#aab3c5" text-anchor="start">MCP tools</text>
-<rect x="1023.6" y="951" width="24" height="15" rx="4" fill="#94a3b8" fill-opacity="0.18" stroke="#94a3b8" stroke-width="1.4"/>
-<text x="1056.6" y="963" font-size="13" font-weight="500" fill="#aab3c5" text-anchor="start">yours: tools and services you chose</text>
-</svg>
+<svg id="d" width="1600" height="1080" viewBox="0 0 1600 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+  (() => {
+    const svg = document.getElementById('d');
+    const el = (name, attrs, text) => {
+      const n = document.createElementNS('http://www.w3.org/2000/svg', name);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      if (text !== undefined) n.textContent = text;
+      svg.appendChild(n);
+    };
+    // The same colours as message-flow.html.
+    const C = { chat: '#2dd4bf', host: '#60a5fa', disk: '#fbbf24', engine: '#c4b5fd', mcp: '#f472b6', yours: '#94a3b8' };
+    el('defs', {});
+    svg.lastChild.innerHTML = '<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1.5 8.5 5 1 8.5" fill="none" stroke="context-stroke" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker>';
+
+    el('text', { x: 30, y: 62, 'font-size': 36, 'font-weight': 600, fill: '#f4f6fb', 'letter-spacing': -0.5 }, 'How OpenHub is put together');
+    el('text', { x: 30, y: 100, 'font-size': 21, fill: '#9aa4b7' }, 'One chat in front of five engines, and no server of ours in between.');
+
+    const TOP = 126;
+    const BOTTOM = 976;
+    const panel = (x, w, color, title, sub, bottom = BOTTOM, dash = '') => {
+      el('rect', { x, y: TOP, width: w, height: bottom - TOP, rx: 18, fill: color, 'fill-opacity': 0.045, stroke: color, 'stroke-opacity': 0.5, 'stroke-dasharray': dash });
+      el('text', { x: x + 22, y: TOP + 36, 'font-size': 18, 'font-weight': 700, 'letter-spacing': 1.4, fill: color }, title);
+      el('text', { x: x + 22, y: TOP + 62, 'font-size': 19, fill: '#9aa4b7' }, sub);
+    };
+    const box = (x, cy, w, color, title, lines, o = {}) => {
+      const h = 52 + lines.length * 25;
+      el('rect', { x, y: cy - h / 2, width: w, height: h, rx: 12, fill: color, 'fill-opacity': o.solid ? 0.92 : 0.13, stroke: color, 'stroke-width': 1.6, 'stroke-dasharray': o.dash ?? '' });
+      const y = cy - h / 2 + 34;
+      if (o.dot) el('circle', { cx: x + 24, cy: y - 7, r: 6, fill: o.dot });
+      el('text', { x: x + (o.dot ? 40 : 18), y, 'font-size': 23, 'font-weight': 600, fill: o.solid ? '#0b1020' : '#f4f6fb', ...(o.mono ? { 'font-family': "'DejaVu Sans Mono', monospace", 'font-size': 20 } : {}) }, title);
+      lines.forEach((l, i) => el('text', { x: x + 18, y: y + 27 + i * 25, 'font-size': 19, fill: o.solid ? '#16203a' : '#b4bdce' }, l));
+    };
+    const line = (d, color, both = false) => el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'marker-end': 'url(#a)', ...(both ? { 'marker-start': 'url(#a)' } : {}) });
+
+    // Row centres: the five engines, then the MCP row under them.
+    const ROW = [272, 392, 512, 632, 752];
+    const MID = ROW[2];
+    const LAST = 906;
+
+    panel(30, 310, C.chat, 'CHAT VIEW', 'no network of its own');
+    box(48, ROW[0], 274, C.chat, 'Agent Smith', ['the 3D companion']);
+    box(48, MID, 274, C.chat, 'Chat', ['messages, panels,', 'charts and pictures']);
+    box(48, LAST, 274, C.chat, 'Live visuals', ['a sealed frame: no', 'network, files or chat'], { dash: '7 6' });
+    line(`M185 ${MID - 53}V${ROW[0] + 42}`, C.chat);
+    line(`M185 ${MID + 53}V${LAST - 55}`, C.chat);
+
+    panel(430, 480, C.host, 'EXTENSION', 'runs inside VS Code');
+    box(448, ROW[0], 214, C.disk, 'Your disk', ['sessions, last chat,', 'usage, drafts'], { dash: '7 6' });
+    box(678, ROW[0], 214, C.disk, 'File snapshots', ['taken before each', 'message, for Undo'], { dash: '7 6' });
+    box(448, MID, 444, C.host, 'ChatController', ['keeps the chat\'s state, checks messages', 'for secrets, asks for your approval'], { solid: true });
+    box(448, LAST, 214, C.host, 'Reply tools', ['second opinion,', 'backup model']);
+    box(678, LAST, 214, C.mcp, 'MCP client', ['for Direct BYOK', 'and Copilot']);
+    for (const x of [555, 785]) line(`M${x} ${MID - 53}V${ROW[0] + 55}`, C.disk);
+    line(`M555 ${MID + 53}V${LAST - 55}`, C.host);
+    line(`M785 ${MID + 53}V${LAST - 55}`, C.mcp);
+
+    line(`M326 ${MID}H444`, C.chat, true);
+    el('text', { x: 385, y: MID - 14, 'font-size': 19, 'text-anchor': 'middle', fill: '#c9d0dd' }, 'events');
+
+    panel(990, 260, C.engine, 'ENGINES', 'switch with /engine', 822);
+    panel(1300, 270, C.yours, 'YOURS', 'CLIs, plans and keys', BOTTOM, '7 6');
+    const engines = [
+      ['opencode', ['the default'], '#e8c547', 'opencode serve', ['a local server']],
+      ['Claude Code', ['your Claude plan'], '#e2805c', 'claude', ['one process per chat']],
+      ['Codex', ['your ChatGPT plan'], '#34d399', 'codex app-server', ['one process, kept']],
+      ['Direct BYOK', ['your own API keys'], '#22d3ee', 'Model APIs', ['or a local model']],
+      ['Copilot', ['VS Code models'], '#a78bfa', 'VS Code API', ['Copilot and others']],
+    ];
+    // One trunk from the controller, one branch per engine.
+    el('path', { d: `M892 ${MID}H950M950 ${ROW[0]}V${ROW[4]}`, fill: 'none', stroke: C.engine, 'stroke-width': 2 });
+    engines.forEach(([name, sub, dot, backend, how], i) => {
+      line(`M950 ${ROW[i]}H1004`, C.engine);
+      box(1008, ROW[i], 224, C.engine, name, sub, { dot });
+      line(`M1236 ${ROW[i]}H1314`, C.yours, true);
+      box(1318, ROW[i], 234, C.yours, backend, how, { mono: i < 3 });
+    });
+    line(`M896 ${LAST}H1314`, C.mcp, true);
+    box(1318, LAST, 234, C.mcp, 'MCP servers', ['stdio or HTTP']);
+
+    let x = 30;
+    for (const [color, label, dash] of [[C.chat, 'chat view'], [C.host, 'extension'], [C.disk, 'kept on your computer', '4 3'], [C.engine, 'engine adapters'], [C.mcp, 'MCP tools'], [C.yours, 'programs and services you chose']]) {
+      el('rect', { x, y: 1018, width: 28, height: 18, rx: 5, fill: color, 'fill-opacity': 0.18, stroke: color, 'stroke-width': 1.5, 'stroke-dasharray': dash ?? '' });
+      el('text', { x: x + 38, y: 1034, 'font-size': 19, fill: '#b4bdce' }, label);
+      x += 38 + svg.lastChild.getComputedTextLength() + 38;
+    }
+  })();
+</script>

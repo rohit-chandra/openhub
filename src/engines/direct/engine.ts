@@ -10,13 +10,16 @@ import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
 import { estimateCost } from '../../core/usageLedger';
 import type { McpManager, McpTool } from '../../mcp/manager';
+import { MissingNotices } from '../../mcp/turnTools';
+import type { ProjectSwitches } from '../../shared/promptSize';
 import { toEffortLevels } from '../../shared/effort';
 import { ASK_USER_TOOL } from '../../shared/questions';
 import { totalTokens } from '../../shared/types';
-import type { Attachment, EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
+import type { Attachment, EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo, ToolImage } from '../../shared/types';
 import { dropOldestTurns, isContextOverflow, startForBudget } from './context';
 import { resolveProvider, secretKeyFor } from './presets';
 import type { ProviderConfig } from './presets';
+import { isAnthropicHost } from './anthropicRequest';
 import { fetchModelIds, streamAnthropic, streamOpenAi } from './wire';
 import type { StreamResult, ToolSpec, WireBlock, WireMessage } from './wire';
 
@@ -180,8 +183,27 @@ export class DirectEngine extends LocalEngine {
     return this.mcp.list();
   }
 
+  /** The user is writing: start servers that are not running (again), so the message finds them ready. */
+  async prepare(): Promise<void> {
+    void this.mcp.sync();
+  }
+
+  private missingServers = new MissingNotices();
+
   override async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     await this.mcp.setEnabled(name, enabled);
+  }
+
+  projectSwitches(): ProjectSwitches {
+    return { mcp: 'next', skills: 'next' };
+  }
+
+  async projectOffChanged(): Promise<void> {
+    await this.mcp.sync();
+  }
+
+  mcpTools(): McpTool[] {
+    return this.mcp.connectedTools();
   }
 
   /** The same prices as `listPricing`, with where they are from, for the model details. */
@@ -246,17 +268,20 @@ export class DirectEngine extends LocalEngine {
 
     // Installed skills (listed before the tools, so the `skill` tool is offered when there are some).
     const skills = await this.ctx.skillsPrompt?.(this.cwdOf(turn.session)).catch(() => undefined);
-    const mcpTools = await this.mcp.tools().catch(() => [] as McpTool[]);
-    const byName = new Map(mcpTools.map((t) => [t.name, t]));
+    // The MCP servers that are ready; one that is still starting joins between two requests.
+    const mcpTools = await this.mcp.toolsForTurn();
+    const missing = this.missingServers.text(session.info.id, mcpTools.missing);
+    if (missing) assistant.notice('warn', missing);
     const modelKey = `${provider.id}/${input.model.modelId}`;
     // The model may ask clarifying questions through a tool of ours, unless it turned out not to take tools.
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
-    const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
+    const offered = (): ToolSpec[] => (askUser ? [...mcpTools.list, ASK_USER_TOOL] : mcpTools.list);
     let effort = input.effort && !this.noEffort.has(modelKey) ? input.effort : undefined;
     const cwd = this.cwdOf(turn.session);
     const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
     const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
     const pricing = provider.pricing?.[input.model.modelId];
+    const cache = provider.type === 'anthropic' && (provider.promptCaching ?? isAnthropicHost(provider.baseUrl));
 
     // Where sending starts. Older turns stay in the saved conversation and on screen; they are
     // only left out of the request once the model's context window is full.
@@ -275,11 +300,12 @@ export class DirectEngine extends LocalEngine {
     }
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      for (const name of mcpTools.refresh()) this.ctx.log.info(`MCP server "${name}" is ready now: its tools are in this reply from here on.`);
       let result: StreamResult;
       for (;;) {
         try {
           result = await stream(
-            { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: input.model.modelId, system, messages: start ? wire.slice(start) : wire, tools: offered().length ? offered() : undefined, effort, signal },
+            { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: input.model.modelId, system, messages: start ? wire.slice(start) : wire, tools: offered().length ? offered() : undefined, effort, cache, signal },
             { onText: (d) => assistant.text(d), onReasoning: (d) => assistant.reasoning(d) },
           );
           break;
@@ -289,7 +315,7 @@ export class DirectEngine extends LocalEngine {
           if (!isContextOverflow(err)) {
             // Not every model takes tools or an effort level, and a BYOK endpoint does not say which
             // do. Send the request again without the part it refused, and remember that for the model.
-            if (askUser && mcpTools.length === 0 && isRejectedRequest(err) && /tool|function/i.test(message)) {
+            if (askUser && mcpTools.list.length === 0 && isRejectedRequest(err) && /tool|function/i.test(message)) {
               askUser = false;
               this.noTools.add(modelKey);
               this.ctx.log.info(`Direct BYOK: ${modelKey} does not take tools, so it cannot ask questions through the chat (${message})`);
@@ -314,6 +340,8 @@ export class DirectEngine extends LocalEngine {
       assistant.addUsage({ ...usage, cost: usage.cost || estimateCost(usage, pricing) });
       assistant.modelCall(totalTokens(usage));
 
+      if (result.stopReason === 'max_tokens' || result.stopReason === 'length') assistant.notice('warn', 'The reply was cut off: it reached the most tokens this model may write in one answer. Send "continue" for the rest.');
+
       const reply: WireBlock[] = [];
       if (result.text) reply.push({ type: 'text', text: result.text });
       for (const c of result.toolCalls) reply.push({ type: 'tool_call', id: c.id, name: c.name, args: c.args });
@@ -328,7 +356,7 @@ export class DirectEngine extends LocalEngine {
 
       const results: WireBlock[] = [];
       for (const call of result.toolCalls) {
-        const tool = byName.get(call.name);
+        const tool = mcpTools.get(call.name);
         const asking = askUser && call.name === ASK_USER_TOOL.name;
         const label = asking ? 'Question' : tool ? `${tool.server} › ${tool.tool}` : call.name;
         let args: unknown = {};
@@ -338,8 +366,8 @@ export class DirectEngine extends LocalEngine {
           /* handled below */
         }
         assistant.tool(call.id, { tool: label, status: 'pending', input: args });
-        const done = (textOut: string, isError: boolean) => {
-          assistant.tool(call.id, isError ? { status: 'error', error: textOut } : { status: 'completed', output: textOut });
+        const done = (textOut: string, isError: boolean, images?: ToolImage[]) => {
+          assistant.tool(call.id, isError ? { status: 'error', error: textOut } : { status: 'completed', output: textOut, images });
           results.push({ type: 'tool_result', id: call.id, name: call.name, text: textOut, isError });
         };
         if (asking) {
@@ -373,7 +401,7 @@ export class DirectEngine extends LocalEngine {
         assistant.tool(call.id, { status: 'running' });
         try {
           const r = await this.mcp.call(tool, args, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'direct', sessionId: session.info.id });
-          done(r.text, r.isError);
+          done(r.text, r.isError, r.images);
         } catch (err) {
           if (signal.aborted) return;
           done(err instanceof Error ? err.message : String(err), true);

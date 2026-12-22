@@ -158,6 +158,32 @@ describe.skipIf(!hasGit)('Review changes (ChatController + Direct BYOK + mock mo
     expect(host.view!.changes.turns[0].review['a.ts']).toBeUndefined();
   });
 
+  it('times a message from Enter to the painted text, for the log, /doctor and the info card', async () => {
+    const { ctx, host, controller, write } = await setup();
+    write('a.ts', '1\n');
+    const enter = Date.now();
+    await controller.handleMessage({ type: 'send', text: 'hello [[slow]]' });
+    const v = await host.until((s) => s.messages.some((m) => m.role === 'assistant' && m.parts.some((p) => p.type === 'text' && p.text)), 15_000, 'the first text');
+    const reply = v.messages.find((m) => m.role === 'assistant')!;
+    // The chat's part: it painted that text just now.
+    await controller.handleMessage({ type: 'replyShown', messageId: reply.id, sinceEnter: Date.now() - enter });
+    const done = await host.until((s) => s.activity === 'idle' && s.replyTimings.length === 1, 30_000, 'the timing');
+    const { ids, stages } = done.replyTimings[0];
+    expect(ids).toEqual([reply.id]);
+    for (const k of ['checks', 'snapshot', 'engine', 'show'] as const) expect(stages[k], k).toBeGreaterThanOrEqual(0);
+    expect(stages.checks + stages.snapshot + stages.engine + stages.show!).toBeLessThanOrEqual(Date.now() - enter);
+    expect(ctx.logs.filter((l) => /^info Where the time went, Direct BYOK: checks .*, file snapshot .*, engine and model .*, showing the text /.test(l))).toHaveLength(1);
+    await controller.handleMessage({ type: 'send', text: '/doctor' });
+    const doctor = host.view!.messages.at(-1)!.parts.map((p) => (p.type === 'text' ? p.text : '')).join('');
+    expect(doctor).toMatch(/- Where the time went, Direct BYOK: checks \d/);
+  });
+
+  it('opens Source Control for a turn that is not tracked', async () => {
+    const { host, controller } = await setup();
+    await controller.handleMessage({ type: 'openSourceControl' });
+    expect(host.sourceControl).toBe(1);
+  });
+
   it('a turn that changed nothing adds no card, and the changes follow the open session', async () => {
     const { host, controller, write, turn, mock } = await setup();
     write('a.ts', '1\n');

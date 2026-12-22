@@ -1,7 +1,7 @@
 import { Component, Fragment, createContext, h } from 'preact';
 import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ChatMessage, ModelRef, Part, SteerMessage } from '../../../src/shared/types';
+import type { ChatMessage, ModelRef, Part, SteerMessage, ToolImage } from '../../../src/shared/types';
 import { steeredLabel, steeredSteps } from '../../../src/shared/steer';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { ShellCard } from './Shell';
@@ -12,20 +12,32 @@ import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, st
 import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
+import { SecondOpinionCard } from './SecondOpinion';
+import { BackupCard } from './Backup';
+import { PromptOffer } from './PromptSize';
 import { GitTurnNotes } from './GitAttribution';
 import { SuggestedNextCard } from './FollowUp';
 import { WorkflowCards } from './Workflow';
 import { BlockedStep, EnvHintCard, EnvNoticeCard, GuardStopCards, blockedOf } from './Guard';
 import { CompareCards, OpenWorktreeCard } from './Compare';
-import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
+import { FoundView, foundIn } from './Found';
+import { isStepPart, messageRows, splitTurn, turnDuration, turnFailed, turnReply, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
 import { mountMath } from '../math';
+import { mountVisuals, unmountVisuals } from '../visuals';
+import { Pictures, picturesOf } from './Pictures';
+import '../styles/visuals.css';
 import '../styles/math.css';
 import { still, useReveal } from '../reveal';
+import { useFirstPaint } from '../replyClock';
+import { stageNote, stageRows, stageTime } from '../../../src/shared/replyTiming';
+import type { ReplyStages } from '../../../src/shared/replyTiming';
 import { messageActions } from '../../../src/shared/rewind';
 import { send, store } from '../store';
+import { groupRows, useOlder } from '../olderMessages';
+import type { Group } from '../olderMessages';
 import { FindBar } from './FindBar';
 import { openAgentTranscript } from '../agentOpen';
 import { AskedPill, ResumeCard, openStopped } from './Resume';
@@ -46,13 +58,30 @@ function memo<P extends object>(render: FunctionComponent<P>, same?: (prev: P, n
   return Memo as unknown as FunctionComponent<P>;
 }
 
-const MdBlock = memo(function MdBlock({ html }: { html: string }) {
+const MdBlock = memo(function MdBlock({ html, tail }: { html: string; tail?: string }) {
   const el = useRef<HTMLDivElement>(null);
+  // The end of a code block being written: one text node after the coloured lines, so a few more characters touch nothing else.
+  const end = useRef<{ html: string; node: Text } | undefined>(undefined);
+  useLayoutEffect(() => {
+    // New `html` has replaced the node, or it already holds the same text: either way the node is not the tail any more.
+    if (end.current?.html !== html) end.current = undefined;
+    if (end.current) {
+      if (end.current.node.data !== tail) end.current.node.data = tail ?? '';
+    } else if (tail) {
+      const code = el.current?.querySelector('pre > code');
+      if (code) code.append((end.current = { html, node: document.createTextNode(tail) }).node);
+    }
+  }, [html, tail]);
   // A finished `html-preview` block is drawn in place of its source (see preview.ts).
   useLayoutEffect(() => {
     if (el.current && html.includes('data-preview="auto"')) mountPreviews(el.current);
     // LaTeX: drawn once the math bundle is there (see math.ts).
     if (el.current && html.includes('data-tex=')) void mountMath(el.current);
+    // Live visuals and charts (see visuals.ts). Their frames and observers go with the block.
+    const box = el.current;
+    if (!box || !html.includes('data-visual=')) return;
+    mountVisuals(box);
+    return () => unmountVisuals(box);
   }, [html]);
   return <div class="mdb" ref={el} dangerouslySetInnerHTML={{ __html: html }} />;
 });
@@ -64,6 +93,8 @@ const MdBlock = memo(function MdBlock({ html }: { html: string }) {
  */
 function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
   const shown = useReveal(text, streaming);
+  const box = useRef<HTMLDivElement>(null);
+  useFirstPaint(box, streaming && store.streamed && shown.text !== '', (messageId, sinceEnter) => send({ type: 'replyShown', messageId, sinceEnter }));
   const renderer = useRef<ReturnType<typeof streamRenderer> | undefined>(undefined);
   const blocks = useMemo(() => {
     if (!shown.partial) {
@@ -73,9 +104,9 @@ function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
     return (renderer.current ??= streamRenderer())(shown.text);
   }, [shown.text, shown.partial]);
   return (
-    <div class="md">
+    <div class="md" ref={box}>
       {blocks.map((b, i) => (
-        <MdBlock key={i} html={b.html} />
+        <MdBlock key={i} html={b.html} tail={b.tail} />
       ))}
     </div>
   );
@@ -205,7 +236,7 @@ function ToolCard({ part, live, inGroup }: { part: ToolPartT; live: boolean; inG
   const kind = stepKind(part.tool, !!part.sub);
   const state = toolState(part, live);
   const target = stepTarget(part, kind, store.state.folder);
-  const phrase = stepPhrase(kind, part.tool, state);
+  const phrase = stepPhrase(kind, part.tool, state, !!target.text);
   // A verb ("Reading", "Command failed") says how the step stands; a bare tool name needs the word.
   const named = phrase === stepLabel(part.tool);
   const meta = state === 'done' ? stepDuration(part) : named ? state : undefined;
@@ -319,6 +350,7 @@ function ToolDetails({ part, kind, running }: { part: Extract<Part, { type: 'too
   const input = pretty(part.input);
   const hasInput = input !== '' && input !== '{}';
   const hasOutput = part.output !== undefined && part.output !== '';
+  const found = useMemo(() => foundIn(part, kind), [part, kind]);
   // A command keeps the look of a terminal: what went in, what came out.
   if (kind === 'run') {
     const command = stepCommand(part.input) ?? (hasInput ? input : part.title);
@@ -343,20 +375,10 @@ function ToolDetails({ part, kind, running }: { part: Extract<Part, { type: 'too
       </div>
     );
   }
+  if (found && !running) return <FoundView found={found}>{() => <RawDetails input={hasInput ? input : ''} output={hasOutput ? part.output! : ''} />}</FoundView>;
   return (
     <>
-      {hasInput && (
-        <>
-          <div class="fold-label">Input</div>
-          <StepText text={input} />
-        </>
-      )}
-      {hasOutput && (
-        <>
-          <div class="fold-label">Output</div>
-          <StepText text={part.output!} />
-        </>
-      )}
+      <RawDetails input={hasInput ? input : ''} output={hasOutput ? part.output! : ''} />
       {part.error && (
         <>
           <div class="fold-label">Error</div>
@@ -365,6 +387,26 @@ function ToolDetails({ part, kind, running }: { part: Extract<Part, { type: 'too
       )}
       {running && !hasOutput && <div class="step-note">Still running…</div>}
       {!hasInput && !hasOutput && !part.error && !running && <div class="step-note">This step had no input or output to show.</div>}
+    </>
+  );
+}
+
+/** A step's input and output as they are, under "Raw". */
+function RawDetails({ input, output }: { input: string; output: string }) {
+  return (
+    <>
+      {input && (
+        <>
+          <div class="fold-label">Input</div>
+          <StepText text={input} />
+        </>
+      )}
+      {output && (
+        <>
+          <div class="fold-label">Output</div>
+          <StepText text={output} />
+        </>
+      )}
     </>
   );
 }
@@ -542,6 +584,17 @@ function BookmarkReply({ message }: { message: ChatMessage }) {
   );
 }
 
+/** Where a reply's time went; it comes once the reply is over, so the card listens for it. */
+function useStages(id: string): ReplyStages | undefined {
+  const read = () => store.state.replyTimings.find((t) => t.ids.includes(id))?.stages;
+  const [stages, setStages] = useState(read);
+  useEffect(() => {
+    setStages(read());
+    return store.subscribe(() => setStages(read()));
+  }, [id]);
+  return stages;
+}
+
 /**
  * The "i" under a reply: which model answered, the tokens and the cost, shown while the button
  * is hovered or focused. The footer itself stays three icons wide.
@@ -553,9 +606,12 @@ function ReplyInfo({ message }: { message: ChatMessage }) {
   const place = (e: { currentTarget: EventTarget | null }) => {
     const el = e.currentTarget as HTMLElement;
     const top = el.closest('.messages')?.getBoundingClientRect().top ?? 0;
-    setBelow(el.getBoundingClientRect().top - top < 150);
+    setBelow(el.getBoundingClientRect().top - top < Math.max(150, (el.querySelector<HTMLElement>('.reply-info-card')?.offsetHeight ?? 0) + 12));
   };
   const calls = message.calls ?? 1;
+  // Measured in this window only, and only for a reply that was sent from it.
+  const stages = useStages(message.id);
+  const slowest = stages ? Math.max(1, ...stageRows(stages).map((r) => r.ms)) : 1;
   const notes = [
     calls > 1 ? `This reply took ${calls} model calls, and each one reads the conversation again.` : '',
     message.contextTokens ? `Context after this reply: ${message.contextTokens.toLocaleString()} tokens.` : '',
@@ -578,6 +634,19 @@ function ReplyInfo({ message }: { message: ChatMessage }) {
           {u.cost > 0 && <span>{costText(u, message.model)}</span>}
         </div>
         {notes.length > 0 && <div class="meta-note">{notes.join(' ')}</div>}
+        {stages && (
+          <div class="reply-stages">
+            <div class="reply-stages-title">Where the time went</div>
+            {stageRows(stages).map((r) => (
+              <div key={r.key} class={`reply-stage ${r.key}`}>
+                <span>{r.label}</span>
+                <b>{stageTime(r.ms)}</b>
+                <i style={{ width: `${Math.max(1, (r.ms / slowest) * 100)}%` }} />
+              </div>
+            ))}
+            <div class="meta-note">{stageNote(stages)}</div>
+          </div>
+        )}
       </div>
     </span>
   );
@@ -678,7 +747,19 @@ function RewindMenu({ message }: { message: ChatMessage }) {
 }
 
 /** The steering messages of the open conversation, with the steps taken before each was read. */
-const SteeredContext = createContext<Map<string, number>>(new Map());
+const NOT_STEERED = new Map<string, number>();
+const SteeredContext = createContext<Map<string, number>>(NOT_STEERED);
+
+/**
+ * The same map for as long as it says the same: everything that reads the context is drawn
+ * again when it changes, and a reply being written must not do that to the whole conversation.
+ */
+function useSteered(messages: ChatMessage[], steered: string[]): Map<string, number> {
+  const kept = useRef(NOT_STEERED);
+  const next = steered.length ? steeredSteps(messages, new Set(steered)) : NOT_STEERED;
+  if (next.size !== kept.current.size || [...next].some(([id, steps]) => kept.current.get(id) !== steps)) kept.current = next;
+  return kept.current;
+}
 
 /** A message of the user's; a steering message is labelled with when the agent read it. */
 function UserMessage({ message }: { message: ChatMessage }) {
@@ -740,7 +821,7 @@ function SteeringPending({ steering }: { steering: SteerMessage[] }) {
  * One message. A reply is drawn by its turn (see `Turn`), which says which parts to show here
  * (`parts`) and whether the turn's footer goes under it (`foot`: the turn's replies as one).
  */
-const Message = memo(function Message({ message, live, parts, foot }: { message: ChatMessage; live: boolean; parts?: Part[]; foot?: ChatMessage }) {
+const Message = memo(function Message({ message, live, parts, foot, pictures }: { message: ChatMessage; live: boolean; parts?: Part[]; foot?: ChatMessage; pictures?: ToolImage[] }) {
   if (message.shell) {
     return (
       <div class="msg assistant local shell-msg" data-message-id={message.id}>
@@ -770,6 +851,7 @@ const Message = memo(function Message({ message, live, parts, foot }: { message:
         </button>
       )}
       <Parts parts={shown} live={live} lastId={lastId} />
+      {pictures && <Pictures images={pictures} />}
       {empty && live && (
         <div class="typing" aria-label="Working">
           <span />
@@ -805,47 +887,34 @@ const Message = memo(function Message({ message, live, parts, foot }: { message:
   );
 });
 
-/** Messages per group in the list. */
-const CHUNK = 40;
-
-/**
- * The messages in groups of `CHUNK`, each group the same array as last time unless one of its
- * messages changed.
- *
- * A reply that is being written changes size many times a second. In one flat list every
- * such change makes the browser walk all the messages before it; in groups it walks the
- * reply's own group and the handful of groups. The groups are also memoized, so a streamed
- * chunk does not visit the messages of a long conversation at all.
- */
 /**
  * The conversation in rows (see `messageRows`), each row the same array as last time unless
  * one of its messages changed, so the memoized rows of a long conversation are left alone.
  */
 function useRows(messages: ChatMessage[]): ChatMessage[][] {
-  const previous = useRef(new Map<string, ChatMessage[]>());
-  const next = new Map<string, ChatMessage[]>();
-  const rows = messageRows(messages).map((row) => {
-    const old = previous.current.get(row[0].id);
-    const kept = old && old.length === row.length && old.every((m, i) => m === row[i]) ? old : row;
-    next.set(row[0].id, kept);
-    return kept;
+  const previous = useRef<{ messages: ChatMessage[]; rows: ChatMessage[][] }>({ messages: [], rows: [] });
+  const old = previous.current;
+  if (old.messages === messages) return old.rows;
+  // Everything ahead of the first message that changed is as it was: a streamed chunk looks at the end alone.
+  let same = 0;
+  while (same < messages.length && old.messages[same] === messages[same]) same++;
+  let kept = 0;
+  let count = 0;
+  // The row the change is in, or right behind, may be another one now.
+  while (kept < old.rows.length && count + old.rows[kept].length < same) count += old.rows[kept++].length;
+  const known = new Map(old.rows.slice(kept).map((row) => [row[0].id, row]));
+  const tail = messageRows(messages.slice(count)).map((row) => {
+    const was = known.get(row[0].id);
+    return was && was.length === row.length && was.every((m, i) => m === row[i]) ? was : row;
   });
-  previous.current = next;
+  const rows = [...old.rows.slice(0, kept), ...tail];
+  previous.current = { messages, rows };
   return rows;
 }
 
-function useChunks<T>(messages: T[]): T[][] {
-  const previous = useRef<T[][]>([]);
-  const chunks: T[][] = [];
-  for (let start = 0; start < messages.length; start += CHUNK) {
-    const end = Math.min(messages.length, start + CHUNK);
-    const old = previous.current[chunks.length];
-    let same = !!old && old.length === end - start;
-    for (let i = start; same && i < end; i++) same = old[i - start] === messages[i];
-    chunks.push(same ? old : messages.slice(start, end));
-  }
-  previous.current = chunks;
-  return chunks;
+function useGroups(rows: ChatMessage[][]): Group<ChatMessage[]>[] {
+  const previous = useRef<Group<ChatMessage[]>[]>([]);
+  return (previous.current = groupRows(rows, previous.current));
 }
 
 /**
@@ -854,14 +923,14 @@ function useChunks<T>(messages: T[]): T[][] {
  */
 function WorkLine({ replies, work, startOpen }: { replies: ChatMessage[]; work: Part[]; startOpen?: boolean }) {
   const [open, setOpen] = useState(!!startOpen);
-  const failed = workFailed(work);
+  const failed = turnFailed(replies);
   const time = turnDuration(replies);
   const summary = workSummary(work);
   // Find-in-chat reads these to know what a closed line holds, and opens the line to go on into it.
   const ids = work.map((p) => p.id).join(' ');
   return (
     <div class={`step work-line step-group ${failed ? 'failed' : 'done'} ${open ? 'open' : ''}`} data-parts={ids}>
-      <span class="step-icon" role="img" aria-label={failed ? 'A step failed' : 'Done'}>
+      <span class="step-icon" role="img" aria-label={failed ? 'The reply failed' : 'Done'}>
         {failed ? <IconWarn size={13} /> : <IconCheck size={13} />}
       </span>
       <div class="step-main">
@@ -880,6 +949,14 @@ function WorkLine({ replies, work, startOpen }: { replies: ChatMessage[]; work: 
   );
 }
 
+/** The pictures the turn's tools returned: the same array until another one arrives, so the memoized reply is left alone. */
+function usePictures(replies: ChatMessage[]): ToolImage[] | undefined {
+  const kept = useRef<ToolImage[] | undefined>(undefined);
+  const next = picturesOf(replies);
+  if (next?.map((i) => i.id).join() !== kept.current?.map((i) => i.id).join()) kept.current = next;
+  return kept.current;
+}
+
 /**
  * The replies of one turn. While the turn runs every step shows as it happens. Once it is
  * over, a turn with enough work folds it into one line above the answer, and the footer
@@ -889,6 +966,7 @@ const Turn = memo(function Turn({ replies, liveId }: { replies: ChatMessage[]; l
   const live = liveId !== undefined && replies.some((m) => m.id === liveId);
   const split = useMemo(() => (live ? undefined : splitTurn(replies)), [replies, live]);
   const foot = useMemo(() => (live ? undefined : turnReply(replies, split?.fold ? split.answer : undefined)), [replies, live, split]);
+  const pictures = usePictures(replies);
   const last = replies[replies.length - 1];
   const ids = replies.length > 1 ? replies.map((m) => m.id).join(' ') : undefined;
   // One shape in every state, keyed by reply: when the turn ends and its work folds, the answer
@@ -902,7 +980,7 @@ const Turn = memo(function Turn({ replies, liveId }: { replies: ChatMessage[]; l
       ) : (
         replies.slice(0, -1).map((m) => <Message key={m.id} message={m} live={m.id === liveId} />)
       )}
-      <Message key={last.id} message={last} live={last.id === liveId} parts={split?.fold ? split.answer : undefined} foot={foot} />
+      <Message key={last.id} message={last} live={last.id === liveId} parts={split?.fold ? split.answer : undefined} foot={foot} pictures={pictures} />
     </div>
   );
 });
@@ -956,6 +1034,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
           <Fragment key={row[0].id}>
             <Turn replies={row} liveId={liveId} />
             {endOfTurn && !row.some((m) => m.id === liveId) && <TurnChangesCard replyId={row[0].id} userId={start?.id} />}
+            {endOfTurn && start && !row.some((m) => m.id === liveId) && <SecondOpinionCard turnId={start.id} />}
             {endOfTurn && !row.some((m) => m.id === liveId) && <GitTurnNotes replyIds={row.map((m) => m.id)} />}
             {endOfTurn && !row.some((m) => m.id === liveId) && <SuggestedNextCard replyIds={row.map((m) => m.id)} />}
             {endOfTurn && start && <CompareCards userId={start.id} />}
@@ -1142,22 +1221,23 @@ function useFollowEnd(sessionId: string | undefined) {
     else el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   };
 
-  return { scroller, content, jump, onScroll, pin, toEnd };
+  return { scroller, content, follow, lastTop, jump, onScroll, pin, toEnd };
 }
 
 export function MessageList({ messages, busy, canRetry, steered = [], steering = [] }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[] }) {
-  const steeredMap = useMemo(() => steeredSteps(messages, new Set(steered)), [messages, steered]);
-  const { scroller, content, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
+  const steeredMap = useSteered(messages, steered);
+  const { scroller, content, follow, lastTop, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
   // The reply being written: a command card run in the middle of a reply does not take its place.
   let liveId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !liveId; i--) if (!messages[i].id.startsWith('local_')) liveId = messages[i].id;
-  const chunks = useChunks(useRows(messages));
+  const groups = useGroups(useRows(messages));
   // The model each group starts from, filled in while the groups are drawn.
   let model: ModelRef | undefined;
   // Before the first paint of a new message, so a sent message never shows a frame out of place.
   // Text added to the reply being written is followed when its size changes (see `useFollowEnd`).
   useLayoutEffect(() => pin(), [messages.length, lastId]);
+  const older = useOlder(groups, messages[0]?.sessionId, scroller, follow, lastTop);
 
   const onClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -1204,14 +1284,16 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
   return (
     <div class="messages-wrap">
       <FindBar />
-      <div class="messages" ref={scroller} onScroll={onScroll} onClick={onClick}>
+      <div class="messages" ref={scroller} onScroll={() => (onScroll(), older.onScroll())} onClick={onClick}>
         <SteeredContext.Provider value={steeredMap}>
           <div class="messages-list" ref={content}>
-          <EnvNoticeCard />
-          {chunks.map((c, i) => {
+          {/* At the very beginning of the conversation, so not before that is drawn. */}
+          {older.whole && <EnvNoticeCard />}
+          {groups.map(({ key, rows }, i) => {
             const beforeModel = model;
-            model = lastModel(c) ?? model;
-            return <MessageChunk key={i} rows={c} liveId={busy && chunks.length - i <= 2 ? liveId : undefined} before={i > 0 ? chunks[i - 1].at(-1)?.at(-1)?.createdAt : undefined} beforeModel={beforeModel} />;
+            model = lastModel(rows) ?? model;
+            if (key < older.from) return null;
+            return <MessageChunk key={key} rows={rows} liveId={busy && groups.length - i <= 2 ? liveId : undefined} before={groups[i - 1]?.rows.at(-1)?.at(-1)?.createdAt} beforeModel={beforeModel} />;
           })}
           <ResumeCard busy={busy} />
           {canRetry && !busy && messages.length > 0 && !openStopped() && (
@@ -1224,6 +1306,8 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
               </button>
             </div>
           )}
+          <BackupCard />
+          <PromptOffer />
           {steering.length > 0 && <SteeringPending steering={steering} />}
           <CompareCards unplaced />
           <OpenWorktreeCard busy={busy} />

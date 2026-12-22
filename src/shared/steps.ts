@@ -1,3 +1,4 @@
+import { searchPattern } from './searchResults';
 import { vaultStep } from './vault';
 import type { ToolPart } from './types';
 
@@ -135,7 +136,12 @@ export function stepTarget(part: Pick<ToolPart, 'title' | 'input'>, kind: StepKi
     const text = url.replace(/^https?:\/\//, '');
     return { text, full: url, name: text, mono: true };
   }
-  return { text: title, full: title, name: title, mono: kind === 'search' };
+  if (kind === 'search') {
+    // The pattern as the agent typed it; OpenCode's glob has no title of its own.
+    const text = searchPattern(part.input) ?? title;
+    return { text, full: text, name: text, mono: true };
+  }
+  return { text: title, full: title, name: title, mono: false };
 }
 
 const WRITES = /^(write|create)/i;
@@ -144,15 +150,15 @@ const WEB_SEARCH = /search/i;
 /**
  * What a step says it did, in plain words: "Read", "Ran a command", "Wrote". A running
  * step says what it is doing, a failed one that it failed. Tools the chat has no verb for
- * (MCP tools, agents, anything else) keep their name.
+ * (MCP tools, agents, anything else) keep their name. `about`: what the step acted on follows.
  */
-export function stepPhrase(kind: StepKind, tool: string, state: StepState): string {
+export function stepPhrase(kind: StepKind, tool: string, state: StepState, about = false): string {
   const words = (done: string, running: string, failed: string) => (state === 'done' ? done : state === 'running' ? running : failed);
   switch (kind) {
     case 'read':
       return words('Read', 'Reading', 'Read failed');
     case 'search':
-      return words('Searched', 'Searching', 'Search failed');
+      return about ? words('Searched for', 'Searching for', 'Search failed') : words('Searched', 'Searching', 'Search failed');
     case 'run':
       return words('Ran a command', 'Running a command', 'Command failed');
     case 'edit':

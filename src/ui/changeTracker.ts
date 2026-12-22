@@ -48,6 +48,17 @@ interface Pending {
   at: number;
   /** The turn's key when it is known up front (a turn a reload cut off). */
   turnId?: string;
+  /** The message went to the engine before its snapshot was ready: there is no baseline to compare with. */
+  late?: boolean;
+  /** The folder's last snapshot from before the message: equal to the one after the turn, nothing changed. */
+  earlier?: string;
+}
+
+/** A turn's snapshot started a little ahead of `begin` (see `ChangeTracker.start`). */
+export interface EarlyBaseline {
+  snaps: Snapshots;
+  tree: Promise<string | undefined>;
+  earlier: string | undefined;
 }
 
 const MAX_TURNS = 200;
@@ -64,6 +75,8 @@ export class ChangeTracker {
   private snaps = new Map<string, Snapshots>();
   private pending = new Map<string, Pending>();
   private cache = new Map<string, Stored>();
+  /** How many messages left a folder before their snapshot was ready. */
+  private late = new Map<Snapshots, number>();
   private open: { engine: EngineId; sessionId: string } | undefined;
   private reviewing: { turnId?: string; path: string } | undefined;
 
@@ -83,16 +96,39 @@ export class ChangeTracker {
 
   /* ------------------------------------------------------------ turns */
 
+  /** Get the folder's snapshot up to date before a message needs it. Never the baseline of a turn itself. */
+  prepare(engine: EngineId, sessionId: string | undefined): void {
+    void this.snapshots(engine, sessionId)?.prepare();
+  }
+
+  /** The user sent a message and its session is still being made: start its snapshot now, for `begin`. */
+  start(engine: EngineId, sessionId: string | undefined): EarlyBaseline | undefined {
+    const snaps = this.snapshots(engine, sessionId);
+    return snaps && { snaps, earlier: snaps.latest?.tree, tree: snaps.snapshot().catch(() => undefined) };
+  }
+
   /**
    * A message is about to be sent: take the workspace's picture. Resolves to a note for the
    * engine when the user changed files the agent had changed since its last turn (or undid them).
+   * `early`: this message's own snapshot, when `start` began it already.
    */
-  async begin(engine: EngineId, sessionId: string, messages: readonly ChatMessage[]): Promise<Attachment | undefined> {
+  async begin(engine: EngineId, sessionId: string, messages: readonly ChatMessage[], early?: EarlyBaseline): Promise<Attachment | undefined> {
     const snaps = this.snapshots(engine, sessionId);
     if (!snaps) return undefined;
-    const before = snaps.snapshot().catch(() => undefined);
-    this.pending.set(key(engine, sessionId), { before, known: new Set(messages.map((m) => m.id)), at: Date.now() });
-    const tree = await Promise.race([before, new Promise<undefined>((r) => setTimeout(() => r(undefined), BEGIN_WAIT_MS))]);
+    const mine = early?.snaps === snaps ? early : { earlier: snaps.latest?.tree, tree: snaps.snapshot().catch(() => undefined) };
+    const pending: Pending = { before: mine.tree, known: new Set(messages.map((m) => m.id)), at: Date.now(), earlier: mine.earlier };
+    this.pending.set(key(engine, sessionId), pending);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tree = await Promise.race([mine.tree, new Promise<'late'>((r) => (timer = setTimeout(() => r('late'), this.waitMs)))]);
+    clearTimeout(timer);
+    if (tree === 'late') {
+      // From here on the agent may write files, so this snapshot, once done, may hold its edits: it is no baseline.
+      pending.late = true;
+      pending.before = Promise.resolve(undefined);
+      this.late.set(snaps, (this.late.get(snaps) ?? 0) + 1);
+      this.host.log.info(`Changes: the file snapshot was not ready after ${this.waitMs} ms, so this turn's changes are not tracked.`);
+      return undefined;
+    }
     if (!tree) return undefined;
     const stored = await this.read(engine, sessionId);
     if (!stored.lastAfter || stored.lastAfter === tree) return undefined;
@@ -107,6 +143,23 @@ export class ChangeTracker {
       mime: 'text/x-diff',
       text: `Since your last reply, the user changed files that you had changed (this diff goes from the end of your last turn to now; a file put back to how it was before you changed it shows as your change reversed). Keep these changes.\n\n${patch}`,
     };
+  }
+
+  /** How long a message waits for its snapshot (the tests shorten it). */
+  waitMs = BEGIN_WAIT_MS;
+
+  /** The diff of a finished turn, for a second opinion; files `skip` names are left out, and counted. */
+  async turnPatch(turnId: string, maxChars: number, skip: (file: string) => boolean): Promise<{ diff: string; cut: boolean; leftOut: number } | undefined> {
+    const ctx = await this.context();
+    const turn = ctx?.stored.turns.find((t) => t.turnId === turnId);
+    const snaps = this.snapshots();
+    if (!turn || !snaps) return undefined;
+    const files = turn.files.filter((f) => !skip(f.path) && !(f.oldPath && skip(f.oldPath)));
+    const leftOut = turn.files.length - files.length;
+    if (!files.length) return undefined;
+    const whole = await snaps.patch(turn.before, turn.after, files.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path])), Number.MAX_SAFE_INTEGER);
+    if (!whole) return undefined;
+    return { diff: whole.slice(0, maxChars), cut: whole.length > maxChars, leftOut };
   }
 
   /** The snapshot a running turn started from, once taken (saved so a reload can still count the turn's changes). */
@@ -128,6 +181,7 @@ export class ChangeTracker {
     await this.end(engine, sessionId, messages);
     const stored = await this.read(engine, sessionId);
     const turn = stored.turns.find((t) => t.turnId === (turnId ?? `turn_${at}`));
+    if (turn?.untracked) return undefined;
     return turn ? turn.files.length : stored.lastAfter === before ? 0 : undefined;
   }
 
@@ -138,21 +192,27 @@ export class ChangeTracker {
     if (!pending) return;
     this.pending.delete(k);
     const snaps = this.snapshots(engine, sessionId);
+    const lateBefore = snaps && this.late.get(snaps);
     const before = await pending.before;
-    if (!snaps || !before) return;
+    if (!snaps || (!before && !pending.late)) return;
     const after = await snaps.snapshot();
     if (!after) return;
     const stored = await this.read(engine, sessionId);
     stored.lastAfter = after;
-    const files = before === after ? [] : ((await snaps.changes(before, after)) ?? []);
-    if (files.length > 0) {
+    // The next message went out while this turn's last snapshot was still being made: it may hold that turn's edits.
+    const untracked = pending.late || this.late.get(snaps) !== lateBefore;
+    const same = after === (before ?? pending.earlier);
+    const files = same || untracked || !before ? [] : ((await snaps.changes(before, after)) ?? []);
+    const show = files.length > 0 || (untracked && !same);
+    if (show) {
       const list = await messages().catch(() => [] as readonly ChatMessage[]);
       const turnId = pending.turnId ?? turnStarter(list, pending.known) ?? `turn_${pending.at}`;
-      stored.turns = [...stored.turns.filter((t) => t.turnId !== turnId), { turnId, files, review: {}, at: Date.now(), before, after }].slice(-MAX_TURNS);
+      const turn: StoredTurn = { turnId, files, review: {}, at: Date.now(), before: before ?? after, after, ...(untracked ? { untracked: (await inRepository(snaps.cwd)) ? 'git' : 'folder' } : {}) };
+      stored.turns = [...stored.turns.filter((t) => t.turnId !== turnId), turn].slice(-MAX_TURNS);
       await this.recount(snaps, stored);
     }
     await this.write(engine, sessionId, stored);
-    if (files.length > 0) this.publish(engine, sessionId, stored);
+    if (show) this.publish(engine, sessionId, stored);
   }
 
   /** The session the chat shows: its changes, for the view. */
@@ -306,13 +366,15 @@ export class ChangeTracker {
   /** The whole session: each file from before the first turn that touched it to the end of the last one. */
   private async recount(snaps: Snapshots, stored: Stored): Promise<void> {
     const span: Stored['span'] = {};
-    for (const t of stored.turns) {
+    const tracked = stored.turns.filter((t) => !t.untracked);
+    for (const t of tracked) {
       for (const f of t.files) {
         const s = span[f.path];
         span[f.path] = { before: s?.before ?? t.before, after: t.after };
       }
     }
-    const last = stored.turns[stored.turns.length - 1]?.after;
+    // The last tracked turn's end: an untracked one after it stays out of what the session's Undo takes back.
+    const last = tracked[tracked.length - 1]?.after;
     const groups = new Map<string, string[]>();
     for (const [p, s] of Object.entries(span)) {
       if (last) s.after = last;
@@ -384,6 +446,14 @@ export class ChangeTracker {
     } catch (err) {
       this.host.log.warn(`Could not save the changes of a session: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+}
+
+/** Whether the folder is inside a git repository (a worktree's `.git` is a file). */
+async function inRepository(cwd: string): Promise<boolean> {
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    if (await fs.stat(path.join(dir, '.git')).then(() => true, () => false)) return true;
+    if (dir === path.dirname(dir)) return false;
   }
 }
 

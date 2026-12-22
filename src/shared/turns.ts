@@ -106,9 +106,15 @@ export function workSummary(work: readonly Part[]): string {
     .join(', ');
 }
 
-/** Whether any step of the work failed. */
-export function workFailed(work: readonly Part[]): boolean {
-  return work.some((p) => p.type === 'tool' && (p.status === 'error' || p.sub?.status === 'error'));
+/** What Direct BYOK and Copilot write under a reply that a limit ended (`engine.ts` of each). */
+const CUT_OFF = /^(The reply was cut off|Stopped after \d+ tool rounds)/;
+
+/**
+ * Whether the reply itself failed: it ended with an error, or a limit cut it off. A step that
+ * failed on the way does not count, since the agent went on; its own line says so.
+ */
+export function turnFailed(replies: readonly ChatMessage[]): boolean {
+  return replies.some((m) => m.error) || !!replies[replies.length - 1]?.parts.some((p) => p.type === 'notice' && CUT_OFF.test(p.text));
 }
 
 /** From the turn's first reply to the end of its last one: "3m 42s", or undefined when the engine gave no times. */

@@ -111,6 +111,16 @@ p {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The last chat is shown while its engine starts. */
+.starting-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: 4px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  white-space: nowrap;
+}
 .icon-btn {
   position: relative;
   display: inline-flex;
@@ -423,6 +433,36 @@ kbd {
 }
 .meta-note {
   color: var(--oh-muted);
+}
+/* Where the time to the first words went: a row per stage with its share as a bar. */
+.reply-stages {
+  display: grid;
+  gap: 4px;
+  min-width: min(220px, 70vw);
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid var(--oh-border);
+}
+.reply-stages-title,
+.reply-stage b {
+  font-weight: 600;
+}
+.reply-stage {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1px 10px;
+}
+.reply-stage b {
+  font-variant-numeric: tabular-nums;
+}
+.reply-stage i {
+  grid-column: 1 / -1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--oh-accent);
+}
+.reply-stage.engine i {
+  background: var(--oh-muted);
 }
 /* Each message is a stacking context (`contain: layout`); the one whose card or label is open goes on top of the next. */
 .msg.assistant:has(.msg-action:hover, .msg-action:focus-visible) {
@@ -738,7 +778,7 @@ kbd {
   border-radius: 50%;
   animation: agent-pulse 1.6s ease-in-out infinite;
 }
-.step.failed .step-icon {
+.step.failed > .step-icon {
   color: var(--oh-bad);
 }
 .step-main {
@@ -795,7 +835,7 @@ kbd {
 .step.running .step-meta {
   color: var(--oh-accent);
 }
-.step.failed .step-meta {
+.step.failed > .step-main > .step-head > .step-meta {
   color: var(--oh-bad);
 }
 .step-head .chev {
@@ -1371,19 +1411,6 @@ kbd {
   white-space: normal;
 }
 
-/* The approvals menu is placed against the control row's right edge, so it stays on screen. */
-
-.approvals-menu {
-  left: auto;
-  right: 0;
-  width: min(270px, calc(100vw - 24px));
-}
-.pill.approvals.auto {
-  color: var(--oh-warn);
-}
-
-/* Like the approvals menu: placed against the control row, so it stays on screen in a narrow side bar. */
-
 .menu-check {
   flex: none;
   width: 14px;
@@ -1905,22 +1932,11 @@ kbd {
   width: 52px;
 }
 
-/* A usual side bar: the model name keeps its room. "Ask" becomes a tooltip, and a session with a known cost shows the dollars (tokens move to the tooltip). Auto stays labelled. */
+/* A usual side bar: the ring's percentage becomes its tooltip, and the model name keeps its room. */
 @media (max-width: 440px) {
-  .pill.approvals .pill-text,
   .input-row .context-pct {
     display: none;
   }
-}
-/* Narrow side bar: icons and numbers only. */
-@media (max-width: 380px) {
-  .pill.approvals .pill-text {
-    display: none;
-  }
-  
-  
-  /* The agent name may give way too, after the model name. */
-  
 }
 
 /* Sessions panel: all engines / this engine */
@@ -2173,16 +2189,10 @@ body.vscode-high-contrast-light .app.branded {
 .menu-item[hidden] {
   display: none;
 }
-.later-anchor {
-  flex: none;
-}
-.later-btn.on {
-  color: var(--oh-accent);
-}
 .when-menu {
   min-width: 230px;
 }
-.when-menu .menu-item {
+.when-rows .menu-item {
   justify-content: space-between;
 }
 .when-custom {
@@ -3597,18 +3607,6 @@ button.agent-node.selected {
   width: max-content;
   max-width: min(300px, 100%);
 }
-.input-row .approvals-menu,
-.input-row .later-anchor .menu {
-  left: auto;
-  right: -1px;
-}
-.input-row .approvals-menu {
-  width: min(270px, 100%);
-}
-.input-row .agent-menu {
-  max-height: min(320px, 50vh);
-  overflow-y: auto;
-}
 .menu-item:focus-visible {
   outline-offset: -1px;
 }
@@ -3666,10 +3664,6 @@ button.agent-node.selected {
   flex: none;
   padding: 4px 6px;
   border-radius: 6px;
-}
-.input-row .pill.agent-btn {
-  flex: 0 1 auto;
-  min-width: 26px;
 }
 .input-row .pill.agents-pill,
 .input-row .context-meter {
@@ -3780,10 +3774,6 @@ button.agent-node.selected {
 }
 /* The narrowest side bar: names go, then the controls close ranks; every icon stays. */
 @media (max-width: 340px) {
-  .agent-btn .pill-text,
-  .input-row .context-pct {
-    display: none;
-  }
   .model-chip {
     padding-inline: 4px;
     gap: 4px;
@@ -4237,6 +4227,9 @@ button.agent-node.selected {
   font-weight: 400;
   color: var(--oh-muted);
 }
+.recent ul + h2 {
+  margin-top: 22px;
+}
 .recent ul {
   list-style: none;
   margin: 0;
@@ -4400,13 +4393,7 @@ button.agent-node.selected {
 .with-avatar .messages-list {
   padding-bottom: 46px;
 }
-/* A long agent name gives way after the model's name has. */
-.input-row > .agent-anchor {
-  flex: 0 1 auto;
-  min-width: 26px;
-}
 .input-row > .model-chip {
-  flex-shrink: 8;
   min-width: 58px;
 }
 @media (max-width: 440px) {
@@ -4418,9 +4405,6 @@ button.agent-node.selected {
   .input-row > .model-chip {
     min-width: 38px;
   }
-}
-.input-row .pill.agent-btn {
-  max-width: min(100%, 11em);
 }
 
 /* ---- one turn, one footer ----
@@ -4515,7 +4499,7 @@ button.agent-node.selected {
   margin-left: auto;
   color: var(--oh-muted);
 }
-/* A failed step inside marks the line (its icon, and "1 failed" in the summary) without painting the whole line red. */
+/* A reply that failed marks the line (its icon) without painting the whole line red. */
 .work-line.failed > .step-main > .step-head {
   color: var(--oh-muted);
 }
@@ -5163,6 +5147,12 @@ button.agent-node.selected {
 .change-card.done:not(.open) {
   border-color: transparent;
   background: none;
+}
+.change-card.untracked {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  padding: 8px 10px;
 }
 .change-head {
   display: flex;

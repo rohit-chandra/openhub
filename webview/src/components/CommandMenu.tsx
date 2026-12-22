@@ -14,6 +14,7 @@ import { IconChevron } from '../icons';
 import { useFitAbove } from '../hooks';
 import { send } from '../store';
 import { MOVES_LABELS, movesSetting, nextMovesSetting } from '../../../src/shared/avatarMoves';
+import { mostUsed } from '../../../src/shared/menuUse';
 import type { NewFeature } from '../../../src/shared/newFeatures';
 import { NewTag, seenFeature } from './NewTag';
 import type { PanelName } from './Panels';
@@ -110,36 +111,15 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const mcpOn = s.mcp.filter((m) => m.status === 'connected').length;
   const mcpBad = menuNeedsAttention(s);
   const cost = sessionCost(s);
+  // As it was when the menu opened: a row that is used does not make the list jump.
+  const [use] = useState(s.menuUse);
   const sections: { title: string; rows: (Row | 'effort' | 'fileLinks')[] }[] = [
-    {
-      // First in the menu: the switch people look for most is one click from the message box.
-      title: 'Companion',
-      rows: [
-        { id: 'avatar', label: 'Agent Smith', hint: 'Show or hide the mascot', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
-        ...(s.avatar.enabled
-          ? [
-              {
-                id: 'avatar-moves',
-                label: 'Agent Smith moves',
-                title: 'All: power-ups, dances, copies of him for sub-agents and the rest. Subtle: the short moves only. Off: his moods only. Double-click him for a dance.',
-                value: MOVES_LABELS[movesSetting(s.avatar.moves)],
-                keep: true,
-                tag: 'avatarMoves' as const,
-                run: () => {
-                  seenFeature('avatarMoves', s.newFeatures);
-                  send({ type: 'setAvatar', moves: nextMovesSetting(s.avatar.moves) });
-                },
-              },
-            ]
-          : []),
-        ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
-      ],
-    },
     {
       title: 'Context',
       rows: [
         { id: 'attach', label: 'Attach file', hint: 'From your computer', run: done(() => send({ type: 'pickFiles' })) },
         { id: 'mention', label: 'Mention file', hint: 'From this project', run: done(onMention) },
+        { id: 'prompt-size', label: 'What is slowing my replies', hint: 'Sent before your first message', more: true, run: done(() => send({ type: 'replyTools', action: { kind: 'promptOpen' } })) },
       ],
     },
     {
@@ -158,6 +138,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
         { id: 'engine', label: 'Engine', value: ENGINE_LABELS[s.engine], more: true, keep: true, run: () => (setQuery(''), setView('engine')) },
         { id: 'model', label: 'Switch model', value: model?.name ?? s.model?.modelId ?? 'Choose model', more: true, run: done(onModels) },
         ...(model?.efforts?.length ? (['effort'] as const) : []),
+        { id: 'backup', label: 'Backup model', hint: 'Offered when a plan runs out', value: s.replyTools.backup.target?.name ?? 'None', more: true, run: done(() => send({ type: 'replyTools', action: { kind: 'backupPick' } })) },
         ...(s.agents.length ? [{ id: 'agent', label: 'Agent', value: s.agent ?? 'agent', more: true, keep: true, run: () => (setQuery(''), setView('agent')) }] : []),
       ],
     },
@@ -227,7 +208,38 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
         { id: 'feedback', label: 'Feedback', hint: 'Report a bug or share an idea', more: true, run: done(() => send({ type: 'openFeedback' })) },
       ],
     },
+    {
+      // Changed once and then left alone: last.
+      title: 'Companion',
+      rows: [
+        { id: 'avatar', label: 'Agent Smith', hint: 'Show or hide the mascot', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
+        ...(s.avatar.enabled
+          ? [
+              {
+                id: 'avatar-moves',
+                label: 'Agent Smith moves',
+                title: 'All: power-ups, dances, copies of him for sub-agents and the rest. Subtle: the short moves only. Off: his moods only. Double-click him for a dance.',
+                value: MOVES_LABELS[movesSetting(s.avatar.moves)],
+                keep: true,
+                tag: 'avatarMoves' as const,
+                run: () => {
+                  seenFeature('avatarMoves', s.newFeatures);
+                  send({ type: 'setAvatar', moves: nextMovesSetting(s.avatar.moves) });
+                },
+              },
+            ]
+          : []),
+        ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
+      ],
+    },
   ];
+  if (!q) {
+    // The rows used most move up; they are not shown twice.
+    const all = sections.flatMap((sec) => sec.rows).filter((r): r is Row => typeof r === 'object');
+    const top = mostUsed(use, all.map((r) => r.id)).map((id) => all.find((r) => r.id === id)!);
+    for (const sec of sections) sec.rows = sec.rows.filter((r) => !top.includes(r as Row));
+    sections.unshift({ title: 'You use these most', rows: top });
+  }
   const matches = (title: string, r: Row | 'effort' | 'fileLinks') => !q || (r === 'effort' ? 'effort' : r === 'fileLinks' ? 'open file links editor tab side' : `${r.label} ${r.hint ?? ''} ${r.value ?? ''}`).toLowerCase().includes(q) || title.toLowerCase().includes(q);
   const shown = view === 'root' ? sections.map((sec) => ({ ...sec, rows: sec.rows.filter((r) => matches(sec.title, r)) })).filter((sec) => sec.rows.length) : [];
   // Typing also looks through the slash commands; "Slash commands" lists them all.
@@ -289,7 +301,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   };
 
   const row = (r: Row): ComponentChildren => (
-    <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class={`cmd-row ${r.disabled ? 'wf-greyed' : ''}`} aria-disabled={r.disabled} key={r.id} data-row={r.id} title={r.title} onClick={r.run}>
+    <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class={`cmd-row ${r.disabled ? 'wf-greyed' : ''}`} aria-disabled={r.disabled} key={r.id} data-row={r.id} title={r.title} onClick={() => (r.disabled || send({ type: 'menuUsed', id: r.id }), r.run())}>
       <span class="cmd-label">
         {r.label}
         {r.tag && <NewTag id={r.tag} />}

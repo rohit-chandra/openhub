@@ -232,6 +232,13 @@ export interface SubAgentRun {
 /** How many of a sub-agent's tool calls are kept on its part. */
 export const MAX_SUBAGENT_TOOLS = 30;
 
+/** A picture a tool or an engine returned. The bytes stay with the host, which hands them out by `id` (see `src/core/toolImages.ts`). */
+export interface ToolImage {
+  id: string;
+  mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+  bytes: number;
+}
+
 export interface ToolPart {
   id: string;
   type: 'tool';
@@ -245,10 +252,18 @@ export interface ToolPart {
   /** When the call started and ended (epoch ms), when the engine can tell. */
   startedAt?: number;
   endedAt?: number;
+  /**
+   * Set while the call runs, by an engine that reports a command's output as it comes: its
+   * process is still running, and `outputAt` is when it last printed something. Engines that
+   * only hand over the finished output leave it out, and then nothing is claimed.
+   */
+  live?: { outputAt?: number };
   /** Set on a call made by a sub-agent: the `callId` of the call that started that agent. */
   parentCallId?: string;
   /** Set on a call that started a sub-agent. */
   sub?: SubAgentRun;
+  /** Pictures the call returned. */
+  images?: ToolImage[];
 }
 
 export type Part =
@@ -274,6 +289,8 @@ export interface ChatMessage {
    * `usage` can be many times this. Absent when the engine cannot tell.
    */
   contextTokens?: number;
+  /** Tokens the first model call of the reply read (and wrote), for engines that report each call: how large the request already was. */
+  firstCallTokens?: number;
   /** Model calls this reply took, when the engine reports them. */
   calls?: number;
   error?: string;
@@ -486,7 +503,8 @@ export type EngineEvent =
   | { type: 'permission.resolved'; sessionId: string; requestId: string }
   | { type: 'question.asked'; request: QuestionRequest }
   | { type: 'question.resolved'; sessionId: string; requestId: string }
-  | { type: 'usage'; sessionId: string; messageId: string; model: ModelRef; usage: TokenUsage }
+  /** `createdAt`: when the reply was started. A reply older than its session was copied into it by a fork. */
+  | { type: 'usage'; sessionId: string; messageId: string; model: ModelRef; usage: TokenUsage; createdAt?: number }
   | { type: 'mcp.changed' }
   | { type: 'catalog.changed' }
   | { type: 'error'; sessionId?: string; message: string }
@@ -525,6 +543,18 @@ export interface SessionUsage {
   usage: TokenUsage;
   messages: number;
   byModel: UsageRow[];
+  /** The part of `usage` and `messages` that OpenHub asked for itself; absent when it asked for nothing. */
+  own?: OwnRequests;
+}
+
+/** Requests OpenHub makes besides the conversation, counted in the same session: how many of each, and what they used. */
+export interface OwnRequests {
+  usage: TokenUsage;
+  names: number;
+  suggestions: number;
+  asides: number;
+  comparisons: number;
+  opinions: number;
 }
 
 export interface UsageSummary {

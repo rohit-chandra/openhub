@@ -863,6 +863,9 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
     expect((cut.parts[0] as { text: string }).text.length).toBeLessThan(200);
 
     const ms = await say(engine, rec, session.id, 'stop three');
+    // What the stopped reply was billed is on it, once the CLI has said so.
+    const billed = (await engine.getMessages(session.id)).filter((m) => m.role === 'assistant')[1];
+    expect(billed.usage).toMatchObject({ input: 100, cacheRead: 20 });
     expect(engine.keptProcesses().get(session.id)).toBe(pid);
     expect(ms).toBeLessThan(SLOW_MS);
     const after = replies(rec, session.id)[2];
@@ -1381,6 +1384,8 @@ describe.skipIf(!codexBin)('Codex engine (real `codex` CLI + mock Responses API)
     expect(sent[0].body.model).toBe('mock-large');
     expect(JSON.stringify(sent[0].body.tools ?? [])).not.toContain('mockmcp');
     expect(JSON.stringify(sent[0].body.input)).toContain('User: research hydrogen cars');
+    // Without Codex's own instructions and tools: they made this small request as large as a real one (about 40 KB).
+    expect(JSON.stringify(sent[0].body).length).toBeLessThan(8_000);
 
     // Nothing is left behind: no session file of Codex's, nothing in the history or the conversation.
     expect(filesUnder(sessions)).toEqual(saved);

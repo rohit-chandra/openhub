@@ -61,7 +61,7 @@
   },
   "approvals": {
     "screenshot": "22-approvals-menu-dark",
-    "from": 0.72,
+    "from": 0.6,
     "to": 1
   },
   "asked-question": {
@@ -91,13 +91,18 @@
   },
   "avatar-moves-menu": {
     "screenshot": "18d-moves-menu-row",
-    "from": 0.28,
-    "to": 0.54
+    "from": 0.6,
+    "to": 1
   },
   "awake-chip": {
     "screenshot": "84-awake-chip",
     "from": 0,
     "to": 0.3
+  },
+  "backup-model": {
+    "screenshot": "rt-06-backup-dark-460",
+    "from": 0.1,
+    "to": 0.57
   },
   "bookmarks": {
     "screenshot": "49-bookmarks-panel",
@@ -128,6 +133,16 @@
     "screenshot": "c-05-undo-confirm-dark",
     "from": 0.603,
     "to": 0.79
+  },
+  "changes-untracked": {
+    "screenshot": "r-02-untracked-dark-480",
+    "from": 0.12,
+    "to": 0.64
+  },
+  "charts": {
+    "screenshot": "97-charts-dark-440",
+    "from": 0.03,
+    "to": 0.66
   },
   "claude-models": {
     "screenshot": "18-claude-models",
@@ -202,6 +217,11 @@
   "dictation-addon": {
     "screenshot": "d-02-offer-card-400",
     "from": 0.42,
+    "to": 1
+  },
+  "dictation-getting-ready": {
+    "screenshot": "d-12-getting-ready-dark-400",
+    "from": 0.7,
     "to": 1
   },
   "dictation-model": {
@@ -294,10 +314,25 @@
     "from": 0.3,
     "to": 1
   },
+  "last-chat": {
+    "screenshot": "s-start-last-chat-480",
+    "from": 0,
+    "to": 1
+  },
   "light-theme": {
     "screenshot": "15-conversation-light-narrow",
     "from": 0,
     "to": 1
+  },
+  "live-visual": {
+    "screenshot": "95-live-visual-dark",
+    "from": 0.09,
+    "to": 0.62
+  },
+  "live-visual-3d": {
+    "screenshot": "96-live-visual-3d-light-300",
+    "from": 0.09,
+    "to": 0.585
   },
   "long-output": {
     "screenshot": "73-turn-long-output",
@@ -364,6 +399,11 @@
     "from": 0.18,
     "to": 1
   },
+  "next-message": {
+    "screenshot": "calm-options",
+    "from": 0.55,
+    "to": 1
+  },
   "notifications": {
     "screenshot": "73-notification-settings-dark",
     "from": 0,
@@ -393,6 +433,11 @@
     "screenshot": "95-plan-document",
     "from": 0,
     "to": 0.69
+  },
+  "prompt-size": {
+    "screenshot": "rt-02-prompt-dark-460",
+    "from": 0.04,
+    "to": 0.85
   },
   "protected-blocked": {
     "screenshot": "g-blocked",
@@ -429,6 +474,11 @@
     "from": 0.55,
     "to": 1
   },
+  "quiet-command": {
+    "screenshot": "w-09-quiet-command-dark-400",
+    "from": 0.645,
+    "to": 1
+  },
   "quote": {
     "screenshot": "80b-quote-chip",
     "from": 0.42,
@@ -438,6 +488,16 @@
     "screenshot": "61-reply-details",
     "from": 0.3,
     "to": 0.75
+  },
+  "reply-picture": {
+    "screenshot": "98-picture-dark",
+    "from": 0.1,
+    "to": 0.5
+  },
+  "reply-timing": {
+    "screenshot": "r-01-timing-dark-480",
+    "from": 0.12,
+    "to": 0.8
   },
   "resume-reload": {
     "screenshot": "r-resume-claude-code",
@@ -453,6 +513,11 @@
     "screenshot": "41-rewind-menu",
     "from": 0,
     "to": 0.45
+  },
+  "run-options": {
+    "screenshot": "rt-01-run-dark-460",
+    "from": 0.43,
+    "to": 1
   },
   "saved-secret-ask": {
     "screenshot": "s-vault-ask",
@@ -474,10 +539,20 @@
     "from": 0,
     "to": 0.55
   },
+  "search-links": {
+    "screenshot": "calm-search",
+    "from": 0.17,
+    "to": 0.62
+  },
   "search-step": {
     "screenshot": "45-search-step",
     "from": 0,
     "to": 0.45
+  },
+  "second-opinion": {
+    "screenshot": "rt-05-opinion-dark-460",
+    "from": 0.1,
+    "to": 0.69
   },
   "secret-card": {
     "screenshot": "s-secret-card",
@@ -526,12 +601,12 @@
   },
   "slash-menu": {
     "screenshot": "60-slash-menu-dark",
-    "from": 0.48,
+    "from": 0.27,
     "to": 1
   },
   "status-states": {
-    "screenshot": "w-02-running-command-dark",
-    "from": 0.55,
+    "screenshot": "w-10-reading-dark-400",
+    "from": 0.61,
     "to": 1
   },
   "steered": {
@@ -542,7 +617,7 @@
   "step-open": {
     "screenshot": "35-steps-command-open-dark",
     "from": 0,
-    "to": 0.72
+    "to": 0.9
   },
   "steps": {
     "screenshot": "34-steps-timeline-dark",
@@ -569,6 +644,11 @@
     "from": 0.71,
     "to": 1
   },
+  "token-board": {
+    "screenshot": "99-tokens-claude-code",
+    "from": 0.05,
+    "to": 0.65
+  },
   "transcript": {
     "screenshot": "36-agent-transcript-dark",
     "from": 0,
@@ -592,7 +672,7 @@
   "usage-reply": {
     "screenshot": "23-usage-per-reply-dark",
     "from": 0,
-    "to": 0.45
+    "to": 0.62
   },
   "waiting-details": {
     "screenshot": "w-04-details-dark",

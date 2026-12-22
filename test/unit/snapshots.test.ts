@@ -143,6 +143,61 @@ describe.skipIf(!hasGit)('Snapshots', () => {
     expect(await snaps.patch(a, b, ['other.ts'])).toBeUndefined();
   });
 
+  it('gives no snapshot at all when git was cut off, instead of the tree from before', async () => {
+    await write('a.ts', 'one\n');
+    expect(await snaps.snapshot()).toBeTruthy();
+    await write('a.ts', 'my own edit\n');
+    // The time limit is over before git starts: its index still says "one".
+    const cut = await snaps.snapshot(1);
+    // A very fast git may still be done in time: then it has to be the workspace as it is now, never the tree from before.
+    if (cut !== undefined) expect((await snaps.show(cut, 'a.ts'))!.toString()).toBe('my own edit\n');
+    // And the next one is right again: no lock of the ended git is in the way.
+    const now = (await snaps.snapshot())!;
+    expect((await snaps.show(now, 'a.ts'))!.toString()).toBe('my own edit\n');
+  });
+
+  it('waits while another window holds the index, and removes a lock nobody holds any more', async () => {
+    await write('a.ts', 'one\n');
+    await snaps.snapshot();
+    const store = path.join(root, 'storage', 'snapshots');
+    const lock = path.join(store, (await fs.readdir(store))[0], 'index.lock');
+    await write('a.ts', 'two\n');
+    await fs.writeFile(lock, '');
+    setTimeout(() => void fs.rm(lock), 400);
+    expect((await snaps.show((await snaps.snapshot())!, 'a.ts'))!.toString()).toBe('two\n');
+    // A lock left by a window that was closed in the middle of a snapshot, an hour ago.
+    await write('a.ts', 'three\n');
+    await fs.writeFile(lock, '');
+    const old = new Date(Date.now() - 3600_000);
+    await fs.utimes(lock, old, old);
+    expect((await snaps.show((await snaps.snapshot())!, 'a.ts'))!.toString()).toBe('three\n');
+    // One held for longer than a snapshot may take: none, not an old one.
+    await write('a.ts', 'four\n');
+    await fs.writeFile(lock, '');
+    expect(await snaps.snapshot(300)).toBeUndefined();
+  });
+
+  it('never answers from an earlier snapshot: every change shows, also after preparing and with another window', async () => {
+    const other = new Snapshots({ storageDir: path.join(root, 'storage'), cwd: work, log, git: 'git' });
+    const text = async (s: Snapshots) => (await snaps.show((await s.snapshot())!, 'a.ts'))!.toString();
+    await write('a.ts', '0');
+    await snaps.prepare();
+    for (let i = 1; i <= 6; i++) {
+      // Same length, so only its date tells git; some of them seen first by the other window.
+      await write('a.ts', String(i));
+      if (i % 2) expect(await text(other)).toBe(String(i));
+      expect(await text(snaps)).toBe(String(i));
+      expect(await text(snaps)).toBe(String(i));
+      if (i === 4) await snaps.prepare();
+    }
+    // Back to an earlier content: the same tree as then.
+    const six = await snaps.snapshot();
+    await write('b.ts', 'x');
+    expect(await snaps.snapshot()).not.toBe(six);
+    await fs.rm(path.join(work, 'b.ts'));
+    expect(await snaps.snapshot()).toBe(six);
+  });
+
   it('refuses a home folder or a drive root', () => {
     expect(Snapshots.usable(os.homedir())).toBe(false);
     expect(Snapshots.usable(path.parse(process.cwd()).root)).toBe(false);

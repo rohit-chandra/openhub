@@ -1,10 +1,13 @@
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { VAULT_LIST_TOOL, VAULT_SERVER, VAULT_TOOL } from '../../shared/vault';
-import { claudeAllSessions, claudeSessions, readClaudeSession } from './cliHistory';
+import { claudeAllSessions, claudeHome, claudeSession, claudeSessions, heads, readClaudeSession, rememberHeads } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { claudeMcpConfigs, installedSkills } from '../../core/promptSources';
+import type { McpServerConfig } from '../../mcp/manager';
+import type { ProjectSwitches } from '../../shared/promptSize';
 import type { AsideAnswer, EngineAccount, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
@@ -30,7 +33,8 @@ import { ClaudeStreamTranslator } from './claudeStream';
 import { ClaudeBackground } from './claudeBackground';
 import type { BackgroundState } from '../../shared/turnStatus';
 import { StateFile, imageBase64, promptForAgent, readJsonFile, runJsonl } from './common';
-import { repairClaudeCosts } from './usageRepair';
+import { claudeTurnTokens, repairClaudeCosts } from './usageRepair';
+import type { ClaudeTotals } from './usageRepair';
 
 interface ClaudeState {
   slashCommands: string[];
@@ -126,6 +130,10 @@ export class ClaudeCodeEngine extends LocalEngine {
     return claudeSessions(this.ctx.env ?? process.env, this.ctx.cwd());
   }
 
+  protected override cliSession(cliId: string): Promise<CliSession | undefined> {
+    return claudeSession(this.ctx.env ?? process.env, this.ctx.cwd(), cliId);
+  }
+
   protected override cliAllSessions(): Promise<CliSession[]> {
     return claudeAllSessions(this.ctx.env ?? process.env);
   }
@@ -144,6 +152,7 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   constructor(ctx: EngineContext) {
     super(ctx, 'claude-code');
+    rememberHeads(ctx.storageDir);
     this.stateFile = new StateFile<ClaudeState>(path.join(ctx.storageDir, 'claude-code.json'), { slashCommands: [], disabledMcp: [], mcpStatus: {} });
     this.approver = new ClaudeApprover(ctx.storageDir);
   }
@@ -154,6 +163,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     await super.dispose();
     await this.procs.stopAll(true);
     this.approver.dispose();
+    await heads.flush();
   }
 
   private env(): NodeJS.ProcessEnv {
@@ -179,6 +189,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const patterns = this.ctx.safety?.activePatterns() ?? [];
     const noAttribution = attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off';
     const settings: Record<string, unknown> = {};
+    Object.assign(settings, await this.projectOffSettings());
     if (patterns.length) settings.permissions = { deny: claudeDenyRules(patterns) };
     if (noAttribution) Object.assign(settings, { attribution: { commit: '', pr: '' }, includeCoAuthoredBy: false });
     const args: string[] = [];
@@ -209,6 +220,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       const res = await runCapture(this.exe, ['auth', 'status', '--json'], { env: await this.runEnv(), timeoutMs: 20_000 }).catch(() => undefined);
       return { engine: 'claude-code', mode, ...(res ? parseClaudeAuthStatus(res.stdout) : { signedIn: undefined }) };
     },
+    credentialsFile: () => path.join(claudeHome(this.env()), '.credentials.json'),
     loginCommand: () => `${shellExe(this.ctx.config<string>('claudeCode.path', ''), terminalCommand('claude', this.exe, this.env()))} auth login --claudeai`,
     logoutCommand: () => `${shellExe(this.ctx.config<string>('claudeCode.path', ''), terminalCommand('claude', this.exe, this.env()))} auth logout`,
   };
@@ -304,7 +316,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       const at = old[fork.before];
       if (!at) throw new EngineError('Claude Code has no restore point for that message, so the session cannot be forked from it. Messages sent before this version of the extension have none.');
       // Nothing came before the first message: the fork is a new conversation.
-      if (!at.resumeAt) return { ...meta, claudeSessionId: undefined, forkPending: undefined, resumeAt: undefined, lastAssistantUuid: undefined, claudeCostTotal: 0 };
+      if (!at.resumeAt) return { ...meta, claudeSessionId: undefined, forkPending: undefined, resumeAt: undefined, lastAssistantUuid: undefined, claudeCostTotal: 0, claudeTokensTotal: undefined };
       return { ...meta, forkPending: true, resumeAt: at.resumeAt, lastAssistantUuid: at.resumeAt };
     }
     // Continue from the same Claude Code conversation, but under a new session id.
@@ -337,9 +349,10 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   override async listMcp(): Promise<McpServerInfo[]> {
     const [{ defs, sources }, state] = await Promise.all([this.mcpDefinitions(), this.stateFile.read()]);
+    const off = this.ctx.projectOff?.('claude-code').mcp ?? [];
     return Object.entries(defs)
       .map(([name, def]) => {
-        const enabled = !state.disabledMcp.includes(name);
+        const enabled = !state.disabledMcp.includes(name) && !off.includes(name);
         const last = state.mcpStatus[name];
         const status: McpServerInfo['status'] = !enabled ? 'disabled' : last === 'failed' ? 'failed' : last === 'needs-auth' ? 'needs_auth' : 'connected';
         return { name, enabled, status, transport: def.url ? ('http' as const) : ('stdio' as const), source: sources[name], canToggle: true, error: last === 'failed' ? 'Failed to connect in the last run' : undefined };
@@ -354,6 +367,30 @@ export class ClaudeCodeEngine extends LocalEngine {
     else disabled.add(name);
     await this.stateFile.update({ disabledMcp: [...disabled] });
     this.emit({ type: 'mcp.changed' });
+  }
+
+  projectSwitches(): ProjectSwitches {
+    return { mcp: 'next', skills: 'new' };
+  }
+
+  async mcpConfigs(): Promise<Record<string, McpServerConfig>> {
+    return claudeMcpConfigs((await this.mcpDefinitions()).defs, this.env());
+  }
+
+  /**
+   * What is turned off for this project, as settings of the process (`--settings`): servers by
+   * `deniedMcpServers`, which leaves the account's connectors and plugins as they are, and the
+   * installed skills by `skillOverrides`. (Without the Skill tool altogether the CLI sends more:
+   * it then describes other tools in full.)
+   */
+  private async projectOffSettings(): Promise<Record<string, unknown>> {
+    const off = this.ctx.projectOff?.('claude-code');
+    if (!off) return {};
+    const skills = off.skills ? await installedSkills('claude-code', this.ctx.cwd(), this.env()) : [];
+    return {
+      ...(off.mcp.length ? { deniedMcpServers: off.mcp.map((serverName) => ({ serverName })) } : {}),
+      ...(skills.length ? { skillOverrides: Object.fromEntries(skills.flatMap((s) => [[s.folder, 'off'], [s.name, 'off']])) } : {}),
+    };
   }
 
   /** Opening a session saved by an earlier version puts its replies' cost right (see `usageRepair.ts`). */
@@ -424,7 +461,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     // Plain words only: the CLI is a .cmd shim on some Windows installs, where arguments pass through cmd.exe.
     const args = ['-p', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--strict-mcp-config', '--disable-slash-commands', '--tools', '', '--system-prompt', request.system ?? TITLE_SYSTEM_PROMPT];
     if (request.model && request.model.modelId !== 'default') args.push('--model', request.model.modelId);
-    const res = await runCapture(this.exe, args, { env: await this.runEnv(), cwd: this.ctx.cwd() ?? this.ctx.storageDir, input: request.text, timeoutMs: 60_000, stop: signal });
+    const res = await runCapture(this.exe, args, { env: await this.runEnv(), cwd: this.ctx.cwd() ?? this.ctx.storageDir, input: request.text, timeoutMs: request.system ? 5 * 60_000 : 60_000, stop: signal });
     if (signal?.aborted) return undefined;
     const start = res.stdout.indexOf('{');
     let out: ClaudeResult | undefined;
@@ -563,7 +600,7 @@ export class ClaudeCodeEngine extends LocalEngine {
 
     // Claude Code reports a resumed conversation's cost from its first turn on; what it had
     // reached is kept with the session, so each reply is charged only its own part.
-    const translator = new ClaudeStreamTranslator(assistant, resume ? costSoFar(session) : 0);
+    const translator = new ClaudeStreamTranslator(assistant, resume ? costSoFar(session) : 0, resume ? tokensSoFar(session) : NO_TOKENS);
     const started = Date.now();
     let readyMs: number | undefined;
     // This process takes no requests once its message is written, so its tasks are listed but cannot be stopped one by one or asked for output.
@@ -638,7 +675,9 @@ export class ClaudeCodeEngine extends LocalEngine {
     // from its own last result; a new one that resumes counts from the conversation's first turn.
     const before = resume ? costSoFar(session) : 0;
     if (!fresh && proc.lastCost !== undefined) session.meta.claudeCostTotal = proc.lastCost;
-    const translator = new ClaudeStreamTranslator(assistant, !fresh && proc.lastCost !== undefined ? proc.lastCost : before);
+    const costBefore = !fresh && proc.lastCost !== undefined ? proc.lastCost : before;
+    const tokensBefore = !fresh && proc.lastTokens ? proc.lastTokens : resume ? tokensSoFar(session) : NO_TOKENS;
+    const translator = new ClaudeStreamTranslator(assistant, costBefore, tokensBefore);
     // A CLI that says `init` once per process rather than once per reply: what it said then still holds.
     if (!fresh && proc.lastInit) translator.handle(proc.lastInit);
     const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
@@ -655,8 +694,10 @@ export class ClaudeCodeEngine extends LocalEngine {
         // The CLI goes on writing the stopped reply to its file for a moment. That is ours, not a
         // turn made elsewhere: once it is done, the file counts as read up to there.
         this.windingDown.add(sid);
+        const reply = assistant.message;
         void proc
           .settled()
+          .then(() => this.countStopped(session, reply, proc, costBefore, tokensBefore))
           .then(() => this.markCliRead(session))
           .then(() => this.store.persist(sid))
           .catch(() => undefined)
@@ -669,6 +710,25 @@ export class ClaudeCodeEngine extends LocalEngine {
       bridge.approver.release();
       this.procs.rest(sid);
     }
+  }
+
+  /**
+   * A reply the user stopped was still billed. The CLI says for how much once it has wound the
+   * reply down, after the chat has already closed it: put the usage on the reply then.
+   */
+  private countStopped(session: StoredSession, reply: ChatMessage, proc: ClaudeProcess, costBefore: number, tokensBefore: ClaudeTotals | undefined): void {
+    const used = claudeTurnTokens(proc.lastTokens, tokensBefore);
+    if (proc.lastTokens) session.meta.claudeTokensTotal = proc.lastTokens;
+    if (proc.lastCost !== undefined) {
+      session.meta.claudeCostTotal = proc.lastCost;
+      session.meta.costPerTurn = true;
+    }
+    if (reply.usage || !used || used.input + used.output + used.cacheRead + used.cacheWrite === 0) return;
+    const ran = proc.lastInit?.model;
+    if (typeof ran === 'string' && reply.model) reply.model = { providerId: 'claude-code', modelId: ran };
+    reply.usage = { ...used, reasoning: 0, cost: Math.max(0, (proc.lastCost ?? costBefore) - costBefore) };
+    this.emit({ type: 'message.updated', message: structuredClone(reply), infoOnly: true });
+    if (reply.model) this.emit({ type: 'usage', sessionId: session.info.id, messageId: reply.id, model: reply.model, usage: reply.usage });
   }
 
   /** Start the process kept under `sid`, with its approval bridge and its MCP file. */
@@ -893,6 +953,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       session.meta.claudeCostTotal = translator.costTotal;
       session.meta.costPerTurn = true;
     }
+    if (translator.tokensTotal) session.meta.claudeTokensTotal = translator.tokensTotal;
     // The model that actually answered (`claude-opus-5-5`), not the alias that was asked for
     // (`opus`, `default`): the reply's footer and the usage panel then name the real version.
     if (translator.init.model && turn.assistant.message.model) {
@@ -1022,6 +1083,13 @@ function costSoFar(session: StoredSession): number {
   }
   const kept = session.meta.claudeCostTotal;
   return typeof kept === 'number' && kept >= 0 ? kept : 0;
+}
+
+const NO_TOKENS: ClaudeTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+/** The conversation's token totals before the turn that is starting; undefined for one from before they were kept. */
+function tokensSoFar(session: StoredSession): ClaudeTotals | undefined {
+  return session.meta.claudeTokensTotal as ClaudeTotals | undefined;
 }
 
 /** One stream-json user message with text and image blocks. */

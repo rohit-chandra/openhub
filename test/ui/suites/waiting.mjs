@@ -73,17 +73,19 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     // C: a command in the foreground is named, with how long it has run.
     await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'Bash', callId: 'c9', status: 'running', title: 'npm test', input: { command: 'npm test -- --run ledger' }, startedAt: Date.now() - 65_000 } } });
     await t.page.waitForFunction(() => document.querySelector('.status-line[data-kind="tool"] .status-code')?.textContent === 'npm test -- --run ledger');
-    assert.match(await statusLine(t), /^Running ?npm test -- --run ledger ?· 1m 0\ds$/);
+    assert.match(await statusLine(t), /^Running tests ?npm test -- --run ledger ?· 1m 0\ds$/);
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'working');
     await t.shot('w-02-running-command-dark');
     // The time ticks without being read out each second.
     assert.equal(await t.page.$eval('.status-line .status-time', (el) => el.getAttribute('aria-hidden')), 'true');
     assert.equal(await t.page.$eval('.status-line .status-text', (el) => el.getAttribute('aria-live')), 'polite');
-    // Other tools keep their verbs.
+    // This engine does not report output as it comes, so nothing is said about it.
+    assert.equal(await t.page.$('.status-line .status-note'), null);
+    // Other steps are named in plain words too.
     await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'Bash', callId: 'c9', status: 'completed', title: 'npm test', output: 'ok' } } });
     await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool2', type: 'tool', tool: 'Edit', callId: 'c10', status: 'running', title: 'src/ledger.ts' } } });
-    await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Editing with Edit');
-    assert.equal(await t.page.$('.status-line .status-code'), null);
+    await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Editing');
+    assert.equal(await t.page.$eval('.status-line .status-code', (el) => el.textContent), 'ledger.ts');
     // F: a retry says what the engine says.
     await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool2', type: 'tool', tool: 'Edit', callId: 'c10', status: 'completed', title: 'src/ledger.ts' } } });
     await t.host({ type: 'patch', patch: { activity: 'retry', activityDetail: 'Retrying (attempt 2): overloaded' } });
@@ -284,6 +286,39 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     assert.equal(await o.page.$eval('textarea', (el) => el.placeholder), 'Ask OpenHub');
     assert.deepEqual(o.consoleErrors, []);
     await o.page.close();
+  });
+
+  await test('waiting: a quiet command says when it last printed something and that it still runs', async () => {
+    for (const [theme, width] of [
+      ['dark', 400],
+      ['light', 400],
+      ['dark', 300],
+    ]) {
+      const t = await open(theme, width, 560);
+      const call = (live) => ({ id: 'q1', type: 'tool', tool: 'bash', callId: 'cq', status: 'running', input: { command: 'npm test -- --run test/unit/usageLedger.test.ts' }, startedAt: Date.now() - 95_000, live });
+      const step = (part) => t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'mq', part } });
+      await t.host({ type: 'state', state: { ...fixtures.conversation, activity: 'busy', messages: [...fixtures.conversation.messages, { id: 'mq', sessionId: 'ses_1', role: 'assistant', createdAt: Date.now(), parts: [call({ outputAt: Date.now() })] }] } });
+      await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running tests');
+      assert.equal(await t.page.$('.status-line .status-note'), null, 'it printed something just now');
+      await step(call({ outputAt: Date.now() - 8000 }));
+      await t.page.waitForFunction(() => /^Last output \d+s ago$/.test(document.querySelector('.status-line .status-note')?.textContent ?? ''));
+      await step(call({ outputAt: Date.now() - 62_000 }));
+      await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Still running tests');
+      assert.match(await t.text('.status-line .status-note'), /^No output for 1m 0\ds\. The process is alive\.$/);
+      assert.match(await t.text('.status-line .status-time'), /1m 3\ds/);
+      assert.ok(await t.page.$eval('.status-line .status-text', (el) => el.scrollWidth <= el.clientWidth + 1), 'the words are not cut');
+      const over = await t.page.$eval('.status-line', (el) => el.scrollWidth - el.clientWidth);
+      assert.ok(over <= 0, `fits ${width} px (${over} px over)`);
+      assert.equal(await t.page.$('.status-line progress, .status-line [role="progressbar"]'), null);
+      await t.shot(`w-09-quiet-command-${theme}-${width}`);
+      // Reading and editing are counted, never estimated.
+      const read = (n, status = 'completed') => ({ id: `r${n}`, type: 'tool', tool: 'read', callId: `cr${n}`, status, input: { filePath: `/work/app/src/file${n}.ts` } });
+      await t.host({ type: 'events', events: [{ ...call(), status: 'completed', output: 'ok' }, read(1), read(2), read(3, 'running')].map((part) => ({ type: 'part.updated', sessionId: 'ses_1', messageId: 'mq', part })) });
+      await t.page.waitForFunction(() => document.querySelector('.status-line .status-detail')?.textContent === '· 3 files so far');
+      await t.shot(`w-10-reading-${theme}-${width}`);
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    }
   });
 
   await test('waiting: History shows a grey hourglass under Working, after the busy sessions, and never counts it as needing you', async () => {

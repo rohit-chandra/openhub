@@ -8,6 +8,7 @@ import type { EngineContext } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { signInVars } from '../../core/cleanEnv';
 import { configVars } from '../../core/configVars';
+import { VersionCache } from '../../core/versionCache';
 import { findExecutable, killTree, runCapture, spawnCli } from '../../core/process';
 import { opencodeV1Permission, opencodeV2Rules } from '../../shared/protectedFiles';
 import type { OpencodeConnection } from './client';
@@ -46,8 +47,37 @@ export interface StartOptions {
   onSlow?: () => void;
 }
 
+/** The version the server was prepared for: remembered from an earlier start (a guess, see `VersionCache`), or asked just now. */
+interface Prepared {
+  exe?: string;
+  guess?: string;
+}
+
 /** Start `opencode serve` for the workspace, or attach to a configured server. */
 export async function startOpencodeServer(ctx: EngineContext, directory: string, options: StartOptions = {}): Promise<RunningServer> {
+  const versions = new VersionCache(ctx.storageDir);
+  const prepared: Prepared = {};
+  let server: RunningServer | undefined;
+  try {
+    server = await launch(ctx, directory, options, versions, prepared);
+    if (!prepared.guess || !server.version || majorOf(server.version) === majorOf(prepared.guess)) {
+      if (server.exe && server.version) await versions.set(server.exe, server.version);
+      return server;
+    }
+  } catch (err) {
+    // Rules in the other version's format can keep opencode from starting: only then is it worth another try.
+    if (!prepared.guess || !(err instanceof EngineError) || !/exited/.test(err.message)) throw err;
+  }
+  // The program behind the same file is another version now: ask it, and start it with the right rules.
+  ctx.log.info(`opencode is not v${prepared.guess} any more; asking for its version and starting it again.`);
+  server?.stop();
+  await versions.forget(prepared.exe!);
+  server = await launch(ctx, directory, options, versions, {});
+  if (server.exe && server.version) await versions.set(server.exe, server.version);
+  return server;
+}
+
+async function launch(ctx: EngineContext, directory: string, options: StartOptions, versions: VersionCache, prepared: Prepared): Promise<RunningServer> {
   const timeoutMs = options.timeoutMs ?? START_TIMEOUT_MS;
   const attachUrl = ctx.config<string>('opencode.serverUrl', '').trim();
   if (attachUrl) {
@@ -72,7 +102,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
   // Without secrets that opencode does not sign in with (see `src/core/cleanEnv.ts`), and with the
   // rules that keep protected files from its file tools.
   const env = ctx.safety ? ctx.safety.env('opencode', base, { signIn: { ...(await configVars('opencode', base, directory)), ...signInVars('opencode', base) } }) : base;
-  if (ctx.safety) await protectFiles(ctx, exe, directory, env);
+  if (ctx.safety) await protectFiles(ctx, exe, directory, env, versions, prepared);
   if (attributionMode(ctx.config<string>('git.aiAttribution', 'off')) === 'off') await noAttribution(ctx, env);
   // Protect the local server: it can run tools in the workspace, so do not leave it open to other local processes.
   const password = randomBytes(24).toString('base64url');
@@ -81,6 +111,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
   env.OPENCODE_CLIENT = 'vscode-opencode-hub';
   // Saved secrets: OpenHub's tool server, added to the config opencode reads from the environment
   // (OpenCode 1 and 2 both read OPENCODE_CONFIG_CONTENT), only while a secret is saved.
+  await turnOff(ctx, exe, env);
   const vault = ctx.vaultServer?.('opencode');
   const config = vault ? withVaultServer(env.OPENCODE_CONFIG_CONTENT, vault) : undefined;
   if (config) env.OPENCODE_CONFIG_CONTENT = config;
@@ -162,17 +193,19 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
  * Make opencode ask before its file tools open a protected file; OpenHub answers those requests
  * (refused, unless the user allowed one read). OpenCode 1 merges `OPENCODE_PERMISSION` over the
  * user's own rules; OpenCode 2 reads more rules from `OPENCODE_CONFIG_CONTENT` (added to any the
- * user put there). The two refuse each other's format, so the version is asked first.
+ * user put there). The two refuse each other's format, so the version has to be known first.
  */
-async function protectFiles(ctx: EngineContext, exe: string, directory: string, env: NodeJS.ProcessEnv): Promise<void> {
+async function protectFiles(ctx: EngineContext, exe: string, directory: string, env: NodeJS.ProcessEnv, versions: VersionCache, prepared: Prepared): Promise<void> {
   const safety = ctx.safety!;
   const patterns = safety.activePatterns();
   if (!patterns.length) {
     safety.noteProtection('opencode', { level: 'none', note: 'Protected files are switched off', allowOnce: false });
     return;
   }
-  const res = await runCapture(exe, ['--version'], { env, timeoutMs: 15_000 }).catch(() => undefined);
-  const major = majorOf((res?.stdout ?? '').trim().split(/\s+/).pop() ?? '');
+  prepared.exe = exe;
+  prepared.guess = await versions.get(exe);
+  const asked = prepared.guess ? undefined : await runCapture(exe, ['--version'], { env, timeoutMs: 15_000 }).catch(() => undefined);
+  const major = majorOf(prepared.guess ?? (asked?.stdout ?? '').trim().split(/\s+/).pop() ?? '');
   const paths = safety.paths(directory);
   try {
     if (major >= 2) {
@@ -211,6 +244,28 @@ async function noAttribution(ctx: EngineContext, env: NodeJS.ProcessEnv): Promis
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, instructions: [...list, file] });
   } catch (err) {
     ctx.log.warn(`AI co-author: could not add the instruction to opencode's config (${err instanceof Error ? err.message : String(err)}). The git hook still removes the lines.`);
+  }
+}
+
+/**
+ * What is turned off for this project ("What is slowing my replies"), for OpenCode 1: servers as
+ * `enabled: false` in the configuration it reads from the environment, over the user's own, and
+ * the list of skills by its `skill` permission. OpenCode 2 is told once it runs (`v2ProjectOff`).
+ */
+async function turnOff(ctx: EngineContext, exe: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const off = ctx.projectOff?.('opencode');
+  if (!off || (!off.mcp.length && !off.skills)) return;
+  const res = await runCapture(exe, ['--version'], { env, timeoutMs: 15_000 }).catch(() => undefined);
+  if (majorOf((res?.stdout ?? '').trim().split(/\s+/).pop() ?? '') >= 2) return;
+  try {
+    if (off.mcp.length) {
+      const own = env.OPENCODE_CONFIG_CONTENT ? (JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>) : {};
+      const mcp = (own.mcp && typeof own.mcp === 'object' ? own.mcp : {}) as Record<string, object>;
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, mcp: { ...mcp, ...Object.fromEntries(off.mcp.map((name) => [name, { ...mcp[name], enabled: false }])) } });
+    }
+    if (off.skills) env.OPENCODE_PERMISSION = JSON.stringify({ ...(env.OPENCODE_PERMISSION ? (JSON.parse(env.OPENCODE_PERMISSION) as object) : {}), skill: { '*': 'deny' } });
+  } catch (err) {
+    ctx.log.warn(`opencode: could not turn off what this project does not need (${err instanceof Error ? err.message : String(err)}).`);
   }
 }
 

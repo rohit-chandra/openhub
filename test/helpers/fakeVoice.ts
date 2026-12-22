@@ -22,6 +22,8 @@ export class FakeVoice implements VoiceBridge {
   /** Answers a test wants for one command instead of the usual ones. */
   answers: Partial<Record<VoiceCommand, VoiceResult<object>>> = {};
   speech: string | undefined = undefined;
+  /** Holds `warm` until it settles (a model being loaded). */
+  warming: Promise<void> | undefined;
   /** Runs inside `stop` before it answers (the real add-on sends the last final and stopped first). */
   onStop: (() => void) | undefined;
   display = 'en';
@@ -33,6 +35,7 @@ export class FakeVoice implements VoiceBridge {
     this.calls.push({ command, arg });
     if (!this.installed) return { ok: false, error: { code: 'no_addon', message: `command 'openhubVoice.${command}' not found` } };
     if (command === 'stop') this.onStop?.();
+    if (command === 'warm') await this.warming;
     const answer = this.answers[command];
     if (answer) return answer as VoiceResult<T>;
     if (command === 'status') return { ok: true, ...(JSON.parse(JSON.stringify(this.status)) as VoiceStatus) } as unknown as VoiceResult<T>;

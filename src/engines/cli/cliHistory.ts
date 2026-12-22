@@ -2,9 +2,13 @@ import { promises as fs } from 'node:fs';
 import type { Dirent } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { slicer } from '../../core/atomicFile';
 import { newId } from '../../core/ids';
+import { toolImages } from '../../core/toolImages';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
-import type { ChatMessage, Part, ToolPart } from '../../shared/types';
+import type { ChatMessage, Part, ToolImage, ToolPart } from '../../shared/types';
+import { HeadCache, pooled } from './headCache';
+import type { Head } from './headCache';
 
 /**
  * The conversations Claude Code and Codex keep themselves, on this computer, for one project.
@@ -25,25 +29,35 @@ const HEAD_BYTES = 256 * 1024;
 const MAX_CODEX_FILES = 3000;
 const TITLE_CHARS = 60;
 
-interface Head {
-  mtimeMs: number;
-  size: number;
-  cwd?: string;
-  title?: string;
-  createdAt?: number;
-  /** False for a file that is not a conversation of the user's (a sub-agent's, an empty one). */
-  usable: boolean;
-}
-const heads = new Map<string, Head>();
+/** Most of these files say everything in their first few kilobytes: read that first, and on only while something is missing. */
+const FIRST_BYTES = 32 * 1024;
+/** Files read at once. */
+const READ_WIDTH = 16;
 
-async function readHead(file: string): Promise<string> {
+/** What is known of the files already, kept between windows once an engine has said where (`rememberHeads`). */
+export const heads = new HeadCache();
+export const rememberHeads = (storageDir: string): void => heads.use(storageDir);
+
+/**
+ * The whole lines of a file's start (`HEAD_BYTES` of it), in pieces, for as long as `take` wants more.
+ * A line that a piece cut off is given whole with the next one, and not at all at the very end.
+ */
+async function headLines(file: string, take: (line: string) => boolean): Promise<void> {
   const fh = await fs.open(file, 'r');
   try {
-    const buf = Buffer.alloc(HEAD_BYTES);
-    const { bytesRead } = await fh.read(buf, 0, HEAD_BYTES, 0);
-    const text = buf.subarray(0, bytesRead).toString('utf8');
-    // Drop a last line that was cut off.
-    return bytesRead < HEAD_BYTES ? text : text.slice(0, text.lastIndexOf('\n') + 1);
+    let rest = Buffer.alloc(0);
+    let at = 0;
+    for (let want = FIRST_BYTES; at < HEAD_BYTES; want = HEAD_BYTES - at) {
+      const buf = Buffer.alloc(want);
+      const { bytesRead } = await fh.read(buf, 0, want, at);
+      at += bytesRead;
+      const ended = bytesRead < want;
+      const text = Buffer.concat([rest, buf.subarray(0, bytesRead)]);
+      const end = ended ? text.length : text.lastIndexOf(10) + 1;
+      for (const line of text.subarray(0, end).toString('utf8').split('\n')) if (!take(line)) return;
+      if (ended) return;
+      rest = text.subarray(end);
+    }
   } finally {
     await fh.close();
   }
@@ -120,15 +134,15 @@ function claudeUserText(message: Record<string, unknown>): string | undefined {
 }
 
 async function claudeHead(file: string, stat: { mtimeMs: number; size: number }): Promise<Head> {
-  const known = heads.get(file);
-  // The start of an append-only file does not change; only an earlier miss is worth another look.
-  if (known && (known.usable || (known.mtimeMs === stat.mtimeMs && known.size === stat.size))) return { ...known, mtimeMs: stat.mtimeMs, size: stat.size };
+  const known = heads.get(file, stat);
+  if (known) return known;
   const head: Head = { mtimeMs: stat.mtimeMs, size: stat.size, usable: false };
-  for (const line of (await readHead(file)).split('\n')) {
-    if (!line.includes('"message"') && !line.includes('"cwd"') && !line.includes('Title"')) continue;
-    if (line.startsWith('{"type":"api-request')) continue;
+  await headLines(file, (line) => {
+    // Once the project and the first message are known, only a title given later is still looked for.
+    if (!line.includes('Title"') && ((head.usable && head.cwd) || (!line.includes('"message"') && !line.includes('"cwd"')))) return true;
+    if (line.startsWith('{"type":"api-request')) return true;
     const e = parse(line);
-    if (!e) continue;
+    if (!e) return true;
     if (typeof e.customTitle === 'string' && e.customTitle) head.title = titleOf(e.customTitle);
     if (typeof e.aiTitle === 'string' && e.aiTitle && !head.title) head.title = titleOf(e.aiTitle);
     if (typeof e.cwd === 'string' && !head.cwd) head.cwd = e.cwd;
@@ -141,7 +155,8 @@ async function claudeHead(file: string, stat: { mtimeMs: number; size: number })
         head.createdAt = Date.parse(String(e.timestamp)) || undefined;
       }
     }
-  }
+    return true;
+  });
   heads.set(file, head);
   return head;
 }
@@ -151,14 +166,42 @@ export async function claudeSessions(env: NodeJS.ProcessEnv, cwd: string | undef
   if (!cwd) return [];
   const folders = await spellings(cwd);
   const wanted = folders.map(claudeProjectDir);
-  // The folder name is lossy ("my project" and "my-project" share one): the transcript says which project it is.
-  return claudeScan(env, (d) => wanted.some((w) => (platform === 'win32' ? d.toLowerCase() === w.toLowerCase() : d === w)), (head) => !head.cwd || folders.some((f) => samePath(head.cwd!, f, platform)));
+  return claudeScan(env, (d) => wanted.some((w) => (platform === 'win32' ? d.toLowerCase() === w.toLowerCase() : d === w)), projectHead(folders, platform));
 }
 
 /** Conversations Claude Code has saved for every project, each with its folder. */
 export function claudeAllSessions(env: NodeJS.ProcessEnv): Promise<CliSession[]> {
   return claudeScan(env, () => true, (head) => !!head.cwd);
 }
+
+/** One transcript as the history lists it; undefined for one that is not the user's conversation, is not wanted or cannot be read. */
+async function claudeEntry(file: string, wantHead: (head: Head) => boolean): Promise<CliSession | undefined> {
+  try {
+    const stat = await fs.stat(file);
+    if (!stat.isFile() || stat.size === 0) return undefined;
+    const head = await claudeHead(file, stat);
+    if (!head.usable || !wantHead(head)) return undefined;
+    return { cliId: path.basename(file, '.jsonl'), file, title: head.title ?? 'Claude Code session', createdAt: head.createdAt ?? stat.birthtimeMs ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size, directory: head.cwd };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The one conversation with this id, when Claude Code has saved it for this project: the same
+ * answer as looking it up in `claudeSessions`, from its own file only.
+ */
+export async function claudeSession(env: NodeJS.ProcessEnv, cwd: string | undefined, cliId: string, platform: NodeJS.Platform = process.platform): Promise<CliSession | undefined> {
+  // The id names a file: nothing that could lead out of the folder.
+  if (!cwd || !/^[\w-]+$/.test(cliId)) return undefined;
+  const folders = await spellings(cwd);
+  const wantHead = projectHead(folders, platform);
+  const found = await Promise.all([...new Set(folders.map(claudeProjectDir))].map((dir) => claudeEntry(path.join(claudeHome(env), 'projects', dir, `${cliId}.jsonl`), wantHead)));
+  return found.filter((f) => f !== undefined).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+}
+
+/** The folder name is lossy ("my project" and "my-project" share one): the transcript says which project it is. */
+const projectHead = (folders: string[], platform: NodeJS.Platform) => (head: Head) => !head.cwd || folders.some((f) => samePath(head.cwd!, f, platform));
 
 async function claudeScan(env: NodeJS.ProcessEnv, wantDir: (name: string) => boolean, wantHead: (head: Head) => boolean): Promise<CliSession[]> {
   const projects = path.join(claudeHome(env), 'projects');
@@ -168,7 +211,8 @@ async function claudeScan(env: NodeJS.ProcessEnv, wantDir: (name: string) => boo
   } catch {
     return [];
   }
-  const out: CliSession[] = [];
+  await heads.load();
+  const files: string[] = [];
   for (const dir of dirs) {
     let names: string[];
     try {
@@ -176,34 +220,47 @@ async function claudeScan(env: NodeJS.ProcessEnv, wantDir: (name: string) => boo
     } catch {
       continue;
     }
-    for (const name of names) {
-      if (!name.endsWith('.jsonl')) continue;
-      const file = path.join(projects, dir, name);
-      try {
-        const stat = await fs.stat(file);
-        if (!stat.isFile() || stat.size === 0) continue;
-        const head = await claudeHead(file, stat);
-        if (!head.usable || !wantHead(head)) continue;
-        out.push({ cliId: name.slice(0, -'.jsonl'.length), file, title: head.title ?? 'Claude Code session', createdAt: head.createdAt ?? stat.birthtimeMs ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size, directory: head.cwd });
-      } catch {
-        /* a file that went away or cannot be read is not listed */
-      }
-    }
+    files.push(...names.filter((n) => n.endsWith('.jsonl')).map((n) => path.join(projects, dir, n)));
   }
-  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+  const scanned = new Set(dirs.map((d) => path.join(projects, d)));
+  heads.keepOnly((f) => scanned.has(path.dirname(f)), new Set(files));
+  const found = await pooled(files, READ_WIDTH, (file) => claudeEntry(file, wantHead));
+  return found.filter((c): c is CliSession => !!c).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-async function readFrom(file: string, from: number): Promise<{ text: string; size: number }> {
+/** How much of a transcript is read at once. */
+const PIECE_BYTES = 1024 * 1024;
+
+/**
+ * Every whole line of a file from byte `from` on, a piece at a time, giving way to the editor in
+ * between: a long conversation must not freeze it. Returns the byte after the last whole line
+ * (a line still being written is read next time).
+ */
+async function eachLine(file: string, from: number, take: (line: string) => void): Promise<number> {
   const fh = await fs.open(file, 'r');
+  const pause = slicer();
   try {
-    const { size } = await fh.stat();
-    if (from >= size) return { text: '', size };
-    const buf = Buffer.alloc(size - from);
-    await fh.read(buf, 0, buf.length, from);
-    const text = buf.toString('utf8');
-    // Only whole lines: a line still being written is read next time.
-    const end = text.lastIndexOf('\n') + 1;
-    return { text: text.slice(0, end), size: from + Buffer.byteLength(text.slice(0, end), 'utf8') };
+    let at = from;
+    /** The start of a line whose end has not been read yet, in the pieces it came in. */
+    let open: Buffer[] = [];
+    let done = from;
+    for (;;) {
+      const buf = Buffer.allocUnsafe(PIECE_BYTES);
+      const { bytesRead } = await fh.read(buf, 0, PIECE_BYTES, at);
+      if (bytesRead === 0) return done;
+      at += bytesRead;
+      let start = 0;
+      for (let nl = buf.indexOf(10, 0); nl !== -1 && nl < bytesRead; nl = buf.indexOf(10, start)) {
+        const piece = buf.subarray(start, nl);
+        const line = open.length ? Buffer.concat([...open, piece]) : piece;
+        open = [];
+        start = nl + 1;
+        done = at - bytesRead + start;
+        take(line.toString('utf8'));
+        await pause();
+      }
+      if (start < bytesRead) open.push(buf.subarray(start, bytesRead));
+    }
   } finally {
     await fh.close();
   }
@@ -255,7 +312,7 @@ class Conversation {
     this.open(at, model, provider).parts.push(part);
   }
 
-  result(callId: string, output: string, isError: boolean, at: number): void {
+  result(callId: string, output: string, isError: boolean, at: number, images?: ToolImage[]): void {
     const part = this.tools.get(callId);
     if (!part) return;
     part.endedAt = at;
@@ -264,6 +321,7 @@ class Conversation {
       part.error = output;
     } else {
       part.output = output;
+      if (images) part.images = images;
     }
     if (this.reply) this.reply.completedAt = at;
   }
@@ -272,20 +330,19 @@ class Conversation {
 
 /** A Claude Code transcript (from byte `from` on) as chat messages. */
 export async function readClaudeSession(file: string, sessionId: string, from = 0): Promise<CliTranscript> {
-  const { text, size } = await readFrom(file, from);
   const conv = new Conversation(sessionId);
-  for (const line of text.split('\n')) {
+  const size = await eachLine(file, from, (line) => {
     // The lines of a conversation carry a message; the large bookkeeping lines (API requests, snapshots) do not.
-    if (!line.includes('"message":{') || line.startsWith('{"type":"api-request')) continue;
+    if (!line.includes('"message":{') || line.startsWith('{"type":"api-request')) return;
     const e = parse(line);
     const message = e?.message as Record<string, unknown> | undefined;
-    if (!e || !message || e.isSidechain === true || e.isMeta === true || typeof e.uuid !== 'string') continue;
+    if (!e || !message || e.isSidechain === true || e.isMeta === true || typeof e.uuid !== 'string') return;
     const at = Date.parse(String(e.timestamp)) || Date.now();
     if (message.role === 'user') {
       const content = message.content;
       if (Array.isArray(content)) {
         for (const b of content as Record<string, unknown>[]) {
-          if (b?.type === 'tool_result' && typeof b.tool_use_id === 'string') conv.result(b.tool_use_id, resultText(b.content), b.is_error === true, at);
+          if (b?.type === 'tool_result' && typeof b.tool_use_id === 'string') conv.result(b.tool_use_id, resultText(b.content), b.is_error === true, at, toolImages.fromContent(b.content));
         }
       }
       const typed = claudeUserText(message);
@@ -298,7 +355,7 @@ export async function readClaudeSession(file: string, sessionId: string, from = 
         else if (b?.type === 'tool_use' && typeof b.id === 'string') conv.tool(b.id, String(b.name ?? 'tool'), b.input, at, model, 'anthropic');
       }
     }
-  }
+  });
   return { messages: conv.messages, size };
 }
 
@@ -335,15 +392,15 @@ async function rollouts(dir: string, depth = 0): Promise<string[]> {
   return out;
 }
 
-async function codexHead(file: string, stat: { mtimeMs: number; size: number }): Promise<Head & { id?: string }> {
-  const known = heads.get(file) as (Head & { id?: string }) | undefined;
-  if (known && (known.usable || (known.mtimeMs === stat.mtimeMs && known.size === stat.size))) return { ...known, mtimeMs: stat.mtimeMs, size: stat.size };
-  const head: Head & { id?: string } = { mtimeMs: stat.mtimeMs, size: stat.size, usable: false };
+async function codexHead(file: string, stat: { mtimeMs: number; size: number }): Promise<Head> {
+  const known = heads.get(file, stat);
+  if (known) return known;
+  const head: Head = { mtimeMs: stat.mtimeMs, size: stat.size, usable: false };
   let agent = false;
-  for (const line of (await readHead(file)).split('\n')) {
+  await headLines(file, (line) => {
     const e = parse(line);
     const payload = e?.payload as Record<string, unknown> | undefined;
-    if (!e || !payload) continue;
+    if (!e || !payload) return true;
     if (e.type === 'session_meta') {
       if (typeof payload.cwd === 'string') head.cwd = payload.cwd;
       if (typeof payload.id === 'string') head.id = payload.id;
@@ -357,7 +414,8 @@ async function codexHead(file: string, stat: { mtimeMs: number; size: number }):
         head.title = titleOf(text);
       }
     }
-  }
+    return !(head.usable && head.id && head.cwd);
+  });
   heads.set(file, head);
   return head;
 }
@@ -376,20 +434,24 @@ export function codexAllSessions(env: NodeJS.ProcessEnv): Promise<CliSession[]> 
 
 async function codexScan(env: NodeJS.ProcessEnv, want: (cwd: string) => boolean): Promise<CliSession[]> {
   // File names start with the date and time, so sorting them is sorting by age.
-  const files = (await rollouts(path.join(codexHome(env), 'sessions'))).sort((a, b) => path.basename(b).localeCompare(path.basename(a))).slice(0, MAX_CODEX_FILES);
-  const out: CliSession[] = [];
-  for (const file of files) {
+  const root = path.join(codexHome(env), 'sessions');
+  await heads.load();
+  const every = await rollouts(root);
+  heads.keepOnly((f) => f.startsWith(root + path.sep), new Set(every));
+  const name = new Map(every.map((f) => [f, path.basename(f)]));
+  const files = every.sort((a, b) => (name.get(a)! < name.get(b)! ? 1 : name.get(a)! > name.get(b)! ? -1 : 0)).slice(0, MAX_CODEX_FILES);
+  const found = await pooled(files, READ_WIDTH, async (file): Promise<CliSession | undefined> => {
     try {
       const stat = await fs.stat(file);
-      if (stat.size === 0) continue;
+      if (stat.size === 0) return undefined;
       const head = await codexHead(file, stat);
-      if (!head.usable || !head.id || !head.cwd || !want(head.cwd)) continue;
-      out.push({ cliId: head.id, file, title: head.title ?? 'Codex session', createdAt: head.createdAt ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size, directory: head.cwd });
+      if (!head.usable || !head.id || !head.cwd || !want(head.cwd)) return undefined;
+      return { cliId: head.id, file, title: head.title ?? 'Codex session', createdAt: head.createdAt ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size, directory: head.cwd };
     } catch {
-      /* not listed */
+      return undefined; // not listed
     }
-  }
-  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+  });
+  return found.filter((c): c is CliSession => !!c).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 const jsonOr = (text: unknown): unknown => {
@@ -403,17 +465,16 @@ const jsonOr = (text: unknown): unknown => {
 
 /** A Codex rollout (from byte `from` on) as chat messages. */
 export async function readCodexSession(file: string, sessionId: string, from = 0): Promise<CliTranscript> {
-  const { text, size } = await readFrom(file, from);
   const conv = new Conversation(sessionId);
   let model: string | undefined;
-  for (const line of text.split('\n')) {
-    if (!line) continue;
+  const size = await eachLine(file, from, (line) => {
+    if (!line) return;
     const e = parse(line);
     const p = e?.payload as Record<string, unknown> | undefined;
-    if (!e || !p) continue;
+    if (!e || !p) return;
     const at = Date.parse(String(e.timestamp)) || Date.now();
     if (e.type === 'turn_context' && typeof p.model === 'string') model = p.model;
-    if (e.type !== 'response_item') continue;
+    if (e.type !== 'response_item') return;
     if (p.type === 'message' && p.role === 'user') {
       const typed = codexText(p.content, 'input_text').trim();
       if (typed && !codexWrapper(typed)) conv.user(typed, at);
@@ -430,6 +491,6 @@ export async function readCodexSession(file: string, sessionId: string, from = 0
       const body = typeof output === 'string' ? output : resultText((output as { content?: unknown } | undefined)?.content ?? output);
       conv.result(p.call_id, body, false, at);
     }
-  }
+  });
   return { messages: conv.messages, size };
 }

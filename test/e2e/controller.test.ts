@@ -1,5 +1,8 @@
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import * as os from 'node:os';
+import { toolImages } from '../../src/core/toolImages';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import { CatalogCache } from '../../src/core/catalogCache';
 import type { Engine } from '../../src/core/engine';
@@ -832,6 +835,33 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(restart(false).map((m) => [m.id, m.held])).toEqual([['later_missed', true], ['later_future', undefined]]);
   });
 
+  it('a message that asks for something visual tells the model what the chat can draw; no other message does', async () => {
+    const ask = async (text: string) => {
+      await controller.handleMessage({ type: 'newSession' });
+      const before = mock.log.length;
+      await controller.handleMessage({ type: 'send', text });
+      const v = await host.until((s) => s.activity === 'idle' && s.messages.some((m) => m.role === 'assistant' && !!m.completedAt), 60_000, 'reply');
+      return { v, bodies: JSON.stringify(mock.log.slice(before).map((l) => l.body)) };
+    };
+    expect((await ask('what does the build script do')).bodies).not.toContain('openhub-visual');
+    const drawn = await ask('draw me a pendulum');
+    expect(drawn.bodies).toContain('fenced code block whose language is `openhub-visual`');
+    expect(texts(drawn.v.messages[0].parts).join('')).toMatch(/^draw me a pendulum\n\n<!-- opencode-hub: visual -->/);
+    expect(drawn.v.liveVisuals).toBe(true);
+    // A picture the host keeps is handed out by id, and saved where the user says; anything else is not there.
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const image = toolImages.keepBase64(png)!;
+    const posted: unknown[] = [];
+    const post = host.post.bind(host);
+    host.post = (m) => (m.type === 'toolImage' && posted.push(m), post(m));
+    await controller.handleMessage({ type: 'toolImage', id: image.id });
+    await controller.handleMessage({ type: 'toolImage', id: '../../secret.png' });
+    host.post = post;
+    expect(posted).toEqual([{ type: 'toolImage', id: image.id, dataUrl: `data:image/png;base64,${png}` }, { type: 'toolImage', id: '../../secret.png', dataUrl: undefined }]);
+    await controller.handleMessage({ type: 'saveImage', id: image.id });
+    expect(host.savedImages.map((i) => [i.name, i.content.length])).toEqual([['picture.png', Buffer.from(png, 'base64').length]]);
+  });
+
   it('/preview asks for a visual answer: the instructions go to the model, the chat shows the request', async () => {
     await controller.handleMessage({ type: 'newSession' });
     await controller.handleMessage({ type: 'send', text: '/preview' });
@@ -1547,6 +1577,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await host.until((s) => s.sessionId === original && s.messages.length === count, 20_000, 'the original session');
     const title = host.view!.sessions.find((x) => x.id === original)!.title;
     writeFileSync(file, 'by hand\n');
+    const spent = ledger.summary().total;
     host.posted.length = 0;
     await controller.handleMessage({ type: 'rewindSession', messageId: host.view!.messages.find((m) => m.role === 'user' && texts(m.parts).join('').startsWith('fm two'))!.id });
     const rewound = host.view!.sessionId!;
@@ -1557,6 +1588,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.view!.sessions.find((x) => x.id === original)!.title).toBe(`${title} (before rewind)`);
     expect(host.posted.find((m) => m.type === 'insertText')).toMatchObject({ text: write('fm two', 'v2\n') });
     expect(host.view!.notice!.text).toMatch(/Session rewound/);
+    // opencode copies the kept replies with their token counts: they were counted once, in the original.
+    expect(ledger.summary().total).toEqual(spent);
   });
 
   it('bookmarks a reply, keeps the bookmark with the session, and lists it with /bookmarks', async () => {
@@ -1718,6 +1751,23 @@ describe('ChatController: NEW tags and the AI co-author settings', () => {
     ctx.cleanup();
   });
 
+  it('counts the rows of the "/" menu for every window, and stores nothing else', async () => {
+    const { host, globalState, controller, mcp, ctx } = make();
+    await controller.handleMessage({ type: 'ready' });
+    expect(host.view!.menuUse).toEqual({});
+    await controller.handleMessage({ type: 'menuUsed', id: 'usage' });
+    // Another window counted meanwhile.
+    await globalState.update('menu.use', { usage: 1, doctor: 4 });
+    await controller.handleMessage({ type: 'menuUsed', id: 'usage' });
+    await controller.handleMessage({ type: 'menuUsed', id: 'my secret text' });
+    await controller.handleMessage({ type: 'menuUsed', id: 7 as never });
+    expect(host.view!.menuUse).toEqual({ usage: 2, doctor: 4 });
+    expect(globalState.get('menu.use')).toEqual({ usage: 2, doctor: 4 });
+    controller.dispose();
+    await mcp.dispose();
+    ctx.cleanup();
+  });
+
   it('switches the setting, reads VS Code\'s own, and opens settings at workspace scope', async () => {
     const { ctx, host, controller, mcp } = make();
     host.editorSettings['git.addAICoAuthor'] = 'off';
@@ -1784,4 +1834,47 @@ describe('ChatController: NEW tags and the AI co-author settings', () => {
     await mcp.dispose();
     ctx.cleanup();
   });
+});
+
+describe('ChatController: uncommitted changes on the welcome screen', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd, stdio: 'pipe' });
+
+  it('reads them once the chat has started, follows the files, and never in an untrusted folder', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'ohub-welcome-')));
+    git(dir, 'init', '-q');
+    writeFileSync(path.join(dir, 'a.txt'), 'one\n');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-qm', 'first');
+    writeFileSync(path.join(dir, 'b.txt'), 'new\n');
+    const make = async (trusted: boolean) => {
+      const ctx = makeContext({ cwd: dir, settings: { defaultEngine: 'direct', providers: [{ id: 'local', name: 'Local', type: 'openai-compatible', baseUrl: 'http://127.0.0.1:9/v1' }] } });
+      const host = new FakeHost(ctx);
+      host.trusted = trusted;
+      const mcp = new McpManager({ log: ctx.log, cwd: ctx.cwd, readConfig: () => ({}), writeEnabled: async () => undefined });
+      const controller = new ChatController(new Map<EngineId, Engine>([['direct', new DirectEngine(ctx, mcp)]]), new UsageLedger(new MemoryStore()), host);
+      await controller.handleMessage({ type: 'ready' });
+      await controller.activate();
+      return { host, controller, end: async () => (controller.dispose(), await mcp.dispose(), ctx.cleanup()) };
+    };
+    const t = await make(true);
+    await vi.waitUntil(() => t.host.view!.workspaceChanges, { timeout: 10_000 });
+    expect(t.host.view!.workspaceChanges).toEqual({ files: 1, added: 1, removed: 0 });
+    rmSync(path.join(dir, 'a.txt'));
+    t.controller.fileTouched();
+    await vi.waitUntil(() => t.host.view!.workspaceChanges?.files === 2, { timeout: 10_000 });
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-qm', 'second');
+    t.controller.fileTouched();
+    await vi.waitUntil(() => !t.host.view!.workspaceChanges, { timeout: 10_000 });
+    await t.end();
+
+    const u = await make(false);
+    writeFileSync(path.join(dir, 'c.txt'), 'new\n');
+    u.controller.onShown();
+    u.controller.fileTouched();
+    await new Promise((r) => setTimeout(r, 2200));
+    expect(u.host.view!.workspaceChanges).toBeUndefined();
+    await u.end();
+    rmSync(dir, { recursive: true, force: true });
+  }, 40_000);
 });

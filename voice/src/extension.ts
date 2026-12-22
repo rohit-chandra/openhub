@@ -112,11 +112,12 @@ export function activate(context: vscode.ExtensionContext): void {
     const p = parseModelArgs(arg);
     if (!p.ok) return p;
     if (voice.active) return { ok: false, error: { code: 'busy', message: 'A recording is running. Stop it first.' } };
-    engine.dispose(); // the engine may hold the model's files open
+    voice.unload(); // the engine may hold the model's files open
     await store.remove(p.value.id);
     return { ok: true };
   });
   command('openhubVoice.start', (arg) => voice.start(arg));
+  command('openhubVoice.warm', (arg) => voice.warm(arg));
   command('openhubVoice.stop', (arg) => voice.stop(arg));
   command('openhubVoice.test', () => voice.test());
   command('openhubVoice.forgetSpeed', () => voice.forgetSpeed());
@@ -131,7 +132,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const pick = await vscode.window.showWarningMessage(`Remove ${installed.length} speech model${installed.length > 1 ? 's' : ''} (${installed.map((id) => MODELS[id].name).join(', ')})? They were about ${Math.round(mb)} MB to download; dictation with them needs a new download.`, { modal: true }, yes);
     if (pick !== yes) return { ok: false, error: { code: 'bad_args', message: 'Cancelled.' } };
     voice.dispose();
-    engine.dispose();
+    voice.unload();
     await store.removeAll();
     void vscode.window.showInformationMessage('OpenHub Voice: all speech models were removed.');
     return { ok: true };

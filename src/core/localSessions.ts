@@ -1,6 +1,8 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { ChatMessage, EngineId, SessionInfo } from '../shared/types';
+import { atomicWrite, slicer } from './atomicFile';
+import { newId } from './ids';
 
 export interface StoredSession {
   info: SessionInfo;
@@ -16,11 +18,41 @@ interface IndexEntry {
   ref?: string;
 }
 
+/** A session file as written: `rev` names this very version of it, for the journal beside it. */
+type SessionFile = StoredSession & { scope?: string; rev?: string };
+
+/**
+ * What a running reply has added to its session file, in `<id>.journal` beside it: everything
+ * after the first `keep` messages. It counts only on top of the version of the file it was made
+ * for (`rev`), so one left behind by a crash is used once and an outdated one never.
+ */
+interface Journal {
+  rev: string;
+  info: SessionInfo;
+  keep: number;
+  messages: ChatMessage[];
+  /** Without the lists that only grow (`GROWING`): of those, what came after the first `n`. */
+  meta: Record<string, unknown>;
+  grown: Record<string, { keep: number; added: unknown[] }>;
+}
+
+/** `meta` lists that are only ever added to and get as long as the conversation (what Direct BYOK and Copilot send). */
+const GROWING = ['wire'];
+
+/** What the file on disk held when the running reply started. */
+interface Base {
+  rev: string;
+  keep: number;
+  grown: Record<string, number>;
+  /** Marks in `meta` that say older messages were put right: a new one means the start of the file changed too. */
+  marks: string;
+}
+
+/** Below this many messages a session is put into JSON in one go; a longer one in slices, so the editor stays free. */
+const SLICED_FROM = 40;
+
 /** Conversations kept in memory at once. Others stay on disk until opened. */
 const MAX_LOADED = 8;
-/** Owner-only access on macOS and Linux (Windows ignores modes; the user's profile folder is already private). */
-const FILE_MODE = 0o600;
-const DIR_MODE = 0o700;
 
 /**
  * Session storage on the user's own disk, for engines that have no session store of their
@@ -29,7 +61,8 @@ const DIR_MODE = 0o700;
  * Layout under `<storageDir>/sessions/<engine>/`: one JSON file per session plus
  * `index.json` with only the titles and dates. Listing reads the index; a conversation's
  * messages are read when it is opened, and only the few most recent stay in memory, so
- * memory use does not grow with the number of sessions kept.
+ * memory use does not grow with the number of sessions kept. While a reply runs, only what it
+ * adds is saved every few seconds, to `<id>.journal`; the whole file is written once at its end.
  */
 export class LocalSessionStore {
   /** Every session's info, by id (all scopes). */
@@ -40,6 +73,13 @@ export class LocalSessionStore {
   private pinned = new Set<string>();
   private writes = new Map<string, Promise<void>>();
   private indexWrite: Promise<void> = Promise.resolve();
+  /** The index as it was last written, or is about to be: the same one is not written again. */
+  private indexText = '';
+  /** The version of each loaded session's file, when memory held the same at that moment. */
+  private revs = new Map<string, string>();
+  /** Set while a reply runs (`beginTurn`). */
+  private bases = new Map<string, Base>();
+  private journaled = new Map<string, string>();
   private loading: Promise<void> | undefined;
   /** CLI conversations the user deleted from the history here: not listed again (the CLI's own copy is left alone). */
   private hiddenRefs = new Set<string>();
@@ -93,6 +133,26 @@ export class LocalSessionStore {
     return path.join(this.dir, `${id.replace(/[^\w.-]/g, '_')}.json`);
   }
 
+  private journal(id: string): string {
+    return this.file(id).replace(/json$/, 'journal');
+  }
+
+  /** A session's file with what a reply had added when the window went away in the middle of it. */
+  private async readSession(id: string): Promise<{ session: SessionFile; cut: boolean }> {
+    const session = JSON.parse(await fs.readFile(this.file(id), 'utf8')) as SessionFile;
+    session.messages ??= [];
+    session.meta ??= {};
+    try {
+      const j = JSON.parse(await fs.readFile(this.journal(id), 'utf8')) as Journal;
+      if (!session.rev || j.rev !== session.rev || !Array.isArray(j.messages) || j.keep > session.messages.length) return { session, cut: false };
+      const meta = { ...j.meta };
+      for (const [k, g] of Object.entries(j.grown)) meta[k] = [...((session.meta[k] as unknown[] | undefined) ?? []).slice(0, g.keep), ...g.added];
+      return { session: { ...session, info: j.info, messages: [...session.messages.slice(0, j.keep), ...j.messages], meta }, cut: true };
+    } catch {
+      return { session, cut: false };
+    }
+  }
+
   private get indexFile(): string {
     return path.join(this.dir, 'index.json');
   }
@@ -111,6 +171,7 @@ export class LocalSessionStore {
     for (const e of old) {
       this.index.delete(e.info.id);
       await fs.rm(this.file(e.info.id), { force: true }).catch(() => undefined);
+      await fs.rm(this.journal(e.info.id), { force: true }).catch(() => undefined);
     }
     await this.writeIndex();
   }
@@ -155,9 +216,16 @@ export class LocalSessionStore {
 
   private writeIndex(): Promise<void> {
     const snapshot = JSON.stringify({ version: 2, sessions: [...this.index.values()], hidden: this.hiddenRefs.size ? [...this.hiddenRefs] : undefined });
+    if (snapshot === this.indexText) return this.indexWrite;
+    this.indexText = snapshot;
     this.indexWrite = this.indexWrite
       .catch(() => undefined)
-      .then(() => atomicWrite(this.dir, this.indexFile, snapshot));
+      .then(() => atomicWrite(this.indexFile, snapshot))
+      .catch((err) => {
+        // It is not on disk: the next change writes it, whether or not it is a new one.
+        if (this.indexText === snapshot) this.indexText = '';
+        throw err;
+      });
     return this.indexWrite;
   }
 
@@ -186,7 +254,7 @@ export class LocalSessionStore {
     const loaded = this.loadedSessions.get(id);
     if (loaded) return loaded.messages;
     try {
-      return (JSON.parse(await fs.readFile(this.file(id), 'utf8')) as StoredSession).messages ?? [];
+      return (await this.readSession(id)).session.messages;
     } catch {
       return undefined;
     }
@@ -202,11 +270,14 @@ export class LocalSessionStore {
     const entry = this.index.get(id);
     if (!entry || entry.scope !== this.scope) return undefined;
     try {
-      const s = JSON.parse(await fs.readFile(this.file(id), 'utf8')) as StoredSession;
+      const { session: s, cut } = await this.readSession(id);
       // Another call may have loaded it while we were reading.
       const again = this.loadedSessions.get(id);
       if (again) return again;
-      const session: StoredSession = { info: entry.info, messages: s.messages ?? [], meta: s.meta ?? {} };
+      const session: StoredSession = { info: entry.info, messages: s.messages, meta: s.meta };
+      // With a cut-off reply added, memory is ahead of the file: the next save writes it whole.
+      if (s.rev && !cut) this.revs.set(id, s.rev);
+      else this.revs.delete(id);
       this.touch(id, session);
       return session;
     } catch {
@@ -241,22 +312,109 @@ export class LocalSessionStore {
       if (this.loadedSessions.size <= MAX_LOADED) break;
       if (this.pinned.has(id) || this.writes.has(id)) continue;
       this.loadedSessions.delete(id);
+      this.revs.delete(id);
     }
   }
 
-  /** Save a loaded session (serialised per session, so a slow disk cannot interleave two snapshots). */
+  /**
+   * A reply starts: from here on `autosave` writes only what comes after the first `keep`
+   * messages. Call it before the reply's own messages are added.
+   */
+  beginTurn(id: string): void {
+    const session = this.loadedSessions.get(id);
+    const rev = this.revs.get(id);
+    this.bases.delete(id);
+    this.journaled.delete(id);
+    // A file of an older version, or one that memory is ahead of: the first save writes it whole.
+    if (!session || !rev || this.writes.has(id)) return;
+    this.bases.set(id, this.baseOf(session, rev, session.messages.length));
+  }
+
+  private baseOf(session: StoredSession, rev: string, keep: number): Base {
+    const grown: Base['grown'] = {};
+    for (const k of GROWING) if (Array.isArray(session.meta[k])) grown[k] = (session.meta[k] as unknown[]).length;
+    return { rev, keep, grown, marks: marksOf(session.meta) };
+  }
+
+  /** The version of a session's file, from its first bytes. */
+  private async revOnDisk(id: string): Promise<string | undefined> {
+    const fh = await fs.open(this.file(id), 'r').catch(() => undefined);
+    if (!fh) return undefined;
+    try {
+      const { buffer, bytesRead } = await fh.read(Buffer.alloc(16_384), 0, 16_384, 0);
+      return /^\{"scope":"(?:[^"\\]|\\.)*","rev":"([^"]+)"/.exec(buffer.toString('utf8', 0, bytesRead))?.[1];
+    } finally {
+      await fh.close();
+    }
+  }
+
+  endTurn(id: string): void {
+    this.bases.delete(id);
+    this.journaled.delete(id);
+  }
+
+  /** Save what the running reply has added so far; the whole session where that is not enough. */
+  autosave(id: string, keep: number): Promise<void> {
+    const session = this.loadedSessions.get(id);
+    if (!session) return Promise.resolve();
+    const base = this.bases.get(id);
+    if (!base || base.marks !== marksOf(session.meta) || this.revs.get(id) !== base.rev) {
+      // The next ones go on from the file written now. Noted before it is: the lists only get longer.
+      const next = this.baseOf(session, '', Math.min(keep, session.messages.length));
+      return this.persist(id).then(() => {
+        const rev = this.revs.get(id);
+        if (rev && this.pinned.has(id)) this.bases.set(id, { ...next, rev });
+      });
+    }
+    return this.enqueue(id, async () => {
+      if (this.bases.get(id) !== base) return;
+      // Written by another window since this one read it: a journal on top of that would say nothing.
+      if (!this.journaled.has(id) && (await this.revOnDisk(id)) !== base.rev) {
+        this.revs.delete(id);
+        void this.autosave(id, keep).catch(() => undefined);
+        return;
+      }
+      const meta: Record<string, unknown> = { ...session.meta };
+      const grown: Journal['grown'] = {};
+      for (const k of GROWING) {
+        const list = meta[k];
+        if (!Array.isArray(list)) continue;
+        const from = Math.min(base.grown[k] ?? 0, list.length);
+        grown[k] = { keep: from, added: list.slice(from) };
+        delete meta[k];
+      }
+      const text = JSON.stringify({ rev: base.rev, info: session.info, keep: base.keep, messages: session.messages.slice(base.keep), meta, grown } satisfies Journal);
+      if (this.journaled.get(id) === text) return;
+      await atomicWrite(this.journal(id), text);
+      this.journaled.set(id, text);
+      this.index.set(id, { info: session.info, scope: this.scope, ref: this.refOf(session.meta) });
+      await this.writeIndex();
+    });
+  }
+
+  /** Save a loaded session whole. */
   persist(id: string): Promise<void> {
     const session = this.loadedSessions.get(id);
     if (!session) return Promise.resolve();
     this.index.set(id, { info: session.info, scope: this.scope, ref: this.refOf(session.meta) });
+    return this.enqueue(id, async () => {
+      const rev = newId('rev');
+      this.revs.delete(id);
+      // Put together at write time, so the latest state is what lands on disk.
+      await atomicWrite(this.file(id), sessionJson(session, this.scope, rev));
+      this.revs.set(id, rev);
+      // The file is ahead of any journal now; were this to fail, its `rev` tells the same.
+      await fs.rm(this.journal(id), { force: true }).catch(() => undefined);
+      await this.writeIndex();
+    });
+  }
+
+  /** One write at a time per session, so a slow disk cannot interleave two. */
+  private enqueue(id: string, write: () => Promise<void>): Promise<void> {
     const prev = this.writes.get(id) ?? Promise.resolve();
     const next = prev
       .catch(() => undefined)
-      .then(async () => {
-        // Snapshot at write time, so the latest state is what lands on disk.
-        await atomicWrite(this.dir, this.file(id), JSON.stringify({ scope: this.scope, ...session }));
-        await this.writeIndex();
-      })
+      .then(write)
       .finally(() => {
         if (this.writes.get(id) === next) {
           this.writes.delete(id);
@@ -271,9 +429,12 @@ export class LocalSessionStore {
     await this.load();
     this.loadedSessions.delete(id);
     this.pinned.delete(id);
+    this.revs.delete(id);
+    this.endTurn(id);
     await (this.writes.get(id) ?? Promise.resolve()).catch(() => undefined);
     this.index.delete(id);
     await fs.rm(this.file(id), { force: true });
+    await fs.rm(this.journal(id), { force: true });
     await this.writeIndex();
   }
 
@@ -289,11 +450,48 @@ export class LocalSessionStore {
   }
 }
 
-async function atomicWrite(dir: string, file: string, content: string): Promise<void> {
-  await fs.mkdir(dir, { recursive: true, mode: DIR_MODE });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, content, { encoding: 'utf8', mode: FILE_MODE });
-  await fs.rename(tmp, file);
+/** Marks like `costPerTurn: true`, which an engine sets once it has put the older messages right. */
+function marksOf(meta: Record<string, unknown>): string {
+  return Object.keys(meta)
+    .filter((k) => meta[k] === true)
+    .sort()
+    .join();
+}
+
+/** The text of a session file, in pieces. A long one is put together a few milliseconds at a time. */
+async function* sessionJson(session: StoredSession, scope: string, rev: string): AsyncGenerator<string> {
+  const { messages, ...rest } = session;
+  if (messages.length < SLICED_FROM) {
+    yield JSON.stringify({ scope, rev, ...rest, messages });
+    return;
+  }
+  // The lists as they are now: whatever is added meanwhile is saved by the write that follows it.
+  const now = messages.slice();
+  const grown = GROWING.filter((k) => Array.isArray(rest.meta[k])).map((k) => [k, (rest.meta[k] as unknown[]).slice()] as const);
+  const meta = Object.fromEntries(Object.entries(rest.meta).filter(([k]) => !grown.some(([g]) => g === k)));
+  const pause = slicer();
+  const list = async function* (items: readonly unknown[]): AsyncGenerator<string> {
+    let piece = '[';
+    for (let i = 0; i < items.length; i++) {
+      piece += (i ? ',' : '') + JSON.stringify(items[i]);
+      if (piece.length > 1_000_000) {
+        yield piece;
+        piece = '';
+      }
+      await pause();
+    }
+    yield `${piece}]`;
+  };
+  yield JSON.stringify({ scope, rev, info: rest.info, meta }).slice(0, -2);
+  let comma = Object.values(meta).some((v) => v !== undefined);
+  for (const [name, items] of grown) {
+    yield `${comma ? ',' : ''}${JSON.stringify(name)}:`;
+    yield* list(items);
+    comma = true;
+  }
+  yield '},"messages":';
+  yield* list(now);
+  yield '}';
 }
 
 /**

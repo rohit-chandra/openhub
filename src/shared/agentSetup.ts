@@ -145,11 +145,12 @@ export interface Collection {
 export const COLLECTIONS: Collection[] = [
   { id: 'anthropic', label: 'Anthropic Skills', repo: 'anthropics/skills' },
   { id: 'openai', label: 'OpenAI Skills', repo: 'openai/skills', note: 'OpenAI archived the repository; these are pinned copies.' },
-  { id: 'google', label: 'Google Skills', repo: 'google/skills' },
   { id: 'databricks', label: 'Databricks Agent Skills', repo: 'databricks/databricks-agent-skills', note: 'Installed by the Databricks CLI.' },
   { id: 'addy-osmani', label: 'Addy Osmani\u2019s Agent Skills', repo: 'addyosmani/agent-skills' },
   { id: 'matt-pocock', label: 'Matt Pocock Skills', repo: 'mattpocock/skills' },
   { id: 'pstack', label: 'pstack', repo: 'cursor/plugins', by: 'Lauren Tan (poteto)', note: 'Written for Cursor; the skills are plain SKILL.md folders.' },
+  { id: 'superpowers', label: 'Superpowers', repo: 'obra/superpowers', by: 'Jesse Vincent (obra)' },
+  { id: 'cursor', label: 'Cursor Skills', repo: 'cursor/plugins', by: 'Cursor' },
   { id: 'noodle', label: 'Noodle skills', repo: 'poteto/noodle', by: 'Lauren Tan (poteto)', note: 'Noodle itself is an agent orchestrator you install separately; a few skills only work with it.' },
   { id: 'karpathy', label: 'Karpathy Guidelines', repo: 'multica-ai/andrej-karpathy-skills', note: 'Made by the community from Andrej Karpathy\u2019s notes, not by him.' },
   { id: 'gitguardian', label: 'GitGuardian Agent Skills', repo: 'GitGuardian/agent-skills', note: 'Needs a GitGuardian account; ggshield scans through GitGuardian\u2019s service.' },
@@ -182,24 +183,63 @@ export interface Pack {
  * The most used pstack skills for the "pstack and Noodle" pack ("PSTACK_PACK" in the catalog builder's notes).
  * COORDINATOR: extend or change this list when the catalog's pstack picks change.
  */
-export const PSTACK_PACK = ['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect'];
+export const PSTACK_PACK = ['pstack-unslop', 'pstack-typescript-best-practices', 'pstack-blast-radius', 'pstack-how', 'pstack-why', 'pstack-architect', 'pstack-principle-fix-root-causes', 'pstack-create-verification-skill'];
 
 /** Sets to add on top of the essentials, none ticked. An entry is in one pack at most. */
 export const PACKS: Pack[] = [
   { id: 'token-optimization', label: 'More token optimization', picks: ['caveman', 'token-efficiency'] },
   { id: 'security-review', label: 'Security review', picks: ['tob-differential-review', 'gitguardian-install-hooks', 'sentry-gha-security-review'] },
   { id: 'diagrams', label: 'Architecture diagrams', picks: ['archify-pr', 'mermaid-diagrams'] },
-  { id: 'anthropic', label: 'Anthropic Skills', picks: ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf'] },
-  { id: 'openai', label: 'OpenAI Skills', picks: ['openai-gh-fix-ci', 'openai-gh-address-comments', 'openai-jupyter-notebook'] },
-  { id: 'google', label: 'Google Skills', picks: ['google-bigquery-basics', 'google-cloud-run-basics'] },
+  { id: 'anthropic', label: 'Anthropic Skills', picks: ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf', 'anthropic-webapp-testing'] },
+  { id: 'openai', label: 'OpenAI Skills', picks: ['openai-gh-fix-ci', 'openai-gh-address-comments', 'openai-jupyter-notebook', 'openai-security-threat-model', 'openai-define-goal'] },
   { id: 'matt-pocock', label: 'Matt Pocock Skills', picks: ['mp-tdd', 'mp-to-spec', 'mp-to-tickets', 'mp-handoff', 'mp-pr'] },
   { id: 'pstack-noodle', label: 'pstack and Noodle', by: 'Lauren Tan (poteto)', picks: [...PSTACK_PACK, 'noodle-adversarial-review'] },
+  { id: 'superpowers', label: 'Superpowers', by: 'Jesse Vincent (obra)', picks: ['superpowers-systematic-debugging', 'superpowers-verification-before-completion', 'superpowers-requesting-code-review', 'superpowers-receiving-code-review', 'superpowers-dispatching-parallel-agents'] },
   { id: 'databricks', label: 'Databricks', picks: ['databricks-core', 'databricks-data-discovery', 'databricks-dbsql', 'databricks-jobs', 'databricks-mlflow-evaluation', 'mcp-databricks'] },
 ];
 
 /** New in this release: a "New" tag on the row and on the collection. Keep it short; clear it with the next release. */
-export const NEW_COLLECTIONS = ['addy-osmani', 'pstack', 'noodle', 'karpathy'];
-export const NEW_ENTRIES = ['asd-ste100', 'tool-snip', 'tool-headroom', 'gitguardian-install-hooks', 'google-cloud-run-basics'];
+export const NEW_COLLECTIONS = ['cursor', 'superpowers'];
+export const NEW_ENTRIES = [
+  'google-agents-cli-adk-code',
+  'vercel-agent-browser',
+  'openai-security-best-practices',
+  'openai-security-threat-model',
+  'openai-security-ownership-map',
+  'openai-define-goal',
+  'openai-cli-creator',
+  'openai-transcribe',
+  'anthropic-webapp-testing',
+  'anthropic-canvas-design',
+  'anthropic-algorithmic-art',
+  'anthropic-theme-factory',
+  'anthropic-slack-gif-creator',
+  'pstack-create-verification-skill',
+  'pstack-maintain-verification-skill',
+  'pstack-principle-fix-root-causes',
+  'pstack-principle-attack-the-premise',
+  'pstack-principle-test-behavior-not-implementation',
+  'pstack-principle-explain-the-number',
+  'pstack-principle-sequence-verifiable-units',
+  'pstack-principle-outcome-oriented-execution',
+  'pstack-principle-migrate-callers-then-delete-legacy-apis',
+  'pstack-principle-build-the-lever',
+  'pstack-principle-subtract-before-you-add',
+  'pstack-principle-laziness-protocol',
+  'pstack-principle-minimize-reader-load',
+  'pstack-principle-foundational-thinking',
+  'pstack-principle-model-the-domain',
+  'pstack-principle-make-operations-idempotent',
+  'pstack-principle-separate-before-serializing-shared-state',
+  'pstack-principle-exhaust-the-design-space',
+  'pstack-principle-experience-first',
+  'pstack-correct',
+  'pstack-sharpen',
+  'pstack-teach',
+  'pstack-bro',
+  'pstack-ketchup',
+  'pstack-tdd',
+];
 
 export function isNewEntry(e: Pick<CatalogEntry, 'id' | 'collection'>): boolean {
   return NEW_ENTRIES.includes(e.id) || (!!e.collection && NEW_COLLECTIONS.includes(e.collection));
@@ -216,7 +256,7 @@ export const ROLES: SetupRole[] = [
   { id: 'developer', label: 'Software developer', picks: ['sentry-find-bugs', 'mp-tdd', 'mp-diagnosing-bugs', 'mp-pr', 'mcp-context7'] },
   { id: 'ai', label: 'AI engineer', picks: ['anthropic-mcp-builder', 'owasp-mcp-server-review', 'owasp-agent-security-audit', 'mp-writing-for-agents', 'sentry-skill-scanner'] },
   { id: 'ml', label: 'ML engineer', picks: ['openai-jupyter-notebook', 'tob-property-based-testing', 'mp-diagnosing-bugs'] },
-  { id: 'data-engineer', label: 'Data engineer', picks: ['ac-sql-code-review', 'google-bigquery-basics', 'mcp-postgres'] },
+  { id: 'data-engineer', label: 'Data engineer', picks: ['ac-sql-code-review', 'ac-sql-optimization', 'mcp-postgres'] },
   { id: 'data-analyst', label: 'Data analyst', picks: ['anthropic-xlsx', 'openai-jupyter-notebook', 'ac-sql-optimization', 'mcp-postgres'] },
   { id: 'lead', label: 'Lead or reviewer', picks: ['mp-grill-me', 'mp-code-review', 'mp-to-tickets', 'mermaid-diagrams'] },
   { id: 'manager', label: 'Manager', picks: ['anthropic-internal-comms', 'ac-meeting-minutes', 'mp-handoff', 'mcp-linear'] },

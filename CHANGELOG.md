@@ -1,5 +1,57 @@
 # Changelog
 
+## v0.37.0 - 2026-12-22
+
+Replies that start sooner, Codex word by word, long chats that open at once, and new tools: live visuals, a second opinion, a backup model, a view of what slows your replies, and a calmer screen.
+
+### Faster
+
+- **Codex replies appear as they are written.** Words, reasoning summaries and command output show up piece by piece instead of all at once at the end. OpenHub keeps one `codex app-server` running for this. When it does not start (an older Codex CLI, for example), each message runs `codex exec` as before, and a message is never sent twice. Turn it off with `opencodeHub.codex.stream`.
+- **Your last chat, at once.** When VS Code opens, the chat you had open last is on screen straight away, from a copy on your computer, while the engine starts. You can read and type; a message you send waits under Queued and goes out once, when the engine is ready.
+- **Long chats open at the newest messages** and add older ones as you scroll up. Search, bookmarks, the agent map and Select all still reach the whole conversation. Streaming in a long chat uses less processor time.
+- **Replies start sooner in large projects.** OpenHub reads your files for Undo ahead of time, and still checks every file when you press Enter.
+- The first words of a reply show the moment they arrive.
+- A broken MCP server no longer holds your message (Direct BYOK and Copilot): it waits at most 1.5 seconds, goes on with the servers that are ready and says which one is missing.
+- History opens faster, long Claude Code and Codex conversations no longer make VS Code stutter while they are read, and a long chat is saved bit by bit instead of as a whole.
+- Direct BYOK with Anthropic uses prompt caching, so follow-up messages in a longer chat cost less.
+- opencode's version is remembered, so its server starts without asking for it first. A sign-in to Claude or ChatGPT in the browser is noticed as soon as it is written to disk.
+- Claude Code keeps fewer programs open when your computer is short of memory. Agent Smith stops drawing while a panel covers him, and the dictation ribbon needs less.
+
+### Added
+
+- **What is slowing my replies** (`/context`, or the `/` menu): how much each MCP server, instruction file and your skills add before your first message, with switches for servers and skills for this project only. Your own config files are not edited.
+- **Say how far to go**: a small button in the message box sets depth, time and tests for the next message. It adds one short line you can read first; on Normal it adds nothing.
+- **Second opinion**: under a reply that changed files, a fresh agent checks the changes and lists what it would fix. You tick what you want. The reviewer changes nothing.
+- **Backup model**: pick one in the `/` menu. When a plan runs out or a provider is down, a card offers to carry on there or to wait. It always asks, and says when the backup is billed per token.
+- **Live visuals**: ask for a 3D model, an animation or a drawing with sliders and it runs inside the reply, in a sealed frame without network, files or access to the chat. Turn it off with `opencodeHub.chat.liveVisuals`.
+- **Charts** from the numbers in a reply, and **pictures** that a tool or an engine returns, right in the chat.
+- **Where the time went**: the info button under a reply and `/doctor` show each stage from Enter to the first words.
+- The line above the message box names the step in plain words (*Running tests*, *Reading files · 6 files so far*). With opencode it also says when a quiet command last printed something.
+- **Dictation is ready when you are**: rest the pointer on the microphone and the speech model starts loading; click and it records at once, even while the model still loads. Pointing never opens the microphone. Needs OpenHub Voice 0.2.1.
+- **47 more skills in Set up your agents**, each read, then pinned to a commit and a checksum: 25 more from pstack, five from Superpowers, four from Cursor (both new collections), six from OpenAI, five from Anthropic, Google's skill for ADK agents, and agent-browser for controlling a real browser. The catalog has 215 entries.
+
+### Changed
+
+- **Fewer buttons in the message box.** The agent, how far to go, approvals and Send later are behind one button next to the model's name. It has words only for what is not on its usual setting, and always says **Auto** when the agent does not ask.
+- **Start with your next step.** A new chat offers to continue your latest session, and to review the files you changed but did not commit. That click only writes the request in the message box; you send it.
+- **Search results you can click.** An opened search lists links to each file and line. File reads and web pages link to their file or address. **Raw** shows the input and output as before.
+- **Red only when the reply failed.** A step that failed on the way keeps its own red line; the "Worked for…" summary stays quiet and says how many failed.
+- **Your most used commands first** in the `/` menu. Agent Smith's switches moved to the end.
+- **Usage › Session** leads with the figure the engine's own app shows and lists OpenHub's own requests (names, suggestions, side questions) on a line of their own.
+- Codex: naming a session now sends about 4 KB instead of about 41 KB.
+- Google's bigquery-basics and cloud-run-basics left the skill catalog. Installed copies stay.
+- Snapshots that no Undo needs any more are cleaned up once a week. Token usage, drafts, messages for later and comparisons moved out of VS Code's settings storage into OpenHub's own files.
+
+### Fixed
+
+- **Never a wrong Undo.** If the agent began before the file snapshot was ready, the turn now says "Changes not tracked for this turn" and links to Source Control, instead of offering an Undo that could take out the wrong lines.
+- opencode: forking or rewinding a session no longer counts its earlier replies a second time in the usage totals.
+- Claude Code: the tokens of a reply's sub-agents, and of a reply you stop, are now counted. Codex: a stopped reply shows its tokens too. Totals recorded before this version are not corrected.
+- Direct BYOK: long Claude answers are no longer cut at 8,192 tokens, and an answer that reaches the model's limit says so.
+- Search in the chat: letters typed right after `Ctrl+F` are no longer typed over.
+- Controls no longer stick out of the message box in a narrow side bar.
+- Dictation: pressing Stop twice could end a dictation before its last words arrived.
+
 ## v0.36.1 - 2026-12-21
 
 ### Changed

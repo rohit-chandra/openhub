@@ -66,6 +66,8 @@ export interface Status {
   models: ModelStatus[];
   /** 0.2.0 and later: what was measured on this computer, newest first (one per model and thread count). */
   speed?: SpeedNote[];
+  /** 0.2.1 and later: `openhubVoice.warm` is there. */
+  warm?: true;
 }
 
 export type ErrorCode =
@@ -124,6 +126,12 @@ export type VoiceEvent =
   | { sessionId: string; type: 'partial'; text: string }
   | { sessionId: string; type: 'final'; text: string }
   | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string }
+  /**
+   * 0.2.1 and later. `loading`: the microphone is open and the speech model is still being loaded;
+   * what is said is kept and becomes text once it is `ready`. Not sent when the model was loaded
+   * already. OpenHub versions that do not know it ignore it.
+   */
+  | { sessionId: string; type: 'model'; state: 'loading' | 'ready' }
   /** Sent once when the add-on starts, so OpenHub sees it at once after an install. OpenHub 0.31.0 ignores it. */
   | { type: 'ready'; version: string }
   | { type: 'download'; id: ModelId; received: number; total: number; done?: boolean; error?: string }
@@ -149,6 +157,11 @@ export const LIMITS = {
 // ---------------------------------------------------------------------------------------------
 // Argument validation. Arguments come from another extension: check every field, keep only the
 // ones we know, and say exactly which one is wrong.
+
+/** `openhubVoice.warm`: which model to load. The same fields as a local recording, without `sessionId`. */
+export type WarmArgs = Omit<StartArgs, 'sessionId' | 'byok'>;
+/** `ready`: loaded. `busy`: a recording took over, or is running. `failed`: it could not be loaded; the next recording says why. */
+export type WarmState = 'ready' | 'busy' | 'failed';
 
 type Parsed<T> = { ok: true; value: T } | Failure;
 
@@ -226,6 +239,15 @@ export function parseStartArgs(raw: unknown): Parsed<StartArgs> {
     return fail('bad_args', 'byok is only for source "byok".');
   }
   return { ok: true, value: out };
+}
+
+export function parseWarmArgs(raw: unknown): Parsed<WarmArgs> {
+  if (!isObj(raw)) return fail('bad_args', 'Expected an object with source "local".');
+  if (raw.source !== 'local') return fail('bad_args', 'Only a model on this computer can be loaded ahead: source must be "local".');
+  const p = parseStartArgs({ ...raw, sessionId: 'warm' });
+  if (!p.ok) return p;
+  const { sessionId: _s, ...value } = p.value;
+  return { ok: true, value };
 }
 
 export function parseStopArgs(raw: unknown): Parsed<StopArgs> {

@@ -25,6 +25,8 @@ export const VOICE_COMMANDS = {
   test: 'openhubVoice.test',
   /** OpenHub Voice 0.2.0 and later: forget what was measured on this computer ("Measure again"). */
   forgetSpeed: 'openhubVoice.forgetSpeed',
+  /** OpenHub Voice 0.2.1 and later (`status.warm`): load the model, without the microphone. Answers once it is loaded. */
+  warm: 'openhubVoice.warm',
 } as const;
 export type VoiceCommand = keyof typeof VOICE_COMMANDS;
 
@@ -86,6 +88,8 @@ export interface VoiceStatus {
   models: VoiceModel[];
   /** OpenHub Voice 0.2.0 and later: measurements, newest first. */
   speed?: VoiceSpeedNote[];
+  /** OpenHub Voice 0.2.1 and later: the `warm` command is there. */
+  warm?: boolean;
 }
 
 export interface VoiceByok {
@@ -111,6 +115,9 @@ export interface VoiceStartArgs {
   /** OpenHub Voice 0.2.0 and later. */
   level?: DictationLevel;
 }
+
+/** `openhubVoice.warm(args)`: what the next recording on this computer would ask for. */
+export type VoiceWarmArgs = Omit<VoiceStartArgs, 'sessionId' | 'byok'>;
 
 export type StopRequestReason = 'user' | 'hidden';
 /** `openhubVoice.stop(args)`. */
@@ -154,6 +161,8 @@ export type VoiceEvent =
   /** Everything final since the start: each one begins with the one before. */
   | { sessionId: string; type: 'final'; text: string }
   | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string }
+  /** OpenHub Voice 0.2.1 and later: the microphone records while the model is still loading, then the model is there. */
+  | { sessionId: string; type: 'model'; state: 'loading' | 'ready' }
   /** The add-on has started (0.1.1 and later): at VS Code's start, or right after it was installed. */
   | { type: 'ready'; version: string }
   /** Download progress; `done` once it is there (at once when it already was), `error` (with `received: 0`) when it failed. */
@@ -176,6 +185,8 @@ export function isVoiceEvent(v: unknown): v is VoiceEvent {
       return typeof e.sessionId === 'string' && typeof e.text === 'string';
     case 'stopped':
       return typeof e.sessionId === 'string' && typeof e.reason === 'string';
+    case 'model':
+      return typeof e.sessionId === 'string' && (e.state === 'loading' || e.state === 'ready');
     case 'ready':
       return typeof e.version === 'string';
     case 'download':
@@ -365,7 +376,20 @@ export interface DictationView {
   /** A model being downloaded. */
   download: { id: VoiceModelId; received: number; total: number } | undefined;
   /** A recording in progress (from Start until the add-on says it stopped). */
-  recording: { sessionId: string; startedAt: number; source: DictationSource; model?: VoiceModelId } | undefined;
+  recording:
+    | {
+        sessionId: string;
+        startedAt: number;
+        source: DictationSource;
+        model?: VoiceModelId;
+        /** The speech model is still loading; what is said is kept. */
+        loading?: boolean;
+        /** Stop was asked for; the last words are still coming. */
+        finishing?: boolean;
+      }
+    | undefined;
+  /** The speech model is being loaded because the pointer rests on the mic. Nothing records. */
+  warming?: boolean;
   line: DictationLine | undefined;
   /** "Test with a short recording". */
   test: { running: true } | { running: false; ok: boolean; mic: MicState; peak: number; error?: string; message?: string } | undefined;
@@ -398,6 +422,8 @@ export const NO_DICTATION: DictationView = {
 export type DictationAction =
   /** The mic button or the shortcut: start (or offer what is missing), or stop when recording. */
   | { kind: 'mic' }
+  /** The pointer rests on the mic: load the speech model, nothing else. */
+  | { kind: 'warm' }
   | { kind: 'stop'; cancel: boolean }
   /** The welcome line and the add-on card. */
   | { kind: 'offer'; answer: 'show' | 'install' | 'marketplace' | 'later' | 'never' | 'close' }
@@ -578,6 +604,12 @@ export function fallbackLine(to: VoiceModelId, from: string | undefined, level: 
   const was = modelShortName(from ?? 'nemotron-multi');
   const why = level === 'eco' ? `${was} kept this computer’s processor busy.` : `${was} couldn’t keep up on this computer.`;
   return { level: 'info', text: `Using ${MODEL_INFO[to].name}: ${why} Dictation starts with it here from now on.`, fix: { kind: 'settings', label: 'Dictation settings' } };
+}
+
+/** What the box says while the speech model loads during a recording; undefined when there is nothing to say. */
+export function loadingText(r: DictationView['recording']): string | undefined {
+  if (!r?.loading) return undefined;
+  return r.finishing ? 'Turning what you said into text' : 'Getting ready, already recording';
 }
 
 /* ------------------------------------------------------ the shortcut */

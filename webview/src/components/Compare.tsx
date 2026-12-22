@@ -238,7 +238,7 @@ export function CompareTabView() {
   useLayoutEffect(() => {
     const on = (e: MessageEvent) => {
       const m = e.data as { type?: string; run?: CompareRun };
-      if (m?.type === 'compareTab' && m.run) setRun(m.run);
+      if (e.origin !== 'null' && m?.type === 'compareTab' && m.run) setRun(m.run);
     };
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);

@@ -175,7 +175,9 @@ export function Queue({ s }: { s: ViewState }) {
             <span class="queue-hint">
               {busy
                 ? `· after this reply${canSteer ? " · Ctrl+Enter steers" : ""}`
-                : "· sending"}
+                : s.loading
+                  ? `· goes when ${ENGINE_LABELS[s.engine]} is ready`
+                  : "· sending"}
             </span>
             <IconChevron size={11} class={open ? "down" : ""} />
           </button>

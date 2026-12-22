@@ -4,6 +4,7 @@ import { copilotListPrice, copilotPriceRows } from '../../src/core/copilotPrices
 import { VscodeLmEngine } from '../../src/engines/vscodeLm/engine';
 import type { LmApi } from '../../src/engines/vscodeLm/engine';
 import type { McpManager, McpTool } from '../../src/mcp/manager';
+import { TurnTools } from '../../src/mcp/turnTools';
 import * as path from 'node:path';
 import { multiAttachments } from '../helpers/attachments';
 import { makeContext, record } from '../helpers/context';
@@ -79,6 +80,7 @@ function makeEngine(models: FakeModel[], tools: McpTool[] = [], calls: unknown[]
     sync: async () => undefined,
     list: () => [{ name: 'srv', status: 'connected', enabled: true, canToggle: true }],
     tools: async () => tools,
+    toolsForTurn: async () => new TurnTools(tools, () => tools, []),
     call: async (tool: McpTool, args: unknown) => {
       calls.push({ tool: tool.name, args });
       return { text: 'tool says 42', isError: false };

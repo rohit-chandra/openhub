@@ -26,6 +26,12 @@ export interface TurnChanges {
   /** path → what the user did with it in the review. */
   review: Record<string, ReviewMark>;
   at: number;
+  /**
+   * The agent began before the snapshot was ready, so what this turn changed cannot be told
+   * apart: `files` is empty and nothing of it can be undone here. `git`: the folder is in a
+   * repository, where Source Control shows the changes.
+   */
+  untracked?: 'git' | 'folder';
 }
 
 /** A file of the whole session: from before the first turn that touched it to the last turn's end. */

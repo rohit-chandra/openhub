@@ -35,6 +35,36 @@ export function continues(now: CodexTotals, before: CodexTotals | undefined): be
   return !!before && KEYS.every((k) => now[k] >= before[k]);
 }
 
+/** Tokens of a Claude Code conversation so far, every model and sub-agent together. */
+export type ClaudeTotals = Pick<TokenUsage, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>;
+
+/** The `modelUsage` of a result added up over the models, or undefined when the CLI sent none. */
+export function claudeTotals(modelUsage: unknown): ClaudeTotals | undefined {
+  if (!modelUsage || typeof modelUsage !== 'object') return undefined;
+  const models = Object.values(modelUsage as Record<string, { inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number } | undefined>);
+  if (models.length === 0) return undefined;
+  const t: ClaudeTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  for (const m of models) {
+    t.input += m?.inputTokens ?? 0;
+    t.output += m?.outputTokens ?? 0;
+    t.cacheRead += m?.cacheReadInputTokens ?? 0;
+    t.cacheWrite += m?.cacheCreationInputTokens ?? 0;
+  }
+  return t;
+}
+
+const CLAUDE_KEYS = ['input', 'output', 'cacheRead', 'cacheWrite'] as const;
+
+/**
+ * What a turn used according to the conversation's running totals, sub-agents included.
+ * Undefined when that cannot be told: the totals before the turn are not known, or they went
+ * down (a conversation that was started again).
+ */
+export function claudeTurnTokens(now: ClaudeTotals | undefined, before: ClaudeTotals | undefined): ClaudeTotals | undefined {
+  if (!now || !before || CLAUDE_KEYS.some((k) => now[k] < before[k])) return undefined;
+  return { input: now.input - before.input, output: now.output - before.output, cacheRead: now.cacheRead - before.cacheRead, cacheWrite: now.cacheWrite - before.cacheWrite };
+}
+
 /** What one turn used: the thread's totals now, less what they were before the turn. */
 export function codexTurnUsage(now: CodexTotals, before: CodexTotals | undefined): TokenUsage {
   const t = continues(now, before) ? (Object.fromEntries(KEYS.map((k) => [k, now[k] - before[k]])) as unknown as CodexTotals) : now;

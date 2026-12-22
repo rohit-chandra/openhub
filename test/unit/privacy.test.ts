@@ -31,7 +31,9 @@ const walk = (dir: string): string[] =>
 
 describe('privacy: where the extension can make a network request', () => {
   const files = [...walk('src'), ...walk('webview/src')].map((f) => f.split(path.sep).join('/'));
-  const requesting = files.filter((f) => /(?<![.\w])(?<!private )(?<!async )fetch\(|https?\.request\(|https?\.get\(|new WebSocket\(|XMLHttpRequest|sendBeacon|new EventSource\(|\bnet\.connect\(/.test(readFileSync(f, 'utf8')));
+  // This file takes these functions away from the pages a model writes, so it has to name them.
+  const REMOVES = 'webview/src/visual/prelude.ts';
+  const requesting = files.filter((f) => f !== REMOVES && /(?<![.\w])(?<!private )(?<!async )fetch\(|https?\.request\(|https?\.get\(|new WebSocket\(|XMLHttpRequest|sendBeacon|new EventSource\(|\bnet\.connect\(/.test(readFileSync(f, 'utf8')));
 
   it('only the code that talks to the chosen engine does', () => {
     expect(requesting.sort()).toEqual([...MAY_REQUEST].sort());
@@ -39,6 +41,10 @@ describe('privacy: where the extension can make a network request', () => {
 
   it('the chat view itself never does: it only talks to the extension', () => {
     expect(requesting.filter((f) => f.startsWith('webview/'))).toEqual([]);
+  });
+
+  it('the sealed frame for live visuals names the network functions only to remove them', () => {
+    expect(readFileSync(REMOVES, 'utf8')).not.toMatch(/(?<![.\w])fetch\(|new (WebSocket|EventSource|XMLHttpRequest)\(|sendBeacon\(/);
   });
 
   it('session storage does not: conversations are files on this computer', () => {

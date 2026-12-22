@@ -8,8 +8,11 @@ import { formRequest } from '../shared/elicitation';
 import type { FormReply, FormRequest } from '../shared/elicitation';
 import type { Logger } from '../core/engine';
 import { errorMessage } from '../core/engine';
-import type { EngineId, McpServerInfo } from '../shared/types';
+import { toolImages } from '../core/toolImages';
+import type { EngineId, McpServerInfo, ToolImage } from '../shared/types';
 import type { ToolSpec } from '../engines/direct/wire';
+import { TurnTools } from './turnTools';
+import type { MissingServer } from './turnTools';
 
 export interface McpServerConfig {
   command?: string;
@@ -39,6 +42,8 @@ interface Connection {
   tools: McpTool[];
   connecting?: Promise<void>;
   lastAttempt: number;
+  /** It could not be started last time, or did not start while a message waited: no message waits for it again until it works. */
+  unwell?: boolean;
   /** Tool calls running on this server that can ask the user, latest last (see `call`). */
   asking: Asker[];
 }
@@ -71,10 +76,14 @@ export interface McpHost {
   readConfig(): Record<string, McpServerConfig>;
   /** Persist the enabled flag of one server. */
   writeEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Servers turned off for this project only (the setting is left as it is). */
+  projectOff?(): string[];
 }
 
 const CONNECT_TIMEOUT_MS = 20_000;
 const RETRY_FAILED_MS = 30_000;
+/** How long a message waits for servers that are still starting. */
+const READY_WAIT_MS = 1500;
 const CALL_TIMEOUT_MS = 120_000;
 
 /**
@@ -88,6 +97,23 @@ export class McpManager {
   readonly onDidChange = this.emitter.event;
 
   constructor(private readonly host: McpHost) {}
+
+  /** The setting, with what is turned off for this project counted as disabled. */
+  private config(): Record<string, McpServerConfig> {
+    const off = new Set(this.host.projectOff?.() ?? []);
+    const config = this.host.readConfig();
+    return off.size ? Object.fromEntries(Object.entries(config).map(([name, cfg]) => [name, off.has(name) ? { ...cfg, enabled: false } : cfg])) : config;
+  }
+
+  /** Tools of the servers connected now, without connecting any. */
+  connectedTools(): McpTool[] {
+    return [...this.connections.values()].flatMap((c) => (c.status === 'connected' ? c.tools : []));
+  }
+
+  /** What a connected server says about itself (`instructions`), which some agents put in their prompt. */
+  instructionsOf(name: string): string | undefined {
+    return this.connections.get(name)?.client?.getInstructions();
+  }
 
   private builtins: BuiltinTools[] = [];
 
@@ -103,7 +129,7 @@ export class McpManager {
 
   /** Reconcile live connections with the configuration. Never throws. */
   async sync(): Promise<void> {
-    const config = this.host.readConfig();
+    const config = this.config();
     for (const [name, conn] of [...this.connections]) {
       const next = config[name];
       if (!next || fingerprint(next) !== conn.fingerprint) {
@@ -155,6 +181,7 @@ export class McpManager {
           inputSchema: (t.inputSchema as Record<string, unknown>) ?? { type: 'object', properties: {} },
         }));
         conn.status = 'connected';
+        conn.unwell = false;
         client.onclose = () => {
           if (conn.client !== client) return;
           conn.client = undefined;
@@ -166,6 +193,7 @@ export class McpManager {
         this.host.log.info(`MCP server "${name}" connected with ${conn.tools.length} tool(s)`);
       } catch (err) {
         conn.status = 'failed';
+        conn.unwell = true;
         conn.error = errorMessage(err);
         conn.tools = [];
         this.host.log.warn(`MCP server "${name}" failed: ${conn.error}`);
@@ -234,7 +262,7 @@ export class McpManager {
   }
 
   list(): McpServerInfo[] {
-    const config = this.host.readConfig();
+    const config = this.config();
     return Object.entries(config)
       .map(([name, cfg]) => {
         const conn = this.connections.get(name);
@@ -261,7 +289,46 @@ export class McpManager {
   /** Tools of every connected server, and OpenHub's own while they are offered. */
   async tools(): Promise<McpTool[]> {
     await this.sync();
+    return this.readyTools();
+  }
+
+  /** The tools that are there now, without looking after the servers. */
+  private readyTools(): McpTool[] {
     return [...[...this.connections.values()].flatMap((c) => (c.status === 'connected' ? c.tools : [])), ...this.builtinTools()];
+  }
+
+  /** How long a message waits for a server's first start (the tests shorten it). */
+  readyWaitMs = READY_WAIT_MS;
+
+  /**
+   * The tools for one reply. A message does not wait for a server that hangs: it goes on with
+   * what is ready after `readyWaitMs`, and at once when the ones missing could not be started
+   * last time either, or have kept a message waiting before.
+   */
+  async toolsForTurn(): Promise<TurnTools> {
+    let done = false;
+    const syncing = this.sync()
+      .catch((err) => this.host.log.warn(`MCP servers: ${errorMessage(err)}`))
+      .then(() => void (done = true));
+    await new Promise((r) => setImmediate(r));
+    const starting = [...this.connections.values()].filter((c) => c.connecting);
+    const worthIt = starting.filter((c) => !c.unwell);
+    // Nothing starting yet though `sync` is not done: it is closing a server whose settings changed.
+    if (!done && (worthIt.length > 0 || starting.length === 0)) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<void>((r) => (timer = setTimeout(r, this.readyWaitMs)));
+      await Promise.race([worthIt.length ? Promise.all(worthIt.map((c) => c.connecting)) : syncing, limit]);
+      clearTimeout(timer);
+      for (const c of worthIt) if (c.connecting) c.unwell = true;
+    }
+    return new TurnTools(this.readyTools(), () => this.readyTools(), this.missing());
+  }
+
+  /** Servers that are switched on but whose tools are not there, and why. */
+  private missing(): MissingServer[] {
+    return this.list()
+      .filter((s) => s.status === 'connecting' || s.status === 'failed')
+      .map((s) => ({ name: s.name, starting: s.status === 'connecting', error: s.error }));
   }
 
   /**
@@ -291,7 +358,7 @@ export class McpManager {
    * call's own timeout does not run out (it is reset by the server's progress, and a form waits
    * until the turn stops).
    */
-  async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string, caller?: { engine: EngineId; sessionId?: string }): Promise<{ text: string; isError: boolean }> {
+  async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string, caller?: { engine: EngineId; sessionId?: string }): Promise<{ text: string; isError: boolean; images?: ToolImage[] }> {
     const builtin = tool.builtin ? this.builtins.find((b) => b.server === tool.server) : undefined;
     if (builtin) {
       if (!builtin.active()) return { text: builtin.inactive ?? 'This tool is not available any more.', isError: true };
@@ -334,7 +401,7 @@ export class McpManager {
       .map((c) => (c.type === 'text' ? (c.text ?? '') : c.type === 'resource' ? (c.resource?.text ?? c.resource?.uri ?? '') : `[${c.type}]`))
       .join('\n')
       .trim();
-    return { text: text || (result.structuredContent ? JSON.stringify(result.structuredContent) : '(no output)'), isError: result.isError === true };
+    return { text: text || (result.structuredContent ? JSON.stringify(result.structuredContent) : '(no output)'), isError: result.isError === true, images: toolImages.fromContent(content) };
   }
 
   async dispose(): Promise<void> {

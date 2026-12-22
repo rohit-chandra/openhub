@@ -35,7 +35,7 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 #### Five engines, one chat
 <sub>Since v0.1 · <a href="GUIDE.md#engines">In the guide</a></sub>
 
-Pick **opencode**, **Claude Code**, **Codex (ChatGPT)**, **Copilot / VS Code models** or **Direct BYOK** from the model popup. Each shows its version and whether it is ready; switching keeps the chat, the commands and the shortcuts.
+Pick **opencode**, **Claude Code**, **Codex (ChatGPT)**, **Copilot / VS Code models** or **Direct BYOK** from the model popup. Each shows its version and whether it is ready; switching opens that engine's own sessions; the commands and the shortcuts stay the same.
 
 <img src="images/features/engine-menu.png" alt="The engine list in the model popup: opencode, Claude Code, Codex, Copilot and Direct BYOK, each with its version or status">
 
@@ -59,9 +59,9 @@ Claude Code and Codex offer **Sign in with your Claude / ChatGPT account** befor
 #### Back to where you were
 <sub>Since v0.17 · <a href="GUIDE.md#sessions">In the guide</a></sub>
 
-A new chat shows your recent sessions of this project, from every engine. One click opens one.
+A new chat starts with your next step: **Continue** with your latest session, or **Review 4 changed files** when your folder has uncommitted changes (it writes the request, you send it). The sessions before it are below, from every engine.
 
-<img src="images/features/welcome.png" alt="The start screen: the OpenHub name and three recent sessions">
+<img src="images/features/welcome.png" alt="The start screen: Continue with the latest session and Review 4 changed files, then two recent sessions">
 
 </td>
 <td width="50%" valign="top">
@@ -179,11 +179,13 @@ Thinking, reads, searches, edits and commands are one small line each, with an i
 #### Steps fold and open
 <sub>Since v0.21 · <a href="GUIDE.md#steps-of-a-reply">In the guide</a></sub>
 
-Finished steps of the same kind fold into one line ("Wrote 3 files"). Click any line for its complete input and output; commands keep an IN / OUT box like a terminal.
+Finished steps of the same kind fold into one line ("Wrote 3 files"). Click any line for its details: a search lists links to each file and line, a read links to its file, and commands keep an IN / OUT box like a terminal. **Raw** has the complete input and output. A failed step is red; the summary above it only counts it.
 
 <img src="images/features/steps-folded.png" alt="Folded steps such as Wrote 3 files and Ran 2 commands between short notes">
 
-<img src="images/features/step-open.png" alt="An opened Read step with its input and output, and a command with its IN and OUT box">
+<img src="images/features/search-links.png" alt="An opened search for retry: five links to file and line, 5 matches in 4 files, and Raw">
+
+<img src="images/features/step-open.png" alt="An opened Read step with a link to its file and the raw input and output, and a command with its IN and OUT box">
 
 </td>
 </tr>
@@ -249,9 +251,9 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 #### The line says what is happening
 <sub>Since v0.29 · <a href="GUIDE.md#what-the-agent-is-doing-right-now">In the guide</a></sub>
 
-*Thinking* only while the model thinks. Otherwise *Working*, *Running* with the command, *Waiting for agents*, a retry in the engine's words, or *No word from Claude Code for 40s*. Each state has its own icon and a timer that starts when the state does.
+*Thinking* only while the model thinks. Otherwise *Working*, the step in plain words (*Running tests*, *Reading files · 6 files so far*), *Waiting for agents*, a retry in the engine's words, or *No word from Claude Code for 40s*. Each state has its own icon and a timer that starts when the state does.
 
-<img src="images/features/status-states.png" alt="The line above the message box: Running npm test, 1m 05s, with a spinner">
+<img src="images/features/status-states.png" alt="The line above the message box: Reading files, 3 files so far, with a spinner">
 
 </td>
 </tr>
@@ -274,6 +276,67 @@ The reply has ended and `gh run watch` still runs: a strip says what the turn wa
 **Details** lists each background command with its recent output and **Open full output**, and each agent with its current step. **Stop this task** (Claude Code) ends one command and leaves the turn running.
 
 <img src="images/features/waiting-details.png" alt="Running in the background: Watch the CI run with its output, a Monitor, and an agent with Open in agent map">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### A quiet command says so
+<sub>Since v0.37 · <a href="GUIDE.md#what-the-agent-is-doing-right-now">In the guide</a></sub>
+
+With opencode, a command that prints nothing says since when, and after a minute that it is still running and its process is alive. The other engines do not report output as it comes, so nothing is claimed about them.
+
+<img src="images/features/quiet-command.png" alt="The line above the message box: Still running tests, 1m 35s, and under it No output for 1m 02s. The process is alive.">
+
+</td>
+<td width="50%" valign="top">
+
+#### Where the time went
+<sub>Since v0.37 · <a href="GUIDE.md#how-soon-a-reply-starts">In the guide</a></sub>
+
+The **ⓘ** under a reply splits the time from Enter to the first words into OpenHub's checks, the file snapshot for Undo, the engine and model, and showing the text, with one sentence on what OpenHub itself added.
+
+<img src="images/features/reply-timing.png" alt="Where the time went: Checks 9 ms, File snapshot 1.5 s, Engine and model 2.9 s, Showing the text 60 ms">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Live visuals
+<sub>Since v0.37 · <a href="GUIDE.md#live-visuals-charts-and-pictures">In the guide</a></sub>
+
+Ask to see how something works and the reply can hold a drawing that moves, with sliders, or a 3D model you can turn. It runs in a sealed frame without network, files or access to the chat, pauses when you scroll away, and saves as HTML.
+
+<img src="images/features/live-visual.png" alt="A hash ring drawn in a reply: keys coloured by server, a slider set to 7 servers, and Pause, Reset, Full size, Code, Copy code and Save as HTML">
+
+<img src="images/features/live-visual-3d.png" alt="A planetary gear in 3D in a reply, in the light theme: an orange sun, three green planets and a blue ring">
+
+</td>
+<td width="50%" valign="top">
+
+#### Charts
+<sub>Since v0.37 · <a href="GUIDE.md#live-visuals-charts-and-pictures">In the guide</a></sub>
+
+Bars, lines and shares drawn by OpenHub from the numbers in the reply, in your theme. The arrow keys read the values, and **Show the numbers** opens them as a table.
+
+<img src="images/features/charts.png" alt="Two charts in a reply: response time by route before and after as bars, and requests per day as lines">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Pictures in replies
+<sub>Since v0.37 · <a href="GUIDE.md#live-visuals-charts-and-pictures">In the guide</a></sub>
+
+Screenshots and images that a tool or an engine returned show under the answer. Click one for its full size, **Save** or **Attach to message**.
+
+<img src="images/features/reply-picture.png" alt="A browser screenshot step, the answer, and under it the picture of a sign-in page">
+
+</td>
+<td width="50%" valign="top">
 
 </td>
 </tr>
@@ -333,6 +396,28 @@ Messages sent during a reply wait under **Queued**. Edit one where it is, drag i
 <img src="images/features/steered.png" alt="A message marked Steered in after 2 steps, and another waiting with Reaches the agent after its current step">
 
 <img src="images/features/stop-and-send.png" alt="A card explaining that opencode cannot take a message during a reply, with Stop and send, Keep it queued and Don't ask again">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Second opinion
+<sub>Since v0.37 · <a href="GUIDE.md#second-opinion">In the guide</a></sub>
+
+Under a reply that changed files, a fresh agent reads your request and the diff and lists what it would fix. You see about how many tokens that sends before you start it. Tick what you agree with, and that goes to the chat as a message.
+
+<img src="images/features/second-opinion.png" alt="Two things to look at: A cancelled upload still retries, ticked, and The wait has no upper limit, with Fix the ticked ones">
+
+</td>
+<td width="50%" valign="top">
+
+#### Changes not tracked, said plainly
+<sub>Since v0.37 · <a href="GUIDE.md#review-changes">In the guide</a></sub>
+
+If the agent began before OpenHub's snapshot of your files was ready, the turn says so and offers no Undo, because Undo could take out the wrong lines. Source Control still shows the changes.
+
+<img src="images/features/changes-untracked.png" alt="Changes not tracked for this turn: the agent began before the snapshot was ready, with Open Source Control">
 
 </td>
 </tr>
@@ -693,11 +778,11 @@ Before an agent's `git push` leaves this computer, OpenHub reads the commits bei
 #### Ask or Auto
 <sub>Since v0.4 · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
 
-In **Ask** mode the agent waits for you before commands, file edits and tool calls: **Allow once**, **Always allow** or **Deny**. **Auto** lets it go ahead. The switch is in the message box.
+In **Ask** mode the agent waits for you before commands, file edits and tool calls: **Allow once**, **Always allow** or **Deny**. **Auto** lets it go ahead. The switch is behind the sliders button in the message box, which always says **Auto** while it is on.
 
 <img src="images/features/permission.png" alt="An approval card for rm -rf dist && npm run build with Allow once, Always allow and Deny">
 
-<img src="images/features/approvals.png" alt="The approvals menu: Ask before acting, or Auto">
+<img src="images/features/approvals.png" alt="The approvals choices: Ask before acting, or Auto">
 
 </td>
 <td width="50%" valign="top">
@@ -902,6 +987,21 @@ Select words in the message box and paste a web address: they become a Markdown 
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Your last chat, at once
+<sub>Since v0.37 · <a href="GUIDE.md#sessions">In the guide</a></sub>
+
+When VS Code opens, the chat you had open last is on screen straight away, from a copy on your computer, while the engine starts. Read it, type, send: the message waits under Queued and goes out once, when the engine is ready.
+
+<img src="images/features/last-chat.png" alt="The last chat on screen with opencode is starting at the top, and a message under Queued that goes when opencode is ready">
+
+</td>
+<td width="50%" valign="top">
+
+</td>
+</tr>
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
@@ -917,9 +1017,9 @@ Select words in the message box and paste a web address: they become a Markdown 
 #### Everything is one `/` away
 <sub>Since v0.21 · <a href="GUIDE.md#slash-commands">In the guide</a></sub>
 
-`/` opens one menu for the companion, context, session, model, MCP servers, usage, bookmarks, providers, Doctor and Feedback. Type to filter; it finds slash commands too, including the engine's own commands and skills.
+`/` opens one menu, with the three commands you use most on top, for context, session, model, MCP servers, usage, bookmarks, providers, Doctor and Feedback. Type to filter; it finds slash commands too, including the engine's own commands and skills.
 
-<img src="images/features/slash-menu.png" alt="The / menu: Agent Smith switch, Context, Session and Model sections">
+<img src="images/features/slash-menu.png" alt="The / menu: You use these most, then the Context, Session and Model sections">
 
 <img src="images/features/slash-commands.png" alt="Typing / lists commands such as /new, /sessions, /model, /mcp and /usage">
 
@@ -943,7 +1043,7 @@ Select words in the message box and paste a web address: they become a Markdown 
 #### Send later
 <sub>Since v0.7 · <a href="GUIDE.md#send-later">In the guide</a></sub>
 
-The clock next to Send schedules the message: in 30 minutes, tomorrow at 9, a date you pick, or **when this reply is done**. Waiting messages are listed with a countdown and can be sent now, edited, moved or cancelled.
+**Send later**, behind the sliders button in the message box, schedules the message: in 30 minutes, tomorrow at 9, a date you pick, or **when this reply is done**. Waiting messages are listed with a countdown and can be sent now, edited, moved or cancelled.
 
 <img src="images/features/send-later.png" alt="The send later menu: In 30 minutes, In 1 hour, In 3 hours, Tomorrow at 9:00, Choose date and time">
 
@@ -1006,6 +1106,28 @@ While agents work, OpenHub keeps the computer from sleeping (on mains power), an
 <img src="images/features/keep-awake.png" alt="The Keep computer awake menu: Never, While agents run, While any reply runs, Give up after, Also keep the screen on">
 
 <img src="images/features/awake-chip.png" alt="The Awake chip in the chat's header">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Say how far to go
+<sub>Since v0.37 · <a href="GUIDE.md#say-how-far-to-go">In the guide</a></sub>
+
+The sliders button in the message box sets depth, time and tests for your next message. It adds one short line, which you can read first; left on Normal it adds nothing.
+
+<img src="images/features/run-options.png" alt="How far to go: Depth on Polished, Aim for 1 hour, Tests on Agent decides, and the line it adds to the message">
+
+</td>
+<td width="50%" valign="top">
+
+#### One button for the next message
+<sub><a href="GUIDE.md#the-message-box">In the guide</a></sub>
+
+The agent, how far to go, approvals and Send later are behind one button next to the model's name. It has words only for what is not on its usual setting, and always says **Auto** when the agent does not ask.
+
+<img src="images/features/next-message.png" alt="The list For the next message: Agent build, How far to go Normal, Approvals Ask first, and Send later, which asks for a message first">
 
 </td>
 </tr>
@@ -1074,6 +1196,13 @@ How hard dictation may make your computer work. Eco and Balanced move to a light
 
 </td>
 <td width="50%" valign="top">
+
+#### Ready when you are
+<sub>Since v0.37 · <a href="GUIDE.md#dictation">In the guide</a></sub>
+
+Rest the pointer on the mic and the speech model gets ready; nothing records until you click. Click and it records at once, even while the model still loads, and what you say is kept. Needs OpenHub Voice 0.2.1.
+
+<img src="images/features/dictation-getting-ready.png" alt="Getting ready, a small label over the microphone in the message box">
 
 </td>
 </tr>
@@ -1158,11 +1287,11 @@ After a test command fails in the terminal, a card offers **Fix with OpenHub**; 
 #### Tokens and cost, without the noise
 <sub>Since v0.1 · <a href="GUIDE.md#token-usage">In the guide</a></sub>
 
-**Usage and cost** shows this session, every session, each provider and model, and tokens per day. Per reply on request.
+**Usage and cost** shows this month, this session and all time: each provider and model, and tokens per day. Per reply on request.
 
-<img src="images/features/usage.png" alt="The usage panel: this session, all sessions, by provider and model, and tokens per day">
+<img src="images/features/usage.png" alt="The usage panel on All time: totals, by provider and model, tokens per day and recent sessions">
 
-<img src="images/features/usage-reply.png" alt="This session's usage with the per-reply table open">
+<img src="images/features/usage-reply.png" alt="This session: the context now, all replies, OpenHub's own requests, and the per-reply table open">
 
 </td>
 <td width="50%" valign="top">
@@ -1208,9 +1337,9 @@ Every MCP server with its status, its tool count and a toggle each. A server tha
 #### Skills and MCP servers, set up once
 <sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
-An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue. Since v0.36 the sheet has the tabs Start here, Browse all and Installed, 170 entries, and OpenHub's own secret check before a push as the first of the essentials.
+An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue. Since v0.36 the sheet has the tabs Start here, Browse all and Installed. Since v0.37 it has 215 entries and a Superpowers pack, and OpenHub's own secret check before a push as the first of the essentials.
 
-<img src="images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all 170 and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first and each skill's category at the right">
+<img src="images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all 215 and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first and each skill's category at the right">
 
 </td>
 <td width="50%" valign="top">
@@ -1223,6 +1352,43 @@ Each skill is checked against its pinned checksum, scanned, and installed once i
 <img src="images/features/agent-setup-result.png" alt="Your agents are set up: 6 skills and 1 MCP server installed, a line per engine, and Serena under Needs you with Run in terminal">
 
 <img src="images/features/agent-setup-manage.png" alt="The Installed tab: about 5.3k tokens before your first message with the meter on Heavy, then what OpenHub installed sorted by cost with Update, Show and Remove, and two skills that say they do the same job">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### What is slowing my replies
+<sub>Since v0.37 · <a href="GUIDE.md#what-is-slowing-my-replies">In the guide</a></sub>
+
+See how much each MCP server, instruction file and your skills add before your first message, and turn off what this project does not need. Your own config files are not edited.
+
+<img src="images/features/prompt-size.png" alt="What is slowing my replies: about 98k tokens before the first message, jira switched off, github, linear and 14 skills on, AGENTS.md as a link, and Use for this project">
+
+</td>
+<td width="50%" valign="top">
+
+#### Tokens that match
+<sub>Since v0.37 · <a href="GUIDE.md#token-usage">In the guide</a></sub>
+
+Usage › Session leads with the figure the engine's own app shows: the context in opencode, the session's cost in Claude Code, token usage in Codex. OpenHub's own requests, such as session names, have a line of their own.
+
+<img src="images/features/token-board.png" alt="Usage, Session: Session cost $0.85, counted like /cost in Claude Code, all replies, and OpenHub's own requests: 1 name, 2 side questions">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Backup model
+<sub>Since v0.37 · <a href="GUIDE.md#backup-model">In the guide</a></sub>
+
+Pick a second model. When your plan runs out or the provider is down, a card offers to carry on there with a condensed copy of the chat, or to wait for the reset. It always asks, and says how the backup is billed.
+
+<img src="images/features/backup-model.png" alt="Claude plan limit reached, resets at 11:59 PM: Continue with GPT-6 on Codex or Wait for the reset, included in your ChatGPT plan">
+
+</td>
+<td width="50%" valign="top">
 
 </td>
 </tr>

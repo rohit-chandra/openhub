@@ -16,6 +16,36 @@
   cursor: progress;
 }
 
+/* "Getting ready" over the mic while the speech model loads; it takes no room, so nothing moves. */
+.mic-anchor {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.mic-tip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  padding: 2px 7px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--oh-border));
+  border-radius: 5px;
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-input-background));
+  color: var(--oh-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Said to screen readers only: the empty box shows the same words. */
+.dict-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* While recording the mic is one pill: dot, ribbon, time, Stop. */
 .dict-pill {
   flex: none;
@@ -58,6 +88,21 @@
   display: block;
   flex: none;
   overflow: visible;
+}
+/* Only when everything else has left the row (`useFitRow`): the ribbon gives way, so Send stays inside the box in any font. */
+.input-row[data-tight='6'] .dict-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.input-row[data-tight='6'] .dict-ribbon {
+  flex: 0 1 auto;
+  min-width: 36px;
+}
+/* The glow around the bands: outlines of several widths that add up to a soft edge. */
+.dict-glow {
+  fill-opacity: 0.13;
+  stroke-opacity: 0.1;
+  stroke-linejoin: round;
 }
 .dict-time {
   min-width: 26px;
@@ -658,26 +703,6 @@
 .dict-leave .dict-hint {
   flex-basis: 100%;
   color: var(--oh-muted);
-}
-
-/* While recording in a narrow panel, the row keeps +, /, the pill and Send: the rest waits. */
-@media (max-width: 440px) {
-  .input-row.dictating .later-anchor,
-  .input-row.dictating .context-meter,
-  .input-row.dictating .agents-pill,
-  .input-row.dictating .compare-tag,
-  .input-row.dictating .approvals-anchor {
-    display: none;
-  }
-}
-@media (max-width: 340px) {
-  .input-row.dictating .model-chip,
-  .input-row.dictating .agent-anchor {
-    display: none;
-  }
-  .dict-ribbon {
-    width: 76px;
-  }
 }
 
 /* Agent Smith sits on the message box, over the card's last line: keep that line clear of him. */

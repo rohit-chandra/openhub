@@ -3,7 +3,7 @@ import { costOf } from '../shared/pricing';
 import type { Pricing } from '../shared/pricing';
 import { BILLING_KINDS, billingKind, monthKey } from '../shared/spend';
 import type { BillingKind, MonthRow } from '../shared/spend';
-import type { EngineId, ModelRef, SessionUsage, TokenUsage, UsageRow, UsageSummary } from '../shared/types';
+import type { EngineId, ModelRef, OwnRequests, SessionUsage, TokenUsage, UsageRow, UsageSummary } from '../shared/types';
 
 /** Subset of `vscode.Memento` the ledger needs. */
 export interface KeyValueStore {
@@ -76,6 +76,19 @@ export interface UsageRecord {
   sessionTitle?: string;
   /** How it is paid for; asked of `billingOf` when left out. */
   billing?: BillingKind;
+}
+
+/**
+ * What a ledger record is when OpenHub made the request itself: the controller gives those ids
+ * of their own (`title_…`, `next_…`, `aside_…`, `compare_…`), and always has, so records saved
+ * by earlier versions are told apart too. No engine names its messages like this.
+ */
+function ownKind(messageId: string): keyof Omit<OwnRequests, 'usage'> | undefined {
+  if (messageId.startsWith('title_')) return 'names';
+  if (messageId.startsWith('next_')) return 'suggestions';
+  if (messageId.startsWith('aside_')) return 'asides';
+  if (messageId.startsWith('opinion_')) return 'opinions';
+  return messageId.startsWith('compare_') ? 'comparisons' : undefined;
 }
 
 /**
@@ -265,8 +278,15 @@ export class UsageLedger {
     const rows = new Map<string, UsageRow>();
     let total = emptyUsage();
     let messages = 0;
-    for (const [mKey, ...t] of Object.values(entry.m)) {
+    let own: OwnRequests | undefined;
+    for (const [messageId, [mKey, ...t]] of Object.entries(entry.m)) {
       const usage = fromTuple(t as number[]);
+      const kind = ownKind(messageId);
+      if (kind) {
+        own ??= { usage: emptyUsage(), names: 0, suggestions: 0, asides: 0, comparisons: 0, opinions: 0 };
+        own.usage = addUsage(own.usage, usage);
+        own[kind]++;
+      }
       total = addUsage(total, usage);
       messages++;
       const row = rows.get(mKey) ?? { ...parseModelKey(mKey), usage: emptyUsage(), messages: 0 };
@@ -274,7 +294,7 @@ export class UsageLedger {
       row.messages++;
       rows.set(mKey, row);
     }
-    return { engine, sessionId, title: entry.t, updatedAt: entry.at, usage: total, messages, byModel: [...rows.values()] };
+    return { engine, sessionId, title: entry.t, updatedAt: entry.at, usage: total, messages, byModel: [...rows.values()], ...(own ? { own } : {}) };
   }
 
   summary(maxSessions = 50): UsageSummary {

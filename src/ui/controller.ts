@@ -4,8 +4,12 @@ import { MAX_IMAGE_BYTES, isImageMime, mimeForPath } from '../core/attachments';
 import { droppedName, droppedPath, wslMountRoot } from '../core/dropPaths';
 import type { DropHost } from '../core/dropPaths';
 import { CatalogCache } from '../core/catalogCache';
+import { StartCopies } from '../core/startCopies';
+import { cleanSnapshots } from '../core/snapshotCleanup';
+import { Snapshots } from '../core/snapshots';
 import { retryDelay } from '../shared/modelList';
 import type { Disposable } from '../core/emitter';
+import { watchFile } from '../core/watchFile';
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage, withoutStack } from '../core/engine';
 import { newestFirst } from '../shared/modelOrder';
@@ -18,11 +22,14 @@ import { Workflow } from './workflow';
 import { Dictation } from './dictation';
 import { AgentSetup } from './agentSetup';
 import type { AgentSystem } from './agentSetup';
+import { ReplyTools } from './replyTools';
+import { protectedBy } from '../shared/protectedFiles';
 import type { VoiceBridge } from './dictation';
 import type { DebugSnapshot } from '../core/debugContext';
 import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
 import { cleanMessageText } from '../shared/sessionTitle';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
+import { MENU_USE_KEY, countUse, menuUse } from '../shared/menuUse';
 import { SEEN_FEATURES_KEY, isNewFeature, unseenFeatures } from '../shared/newFeatures';
 import { GitAttribution } from './gitAttribution';
 import { movesSetting } from '../shared/avatarMoves';
@@ -31,16 +38,20 @@ import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
 import type { ProviderConfig } from '../engines/direct/presets';
 import { deviceCode } from '../engines/opencode/mappingV2';
-import { TurnTimer, doctorTimingLine, timingLine } from '../core/turnTiming';
+import { TurnTimer, doctorTimingLine, stagesLine, timingLine } from '../core/turnTiming';
+import { REPLY_TIMINGS_KEEP } from '../shared/replyTiming';
 import type { TurnTiming } from '../core/turnTiming';
 import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../shared/feedback';
 import { effortLabel, isCostlyEffort, matchEffort, resolveEffort } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
 import type { AvatarStyle, FileLinkMode, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
 import { FILE_LINK_MODES } from '../shared/protocol';
+import { onlyChanged, slimPatch } from '../shared/patch';
 import { CONTINUE_TEXT, endsWithQuestion, finalAnswer, keepsPartialTurn, notHeld, withMarks } from '../shared/sessionStates';
 import { SessionMarks } from './sessionMarks';
-import { previewPrompt } from '../shared/htmlPreview';
+import { previewPrompt, splitPreviewPrompt } from '../shared/htmlPreview';
+import { withVisualInstructions } from '../shared/visuals';
+import { toolImages } from '../core/toolImages';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
 import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
@@ -70,6 +81,7 @@ import { NO_CHANGES } from '../shared/changes';
 import { ChangeTracker } from './changeTracker';
 import { CompareRunner } from './compareRunner';
 import { WorktreeSessions } from './worktreeSessions';
+import { WorkspaceChangesReader } from './workspaceChanges';
 import { NO_WORKTREES } from '../shared/worktree';
 import { NO_COMPARE } from '../shared/compare';
 import type { CompareRun } from '../shared/compare';
@@ -133,10 +145,14 @@ export interface ControllerHost {
   globalState?: KeyValueStore;
   insertIntoEditor(text: string): Promise<void>;
   saveText(defaultName: string, content: string): Promise<void>;
+  /** Save a picture where the user says. */
+  saveImage(defaultName: string, content: Uint8Array): Promise<void>;
   /** Show a text in a new, unsaved editor tab. */
   openText(content: string): Promise<void>;
   /** Open the Settings editor filtered by `query`; `workspace`: on the Workspace tab, to set it for this workspace only. */
   openSettings(query: string, scope?: 'workspace'): Promise<void>;
+  /** Show VS Code's Source Control view. */
+  openSourceControl(): Promise<void>;
   /** A setting of VS Code or another extension (`git.addAICoAuthor`), read only. */
   editorSetting(key: string): unknown;
   /** Where an `opencodeHub.*` setting's value comes from: this workspace (or folder) or the user's settings. */
@@ -237,6 +253,8 @@ export class ChatController {
   private nonce = 0;
   private activation = 0;
   private webviewReady = false;
+  /** What the engine reported outside a message during the running turn. */
+  private turnError: string | undefined;
   /** The user pressed stop during the running turn. */
   private stopRequested = false;
   /** Engine whose sign-in was started in a terminal and is being waited for. */
@@ -244,6 +262,8 @@ export class ChatController {
   /** The browser sign-in of an opencode provider that is being waited for. */
   private providerSignIn: { engine: Engine; provider: string; attempt: string; abort: AbortController } | undefined;
   private signInTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Watches the CLI's credentials file while a sign-in is waited for. */
+  private signInWatch: Disposable | undefined;
   /** The last pre-filled issue link, so it can be opened where another GitHub account is signed in. */
   private lastFeedbackUrl: string | undefined;
   /** Who each account engine was signed in as when last checked, to notice a change. */
@@ -260,6 +280,10 @@ export class ChatController {
   private catalogEngine: EngineId | undefined;
   /** The last model list of each engine, shown at once while the fresh one is fetched. */
   private readonly catalog: CatalogCache;
+  /** The last chat and session list of each engine, shown while the engine starts (see `startCopies.ts`). */
+  private readonly copies: StartCopies;
+  /** The start that is running (`activate`): until it is done a message waits in the queue. */
+  private starting: Promise<void> | undefined;
   /** How often the model list has been asked for again since it last failed to arrive, or came back empty. */
   private catalogRetries = { failed: 0, empty: 0 };
   /** Scales the waits between those tries (the tests shorten them). */
@@ -287,6 +311,8 @@ export class ChatController {
   readonly git: GitAttribution;
   /** Optional agent setup: skills and MCP servers from the pinned catalog (see `agentSetup.ts`). */
   readonly agentSetup: AgentSetup;
+  /** How far to go, prompt size, second opinions, the backup model (see `replyTools.ts`). */
+  readonly tools: ReplyTools;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
   /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
@@ -315,7 +341,9 @@ export class ChatController {
       used: (name) => void this.vault.touch(name).catch(() => undefined),
     });
     this.awake = new KeepAwake(host.log, host.awakePlatform ? host.awakePlatform() : awakePlatform());
+    toolImages.configure(host.storageDir);
     this.catalog = new CatalogCache(host.storageDir ? path.join(host.storageDir, 'catalog') : undefined, host.log);
+    this.copies = new StartCopies(host.storageDir ? path.join(host.storageDir, 'last-chat') : undefined, (text) => this.gate.forDisk(text), () => this.vault.values(), host.log);
     this.nextTasks = new NextTasks({
       log: host.log,
       enabled: () => host.config<boolean>('suggestNext', true) !== false,
@@ -375,6 +403,7 @@ export class ChatController {
       openSheet: () => this.openPanel('agentSetup'),
       notify: (level, text) => this.notify(level, text),
     });
+    this.tools = this.makeReplyTools(host);
     this.marks = new SessionMarks({
       log: host.log,
       state: host.state,
@@ -420,6 +449,7 @@ export class ChatController {
       companionCue: undefined,
       zoom: clampZoom(host.config<number>('chat.zoom', 1)),
       htmlPreview: host.config<boolean>('chat.htmlPreview', true) !== false,
+      liveVisuals: host.config<boolean>('chat.liveVisuals', true) !== false,
       providerColors: host.config<boolean>('chat.providerColors', true) !== false,
       activeFile: undefined,
       trusted: host.workspaceTrusted(),
@@ -447,12 +477,16 @@ export class ChatController {
       sessionMarks: this.marks.marks,
       fileLinks: fileLinkMode(host.config<string>('fileLinks.open', 'side')),
       changesCardOpen: host.config<boolean>('changes.cardStartsOpen', false) === true,
+      replyTimings: [],
       secrets: NO_SECRETS,
       guard: GUARD_DEFAULT,
       dictation: this.dictation.initial(),
       agentSetup: this.agentSetup.initial(),
+      replyTools: this.tools.initial(),
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
       git: this.git.initial(),
+      workspaceChanges: undefined,
+      menuUse: menuUse((host.globalState ?? host.state).get(MENU_USE_KEY)),
     };
     this.state.secrets = this.secretsView();
     this.gitModeStarted = this.gitHooksStarted();
@@ -473,6 +507,15 @@ export class ChatController {
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
     this.subscriptions.push(this.ledger.onDidChange(() => this.workflow.usageChanged()));
+    this.uncommitted = new WorkspaceChangesReader({
+      log: host.log,
+      cwd: () => host.cwd(),
+      wanted: () => this.activation > 0 && !this.state.sessionId && this.state.messages.length === 0 && host.workspaceTrusted(),
+      changed: (workspaceChanges) => {
+        if (JSON.stringify(workspaceChanges) !== JSON.stringify(this.state.workspaceChanges)) this.set({ workspaceChanges });
+      },
+      git: host.gitPaths?.().git,
+    });
     this.state.scheduled = this.loadScheduled();
     this.armScheduler();
     this.changeTracker = new ChangeTracker({
@@ -593,11 +636,87 @@ export class ChatController {
       },
       send: (text) => this.send(text),
       setModel: (model) => this.setModel(model),
-      continueElsewhere: async (engine, model, from) => {
-        await this.setEngine(engine);
-        await this.newSession();
-        await this.setModel(model);
-        await this.attachSession(from.sessionId, from.engine);
+      continueElsewhere: (engine, model, from) => this.continueElsewhere(engine, model, from),
+    });
+  }
+
+  /** A new chat on another engine or model, with a condensed copy of this one attached. `omit`: a message that is sent again there, so it is not in the copy too. */
+  private async continueElsewhere(engine: EngineId, model: ModelRef, from: { engine: EngineId; sessionId: string; omit?: string }): Promise<void> {
+    await this.setEngine(engine);
+    await this.newSession();
+    await this.setModel(model);
+    await this.attachSession(from.sessionId, from.engine, from.omit);
+  }
+
+  /* ------------------------------------------------- tools around a reply */
+
+  private makeReplyTools(host: ControllerHost): ReplyTools {
+    const open = () => ({ engine: this.state.engine, sessionId: this.state.sessionId, messages: this.state.messages, model: this.state.model, busy: this.state.activity !== 'idle' });
+    const notify = (level: 'info' | 'warn' | 'error', text: string) => this.notify(level, text);
+    const sendWith = async (text: string, attachments: Attachment[]) => {
+      if (attachments.length) this.set({ attachments: [...this.state.attachments, ...attachments] });
+      await this.send(text);
+    };
+    return new ReplyTools({
+      state: host.state,
+      view: () => this.state.replyTools,
+      set: (patch) => this.set({ replyTools: { ...this.state.replyTools, ...patch } }),
+      prompt: {
+        log: host.log,
+        cwd: () => host.cwd(),
+        env: () => host.agentSystem?.env ?? process.env,
+        config: (k, f) => host.config(k, f),
+        cleanEnv: host.safety && ((engine, env, explicit) => host.safety!.env(engine, env, { explicit, quiet: true })),
+        engine: () => this.engine,
+        working: () => this.state.activity !== 'idle' || this.state.attention.some((i) => i.engine === this.state.engine && i.kind === 'working'),
+        open: () => this.openPanel('promptSize'),
+        notify,
+        mcpChanged: () => this.refreshMcp(),
+      },
+      opinion: {
+        log: host.log,
+        engine: (id) => this.engines.get(id),
+        open,
+        patch: (turnId, max) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths())),
+        budgetGate: () => this.workflow.budgetGate(),
+        recordUsage: (engine, sessionId, messageId, model, usage) => this.ledger.record({ engine, sessionId, messageId, model, usage, sessionTitle: this.titleOf(engine, sessionId) }),
+        modelName: (engine, model) => (engine === this.state.engine ? findModel(this.state.providers, model)?.name : undefined) ?? model.modelId,
+        notify,
+        send: (text) => this.send(text),
+      },
+      backup: {
+        log: host.log,
+        config: (k, f) => host.config(k, f),
+        updateConfig: (k, v) => host.updateConfig(k, v),
+        engines: this.engines,
+        open,
+        providerName: (engine, model) => (engine === this.state.engine ? this.state.providers.find((p) => p.id === model?.providerId)?.name : undefined) ?? model?.providerId ?? ENGINE_LABELS[engine],
+        notify,
+        pick: (items, options) => host.pick(items, options),
+        pickModel: (title) => this.comparer.pickTarget(title),
+        startEngine: async (id) => {
+          const e = this.engines.get(id);
+          return !!e && (e.status().state === 'ready' || (await e.start()).state === 'ready');
+        },
+        stop: async () => {
+          await this.abort();
+          for (let i = 0; i < 100 && this.state.activity !== 'idle'; i++) await new Promise((r) => setTimeout(r, 100));
+        },
+        continueElsewhere: (target, from) => this.continueElsewhere(target.engine, target.model, from),
+        send: sendWith,
+        sendAt: async (text, attachments, at) => {
+          // What is in the message box now stays there.
+          const composing = this.state.attachments;
+          this.set({ attachments });
+          await this.schedule(text, at);
+          this.set({ attachments: composing });
+        },
+        holdQueue: (why) => this.holdDue(why),
+        releaseQueue: (why, at) => {
+          const mine = this.state.scheduled.filter((m) => m.problem === why && m.engine === this.state.engine && m.sessionId === this.state.sessionId);
+          if (mine.length) this.saveScheduled(this.state.scheduled.map((m) => (mine.includes(m) ? { ...m, problem: undefined, queued: undefined, sendAt: at + mine.indexOf(m) } : m)));
+        },
+        openSession: (engine, sessionId) => this.openAnySession(sessionId, engine),
       },
     });
   }
@@ -624,6 +743,28 @@ export class ChatController {
         if (engine === this.state.engine && sessionId === this.state.sessionId) this.set({ changes });
       })
       .catch((err) => this.host.log.warn(`Could not read the changes of the session: ${errorMessage(err)}`));
+  }
+
+  /**
+   * Bring the file snapshot up to date while nobody waits for it: when the chat opens, when a
+   * message is being written and after a large change to the files. A turn's end does it anyway.
+   */
+  private prepareSnapshot(): void {
+    if (this.disposed || this.state.activity !== 'idle' || this.handing || !this.host.workspaceTrusted()) return;
+    this.changeTracker.prepare(this.state.engine, this.state.sessionId);
+  }
+
+  /** Uncommitted changes of the folder, for the welcome screen (see `workspaceChanges.ts`). */
+  private uncommitted: WorkspaceChangesReader | undefined;
+
+  /** A file of the workspace was made, changed or removed. */
+  fileTouched(): void {
+    if (this.host.presence().visible) this.uncommitted?.touched();
+  }
+
+  /** Many files of the workspace changed at once (a branch switch, a generator): see `BulkChanges`. */
+  filesChanged(): void {
+    if (this.activation) this.prepareSnapshot();
   }
 
   /** The editor's title bar buttons and the status bar item of a review. */
@@ -661,8 +802,19 @@ export class ChatController {
   }
 
   /** Start the active engine and load its catalog and sessions. Safe to call repeatedly. */
-  async activate(): Promise<void> {
+  activate(): Promise<void> {
     const run = ++this.activation;
+    const started = this.start(run).finally(() => {
+      if (this.starting !== started) return;
+      this.starting = undefined;
+      // Messages written meanwhile go now; ones whose time came while the chat was not running, a moment later.
+      if (!this.disposed && this.state.scheduled.some((m) => m.queued)) this.debounce('sendLater', 0, () => void this.deliverDue());
+    });
+    this.starting = started;
+    return started;
+  }
+
+  private async start(run: number): Promise<void> {
     if (run === 1) this.attention.restore(this.host.state.get<UnseenRecord[]>(UNSEEN_KEY) ?? []);
     // Is the OpenHub Voice add-on there? Asks VS Code only; nothing is installed.
     if (run === 1) void this.dictation.check().then(() => this.dictation.configChanged());
@@ -680,6 +832,8 @@ export class ChatController {
     this.resetCatalogRetries();
     if (run === 1) void this.worktrees.refresh();
     this.set({ loading: true, trusted: true, capabilities: engine.capabilities, modelList: this.hasModels() ? { state: 'ready' } : { state: 'loading' } });
+    await this.showLastChat(run);
+    if (run !== this.activation) return;
     // Show what this engine listed last time straight away, so the model can be picked while the
     // engine starts and its account is asked; the fresh list replaces it below.
     if (this.state.providers.length === 0) {
@@ -690,6 +844,7 @@ export class ChatController {
         if (this.hasModels()) this.set({ modelList: { state: 'ready' } });
       }
     }
+    engine.expectModel?.(this.host.state.get<ModelRef>(`model.${engine.id}`));
     const status = await engine.start();
     if (run !== this.activation) return;
     // What an engine can do may depend on the version that turned out to be installed.
@@ -699,13 +854,26 @@ export class ChatController {
       return;
     }
     this.lastModelCheck = Date.now();
-    await Promise.all([this.refreshCatalog(), this.refreshMcp(), this.refreshSessions(), this.refreshAuth(), this.refreshOtherSessions()]);
+    // With last time's models on screen and the chosen one confirmed, the chat does not wait for the full list.
+    const catalog = this.refreshCatalog();
+    const confirmed = this.hasModels() && !!this.state.model && !!engine.hasModel?.(this.state.model);
+    await Promise.all([confirmed ? undefined : catalog, this.refreshMcp(), this.refreshSessions(), this.refreshAuth()]);
     if (run !== this.activation) return;
     const last = this.host.state.get<string>(`session.${engine.id}`);
     if (last && this.state.sessions.some((s) => s.id === last)) await this.openSession(last);
-    else this.set({ sessionId: undefined, messages: [], permissions: [], questions: [], activity: 'idle' });
+    else {
+      this.set({ sessionId: undefined, messages: [], permissions: [], questions: [], activity: 'idle' });
+      // The conversation is gone from the engine's history (deleted in a terminal): so is its copy.
+      if (last) void this.copies.forget(engine.id, this.host.cwd(), last);
+    }
+    // The welcome screen lists every engine's latest sessions; an open chat needs them only once the history opens.
+    if (!this.state.sessionId) void this.loadOtherSessions();
     this.set({ loading: false });
+    this.uncommitted?.shown();
     if (run === 1) void this.recoverCutTurns();
+    // A little later, so it does not compete with the engine's own start.
+    this.debounce('snapshotAhead', 1500, () => this.prepareSnapshot());
+    if (run === 1) this.debounce('snapshotCleanup', 5 * MINUTE, () => this.cleanSnapshots());
     this.pushUsage();
     // This folder may have been opened from another project's history, for one of its sessions.
     await this.openPendingSession();
@@ -715,7 +883,40 @@ export class ChatController {
 
   /** Resolves once what the controller saves in the background (the model lists) is on disk. */
   async flush(): Promise<void> {
-    await this.catalog.flush();
+    await Promise.all([this.catalog.flush(), this.copies.flush()]);
+  }
+
+  /** Old snapshots that no Undo needs go, at most once a week and only while nothing runs (`snapshotCleanup.ts`). */
+  private cleanSnapshots(): void {
+    const cwd = this.host.cwd();
+    if (!cwd || !this.host.storageDir || !Snapshots.usable(cwd)) return;
+    if (this.state.activity !== 'idle' || this.handing) return this.debounce('snapshotCleanup', 5 * MINUTE, () => this.cleanSnapshots());
+    void cleanSnapshots({ storageDir: this.host.storageDir, dir: Snapshots.dirFor(this.host.storageDir, cwd), log: this.host.log }).catch((err) => this.host.log.debug(`Snapshots: cleaning up failed: ${errorMessage(err)}`));
+  }
+
+  /* ------------------------------------------------ the last chat, at once */
+
+  /**
+   * While the engine starts: the session list as it was, and the conversation that was open last,
+   * from the copies kept on this machine. `start` replaces both with the engine's own.
+   */
+  private async showLastChat(run: number): Promise<void> {
+    if (this.state.sessionId || this.state.messages.length) return;
+    const engine = this.state.engine;
+    const last = this.host.state.get<string>(`session.${engine}`);
+    const [sessions, chat] = await Promise.all([this.copies.sessions(engine, this.host.cwd()), last ? this.copies.chat(engine, this.host.cwd(), last) : undefined]);
+    if (run !== this.activation || this.state.sessionId || this.host.state.get<string>(`session.${engine}`) !== last) return;
+    const listed = chat && !sessions.some((s) => s.id === last) ? [chat.info, ...sessions] : sessions;
+    if (listed.length && !this.state.sessions.length) this.set({ sessions: listed });
+    if (chat) this.set({ sessionId: last, messages: chat.messages, sessionUsage: this.ledger.sessionUsage(engine, last!) });
+  }
+
+  /** Keep the open conversation for the next start. Not while it is itself still the copy. */
+  private keepLastChat(): void {
+    const { engine, sessionId, messages } = this.state;
+    const info = this.state.sessions.find((s) => s.id === sessionId);
+    if (!info || this.starting || this.engine.status().state !== 'ready' || !this.host.workspaceTrusted()) return;
+    this.copies.saveChat(engine, this.host.cwd(), info, messages);
   }
 
   dispose(): void {
@@ -735,11 +936,13 @@ export class ChatController {
     this.workflow.dispose();
     this.dictation.dispose();
     this.agentSetup.dispose();
+    this.uncommitted?.dispose();
     this.awake.release();
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     this.host.awakeStatus(undefined);
     this.stopSignInWait();
     this.cancelProviderSignIn();
+    this.tools.dispose();
   }
 
   /** Keeps (or, with empty text, forgets) a draft; the newest 30 are kept, each up to 20,000 characters. */
@@ -776,6 +979,8 @@ export class ChatController {
   }
 
   private set(patch: Partial<ViewState>): void {
+    const before = this.state;
+    patch = onlyChanged(before, patch);
     // The retry offer belongs to one conversation; it does not follow you to another.
     if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && this.state.sessionId !== undefined && this.state.canRetry && patch.canRetry === undefined) patch = { ...patch, canRetry: false };
     // Bookmarks belong to a session: another session shows its own.
@@ -803,13 +1008,14 @@ export class ChatController {
     }
     if (otherSession && this.changeTracker) this.refreshChanges();
     if (otherSession && this.workflow) this.workflow.viewChanged();
+    if (otherSession && !this.state.sessionId) this.uncommitted?.shown();
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
       this.busySince = patch.activity === 'idle' ? undefined : Date.now();
       this.debounce('awake', 50, () => void this.awakeTick());
     }
     if (!this.webviewReady) return;
     this.flushEvents(); // keep ordering: streamed events first, then the patch that follows them
-    this.host.post({ type: 'patch', patch });
+    if (Object.keys(patch).length) this.host.post({ type: 'patch', patch: slimPatch(before, patch) });
   }
 
   private pendingEvents: EngineEvent[] = [];
@@ -823,6 +1029,11 @@ export class ChatController {
   private queueEvent(event: EngineEvent): void {
     this.pendingEvents.push(event);
     this.eventTimer ??= setTimeout(() => this.flushEvents(), 16);
+  }
+
+  /** Send the streamed words that still wait for their batch, now. */
+  sendWaiting(): void {
+    this.flushEvents();
   }
 
   private flushEvents(): void {
@@ -1086,8 +1297,25 @@ export class ChatController {
   private async refreshSessions(): Promise<void> {
     const engine = this.engine;
     if (engine.status().state !== 'ready') return;
-    const sessions = await engine.listSessions().catch((e) => (this.host.log.warn(`listSessions: ${errorMessage(e)}`), []));
-    if (engine === this.engine) this.set({ sessions });
+    let failed = false;
+    const sessions = await engine.listSessions().catch((e) => ((failed = true), this.host.log.warn(`listSessions: ${errorMessage(e)}`), []));
+    if (engine !== this.engine) return;
+    this.set({ sessions });
+    if (!failed) this.copies.saveSessions(engine.id, this.host.cwd(), sessions);
+  }
+
+  /** The engine the list of other engines' sessions was read for; undefined until something needs it. */
+  private othersFor: EngineId | undefined;
+  private othersLoading: Promise<void> | undefined;
+
+  /**
+   * The other engines' sessions are read when something shows them (the history, the welcome
+   * screen, a session of another engine that needs the user), not at every start.
+   */
+  private loadOtherSessions(): Promise<void> {
+    if (this.othersFor === this.state.engine) return Promise.resolve();
+    this.othersLoading ??= this.refreshOtherSessions().finally(() => (this.othersLoading = undefined));
+    return this.othersLoading;
   }
 
   /**
@@ -1103,6 +1331,7 @@ export class ChatController {
         .map((e) => e.listSessions().catch(() => [] as SessionInfo[])),
     );
     if (active !== this.state.engine) return;
+    this.othersFor = active;
     this.set({ otherSessions: lists.flat().filter((s) => !s.parentId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300) });
   }
 
@@ -1156,6 +1385,17 @@ export class ChatController {
     const pending = this.host.takePendingSession();
     if (!pending || !this.engines.has(pending.engine)) return;
     await this.openAnySession(pending.sessionId, pending.engine).catch((err) => this.notify('warn', `Could not open the session this folder was opened for: ${errorMessage(err)}`));
+  }
+
+  /** A session picked from the list while the engine starts: the start opens it instead of the last one. */
+  private async openWhenStarted(sessionId: string): Promise<void> {
+    if (sessionId === this.state.sessionId) return;
+    this.set({ sessionId, messages: [], sessionUsage: undefined });
+    await this.host.state.update(`session.${this.state.engine}`, sessionId);
+    const engine = this.state.engine;
+    await this.starting?.catch(() => undefined);
+    // The start may have read which one to open just before this was picked.
+    if (engine === this.state.engine && this.engine.status().state === 'ready' && this.host.state.get<string>(`session.${engine}`) === sessionId && (this.state.sessionId !== sessionId || !this.state.messages.length)) await this.openSession(sessionId);
   }
 
   /** Open a session of any engine: switch to its engine first when needed. */
@@ -1433,6 +1673,8 @@ export class ChatController {
   /** VS Code is closing or reloading: turns still running are remembered as cut off (see `SessionMarks.windowClosing`). */
   windowClosing(): void {
     this.marks.windowClosing();
+    // What is open now, for the next start; `flush` waits for it.
+    this.keepLastChat();
   }
 
   /** The buttons of the card under a turn a reload cut off. */
@@ -1466,6 +1708,8 @@ export class ChatController {
     this.cancel('attention');
     const titleOf = (engine: EngineId, sessionId: string) => this.titleOf(engine, sessionId);
     const items = withMarks(this.attention.items(titleOf), this.marks.marks, titleOf);
+    // A session of another engine is named by that engine's history.
+    if (this.othersFor !== this.state.engine && !this.starting && items.some((i) => i.engine !== this.state.engine && !titleOf(i.engine, i.sessionId))) void this.loadOtherSessions().then(() => this.othersFor && !this.disposed && this.attentionChanged());
     // A session on hold is out of the badges until it is taken back: holding one changes what is shown too.
     const shown = counted(notHeld(items, this.marks.marks), this.state.notify);
     const wire = JSON.stringify([items, shown.length]);
@@ -1574,6 +1818,7 @@ export class ChatController {
    * in the browser or a terminal): check the sign-in again, at most every few seconds.
    */
   onShown(): void {
+    this.uncommitted?.shown();
     this.recheckModels(this.catalogMaxAgeMs);
     if (!this.engine.account || this.engine.status().state !== 'ready' || this.signInPending) return;
     if (Date.now() - this.lastAuthCheck < 10_000) return;
@@ -1619,6 +1864,20 @@ export class ChatController {
 
   /* --------------------------------------------------------------- events */
 
+  /** When each session was created, as its engine told (a fork's messages can arrive before the list is read again). */
+  private readonly sessionBorn = new Map<string, number>();
+
+  /**
+   * Whether a reply came into its session with a fork. opencode copies the replies of the original
+   * with their token counts; they were paid for, and counted, once already. A copy keeps the time
+   * it was written at, so it is older than the session it is in.
+   */
+  private copiedByFork(engine: EngineId, sessionId: string, createdAt: number | undefined): boolean {
+    if (createdAt === undefined) return false;
+    const born = this.sessionBorn.get(`${engine}|${sessionId}`) ?? [...this.state.sessions, ...this.state.otherSessions].find((s) => s.engine === engine && s.id === sessionId)?.createdAt;
+    return born !== undefined && createdAt < born;
+  }
+
   private onEngineEvent(engineId: EngineId, event: EngineEvent): void {
     // Comparisons and worktree sessions follow their sessions whichever one is on screen.
     if (event.type === 'session.status' && event.activity === 'idle') {
@@ -1629,8 +1888,11 @@ export class ChatController {
       this.unsteer(event.ids, 'front');
       return;
     }
+    if (event.type === 'session.updated') this.sessionBorn.set(`${engineId}|${event.session.id}`, event.session.createdAt);
+    if (event.type === 'session.deleted') this.sessionBorn.delete(`${engineId}|${event.sessionId}`);
     if (event.type === 'usage') {
       const title = engineId === this.state.engine ? this.state.sessions.find((s) => s.id === event.sessionId)?.title : undefined;
+      if (this.copiedByFork(engineId, event.sessionId, event.createdAt)) return;
       this.ledger.record({ engine: engineId, sessionId: event.sessionId, messageId: event.messageId, model: event.model, usage: event.usage, sessionTitle: title });
       return;
     }
@@ -1657,7 +1919,7 @@ export class ChatController {
     if (event.type === 'session.updated') this.namer.sessionUpdated(engineId, event.session);
     else if (event.type === 'session.deleted') this.namer.sessionDeleted(engineId, event.sessionId);
     else if (event.type === 'session.status') this.namer.sessionStatus(engineId, event.sessionId, event.activity);
-    if ((event.type === 'session.updated' || event.type === 'session.deleted') && engineId !== this.state.engine) this.debounce('otherSessions', 500, () => void this.refreshOtherSessions());
+    if ((event.type === 'session.updated' || event.type === 'session.deleted') && engineId !== this.state.engine && this.othersFor) this.debounce('otherSessions', 500, () => void this.refreshOtherSessions());
     if (event.type === 'question.asked' && event.request.plan) this.planProposed(engineId, event.request);
     else if (event.type === 'question.resolved') this.planResolved(engineId, event.sessionId, event.requestId);
     // Protected files are answered by OpenHub itself; a dangerous command gets `danger` and is always asked about.
@@ -1694,6 +1956,7 @@ export class ChatController {
         return;
       }
       case 'session.deleted': {
+        void this.copies.forget(engineId, this.host.cwd(), event.sessionId);
         const patch: Partial<ViewState> = { sessions: this.state.sessions.filter((s) => s.id !== event.sessionId) };
         if (this.state.sessionId === event.sessionId) Object.assign(patch, { sessionId: undefined, messages: [], permissions: [], questions: [], activity: 'idle', sessionUsage: undefined });
         this.set(patch);
@@ -1722,10 +1985,13 @@ export class ChatController {
         if (ended && this.stopRequested && !this.state.scheduled.some((m) => m.afterStop)) this.holdDue('You stopped the reply it was waiting for.');
         if (ended) this.nextTasks.turnEnded(engineId, event.sessionId, this.stopRequested);
         if (ended) this.workflow.turnEnded(engineId, event.sessionId, { stopped: this.stopRequested, error: last?.role === 'assistant' ? last.error : undefined });
+        if (ended) this.tools.turnEnded(engineId, event.sessionId, this.state.messages, { stopped: this.stopRequested, error: (last?.role === 'assistant' ? last.error : undefined) ?? this.turnError });
+        if (event.activity === 'retry') this.tools.backup.failed(engineId, event.sessionId, event.detail, true);
         if (ended) this.stopRequested = false;
         this.set({ activity: event.activity, activityDetail: event.detail, canRetry });
         if (event.activity !== 'idle' && !this.timers.has('activity')) this.watchActivity();
         if (ended) this.debounce('sendLater', 500, () => void this.deliverDue());
+        if (ended) this.debounce('lastChat', 1000, () => this.keepLastChat());
         // A steering message the engine took but has not shown yet is still the engine's: it is not sent twice.
         if (ended && this.state.steering.some((m) => m.sessionId === event.sessionId)) {
           const sid = event.sessionId;
@@ -1790,6 +2056,7 @@ export class ChatController {
           // The whole message, stack and all, goes to the log; the chat shows what went wrong.
           this.host.log.debug(event.message);
           this.notify('error', withoutStack(event.message));
+          if (event.sessionId) this.turnError = withoutStack(event.message);
           // An error can be the last thing an engine says about a message it refused: check that the reply is really still running.
           if (this.state.activity !== 'idle') this.debounce('activityError', this.errorCheckMs, () => void this.reconcileActivity());
         }
@@ -1812,7 +2079,7 @@ export class ChatController {
     if (!messages || engine !== this.engine) return;
     const title = this.state.sessions.find((s) => s.id === sessionId)?.title;
     for (const m of messages) {
-      if (m.role === 'assistant' && m.usage && m.model) {
+      if (m.role === 'assistant' && m.usage && m.model && !this.copiedByFork(engine.id, sessionId, m.createdAt)) {
         this.ledger.record({ engine: engine.id, sessionId, messageId: m.id, model: m.model, usage: m.usage, at: m.completedAt ?? m.createdAt, sessionTitle: title });
       }
     }
@@ -1832,6 +2099,7 @@ export class ChatController {
     this.watchActivity();
     this.checkSeen();
     this.comparer.publish();
+    this.debounce('lastChat', 1000, () => this.keepLastChat());
     await this.host.state.update(`session.${engine.id}`, sessionId);
   }
 
@@ -1841,6 +2109,7 @@ export class ChatController {
     this.comparer.publish();
     await this.host.state.update(`session.${this.state.engine}`, undefined);
     this.host.post({ type: 'focusInput' });
+    if (!this.starting) void this.loadOtherSessions();
   }
 
   private async ensureSession(firstMessage?: string): Promise<string | undefined> {
@@ -1888,10 +2157,14 @@ export class ChatController {
   async setEngine(engine: EngineId): Promise<void> {
     if (!this.engines.has(engine) || engine === this.state.engine) return;
     this.resetCatalogRetries();
-    this.set({ engine, capabilities: this.engines.get(engine)!.capabilities, sessions: [], sessionId: undefined, messages: [], permissions: [], questions: [], providers: [], agents: [], mcp: [], modelList: { state: 'loading' }, model: undefined, effort: undefined, agent: undefined, activity: 'idle', sessionUsage: undefined, commands: mergeCommands([]), canRetry: false, recentModels: [], auth: undefined });
+    // The engine left joins the others until their list is read again; the one picked leaves it.
+    const others = this.othersFor ? [...this.state.sessions, ...this.state.otherSessions].filter((x) => x.engine !== engine && !x.parentId) : [];
+    this.othersFor = undefined;
+    this.set({ otherSessions: others.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300), engine, capabilities: this.engines.get(engine)!.capabilities, sessions: [], sessionId: undefined, messages: [], permissions: [], questions: [], providers: [], agents: [], mcp: [], modelList: { state: 'loading' }, model: undefined, effort: undefined, agent: undefined, activity: 'idle', sessionUsage: undefined, commands: mergeCommands([]), canRetry: false, recentModels: [], auth: undefined });
     this.stopSignInWait();
     await this.host.state.update('engine', engine);
     await this.activate();
+    this.tools.prompt.engineChanged();
   }
 
   async pickEngine(): Promise<void> {
@@ -2053,15 +2326,18 @@ export class ChatController {
    * Add a condensed copy of another session to the next message, so a new chat can build on
    * an old one. Nothing is carried over unless the user asks for it here.
    */
-  async attachSession(sessionId: string, engineId: EngineId = this.state.engine): Promise<void> {
+  async attachSession(sessionId: string, engineId: EngineId = this.state.engine, omit?: string): Promise<void> {
     const engine = this.engines.get(engineId);
     if (!engine) return;
     if (engineId === this.state.engine && sessionId === this.state.sessionId) return this.notify('info', 'That is the session you are in: the model already has it.');
     // A session of another project is read where it is; it is not opened in this one.
     const elsewhere = this.otherProjectSession(engineId, sessionId);
     const info = elsewhere ?? [...this.state.sessions, ...this.state.otherSessions].find((x) => x.id === sessionId && x.engine === engineId);
-    const messages = await this.guard('Could not read that session', () => (elsewhere && engine.peekMessages ? engine.peekMessages(elsewhere) : engine.getMessages(sessionId)));
-    if (!messages) return;
+    const read = await this.guard('Could not read that session', () => (elsewhere && engine.peekMessages ? engine.peekMessages(elsewhere) : engine.getMessages(sessionId)));
+    if (!read) return;
+    const messages = omit ? read.filter((m) => m.id !== omit) : read;
+    // Only the message that is sent again: there is nothing else to carry over.
+    if (omit && !messages.some((m) => m.role === 'user' && !m.id.startsWith('local_'))) return;
     const title = info?.title ?? 'Earlier session';
     const digest = sessionDigest(title, ENGINE_LABELS[engineId], messages);
     if (digest.total === 0) return this.notify('warn', `"${title}" has no messages to carry over.`);
@@ -2090,12 +2366,15 @@ export class ChatController {
 
   /** `/context`: choose a saved session, from any engine, to carry into this chat. */
   async pickSessionContext(query = ''): Promise<void> {
+    await this.loadOtherSessions();
     await this.refreshOtherSessions().catch(() => undefined);
     const all = [...this.state.sessions, ...this.state.otherSessions].filter((x) => !(x.engine === this.state.engine && x.id === this.state.sessionId)).sort((a, b) => b.updatedAt - a.updatedAt);
-    if (all.length === 0) return this.notify('info', 'There is no other saved session to bring in yet.');
+    if (all.length === 0) return query ? this.notify('info', 'There is no other saved session to bring in yet.') : this.tools.prompt.open();
     const q = query.toLowerCase();
     const matches = q ? all.filter((x) => x.title.toLowerCase().includes(q)) : [];
-    const chosen = matches.length === 1 ? matches[0] : await this.host.pick(all.map((x) => ({ label: x.title, description: ENGINE_LABELS[x.engine], detail: new Date(x.updatedAt).toLocaleString(), value: x })), { title: 'OpenHub: Add a session as context', placeholder: 'A condensed copy is attached to your next message' });
+    const SIZE = 'size' as const;
+    const chosen = matches.length === 1 ? matches[0] : await this.host.pick<SessionInfo | typeof SIZE>([{ label: 'What is slowing my replies', description: 'What is sent before your first message', value: SIZE }, ...all.map((x) => ({ label: x.title, description: ENGINE_LABELS[x.engine], detail: new Date(x.updatedAt).toLocaleString(), value: x }))], { title: 'OpenHub: Context', placeholder: 'Pick a session: a condensed copy is attached to your next message' });
+    if (chosen === SIZE) return this.tools.prompt.open();
     if (chosen) await this.attachSession(chosen.id, chosen.engine);
   }
 
@@ -2117,6 +2396,13 @@ export class ChatController {
     // A message sent while a reply is being written (or while another one is on its way to the
     // engine) is not refused: it waits its turn and goes out when the chat is free.
     const slash = parseSlash(rawText.trim());
+    // While the engine starts (the last chat may be on screen already) it waits in the same way, once.
+    if (this.starting && !(slash && isBuiltin(slash.name)) && this.host.workspaceTrusted()) {
+      // Without a copy to show, it still belongs to the conversation that is about to open.
+      const last = this.host.state.get<string>(`session.${this.state.engine}`);
+      if (last && !this.state.sessionId) this.set({ sessionId: last });
+      return this.schedule(rawText, Date.now(), decisions);
+    }
     if ((this.state.activity !== 'idle' || this.handing) && !(slash && isBuiltin(slash.name)) && this.host.workspaceTrusted()) {
       // The engine may have finished without saying so: ask before making the message wait.
       if (!this.handing) await this.reconcileActivity();
@@ -2298,13 +2584,18 @@ export class ChatController {
     }
     if (!this.host.workspaceTrusted()) return { level: 'warn', text: 'Chat is disabled in untrusted workspaces because agents can run tools here. Trust the workspace to continue.' };
     if (this.handing) return { level: 'warn', text: 'The previous message is still being sent. Try again in a moment.' };
+    if (!this.turnTimer.underway) this.turnTimer.arrive();
     // Over the month's budget: the user says whether this one goes anyway.
-    if (!(await this.workflow.budgetGate())) return { level: 'warn', text: 'Not sent: this month\'s budget is used up. Change the budget in Usage, or send anyway when asked.' };
+    this.turnTimer.stage('user');
+    const go = await this.workflow.budgetGate();
+    this.turnTimer.stage('checks');
+    if (!go) return { level: 'warn', text: 'Not sent: this month\'s budget is used up. Change the budget in Usage, or send anyway when asked.' };
     this.handing = true;
     try {
       return await this.handOver(text, slash);
     } finally {
       this.handing = false;
+      this.turnTimer.leave();
       // A message that was queued behind this one does not have to wait for a reply that never started.
       if (this.state.activity === 'idle' && this.state.scheduled.some((m) => m.sendAt <= Date.now() && !m.held && !m.problem)) this.debounce('sendLater', 500, () => void this.deliverDue());
     }
@@ -2313,9 +2604,11 @@ export class ChatController {
   private async handOver(text: string, slash: ReturnType<typeof parseSlash>): Promise<{ level: 'warn' | 'error'; text: string } | undefined> {
     const engine = this.engine;
     if (engine.status().state !== 'ready') {
+      this.turnTimer.stage('engine');
       const status = await engine.start();
       if (status.state !== 'ready') return { level: 'error', text: status.detail ?? `${ENGINE_LABELS[engine.id]} is not available.` };
       await this.activate();
+      this.turnTimer.stage('checks');
     }
     if (this.state.activity !== 'idle') return { level: 'warn', text: 'Still working on the previous message. Stop it first (/stop), wait, or send this one later (the clock next to Send).' };
     if (engine.account && this.state.auth?.signedIn === false) {
@@ -2327,7 +2620,11 @@ export class ChatController {
       return { level: 'warn', text: engine.id === 'direct' || engine.id === 'opencode' ? 'No model available. Use /providers to sign in with a subscription (or add an API key), then pick a model.' : 'No model available for this engine.' };
     }
     const fresh = !this.state.sessionId;
+    // The workspace as it is before the agent starts; a session in a new worktree has another folder.
+    const early = fresh && this.state.worktrees.next ? undefined : this.changeTracker.start(engine.id, this.state.sessionId);
+    this.turnTimer.stage('engine');
     const sessionId = await this.ensureSession(text);
+    this.turnTimer.stage('checks');
     if (!sessionId) return { level: 'error', text: 'Could not create a session.' };
     if (this.pendingBind.length) void this.vault.bind(this.pendingBind.splice(0), `${engine.id}:${sessionId}`).catch(() => undefined);
     // Only a session that starts here, with this message, may be named automatically (once).
@@ -2353,19 +2650,23 @@ export class ChatController {
     this.git.turnStarted(engine.id, sessionId);
     this.lastEngineEvent = Date.now();
     this.watchActivity();
-    // The workspace as it is before the agent starts: what this turn changes is compared with it.
+    // What this turn changes is compared with the snapshot, so the agent starts only once it is there.
     // When the user changed the agent's files since its last turn, the engine is told with the message.
-    const edits = await this.changeTracker.begin(engine.id, sessionId, this.state.messages).catch(() => undefined);
+    this.turnTimer.stage('snapshot');
+    const edits = await this.changeTracker.begin(engine.id, sessionId, this.state.messages, early).catch(() => undefined);
     void this.changeTracker
       .beforeOf(engine.id, sessionId)
       ?.then((before) => before && this.marks.noteTurn(engine.id, sessionId, { before }))
       .catch(() => undefined);
     const sent: PromptInput = edits ? { ...input, attachments: [...input.attachments, edits] } : input;
+    this.turnError = undefined;
+    this.tools.sent(engine.id, sessionId, input);
     this.turnTimer.begin(engine.id, sessionId);
     try {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
       if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, sent);
-      else await engine.sendPrompt(sessionId, sent);
+      // A message that asks for something to look at carries what the chat can draw; no other does.
+      else await engine.sendPrompt(sessionId, { ...sent, text: withVisualInstructions(sent.text, this.state.liveVisuals) });
       this.workflow.noteSend(engine.id, sessionId);
       return undefined;
     } catch (err) {
@@ -2388,6 +2689,7 @@ export class ChatController {
     let done: TurnTiming | undefined;
     if (event.type === 'session.status' && event.activity === 'idle') {
       done = timer.end(() => this.engines.get(engineId)?.turnNote?.(event.sessionId));
+      this.replyTimed(engineId);
     } else if (event.type === 'part.updated' || event.type === 'part.delta') {
       // The user's own message arrives as parts too on some engines: only the reply counts.
       const messages = this.state.messages;
@@ -2398,8 +2700,44 @@ export class ChatController {
       const text = part?.type === 'text' && (event.type === 'part.delta' ? !!event.delta : !!part.text);
       if (!text && part?.type !== 'reasoning' && part?.type !== 'tool') return;
       done = timer.output(text ? 'text' : 'other', () => this.engines.get(engineId)?.turnNote?.(event.sessionId));
+      if (done && timer.firstText(event.messageId)) this.timedReply = { engine: engineId, timing: done, messageId: event.messageId };
     }
     if (done) this.host.log.info(timingLine(ENGINE_LABELS[engineId], done));
+  }
+
+  /** The reply whose stages are being completed, and the ids it is known by once its turn is over. */
+  private timedReply: { engine: EngineId; timing: TurnTiming; messageId: string; ids?: string[] } | undefined;
+
+  /** The turn ended: its stages go to the info card under its answer. */
+  private replyTimed(engineId: EngineId): void {
+    const r = this.timedReply;
+    if (!r || r.engine !== engineId || r.ids) return;
+    let last: ChatMessage | undefined;
+    for (let i = this.state.messages.length - 1; i >= 0 && !last; i--) if (this.state.messages[i].role === 'assistant' && !this.state.messages[i].id.startsWith('local_')) last = this.state.messages[i];
+    r.ids = [...new Set([r.messageId, ...(last ? [last.id] : [])])];
+    this.publishTiming();
+    // The chat says when it painted the first text; without a word from it (nobody looks) the line is written as it is.
+    if (r.timing.stages?.show === undefined) this.debounce('stages', 2000, () => this.logStages());
+  }
+
+  /** The chat painted a reply's first text. */
+  private replyShown(messageId: string, sinceEnter: number | undefined): void {
+    if (!this.turnTimer.painted(messageId, sinceEnter)) return;
+    this.cancel('stages');
+    this.logStages();
+    this.publishTiming();
+  }
+
+  private logStages(): void {
+    const r = this.timedReply;
+    if (r?.timing.stages) this.host.log.info(`Where the time went, ${stagesLine(ENGINE_LABELS[r.engine], r.timing.stages)}`);
+  }
+
+  private publishTiming(): void {
+    const r = this.timedReply;
+    if (!r?.ids || !r.timing.stages) return;
+    const { ids, timing } = r;
+    this.set({ replyTimings: [...this.state.replyTimings.filter((t) => !t.ids.includes(r.messageId)), { ids, stages: timing.stages! }].slice(-REPLY_TIMINGS_KEEP) });
   }
 
   /* ------------------------------------------------- is it really still busy? */
@@ -2593,7 +2931,7 @@ export class ChatController {
     this.saveScheduled([...this.state.scheduled, item]);
     // A queued message shows up under Queued, over the message box: that says enough.
     if (!soon) this.notify('info', `Scheduled for ${whenLabel(item.sendAt, now)} (${untilLabel(item.sendAt, now)}). VS Code has to be open then.`);
-    else if (this.state.activity === 'idle') this.notify('info', 'Sending it now.');
+    else if (this.state.activity === 'idle' && !this.starting) this.notify('info', 'Sending it now.');
     if (soon) await this.deliverDue();
   }
 
@@ -2707,7 +3045,7 @@ export class ChatController {
     }
     if (!stop && this.engine.capabilities.steer && this.engine.steer) {
       const back = await this.gate.restore(item.id, item.text, item.attachments, true);
-      const input = { id: item.id, text: back.text, attachments: back.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
+      const input = { id: item.id, text: withVisualInstructions(back.text, this.state.liveVisuals), attachments: back.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
       this.saveScheduled(others);
       this.steerItems.set(item.id, item);
       this.set({ steering: [...this.state.steering, { id: item.id, sessionId: sid, text: item.text }] });
@@ -2844,7 +3182,8 @@ export class ChatController {
     if (this.state.activity !== 'idle') return 'wait';
     if (item.model && findModel(this.state.providers, item.model) && (this.state.model?.providerId !== item.model.providerId || this.state.model?.modelId !== item.model.modelId)) await this.setModel(item.model);
     if (item.agent && item.agent !== this.state.agent && this.state.agents.some((a) => a.name === item.agent)) await this.setAgent(item.agent);
-    if (item.effort !== this.state.effort && (!item.effort || this.currentModel()?.efforts?.some((e) => e.id === item.effort))) await this.setEffort(item.effort);
+    // Queued before the models were known (while the engine started): it goes with what is chosen now.
+    if (item.model && item.effort !== this.state.effort && (!item.effort || this.currentModel()?.efforts?.some((e) => e.id === item.effort))) await this.setEffort(item.effort);
     // Off the list before it is sent, so nothing can send it twice.
     this.saveScheduled(this.state.scheduled.filter((m) => m.id !== item.id));
     // "Send anyway" values come back from Secret Storage only now.
@@ -2911,7 +3250,15 @@ export class ChatController {
     if (!old?.shell) return;
     const card: ChatMessage = { ...old, shell: { ...old.shell, ...patch }, completedAt: patch.endedAt ?? old.completedAt };
     this.shellCards.set(id, card);
-    if (this.state.messages.some((m) => m.id === id)) this.set({ messages: this.state.messages.map((m) => (m.id === id ? card : m)) });
+    const at = this.state.messages.findIndex((m) => m.id === id);
+    if (at < 0) return;
+    // Only the card goes to the view, several times a second while the command prints. A card from
+    // before its conversation had an id cannot be told as an event of it: then all are sent.
+    if (card.sessionId !== this.state.sessionId) return this.set({ messages: this.state.messages.map((m) => (m.id === id ? card : m)) });
+    const messages = this.state.messages.slice();
+    messages[at] = card;
+    this.state = { ...this.state, messages };
+    if (this.webviewReady) this.queueEvent({ type: 'message.updated', message: card });
   }
 
   /**
@@ -3290,7 +3637,7 @@ export class ChatController {
       if (m.id.startsWith('local_')) continue;
       lines.push(`## ${m.role === 'user' ? 'User' : `Assistant${m.model ? ` (${m.model.providerId}/${m.model.modelId})` : ''}`}`, '');
       for (const p of m.parts) {
-        if (p.type === 'text') lines.push(p.text, '');
+        if (p.type === 'text') lines.push(m.role === 'user' ? splitPreviewPrompt(p.text).text : p.text, '');
         else if (p.type === 'tool') lines.push(`> **${p.tool}**${p.title ? ` — ${p.title}` : ''} _(${p.status})_`, '');
         else if (p.type === 'file') lines.push(`> Attached: ${p.filename}`, '');
       }
@@ -3343,7 +3690,7 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
-    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
@@ -3421,6 +3768,8 @@ export class ChatController {
     for (const [engine, turns] of this.turnTimer.recent()) {
       const line = doctorTimingLine(ENGINE_LABELS[engine], turns);
       if (line) lines.push(`- Reply start, ${line}`);
+      const stages = turns[turns.length - 1]?.stages;
+      if (stages) lines.push(`- Where the time went, ${stagesLine(ENGINE_LABELS[engine], stages)}`);
     }
     return lines.length ? lines : ['- Reply start: no message answered in this window yet'];
   }
@@ -3712,7 +4061,10 @@ export class ChatController {
     const startedAs = this.state.auth?.signedIn && this.state.auth.billing !== 'apiKey' ? authIdentity(this.state.auth) : undefined;
     if (this.state.auth) this.set({ auth: { ...this.state.auth, pending: true } });
     const started = Date.now();
+    let checking = false;
+    let again = false;
     const tick = async () => {
+      if (this.signInTimer) clearTimeout(this.signInTimer);
       this.signInTimer = undefined;
       if (this.signInPending !== engineId || this.state.engine !== engineId) return;
       const status = await this.refreshAuth();
@@ -3732,15 +4084,29 @@ export class ChatController {
         if (this.state.auth) this.set({ auth: { ...this.state.auth, pending: undefined } });
         return;
       }
-      this.signInTimer = setTimeout(() => void tick(), 2500);
+      this.signInTimer = setTimeout(() => void check(), 2500);
     };
-    this.signInTimer = setTimeout(() => void tick(), 2500);
+    /** One look at a time; one asked for meanwhile follows it. */
+    const check = async (): Promise<void> => {
+      if (checking) return void (again = true);
+      checking = true;
+      await tick().finally(() => (checking = false));
+      if (again && this.signInTimer) {
+        again = false;
+        await check();
+      }
+    };
+    this.signInTimer = setTimeout(() => void check(), 2500);
+    // The CLI has just written its sign-in: look now. The slow check stays, for sign-ins kept elsewhere (the macOS Keychain).
+    const file = this.engines.get(engineId)?.account?.credentialsFile?.();
+    if (file) this.signInWatch = watchFile(file, () => void check());
   }
-
 
   private stopSignInWait(): void {
     if (this.signInTimer) clearTimeout(this.signInTimer);
     this.signInTimer = undefined;
+    this.signInWatch?.dispose();
+    this.signInWatch = undefined;
     this.signInPending = undefined;
   }
 
@@ -3908,6 +4274,18 @@ export class ChatController {
     this.set({ newFeatures: unseenFeatures([...seen, id]) });
   }
 
+  /** A row of the "/" menu was used: one more in the counts every window shares. */
+  private async menuUsed(id: unknown): Promise<void> {
+    if (typeof id !== 'string') return;
+    const store = this.host.globalState ?? this.host.state;
+    // Read again: another window may have counted meanwhile.
+    const before = menuUse(store.get(MENU_USE_KEY));
+    const next = countUse(before, id);
+    if (next === before) return;
+    this.set({ menuUse: next });
+    await store.update(MENU_USE_KEY, next);
+  }
+
   /* -------------------------------------------------------------- webview */
 
   async handleMessage(msg: WebviewToHost): Promise<void> {
@@ -3918,6 +4296,8 @@ export class ChatController {
         return this.dictation.handle(msg.action);
       case 'seenFeature':
         return this.seeFeature(msg.id);
+      case 'menuUsed':
+        return this.menuUsed(msg.id);
       case 'git':
         return this.git.handle(msg.action);
       case 'agentSetup':
@@ -3943,7 +4323,12 @@ export class ChatController {
         this.webviewReady = true;
         this.host.post({ type: 'state', state: this.state });
         return;
+      case 'replyShown':
+        return this.replyShown(String(msg.messageId), typeof msg.sinceEnter === 'number' ? msg.sinceEnter : undefined);
+      case 'openSourceControl':
+        return this.host.openSourceControl();
       case 'composing':
+        this.prepareSnapshot();
         // Lets an engine that starts a process per conversation start it before the message is sent.
         if (this.state.activity === 'idle' && this.host.workspaceTrusted())
           void this.engine.prepare?.(this.state.sessionId, { model: this.state.model, effort: resolveEffort(this.state.effort, this.currentModel()) })?.catch(() => undefined);
@@ -3957,7 +4342,8 @@ export class ChatController {
         return;
       }
       case 'send':
-        return this.send(msg.text, decisionsOf(msg.secrets));
+        if (!this.handing) this.turnTimer.arrive(true);
+        return this.send(msg.text, decisionsOf(msg.secrets)).finally(() => !this.handing && this.turnTimer.leave());
       case 'schedule':
         return this.schedule(String(msg.text ?? ''), Number(msg.at), decisionsOf(msg.secrets));
       case 'scheduledSendNow':
@@ -4019,8 +4405,10 @@ export class ChatController {
       case 'newSession':
         return this.newSession();
       case 'switchSession':
+        if (this.starting && (!msg.engine || msg.engine === this.state.engine)) return this.openWhenStarted(msg.sessionId);
         return this.openAnySession(msg.sessionId, msg.engine);
       case 'deleteSession':
+        if (this.starting) return this.notify('info', `${ENGINE_LABELS[this.state.engine]} is still starting. Delete the session once it is ready.`);
         if (msg.engine && msg.engine !== this.state.engine) return this.deleteOtherSession(msg.engine, msg.sessionId);
         return this.deleteSession(msg.sessionId);
       case 'sessionsRefresh':
@@ -4067,6 +4455,7 @@ export class ChatController {
       case 'mcpToggle':
         // Optimistic: flip the switch now, the refresh that follows shows the real status.
         this.set({ mcp: this.state.mcp.map((s) => (s.name === msg.name ? { ...s, enabled: msg.enabled, status: msg.enabled ? 'connecting' : 'disabled' } : s)) });
+        if (msg.enabled) await this.tools.prompt.allow(msg.name);
         await this.guard(`Could not ${msg.enabled ? 'enable' : 'disable'} ${msg.name}`, () => this.engine.setMcpEnabled(msg.name, msg.enabled));
         return this.refreshMcp();
       case 'mcpRefresh':
@@ -4150,6 +4539,15 @@ export class ChatController {
       case 'saveHtml':
         if (typeof msg.html === 'string' && msg.html.length < 5_000_000) await this.guard('Could not save the preview', () => this.host.saveText('preview.html', msg.html));
         return;
+      case 'toolImage':
+        if (typeof msg.id === 'string') this.host.post({ type: 'toolImage', id: msg.id, dataUrl: toolImages.dataUrl(msg.id) });
+        return;
+      case 'saveImage': {
+        const bytes = toolImages.read(msg.id);
+        if (!bytes) return this.notify('warn', 'This picture is not kept any more.');
+        await this.guard('Could not save the picture', () => this.host.saveImage(`picture${path.extname(msg.id)}`, bytes));
+        return;
+      }
       case 'setAvatar':
         return this.setAvatar(msg);
       case 'moveView':
@@ -4193,6 +4591,8 @@ export class ChatController {
         return this.submitFeedback({ kind: feedbackKind(msg.kind), title: String(msg.title ?? ''), description: String(msg.description ?? ''), includeDiagnostics: msg.includeDiagnostics !== false, copyLink: msg.copyLink === true });
       case 'openSettings':
         return this.host.openSettings('opencodeHub');
+      case 'replyTools':
+        return this.tools.handle(msg.action);
       case 'avatarReady':
         this.avatarRenderer = msg.renderer;
         this.host.log.debug(`Companion renderer: ${msg.renderer}`);

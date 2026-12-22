@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { FunctionComponent } from 'preact';
 import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
 import { AgentMapPanel } from './components/AgentMap';
@@ -19,6 +20,7 @@ import { Roamer } from './components/Roamer';
 import { DictationOffer, DictationSheet } from './components/Dictation';
 import { GitSheet } from './components/GitAttribution';
 import { AgentSetupOffer, AgentSetupSheet } from './components/AgentSetup';
+import { PromptSizeSheet } from './components/PromptSize';
 import { BackgroundPanel, WaitingStrip } from './components/Waiting';
 import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
 import { Scheduled } from './components/Scheduled';
@@ -28,33 +30,81 @@ import { shortAge } from './format';
 import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useStore, useTick } from './hooks';
 import { IconAgent, IconAwake, IconBranch, IconChevron, IconClock, IconClose, IconHistory, IconHourglass, IconKey, IconPlus, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
-import type { ModelRef } from '../../src/shared/types';
-import { setPreviews } from './markdown';
-import { send } from './store';
+import type { ModelRef, SessionInfo } from '../../src/shared/types';
+import { setLiveVisuals, setPreviews } from './markdown';
+import { sliced } from './slice';
+import { send, store } from './store';
+
+/*
+ * What is around the conversation is drawn again when the data it shows changes, not with every
+ * word of a reply (see `slice.ts`).
+ */
+const Slice = {
+  Composer: sliced(Composer, () => [store.quote]),
+  Aside: sliced(AsideSheet, () => [store.asides, store.asideQuote]),
+  VaultAsks: sliced(VaultAsks),
+  AttentionBanner: sliced(AttentionBanner as FunctionComponent<{ s: ViewState; minute: number }>),
+  Scheduled: sliced(Scheduled),
+  Queue: sliced(Queue),
+  BudgetPopup: sliced(BudgetPopupHost),
+  Sessions: sliced(SessionsPanel as FunctionComponent<{ s: ViewState; onClose: () => void; minute: number }>),
+  Mcp: sliced(McpPanel),
+  Notifications: sliced(NotificationsPanel),
+  Secrets: sliced(SavedSecretsPanel as FunctionComponent<{ s: ViewState; onClose: () => void; minute: number }>),
+  Protected: sliced(ProtectedPanel),
+  Dictation: sliced(DictationSheet),
+  Git: sliced(GitSheet),
+  AgentSetup: sliced(AgentSetupSheet),
+};
 
 /** How many sessions the welcome screen lists. */
 const RECENT_SESSIONS = 5;
 
-/** The welcome screen's way back in: the latest sessions of this project, whichever engine they ran on. */
+/** What "Review 4 changed files" puts in the message box, for the user to send. */
+const REVIEW_CHANGES = 'Review the uncommitted changes in this folder, new files included. Look for bugs, cases that were missed and leftovers, and list what you find with file and line. Do not change anything yet.';
+
+/** The welcome screen's way back in: the latest session of this project, whichever engine it ran on, the changes that wait for a review, and the sessions before it. */
 function Recent({ s }: { s: ViewState }) {
   const recent = [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_SESSIONS);
   const marks = new Map(s.attention.map((i) => [`${i.engine}|${i.sessionId}`, i]));
+  const row = (x: SessionInfo) => (
+    <li key={`${x.engine}|${x.id}`}>
+      <button type="button" class="recent-row" title={x.engine === s.engine ? x.title : `${x.title} (opens in ${ENGINE_LABELS[x.engine]})`} onClick={() => send(x.engine === s.engine ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine })}>
+        <AttentionMark item={marks.get(`${x.engine}|${x.id}`)} />
+        <span class="recent-title">{x.title}</span>
+        <span class="recent-time">{shortAge(x.updatedAt)}</span>
+      </button>
+    </li>
+  );
+  const changed = s.workspaceChanges;
   return (
     <>
       {recent.length > 0 ? (
-        <nav class="recent" aria-label="Recent sessions">
-          <h2>Recent sessions</h2>
+        <nav class="recent" aria-label="Continue, and recent sessions">
+          <h2>Continue</h2>
           <ul>
-            {recent.map((x) => (
-              <li key={`${x.engine}|${x.id}`}>
-                <button type="button" class="recent-row" title={x.engine === s.engine ? x.title : `${x.title} (opens in ${ENGINE_LABELS[x.engine]})`} onClick={() => send(x.engine === s.engine ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine })}>
-                  <AttentionMark item={marks.get(`${x.engine}|${x.id}`)} />
-                  <span class="recent-title">{x.title}</span>
-                  <span class="recent-time">{shortAge(x.updatedAt)}</span>
+            {row(recent[0])}
+            {changed && (
+              <li key="changes">
+                <button type="button" class="recent-row recent-changes" title="Changes in this folder that are not committed. Puts a request to review them in the message box; nothing is sent." onClick={() => store.receive({ type: 'insertText', text: REVIEW_CHANGES, once: true })}>
+                  <span class="recent-title">
+                    Review {changed.files.toLocaleString()} changed {changed.files === 1 ? 'file' : 'files'}
+                  </span>
+                  {!!((changed.added ?? 0) + (changed.removed ?? 0)) && (
+                    <span class="recent-time" aria-label={`${changed.added} lines added, ${changed.removed} removed`}>
+                      +{changed.added!.toLocaleString()} −{changed.removed!.toLocaleString()}
+                    </span>
+                  )}
                 </button>
               </li>
-            ))}
+            )}
           </ul>
+          {recent.length > 1 && (
+            <>
+              <h2>Recent sessions</h2>
+              <ul>{recent.slice(1).map(row)}</ul>
+            </>
+          )}
         </nav>
       ) : (
         <p class="welcome-line">
@@ -164,7 +214,9 @@ export function App() {
   const info = deriveMood(s);
   const { mood, work } = info;
   // What is going on, said in one line above the message box, and only while there is something to say.
-  const status = statusLine(info, s);
+  // The last chat is on screen while the engine starts: the top bar says so, and the line keeps quiet.
+  const startingUp = s.loading && s.trusted && s.messages.length > 0 && s.activity === 'idle';
+  const status = startingUp ? undefined : statusLine(info, s);
   const now = Date.now();
   // The turn only waits for a background command or its agents: a strip says so in place of the bare line.
   const waitingFor = info.status && isWaitingKind(info.status.kind) ? info.status : undefined;
@@ -180,6 +232,7 @@ export function App() {
   }, [s.zoom]);
   // Applies to replies drawn from now on; what is on screen keeps its form.
   setPreviews(s.htmlPreview !== false);
+  setLiveVisuals(s.liveVisuals !== false);
   // The frame takes the colour of the model's maker, so the provider is visible at a glance.
   const brand = s.providerColors ? providerBrand(s.engine, s.model) : undefined;
   useEffect(() => {
@@ -221,6 +274,10 @@ export function App() {
   const empty = s.messages.length === 0 && s.compare.runs.length === 0;
   const drag = useFileDrag(s.sessionId);
   const agents = useAgents(s);
+  // The message box shows how many there are and how many still run, not what each is doing.
+  const pill = useMemo(() => agents, [agents.running, agents.agents.length]);
+  // Lists that say "5m ago" are drawn again when that can have changed.
+  const minute = Math.floor(now / 60_000);
   const waiting = historyCount(s);
   useChime();
   const toggle = (name: PanelName) => setPanel((p) => (p === name ? 'none' : name));
@@ -280,6 +337,11 @@ export function App() {
           </span>
         )}
         <span class="spacer" />
+        {startingUp && (
+          <span class="starting-note" role="status">
+            {ENGINE_LABELS[s.engine]} is starting
+          </span>
+        )}
         {(s.keepAwake.holding || s.keepAwake.note) && (
           <span
             class={`awake-chip ${s.keepAwake.holding ? '' : 'off'}`}
@@ -397,7 +459,7 @@ export function App() {
           <WaitingStrip s={s} status={waitingFor} agents={agents} now={now} onDetails={() => (setDetail(undefined), setPanel('background'))} />
         ) : (
           status && (
-            <div class={`status-line ${mood === 'sad' ? 'bad' : ''}`} data-kind={info.status?.kind}>
+            <div class={`status-line ${mood === 'sad' ? 'bad' : ''} ${info.status?.note ? 'with-note' : ''}`} data-kind={info.status?.kind}>
               {/* One icon per state: only what is being computed spins. */}
               {info.status ? (
                 info.status.icon === 'spinner' ? (
@@ -416,34 +478,37 @@ export function App() {
                 {info.status ? info.status.text : status}
               </span>
               {info.status?.code && <code class="status-code">{info.status.code}</code>}
+              {info.status?.detail && <span class="status-detail">· {info.status.detail}</span>}
               {/* Counts from when this state began. It changes every second, so it is not read out. */}
               {info.status && statusElapsed(info.status, now) && (
                 <span class="status-time" aria-hidden="true">
                   · {statusElapsed(info.status, now)}
                 </span>
               )}
+              {info.status?.note && <span class="status-note">{info.status.note}</span>}
             </div>
           )
         )}
 
         {panel === 'background' && <BackgroundPanel s={s} agents={agents} now={now} onClose={() => setPanel('none')} />}
 
-        {panel === 'sessions' && <SessionsPanel s={s} onClose={() => setPanel('none')} />}
+        {panel === 'sessions' && <Slice.Sessions s={s} minute={minute} onClose={() => setPanel('none')} />}
         {detail && <ModelDetailsSheet s={s} model={detail} onClose={() => setDetail(undefined)} onBack={() => (setDetail(undefined), setOpenModels((n) => n + 1))} />}
-        {panel === 'mcp' && <McpPanel s={s} onClose={() => setPanel('none')} />}
+        {panel === 'mcp' && <Slice.Mcp s={s} onClose={() => setPanel('none')} />}
         {panel === 'usage' && <UsagePanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'feedback' && <FeedbackPanel key={s.panel.nonce} s={s} onClose={() => setPanel('none')} />}
         {panel === 'bookmarks' && <BookmarksPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
-        {panel === 'notifications' && <NotificationsPanel s={s} onClose={() => setPanel('none')} />}
+        {panel === 'notifications' && <Slice.Notifications s={s} onClose={() => setPanel('none')} />}
         {panel === 'changes' && <ChangesPanel s={s} onClose={() => setPanel('none')} />}
-        {panel === 'secrets' && <SavedSecretsPanel s={s} onClose={() => setPanel('none')} />}
-        {panel === 'protected' && <ProtectedPanel s={s} onClose={() => setPanel('none')} />}
-        {panel === 'dictation' && <DictationSheet s={s} onClose={() => setPanel('none')} />}
-        {panel === 'git' && <GitSheet s={s} onClose={() => setPanel('none')} />}
-        {panel === 'agentSetup' && <AgentSetupSheet s={s} onClose={() => setPanel('none')} />}
-        <AsideSheet s={s} />
-        <BudgetPopupHost s={s} />
+        {panel === 'secrets' && <Slice.Secrets s={s} minute={minute} onClose={() => setPanel('none')} />}
+        {panel === 'protected' && <Slice.Protected s={s} onClose={() => setPanel('none')} />}
+        {panel === 'dictation' && <Slice.Dictation s={s} onClose={() => setPanel('none')} />}
+        {panel === 'git' && <Slice.Git s={s} onClose={() => setPanel('none')} />}
+        {panel === 'agentSetup' && <Slice.AgentSetup s={s} onClose={() => setPanel('none')} />}
+        {panel === 'promptSize' && <PromptSizeSheet s={s} onClose={() => setPanel('none')} />}
+        <Slice.Aside s={s} />
+        <Slice.BudgetPopup s={s} />
 
         {toast && (
           <div class={`toast ${toast.level}`} role={toast.level === 'error' ? 'alert' : 'status'}>
@@ -458,11 +523,11 @@ export function App() {
 
       {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
-      <VaultAsks s={s} />
-      {panel === 'none' && !detail && <AttentionBanner s={s} />}
-      <Scheduled s={s} />
-      <Queue s={s} />
-      <Composer s={s} agents={agents} waiting={waitingFor?.kind} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
+      <Slice.VaultAsks s={s} />
+      {panel === 'none' && !detail && <Slice.AttentionBanner s={s} minute={minute} />}
+      <Slice.Scheduled s={s} />
+      <Slice.Queue s={s} />
+      <Slice.Composer s={s} agents={pill} waiting={waitingFor?.kind} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );
 }

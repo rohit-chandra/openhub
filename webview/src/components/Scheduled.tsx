@@ -7,27 +7,24 @@ import { useTick } from '../hooks';
 import { IconClock, IconClose, IconPencil, IconSend, IconWarn } from '../icons';
 import { send } from '../store';
 
-/**
- * The choices of "Send later": a few presets, and a date and time of your own.
- * Used by the message box (to schedule) and by a scheduled message (to move it).
- */
-export function WhenMenu({ busy, onPick, label = 'Schedule' }: { busy: boolean; onPick: (at: number) => void; label?: string }) {
+/** The choices of "Send later": a few presets, and a date and time of your own. */
+export function WhenRows({ busy, onPick, label = 'Schedule' }: { busy: boolean; onPick: (at: number) => void; label?: string }) {
   const now = Date.now();
   const [custom, setCustom] = useState(false);
   const [value, setValue] = useState(() => toLocalInput(now + HOUR));
   const at = fromLocalInput(value);
   const valid = at !== undefined && at > now;
   return (
-    <div class="menu when-menu align-right" role="menu" aria-label="Send later">
+    <div class="when-rows">
       {whenPresets(now, busy).map((p) => (
-        <button type="button" role="menuitem" class="menu-item" key={p.label} onClick={() => onPick(p.at)}>
+        <button type="button" role="menuitem" data-nav class="menu-item" key={p.label} onClick={() => onPick(p.at)}>
           <span class="menu-label">{p.label}</span>
           {p.at > now && <span class="menu-sub">{clockTime(p.at)}</span>}
         </button>
       ))}
       <div class="menu-sep" />
       {/* Kept in the page when the picker opens: a click on a button that vanishes would read as a click outside the menu. */}
-      <button type="button" role="menuitem" class="menu-item" hidden={custom} onClick={() => setCustom(true)}>
+      <button type="button" role="menuitem" data-nav class="menu-item" hidden={custom} disabled={custom} onClick={() => setCustom(true)}>
         <span class="menu-label">Choose date and time…</span>
       </button>
       {custom && (
@@ -51,6 +48,15 @@ export function WhenMenu({ busy, onPick, label = 'Schedule' }: { busy: boolean; 
         </div>
       )}
       <div class="menu-note">Kept on this computer. VS Code has to be open at that time; a message that is missed is sent when the chat is next running.</div>
+    </div>
+  );
+}
+
+/** The same choices as a small menu of their own: a scheduled or queued message's time. */
+export function WhenMenu(props: { busy: boolean; onPick: (at: number) => void; label?: string }) {
+  return (
+    <div class="menu when-menu align-right" role="menu" aria-label="Send later">
+      <WhenRows {...props} />
     </div>
   );
 }

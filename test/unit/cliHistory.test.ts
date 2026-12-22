@@ -1,9 +1,9 @@
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocalSessionStore } from '../../src/core/localSessions';
-import { claudeProjectDir, claudeSessions, codexSessions, readClaudeSession, readCodexSession, samePath } from '../../src/engines/cli/cliHistory';
+import { claudeProjectDir, claudeSession, claudeSessions, codexSessions, readClaudeSession, readCodexSession, samePath } from '../../src/engines/cli/cliHistory';
 import type { Part, ToolPart } from '../../src/shared/types';
 
 const text = (parts: Part[]) => parts.filter((p): p is Extract<Part, { type: 'text' }> => p.type === 'text').map((p) => p.text).join('');
@@ -58,6 +58,18 @@ describe('Claude Code transcripts', () => {
     expect(await claudeSessions(env, '/work/my-project', 'linux')).toMatchObject([{ cliId: 'twin', title: 'asked in the twin' }]);
     expect(await claudeSessions(env, '/work/other', 'linux')).toEqual([]);
     expect(await claudeSessions(env, undefined)).toEqual([]);
+  });
+
+  it('finds one conversation by its id without going through the folder, with the same answer', async () => {
+    const [listed] = await claudeSessions(env, cwd, 'linux');
+    const readdir = vi.spyOn(fs, 'readdir');
+    expect(await claudeSession(env, cwd, 'aaaa-1111', 'linux')).toEqual(listed);
+    // What the list leaves out is not found either: another project's twin, a sub-agent, an empty file.
+    for (const id of ['twin', 'agent-9', 'empty', 'nope', '../x', '']) expect(await claudeSession(env, cwd, id, 'linux'), id).toBeUndefined();
+    expect(await claudeSession(env, '/work/my-project', 'twin', 'linux')).toMatchObject({ cliId: 'twin' });
+    expect(await claudeSession(env, undefined, 'aaaa-1111')).toBeUndefined();
+    expect(readdir).not.toHaveBeenCalled();
+    readdir.mockRestore();
     expect(await claudeSessions({ HOME: path.join(root, 'nobody') }, cwd)).toEqual([]);
   });
 

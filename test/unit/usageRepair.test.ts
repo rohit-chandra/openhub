@@ -1,3 +1,7 @@
+import { ClaudeStreamTranslator } from '../../src/engines/cli/claudeStream';
+import type { TurnSink } from '../../src/engines/cli/claudeStream';
+import { claudeTotals, claudeTurnTokens } from '../../src/engines/cli/usageRepair';
+import type { ClaudeTotals } from '../../src/engines/cli/usageRepair';
 import { describe, expect, it } from 'vitest';
 import { codexTotals, codexTurnUsage, continues, repairClaudeCosts, repairCodexUsage } from '../../src/engines/cli/usageRepair';
 import type { ChatMessage, TokenUsage } from '../../src/shared/types';
@@ -74,5 +78,36 @@ describe('Claude Code cost per turn', () => {
     const messages = [reply('a1', { cost: 0.5 }), reply('a2', { cost: 0.1 }), reply('a3', { cost: 0.15 })];
     expect(repairClaudeCosts(messages)).toBe(0.15);
     expect(messages.map((m) => Math.round(m.usage!.cost * 100) / 100)).toEqual([0.5, 0.1, 0.05]);
+  });
+});
+
+describe('Claude Code: sub-agents and stopped replies', () => {
+  const model = (n: number) => ({ 'claude-opus-5-5': { inputTokens: 100 * n, outputTokens: 30 * n, cacheReadInputTokens: 20 * n, cacheCreationInputTokens: 0 } });
+  const usage = (n: number) => ({ input_tokens: 100 * n, output_tokens: 30 * n, cache_read_input_tokens: 20 * n, cache_creation_input_tokens: 0 });
+  const reply = (before: ClaudeTotals | undefined, own: number, total: number) => {
+    let seen: TokenUsage | undefined;
+    const sink = { setUsage: (u: TokenUsage) => (seen = u), text: () => undefined, breakText: () => undefined } as unknown as TurnSink;
+    const t = new ClaudeStreamTranslator(sink, 0.002, before);
+    t.handle({ type: 'result', subtype: 'success', result: 'ok', total_cost_usd: 0.005, usage: usage(own), modelUsage: model(total) });
+    return { seen, t };
+  };
+
+  it('counts what sub-agents used, as the cost already does', () => {
+    // Two replies before (2 calls); this one made 2 calls of its own and its sub-agent 1 (recorded from Claude Code 2.1.354).
+    const { seen, t } = reply({ input: 200, output: 60, cacheRead: 40, cacheWrite: 0 }, 2, 5);
+    expect(seen).toMatchObject({ input: 300, output: 90, cacheRead: 60, cacheWrite: 0 });
+    expect(seen!.cost).toBeCloseTo(0.003);
+    expect(t.tokensTotal).toEqual({ input: 500, output: 150, cacheRead: 100, cacheWrite: 0 });
+  });
+
+  it('falls back to the reply\'s own calls when the totals before it are unknown or went down', () => {
+    expect(reply(undefined, 2, 5).seen).toMatchObject({ input: 200, output: 60, cacheRead: 40 });
+    expect(reply({ input: 900, output: 900, cacheRead: 900, cacheWrite: 0 }, 2, 5).seen).toMatchObject({ input: 200, output: 60, cacheRead: 40 });
+  });
+
+  it('adds up the models of a result', () => {
+    expect(claudeTotals({ ...model(1), haiku: { inputTokens: 5, outputTokens: 1 } })).toEqual({ input: 105, output: 31, cacheRead: 20, cacheWrite: 0 });
+    expect(claudeTotals(undefined)).toBeUndefined();
+    expect(claudeTurnTokens(undefined, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })).toBeUndefined();
   });
 });

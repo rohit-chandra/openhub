@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.36.1",
+  "version": "0.37.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -843,6 +843,11 @@
           "scope": "resource",
           "markdownDescription": "Before an agent started from OpenHub pushes (`git push`, any engine), check the commits the push would send for secrets (tokens, keys, passwords), and stop the push when one is found. The message says which commit, file and line, never the value. Everything happens on this computer: [Betterleaks](https://github.com/betterleaks/betterleaks) or [gitleaks](https://github.com/gitleaks/gitleaks) is used when it is installed, otherwise OpenHub's own patterns (the ones of `#opencodeHub.secrets.check#`). A line with a `gitleaks:allow` comment is not reported. Your repo's own pre-push hook still runs afterwards. Pushes you make yourself, in a terminal or with Source Control, are never checked, and a push made through an API (for example a GitHub MCP tool) skips git hooks. Can be set per workspace."
         },
+        "opencodeHub.codex.stream": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Codex: show a reply as it is written. OpenHub keeps one `codex app-server` running and reads the reply from it. Off: every message starts `codex exec`, which shows a message once it is complete. OpenHub also uses `codex exec` by itself when the app-server does not start."
+        },
         "opencodeHub.codex.models": {
           "type": "array",
           "items": {
@@ -893,6 +898,10 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "promptCaching": {
+                "type": "boolean",
+                "description": "Anthropic wire format only: mark the conversation for the prompt cache, so follow-up messages are faster and cheaper. Default: on at api.anthropic.com, off elsewhere. Turn it on for a gateway that passes requests on to Anthropic."
               },
               "pricing": {
                 "type": "object",
@@ -1116,6 +1125,11 @@
           "default": true,
           "markdownDescription": "Draw visual answers in the chat. A reply's `html-preview` code block (what `/preview <request>` asks the model for) is shown as a report, chart, diagram or mock-up instead of markup, and HTML and SVG code blocks get a **Preview** button. Previews take HTML, CSS, tables, inline SVG and `<details>` sections; scripts, forms, links and anything loaded from the network are removed."
         },
+        "opencodeHub.chat.liveVisuals": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Run live visuals in the chat: 3D models, animations and drawings with sliders that a reply holds as an `openhub-visual` code block. They run in a sealed frame without network, files, storage or access to the chat, at most two at once, and pause when they are out of view. Off: the block is shown as code. Charts (`openhub-chart`) are drawn by OpenHub itself and stay on."
+        },
         "opencodeHub.changes.cardStartsOpen": {
           "type": "boolean",
           "default": false,
@@ -1140,6 +1154,37 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Send later: when a scheduled message's time passed while VS Code was closed, send it as soon as the chat is running again. Turn this off to keep missed messages under **Scheduled** until you send them yourself."
+        },
+        "opencodeHub.backup.model": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Backup model: offered when a reply ends because a plan limit is reached or the provider is down. OpenHub always asks before it uses it, and says when it is billed per token. Easiest to set from the `/` menu (**Backup model**). Leave it empty for none.",
+          "properties": {
+            "engine": {
+              "type": "string",
+              "enum": [
+                "opencode",
+                "claude-code",
+                "codex",
+                "vscode-lm",
+                "direct"
+              ],
+              "description": "The engine that runs it."
+            },
+            "provider": {
+              "type": "string",
+              "description": "The provider's id in that engine, for example codex or anthropic."
+            },
+            "model": {
+              "type": "string",
+              "description": "The model's id."
+            },
+            "name": {
+              "type": "string",
+              "description": "The name to show."
+            }
+          },
+          "additionalProperties": false
         },
         "opencodeHub.chat.providerColors": {
           "type": "boolean",
@@ -1238,8 +1283,8 @@
           ],
           "enumDescriptions": [
             "Easiest on the processor, the fan and the battery: one processor thread, moves to a lighter model as soon as Nemotron keeps the processor busy, unloads the model 30 s after a recording.",
-            "Moves to a lighter model only when Nemotron can't keep up; two threads; unloads the model after a minute.",
-            "Always the model you chose, and it stays loaded for 3 minutes, so dictation starts at once."
+            "Moves to a lighter model only when Nemotron can't keep up; two threads; unloads the model after a minute (X-ASR after 5).",
+            "Always the model you chose, and it stays loaded for 3 minutes (X-ASR for 10), so dictation starts at once."
           ],
           "default": "balanced",
           "markdownDescription": "Processor use while you dictate. A move to a lighter model (X-ASR when downloaded, else Moonshine) is remembered on this computer until **Measure again** in the Dictation settings."
@@ -1407,6 +1452,7 @@
     "@types/vscode": "1.98",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
+    "acorn": "^8.19.0",
     "dompurify": "^3.5.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",

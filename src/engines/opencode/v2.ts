@@ -10,6 +10,7 @@ import { mergeProviderLists } from './mapping';
 import type { OcApiModel, OcTokens } from './mapping';
 import { connectionsKey, formAnswer, v2SignIn, isAbort, mapV2Form, mapV2Integration, mapV2Mcp, mapV2Messages, mapV2Permission, mapV2Session, mapV2Tool, mapV2Usage, reasoningPartId, textPartId, v2ModelRef } from './mappingV2';
 import type { V2Error, V2File, V2Form, V2Integration, V2Message, V2ModelRef, V2Permission, V2Session, V2ToolContent, V2ToolState, V2ToolTime } from './mappingV2';
+import { LiveOutput } from './liveOutput';
 import { SubAgentTracker, callTitle, hydrateAgents } from './subagents';
 
 interface V2Event {
@@ -57,6 +58,7 @@ export class OpencodeV2 {
   private steps = new Map<string, StepInfo>();
   private tools = new Map<string, { id: string; name: string; state: V2ToolState; time: V2ToolTime }>();
   /** Follows the child sessions sub-agents run in. */
+  private liveOutput = new LiveOutput();
   private subagents: SubAgentTracker;
   private startedParts = new Set<string>();
   private forms = new Map<string, V2Form>();
@@ -81,27 +83,40 @@ export class OpencodeV2 {
     return this.owned ? {} : { 'location[directory]': this.directory ?? this.requested };
   }
 
-  async init(): Promise<void> {
+  /** Resolves when the server's lists have stopped filling up (or `SETTLE_MAX_MS` have passed): every list waits for it. */
+  settled: Promise<void> = Promise.resolve();
+  /** The chosen model, once the server has listed it, while the rest may still be coming in. */
+  confirmed: ModelRef | undefined;
+
+  /** @param wanted The model the chat is set to: with it listed the server can be used, whatever else is still being read. */
+  async init(wanted?: ModelRef): Promise<void> {
     const loc = await this.client.get<{ directory?: string }>('api/location', this.owned ? {} : { 'location[directory]': this.requested }).catch(() => undefined);
     this.directory = loc?.directory ?? this.requested;
     this.log.debug(`OpenCode 2 API, project directory ${this.directory ?? '(server default)'}`);
-    await this.settle();
+    let seen!: () => void;
+    const found = new Promise<void>((r) => (seen = r));
+    this.settled = this.settle(wanted, seen);
+    await Promise.race([this.settled, found]);
   }
 
   /**
    * The server answers before it has read the project's configuration and the stored
    * logins: for about a second its lists are empty, then fill up in steps. Asked that
    * early, a provider the user is signed in to would look missing. Wait until two looks
-   * in a row see the same catalog.
+   * in a row see the same catalog. `found` is called as soon as `wanted` is among the models.
    */
-  private async settle(): Promise<void> {
+  private async settle(wanted?: ModelRef, found?: () => void): Promise<void> {
     const look = async () => {
       const [integrations, models, providers] = await Promise.all([
         this.client.get<{ data?: unknown[] }>('api/integration', this.where()).catch(() => undefined),
-        this.client.get<{ data?: unknown[] }>('api/model', this.where()).catch(() => undefined),
+        this.client.get<{ data?: OcApiModel[] }>('api/model', this.where()).catch(() => undefined),
         this.client.get<{ data?: { id: string }[] }>('api/provider', this.where()).catch(() => undefined),
       ]);
       const count = integrations?.data?.length ?? 0;
+      if (wanted && !this.confirmed && models?.data?.some((m) => m.id === wanted.modelId && m.providerID === wanted.providerId && m.enabled !== false)) {
+        this.confirmed = wanted;
+        found?.();
+      }
       return { count, key: `${count}:${models?.data?.length ?? 0}:${(providers?.data ?? []).map((p) => p.id).join(',')}` };
     };
     const deadline = Date.now() + SETTLE_MAX_MS;
@@ -324,6 +339,8 @@ export class OpencodeV2 {
     const next = { id: callId, name: patch.name ?? before?.name ?? 'tool', time, state: { ...patch.state, input: patch.state.input ?? before?.state.input, metadata: patch.state.metadata ?? before?.state.metadata } };
     this.tools.set(key, next);
     const part = mapV2Tool(messageId, next);
+    const live = this.liveOutput.note(part.id, part.status, next.state.metadata);
+    if (live) part.live = live;
     // A call made by a sub-agent is also shown on the call that started the agent.
     if (this.subagents.isChild(sessionId) && st !== 'streaming') this.subagents.tool(sessionId, { callId: part.id, tool: part.tool, title: callTitle(part.input), status: part.status });
     this.emit({ type: 'part.updated', sessionId, messageId, part: this.subagents.parent(sessionId, messageId, part) });
@@ -416,9 +433,10 @@ export class OpencodeV2 {
   async listSessions(): Promise<SessionInfo[]> {
     // Every page: a project with more sessions than one page holds must not lose the older ones.
     const pages = await this.sessionPages(this.directory);
+    const listed = new Set(pages.map((s) => s.id));
     for (const dir of this.extraDirs) {
       const more = await this.sessionPages(dir).catch(() => [] as V2Session[]);
-      for (const m of more) if (!pages.some((x) => x.id === m.id)) pages.push(m);
+      for (const m of more) if (!listed.has(m.id) && listed.add(m.id)) pages.push(m);
     }
     return pages.map((s) => this.remember(s)).sort((a, b) => b.updatedAt - a.updatedAt);
   }
@@ -464,10 +482,25 @@ export class OpencodeV2 {
    * the session's model and changes nothing: no message is added and no event is sent. The server
    * counts the tokens toward the session's own totals, and reports them here.
    */
-  async suggestTitle(sessionId: string, request: { text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+  async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string; system?: string; apart?: boolean }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    if (request.apart) return this.askApart(request, signal);
     const res = await this.client.post<{ data?: { text?: string; tokens?: OcTokens; cost?: number } }>(`api/session/${sessionId}/generate`, { prompt: request.text }, { timeoutMs: 60_000, signal });
     const model = this.selections.get(sessionId)?.model;
     return { text: res?.data?.text ?? '', usage: mapV2Usage(res?.data?.tokens, res?.data?.cost), model: model ? { providerId: model.providerID, modelId: model.id } : undefined };
+  }
+
+  /**
+   * A request that must not read the conversation (a second opinion): `session.generate` in an
+   * empty session of its own with the wanted model, which is deleted again.
+   */
+  private async askApart(request: { model?: ModelRef; text: string; system?: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    const scratch = await this.createSession('OpenHub second opinion');
+    try {
+      await this.select(scratch.id, { text: '', attachments: [], model: request.model });
+      return await this.askAside(scratch.id, { text: request.system ? `${request.system}\n\n${request.text}` : request.text }, signal);
+    } finally {
+      await this.deleteSession(scratch.id).catch((err) => this.log.warn(`Could not remove the throw-away session: ${String(err)}`));
+    }
   }
 
   /**
@@ -525,6 +558,7 @@ export class OpencodeV2 {
   /* ----------------------------------------------------------------- catalog */
 
   async listProviders(): Promise<ProviderInfo[]> {
+    await this.settled;
     const [models, providers] = await Promise.all([
       this.client.get<{ data?: OcApiModel[] }>('api/model', this.where()),
       this.client.get<{ data?: { id: string; name?: string }[] }>('api/provider', this.where()).catch(() => undefined),
@@ -549,6 +583,7 @@ export class OpencodeV2 {
   }
 
   async listConnectableProviders(): Promise<ProviderInfo[]> {
+    await this.settled;
     return (await this.integrations())
       .map(mapV2Integration)
       .filter((p) => (p.authMethods ?? []).length > 0)
@@ -596,16 +631,19 @@ export class OpencodeV2 {
   }
 
   async defaultModel(): Promise<ModelRef | undefined> {
+    await this.settled;
     const res = await this.client.get<{ data?: V2ModelRef | null }>('api/model/default', this.where());
     return v2ModelRef(res.data ?? undefined);
   }
 
   async listAgents(): Promise<AgentInfo[]> {
+    await this.settled;
     const res = await this.client.get<{ data?: { id: string; name?: string; description?: string; mode?: string; hidden?: boolean }[] }>('api/agent', this.where());
     return (res.data ?? []).filter((a) => a.mode !== 'subagent' && !a.hidden).map((a) => ({ name: a.id, description: a.description }));
   }
 
   async listCommands(): Promise<SlashCommand[]> {
+    await this.settled;
     const res = await this.client.get<{ data?: { name: string; description?: string }[] }>('api/command', this.where()).catch(() => undefined);
     return (res?.data ?? []).map((c) => ({ name: c.name, description: c.description ?? '', source: 'engine' as const, argumentHint: /\[|</.test(c.description ?? '') ? '[arguments]' : undefined }));
   }

@@ -350,6 +350,73 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     expect(t.d().card).toBe('model');
   });
 
+  it('pointing at the mic loads the model a recording would use, and starts nothing', async () => {
+    const t = await setup({ installed: true, models: ['nemotron-multi'], settings: { 'dictation.useHotwords': true } });
+    t.host.voice.status.warm = true;
+    await t.controller.dictation.check();
+    let ready!: () => void;
+    t.host.voice.warming = new Promise((r) => (ready = r));
+    t.controller.dictation.warmShowMs = 5;
+    const warm = t.act({ kind: 'warm' });
+    await until('Getting ready', () => t.d().warming === true && t.host.voice.of('warm').length === 1);
+    await t.act({ kind: 'warm' }); // pointed at again while it loads
+    expect(t.host.voice.of('warm')).toHaveLength(1);
+    ready();
+    await warm;
+    expect(t.d().warming).toBeUndefined();
+    expect(t.d().recording).toBeUndefined();
+    expect(t.host.voice.of('start')).toHaveLength(0);
+    await t.act({ kind: 'mic' });
+    const { sessionId: _s, ...start } = t.host.voice.of('start')[0] as VoiceStartArgs;
+    expect(t.host.voice.of('warm')[0]).toEqual(start);
+    await t.act({ kind: 'warm' });
+    expect(t.host.voice.of('warm'), 'not during a recording').toHaveLength(1);
+  });
+
+  it('pointing at the mic does nothing with an older add-on, your own key, no model, or no add-on', async () => {
+    const old = await setup({ installed: true, models: ['nemotron-multi'] });
+    const none = await setup();
+    const noModel = await setup({ installed: true });
+    const byok = await setup({ installed: true, models: ['nemotron-multi'], settings: { 'dictation.source': 'byok' } });
+    for (const t of [noModel, byok]) {
+      t.host.voice.status.warm = true;
+      await t.controller.dictation.check();
+    }
+    for (const t of [old, none, noModel, byok]) {
+      await t.act({ kind: 'warm' });
+      expect(t.host.voice.of('warm')).toHaveLength(0);
+      expect(t.d().line).toBeUndefined();
+      expect(t.d().card).toBeUndefined();
+    }
+  });
+
+  it('a model that still loads: the recording says so, and Stop waits for its words', async () => {
+    const t = await setup({ installed: true, models: ['nemotron-multi'] });
+    await t.act({ kind: 'mic' });
+    const { sessionId } = t.d().recording!;
+    t.controller.dictation.event({ sessionId, type: 'model', state: 'loading' });
+    expect(t.d().recording?.loading).toBe(true);
+    t.controller.dictation.stopTimeoutMs = 30;
+    let answer!: () => void;
+    const call = t.host.voice.call.bind(t.host.voice);
+    t.host.voice.call = (async (command: 'stop', arg?: unknown) => {
+      if (command === 'stop') await new Promise<void>((r) => (answer = r));
+      return call(command, arg);
+    }) as typeof t.host.voice.call;
+    const stop = t.act({ kind: 'stop', cancel: false });
+    await pause(80); // longer than a loaded model may take
+    expect(t.d().recording).toMatchObject({ sessionId, loading: true, finishing: true });
+    await t.act({ kind: 'stop', cancel: false }); // pressed again: nothing changes
+    t.controller.dictation.event({ sessionId, type: 'model', state: 'ready' });
+    expect(t.d().recording?.loading).toBeUndefined();
+    t.controller.dictation.event({ sessionId, type: 'final', text: 'every word' });
+    t.controller.dictation.event({ sessionId, type: 'stopped', reason: 'user' });
+    answer();
+    await stop;
+    expect(t.d().recording).toBeUndefined();
+    expect(t.voicePosts().map((e) => e.type)).toEqual(['final', 'stopped']);
+  });
+
   it('an add-on older than 0.2.0 (no X-ASR in its status) still records', async () => {
     const t = await setup({ installed: true, models: ['nemotron-multi'] });
     t.host.voice.status.version = '0.1.1';

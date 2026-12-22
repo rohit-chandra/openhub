@@ -24,7 +24,7 @@ import {
   sizeLabel,
   stoppedLine,
 } from '../shared/voice';
-import type { ByokProvider, DictationAction, DictationSettings, DictationView, StopRequestReason, VoiceCommand, VoiceEvent, VoiceModelId, VoiceResult, VoiceStartArgs, VoiceStatus, VoiceTestResult } from '../shared/voice';
+import type { ByokProvider, DictationAction, DictationSettings, DictationView, StopRequestReason, VoiceCommand, VoiceEvent, VoiceModelId, VoiceResult, VoiceStartArgs, VoiceStatus, VoiceTestResult, VoiceWarmArgs } from '../shared/voice';
 import type { ControllerHost } from './controller';
 
 /**
@@ -115,6 +115,14 @@ export class Dictation {
   stopGraceMs = 1000;
   /** A stop the add-on does not answer within this long counts as done. */
   stopTimeoutMs = 15_000;
+  /** The same while the speech model still loads: the add-on waits a minute for it, so the words are not lost. */
+  loadingStopTimeoutMs = 80_000;
+  /** Loading ahead shows "Getting ready" only when it takes longer than this. */
+  warmShowMs = 150;
+  /** Loading ahead counts as over after this long without an answer. */
+  warmTimeoutMs = 30_000;
+  private stopFinish: (() => void) | undefined;
+  private warming = false;
 
   constructor(private readonly c: DictationHost) {}
 
@@ -257,6 +265,8 @@ export class Dictation {
     switch (a.kind) {
       case 'mic':
         return this.mic();
+      case 'warm':
+        return this.warm();
       case 'stop':
         return this.stop(a.cancel === true, 'user');
       case 'offer':
@@ -344,13 +354,43 @@ export class Dictation {
     await this.start();
   }
 
+  /**
+   * The pointer rests on the mic: the add-on loads the model the next recording would use. The
+   * microphone stays closed. Does nothing with an add-on that cannot (before 0.2.1), with the user's
+   * own key, or while anything is missing or going on; a failure is left to the recording to report.
+   */
+  private async warm(): Promise<void> {
+    const v = this.v;
+    if (this.warming || v.addon !== 'present' || !v.status?.warm || !v.status.supported) return;
+    if (v.settings.source !== 'local' || v.recording || v.download || v.card || v.test?.running || !this.localModel().installed) return;
+    this.warming = true;
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const show = setTimeout(() => !this.disposed && !this.v.recording && this.c.set({ ...this.v, warming: true }), this.warmShowMs);
+    try {
+      const args: VoiceWarmArgs = { source: 'local', model: this.localModel().id, ...(await this.modelArgs()) };
+      if (this.disposed || this.v.recording) return;
+      const res = await Promise.race([this.bridge.call('warm', args), new Promise<undefined>((r) => (limit = setTimeout(() => r(undefined), this.warmTimeoutMs)))]);
+      if (res && !res.ok) this.c.host.log.info(`Dictation: the speech model was not loaded ahead: ${res.error.code}: ${res.error.message}`);
+    } finally {
+      clearTimeout(show);
+      clearTimeout(limit);
+      this.warming = false;
+      if (!this.disposed && this.v.warming) this.c.set({ ...this.v, warming: undefined });
+    }
+  }
+
+  /** What decides which model is loaded, and how: the same for loading ahead and for the recording. */
+  private async modelArgs(): Promise<Pick<VoiceStartArgs, 'language' | 'useHotwords' | 'level' | 'autoFallback' | 'hotwords'>> {
+    const s = this.v.settings;
+    // `autoFallback` is for OpenHub Voice 0.1.x, which ignores `level`.
+    return { language: this.language(), useHotwords: s.useHotwords, level: s.level, autoFallback: s.level !== 'performance', ...(s.useHotwords ? { hotwords: hotwordsFrom(this.c.host.cwd(), await this.branch()) } : {}) };
+  }
+
   private async start(): Promise<void> {
     this.pendingStart = false;
     const s = this.v.settings;
     const sessionId = newId('dict');
-    // `autoFallback` is for OpenHub Voice 0.1.x, which ignores `level`.
-    const args: VoiceStartArgs = { sessionId, source: s.source, language: this.language(), useHotwords: s.useHotwords, level: s.level, autoFallback: s.level !== 'performance' };
-    if (s.useHotwords) args.hotwords = hotwordsFrom(this.c.host.cwd(), await this.branch());
+    const args: VoiceStartArgs = { sessionId, source: s.source, ...(await this.modelArgs()) };
     let label: string;
     if (s.source === 'byok') {
       const apiKey = await this.keyFor(s.byok.provider);
@@ -365,7 +405,7 @@ export class Dictation {
       label = `on this computer, ${args.model}`;
     }
     // Shown before the add-on answers, so the text it sends lands in a recording the webview knows.
-    this.c.set({ ...this.v, card: undefined, line: undefined, recording: { sessionId, startedAt: Date.now(), source: s.source, model: args.model } });
+    this.c.set({ ...this.v, card: undefined, line: undefined, warming: undefined, recording: { sessionId, startedAt: Date.now(), source: s.source, model: args.model } });
     // Never the key: only what was asked for.
     this.c.host.log.info(`Dictation started (${label}; language ${args.language}${args.hotwords ? `; ${args.hotwords.length} hints` : ''}).`);
     const res = await this.bridge.call('start', args);
@@ -394,12 +434,17 @@ export class Dictation {
       this.pendingStart = false;
       return;
     }
+    // Stopping already: only Esc still changes anything.
+    if (rec.finishing && !cancel) return;
+    this.c.set({ ...this.v, recording: { ...rec, finishing: true } });
     const finish = () => this.event({ sessionId: rec.sessionId, type: 'stopped', reason: cancel ? 'cancel' : reason === 'hidden' ? 'hidden' : 'user' });
     // The add-on answers once the last `final` and `stopped` are sent; a stop that never answers still ends.
     clearTimeout(this.stopTimer);
-    this.stopTimer = setTimeout(finish, this.stopTimeoutMs);
+    this.stopFinish = finish;
+    this.stopTimer = setTimeout(finish, rec.loading && !cancel ? this.loadingStopTimeoutMs : this.stopTimeoutMs);
     const res = await this.bridge.call('stop', { sessionId: rec.sessionId, cancel, reason });
     clearTimeout(this.stopTimer);
+    this.stopFinish = undefined;
     if (this.v.recording?.sessionId !== rec.sessionId) return;
     if (!res.ok) {
       // `no_session`: the add-on had already ended it.
@@ -424,6 +469,13 @@ export class Dictation {
     if (e.type === 'download') return this.downloadEvent(e);
     const rec = this.v.recording;
     if (!rec || e.sessionId !== rec.sessionId) return;
+    // The add-on is still at work on a stopped recording (a model that has just loaded, a backlog of
+    // words): it gets the full wait again.
+    if (this.stopFinish && e.type !== 'level' && e.type !== 'stopped') {
+      clearTimeout(this.stopTimer);
+      this.stopTimer = setTimeout(this.stopFinish, this.stopTimeoutMs);
+    }
+    if (e.type === 'model') return this.c.set({ ...this.v, recording: { ...rec, loading: e.state === 'loading' ? true : undefined } });
     if (e.type === 'fallback') {
       this.c.host.log.info(`Dictation: ${e.remembered ? 'started with' : 'switched to'} ${e.to} (${e.why}).`);
       const to = isModelId(e.to) ? e.to : undefined;

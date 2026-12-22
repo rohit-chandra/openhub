@@ -63,8 +63,8 @@ const lib = (): Sherpa => {
 const now = () => Number(process.hrtime.bigint()) / 1e9;
 
 // The loaded model stays loaded between recordings (loading Nemotron takes about 4 s). The
-// extension host keeps one model per process: it ends the process a minute after the last
-// recording, and before a recording that needs another model (or other hints), since only the end
+// extension host keeps one model per process: it ends the process some time after the last
+// recording (models.ts, `idleAfter`), and before a recording that needs another model (or other hints), since only the end
 // of the process gives the model's native memory back.
 const online = new Map<string, { rec: OnlineRecognizer; stream: OnlineStream }>();
 const offline = new Map<string, OfflineRecognizer>();
@@ -110,16 +110,42 @@ function getVad(file: string, maxSpeech: number, threshold = 0.5): VadLike {
   return v;
 }
 
+type LoadOptions = Pick<Run, 'threads' | 'hotwordsFile' | 'provider'>;
+
+function getOnline(model: ModelLoad, o: LoadOptions): { rec: OnlineRecognizer; stream: OnlineStream } {
+  const key = `${model.dir}|${o.threads}|${o.hotwordsFile ?? ''}|${o.provider}`;
+  let on = online.get(key);
+  if (!on) {
+    const rec = new (lib().OnlineRecognizer)(onlineConfig(model.dir, o.threads, o.hotwordsFile, o.provider, model.online));
+    on = { rec, stream: rec.createStream() };
+    online.set(key, on);
+  }
+  return on;
+}
+
+function getOffline(model: ModelLoad, o: LoadOptions): OfflineRecognizer {
+  const key = `${model.dir}|${o.threads}|${o.provider}`;
+  let rec = offline.get(key);
+  if (!rec) {
+    rec = new (lib().OfflineRecognizer)(moonshineConfig(model.dir, o.threads, o.provider));
+    offline.set(key, rec);
+  }
+  return rec;
+}
+
+/** Load a model ahead of a recording, which then finds it by the same key. */
+function warm(m: Extract<ToWorker, { t: 'warm' }>): void {
+  const t0 = Date.now();
+  const o: LoadOptions = { threads: m.threads, hotwordsFile: m.hotwordsFile, provider: m.provider ?? 'cpu' };
+  if (m.model.kind === 'online-transducer') getOnline(m.model, o);
+  else getOffline(m.model, o);
+  post({ t: 'warmed', rid: m.rid, model: m.model.id, ms: Date.now() - t0 });
+}
+
 function load(r: Run, model: ModelLoad): void {
   const t0 = Date.now();
   if (model.kind === 'online-transducer') {
-    const key = `${model.dir}|${r.threads}|${r.hotwordsFile ?? ''}|${r.provider}`;
-    let o = online.get(key);
-    if (!o) {
-      const rec = new (lib().OnlineRecognizer)(onlineConfig(model.dir, r.threads, r.hotwordsFile, r.provider, model.online));
-      o = { rec, stream: rec.createStream() };
-      online.set(key, o);
-    }
+    const o = getOnline(model, r);
     o.rec.reset(o.stream);
     if (model.perStreamLanguage) o.stream.setOption('language', r.language && r.language !== 'auto' ? r.language : 'auto');
     if (model.leadSilenceSec > 0) o.stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: new Float32Array(Math.round(SAMPLE_RATE * model.leadSilenceSec)) });
@@ -129,12 +155,7 @@ function load(r: Run, model: ModelLoad): void {
     r.off = undefined;
     r.seg = undefined;
   } else {
-    const key = `${model.dir}|${r.threads}|${r.provider}`;
-    let rec = offline.get(key);
-    if (!rec) {
-      rec = new (lib().OfflineRecognizer)(moonshineConfig(model.dir, r.threads, r.provider));
-      offline.set(key, rec);
-    }
+    const rec = getOffline(model, r);
     if (!r.vadPath) throw new Error('The voice activity model (silero_vad.onnx) is missing. Download the model again.');
     r.off = rec;
     r.on = undefined;
@@ -264,7 +285,8 @@ function finish(r: Run, cancel: boolean): number {
 
 port.on('message', (m: ToWorker) => {
   try {
-    if (m.t === 'begin') {
+    if (m.t === 'warm') warm(m);
+    else if (m.t === 'begin') {
       const r: Run = {
         rid: m.rid,
         mode: m.mode,
@@ -308,7 +330,9 @@ port.on('message', (m: ToWorker) => {
     }
   } catch (e) {
     const rid = 'rid' in m ? m.rid : 0;
-    post({ t: 'error', rid, message: e instanceof Error ? e.message : String(e) });
+    const message = e instanceof Error ? e.message : String(e);
+    if (m.t === 'warm') return post({ t: 'warmFailed', rid, message });
+    post({ t: 'error', rid, message });
     if (m.t === 'end') post({ t: 'flushed', rid, cancelled: m.cancel, segments: 0 });
     if (run && run.rid === rid) run = undefined;
   }

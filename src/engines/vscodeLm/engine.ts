@@ -6,8 +6,10 @@ import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
 import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
 import type { McpManager, McpTool } from '../../mcp/manager';
+import { MissingNotices } from '../../mcp/turnTools';
+import type { ProjectSwitches } from '../../shared/promptSize';
 import { ASK_USER_TOOL } from '../../shared/questions';
-import type { EngineCapabilities, McpServerInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
+import type { EngineCapabilities, McpServerInfo, ModelRef, PromptInput, ProviderInfo, ToolImage } from '../../shared/types';
 import { DEFAULT_SYSTEM_PROMPT } from '../direct/engine';
 import { callCost, copilotModelDetails, readUsagePart } from './copilot';
 import type { ReportedUsage } from './copilot';
@@ -83,8 +85,27 @@ export class VscodeLmEngine extends LocalEngine {
     return this.mcp.list();
   }
 
+  /** The user is writing: start servers that are not running (again), so the message finds them ready. */
+  async prepare(): Promise<void> {
+    void this.mcp.sync();
+  }
+
+  private missingServers = new MissingNotices();
+
   override async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     await this.mcp.setEnabled(name, enabled);
+  }
+
+  projectSwitches(): ProjectSwitches {
+    return { mcp: 'next', skills: 'next' };
+  }
+
+  async projectOffChanged(): Promise<void> {
+    await this.mcp.sync();
+  }
+
+  mcpTools(): McpTool[] {
+    return this.mcp.connectedTools();
   }
 
   private toLmMessages(system: string, wire: WireMessage[]): vscode.LanguageModelChatMessage[] {
@@ -148,12 +169,14 @@ export class VscodeLmEngine extends LocalEngine {
 
     // Installed skills (listed before the tools, so the `skill` tool is offered when there are some).
     const skills = await this.ctx.skillsPrompt?.(this.cwdOf(turn.session)).catch(() => undefined);
-    const mcpTools = await this.mcp.tools().catch(() => [] as McpTool[]);
-    const byName = new Map(mcpTools.map((t) => [t.name, t]));
+    // The MCP servers that are ready; one that is still starting joins between two requests.
+    const mcpTools = await this.mcp.toolsForTurn();
+    const missing = this.missingServers.text(session.info.id, mcpTools.missing);
+    if (missing) assistant.notice('warn', missing);
     // The model may ask clarifying questions through a tool of ours, unless it turned out not to take tools.
     const modelKey = `${input.model.providerId}/${input.model.modelId}`;
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
-    const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
+    const offered = (): ToolSpec[] => (askUser ? [...mcpTools.list, ASK_USER_TOOL] : mcpTools.list);
     const cwd = this.cwdOf(turn.session);
     const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
 
@@ -162,6 +185,7 @@ export class VscodeLmEngine extends LocalEngine {
     signal.addEventListener('abort', onAbort, { once: true });
     try {
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        for (const name of mcpTools.refresh()) this.ctx.log.info(`MCP server "${name}" is ready now: its tools are in this reply from here on.`);
         const messages = this.toLmMessages(system, wire);
         let replyText = '';
         let reported: ReportedUsage | undefined;
@@ -195,7 +219,7 @@ export class VscodeLmEngine extends LocalEngine {
             // offered: send it again without, and remember that for the model.
             // Consent, quota and "model gone" are about the account, not the tools: those go to the user as they are.
             const code = (err as { code?: string } | null)?.code;
-            if (signal.aborted || received || !askUser || mcpTools.length > 0 || code === 'NoPermissions' || code === 'Blocked' || code === 'NotFound') throw err;
+            if (signal.aborted || received || !askUser || mcpTools.list.length > 0 || code === 'NoPermissions' || code === 'Blocked' || code === 'NotFound') throw err;
             askUser = false;
             this.noTools.add(modelKey);
             this.ctx.log.info(`${modelKey} failed with the question tool offered; trying again without tools (${err instanceof Error ? err.message : String(err)})`);
@@ -234,12 +258,12 @@ export class VscodeLmEngine extends LocalEngine {
 
         const results: WireBlock[] = [];
         for (const call of calls) {
-          const tool = byName.get(call.name);
+          const tool = mcpTools.get(call.name);
           const asking = askUser && call.name === ASK_USER_TOOL.name;
           const label = asking ? 'Question' : tool ? `${tool.server} › ${tool.tool}` : call.name;
           assistant.tool(call.id, { tool: label, status: 'pending', input: call.input });
-          const done = (out: string, isError: boolean) => {
-            assistant.tool(call.id, isError ? { status: 'error', error: out } : { status: 'completed', output: out });
+          const done = (out: string, isError: boolean, images?: ToolImage[]) => {
+            assistant.tool(call.id, isError ? { status: 'error', error: out } : { status: 'completed', output: out, images });
             results.push({ type: 'tool_result', id: call.id, name: call.name, text: out, isError });
           };
           if (asking) {
@@ -273,7 +297,7 @@ export class VscodeLmEngine extends LocalEngine {
           assistant.tool(call.id, { status: 'running' });
           try {
             const r = await this.mcp.call(tool, call.input, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'vscode-lm', sessionId: session.info.id });
-            done(r.text, r.isError);
+            done(r.text, r.isError, r.images);
           } catch (err) {
             if (signal.aborted) return;
             done(err instanceof Error ? err.message : String(err), true);

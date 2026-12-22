@@ -12,6 +12,14 @@ export const PREVIEW_LANG = 'html-preview';
 
 /** Everything after this line in a user message is instructions the chat added, not text the user typed. */
 export const PREVIEW_MARKER = '<!-- opencode-hub: html-preview -->';
+/** The same for the instructions on live visuals and charts (see `visuals.ts`). */
+export const VISUAL_MARKER = '<!-- opencode-hub: visual -->';
+
+/** Where the instructions the chat added to a message start; -1 when it added none. */
+export function addedInstructionsAt(text: string): number {
+  const at = [text.indexOf(PREVIEW_MARKER), text.indexOf(VISUAL_MARKER)].filter((i) => i !== -1);
+  return at.length ? Math.min(...at) : -1;
+}
 
 const INSTRUCTIONS = [
   `Present the answer as a visual. Reply with one short sentence, then ONE fenced code block whose language is \`${PREVIEW_LANG}\` that holds a self-contained HTML fragment. It is drawn directly in the chat.`,
@@ -28,8 +36,8 @@ export function previewPrompt(request: string): string {
 
 /** A user message as the user wrote it, and whether the chat added the preview instructions to it. */
 export function splitPreviewPrompt(text: string): { text: string; preview: boolean } {
-  const i = text.indexOf(PREVIEW_MARKER);
-  return i === -1 ? { text, preview: false } : { text: text.slice(0, i).trimEnd(), preview: true };
+  const i = addedInstructionsAt(text);
+  return i === -1 ? { text, preview: false } : { text: text.slice(0, i).trimEnd(), preview: text.startsWith(PREVIEW_MARKER, i) };
 }
 
 /** Whether a fenced block's language asks for a rendered preview straight away. */

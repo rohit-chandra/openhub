@@ -2,11 +2,13 @@
 
 Microphone and on-device speech-to-text for [OpenHub](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub)'s dictation. Installed only when you choose it in OpenHub.
 
-OpenHub's chat view cannot use the microphone (VS Code webviews are not allowed to), and OpenHub itself may run in WSL, over SSH or in a container, where there is no microphone. OpenHub Voice is a small companion that always runs on your own computer, next to the microphone, and sends the text to OpenHub. It does nothing on its own: it has no buttons, no settings and no views. It starts with VS Code only to register its commands and tell OpenHub it is there; the microphone, the speech engine and the network are used only when you dictate or download a model. OpenHub offers it when you first press the microphone button; OpenHub never installs it for you and does not depend on it.
+OpenHub's chat view cannot use the microphone (VS Code webviews are not allowed to), and OpenHub itself may run in WSL, over SSH or in a container, where there is no microphone. OpenHub Voice is a small companion that always runs on your own computer, next to the microphone, and sends the text to OpenHub. It does nothing on its own: it has no buttons, no settings and no views. It starts with VS Code only to register its commands and tell OpenHub it is there; the microphone and the network are used only when you dictate or download a model, and the speech engine also when you rest the pointer on OpenHub's microphone button, to load the model early. OpenHub offers it when you first press the microphone button; OpenHub never installs it for you and does not depend on it.
 
 ## What it records, and when
 
 - **Only while you dictate.** Recording starts when you press OpenHub's microphone button and stops when you press it again, cancel, send, or hide the chat. It also stops by itself after **60 seconds without a recognised word** and after **10 minutes** in total.
+- **Pointing at the microphone button does not record.** It only loads the speech model into memory, so the first words appear sooner. A model loaded that way and not used is unloaded after 20 seconds. Needs an OpenHub version that asks for it.
+- **No words are lost while the model loads.** Recording starts at once, and what you say is kept in memory (at most 2 minutes of it; then the recording stops and says so) until the model is ready and turns it into text.
 - **Nothing is saved.** Audio stays in memory while it is turned into text and is then dropped. No recording, transcript or log of what you said is written to disk. (The storage folder holds the models you downloaded and `onnxruntime.conf`, two fixed lines of options for the speech engine.)
 - The microphone test in OpenHub's settings records 3 seconds and reports only how loud it was.
 
@@ -55,12 +57,13 @@ Commands work across the local and remote extension hosts; extension exports do 
 
 | Command | Argument | Returns |
 |---|---|---|
-| `openhubVoice.status` | none | `{ version, platform, arch, supported, mic: 'unknown'\|'ok'\|'denied'\|'none', models: [{ id, name, languages, sizeBytes, installed, licence: { name, url, notice? }, legacy? }], speed?: [{ model, workPerSecond, threads, level, movedTo?, at }] }` (`legacy`, `speed`: 0.2.0) |
+| `openhubVoice.status` | none | `{ version, platform, arch, supported, mic: 'unknown'\|'ok'\|'denied'\|'none', models: [{ id, name, languages, sizeBytes, installed, licence: { name, url, notice? }, legacy? }], speed?: [{ model, workPerSecond, threads, level, movedTo?, at }], warm?: true }` (`legacy`, `speed`: 0.2.0; `warm`: 0.2.1) |
 | `openhubVoice.downloadModel` | `{ id }` | `{ ok }` at once; progress and the outcome arrive as `download` events. A broken download resumes when started again. |
 | `openhubVoice.cancelDownload` | `{ id }` | `{ ok }` |
 | `openhubVoice.removeModel` | `{ id }` | `{ ok }` |
 | `openhubVoice.start` | `{ sessionId, source: 'local'\|'byok', model?, language?, hotwords?, useHotwords?, byok?: { baseUrl, model, apiKey, headers? }, level?: 'eco'\|'balanced'\|'performance', autoFallback? }` (`autoFallback` is read only without `level`) | `{ ok }` once the microphone is open. One recording at a time: another start gets `busy`. |
-| `openhubVoice.stop` | `{ sessionId, cancel, reason?: 'user'\|'hidden' }` | `{ ok }` after the last `final` and the `stopped` event were sent |
+| `openhubVoice.warm` | the fields of `start` for a local recording, without `sessionId` | `{ ok, state: 'ready'\|'busy'\|'failed' }` once the model is loaded (0.2.1; there when `status().warm` is `true`). Never opens the microphone. `busy`: a recording is running or took over. `failed`: it could not be loaded; the next `start` tries again and says why. |
+| `openhubVoice.stop` | `{ sessionId, cancel, reason?: 'user'\|'hidden' }` | `{ ok }` after the last `final` and the `stopped` event were sent. While the model is still loading it waits up to a minute for it, so nothing said is lost. A second stop waits for the same end; `cancel: true` ends it at once. |
 | `openhubVoice.forgetSpeed` | — | `{ ok }`: forget what was measured on this computer (0.2.0). |
 | `openhubVoice.test` | none | `{ ok, mic, peakLevel, message? }` after recording 3 s |
 
@@ -73,6 +76,7 @@ Levels (`level`):
 | Threads | 1 | 2 (1 on a one-core machine) | 2 |
 | A Nemotron model moves to a lighter one above | 0.5 s of work per second of speech | 0.9 s | never |
 | Engine process ends after the last recording | 30 s | 60 s | 3 min |
+| The same when only X-ASR is loaded | 30 s | 5 min | 10 min |
 | `level` events per second | 10 | 15 | 15 |
 
 The lighter model is X-ASR when it is downloaded and knows the language, else Moonshine for English. The measurement (3 to 15 s into a recording, of the speech the model was given) is kept per model and thread count in `speed.json` in the storage folder and reported in `status().speed`; Eco and Balanced then start the next recording with the lighter model and send `fallback` with `remembered: true`. `openhubVoice.forgetSpeed` deletes it. Without `level` (OpenHub 0.31 to 0.34): `autoFallback` with the 0.9 s rule, Moonshine only, 15 levels a second, nothing remembered.
@@ -84,6 +88,7 @@ Events go to OpenHub's command `openhub.voiceEvent`, one object per call, in ord
 | Event | Meaning |
 |---|---|
 | `{ sessionId, type: 'level', value }` | 0..1, RMS in dBFS from -60 to 0, quick to rise and slow to fall; at most 15 a second |
+| `{ sessionId, type: 'model', state }` | `loading`: the microphone is open and the model is still loading; `ready`: it is there (0.2.1; not sent when the model was loaded already) |
 | `{ sessionId, type: 'partial', text }` | The whole unfinished phrase so far; `''` when it became final |
 | `{ sessionId, type: 'final', text }` | **All** finalised text since `start`. Each `final` repeats the previous one and adds to its end. |
 | `{ sessionId, type: 'stopped', reason, message? }` | `user`, `cancel` (no final text is sent), `silence`, `limit`, `hidden`, `error`, `mic` |
@@ -114,4 +119,4 @@ It plays a clip that is a little under half speech through the real recogniser t
 
 `VOICE_MODELS` is a folder holding the unpacked model folders (as named in the release) and `silero_vad.onnx`; each suite skips when its model is missing. The end-to-end tests run the real engine process with a WAV file played at real-time pace in place of the microphone (`OPENHUB_VOICE_TEST_WAV`, read only by the test capture source) and BYOK against a server on 127.0.0.1.
 
-How it is built: `src/extension.ts` registers the commands; `src/voice.ts` runs a recording; `src/engine/main.ts` is a child process forked with VS Code's own runtime (`ELECTRON_RUN_AS_NODE=1`), which owns the microphone (`src/engine/capture.ts`) and a worker thread running sherpa-onnx (`src/engine/recognizer.ts`), so a crash in native code ends only that process. Audio goes to that thread in pieces of a tenth of a second (`Batcher`). In front of the streaming models a `SpeechGate` (`src/audio.ts`, Silero VAD) lets through only speech with 0.64 s before it and 2 s after it, because those models cost as much for silence as for speech; and onnxruntime runs on at most 2 threads without thread spinning (`ORT_CONFIG` in `src/models.ts`, handed to sherpa-onnx as `cpu:<file>`; `voice.ts` stops naming the file if the engine ever ends while loading with it). The engine process holds one model: `voice.ts` starts a fresh one when a recording needs another model or other hints, or after a switch to the light model, and `engineProcess.ts` ends it a minute after the last recording. Downloads stream to disk in the extension host (so VS Code's proxy settings apply) and are unpacked in another child process.
+How it is built: `src/extension.ts` registers the commands; `src/voice.ts` runs a recording; `src/engine/main.ts` is a child process forked with VS Code's own runtime (`ELECTRON_RUN_AS_NODE=1`), which owns the microphone (`src/engine/capture.ts`) and a worker thread running sherpa-onnx (`src/engine/recognizer.ts`), so a crash in native code ends only that process. Audio goes to that thread in pieces of a tenth of a second (`Batcher`); while the model loads it waits in a `Backlog` in `main.ts`, in order and at most 2 minutes. In front of the streaming models a `SpeechGate` (`src/audio.ts`, Silero VAD) lets through only speech with 0.64 s before it and 2 s after it, because those models cost as much for silence as for speech; and onnxruntime runs on at most 2 threads without thread spinning (`ORT_CONFIG` in `src/models.ts`, handed to sherpa-onnx as `cpu:<file>`; `voice.ts` stops naming the file if the engine ever ends while loading with it). The engine process holds one model: `voice.ts` starts a fresh one when a recording needs another model or other hints, or after a switch to the light model, and `engineProcess.ts` ends it some time after the last recording (`idleAfter` in `src/models.ts`) or 20 s after a model was loaded ahead (`warm`) and not used. Downloads stream to disk in the extension host (so VS Code's proxy settings apply) and are unpacked in another child process.

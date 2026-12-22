@@ -35,6 +35,7 @@ import type {
   SlashCommand,
   SubAgentRun,
   TokenUsage,
+  ToolImage,
   ToolPart,
   ToolStatus,
 } from '../shared/types';
@@ -50,6 +51,7 @@ export interface ToolPatch {
   /** The call was made by the sub-agent that this other call started. */
   parentCallId?: string;
   sub?: Partial<SubAgentRun>;
+  images?: ToolImage[];
 }
 
 /** Helper handed to `runTurn` for building the assistant message while streaming. */
@@ -115,6 +117,7 @@ export class AssistantWriter {
     const { sub, ...rest } = patch;
     Object.assign(part, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
     if (rest.output) part.output = clipOutput(rest.output);
+    if (rest.error) part.error = clipOutput(rest.error);
     // A fresh object every time: the copies already handed out must not change under their readers.
     if (sub) part.sub = { status: 'running', ...part.sub, ...Object.fromEntries(Object.entries(sub).filter(([, v]) => v !== undefined)) };
     if ((part.status === 'completed' || part.status === 'error') && !part.endedAt) part.endedAt = Date.now();
@@ -162,13 +165,17 @@ export class AssistantWriter {
 
   /** Size of the model's context after the last model call of this turn, and how many calls the turn took. */
   context: { tokens: number; calls: number } | undefined;
+  /** Size of the first of those calls: how large the request already was. */
+  firstCall: number | undefined;
 
   /**
    * Record one model call: `tokens` is what it read (fresh, cached and newly cached input)
    * plus what it wrote. The last call's size is the context the next message starts from.
    */
   modelCall(tokens: number): void {
-    this.context = { tokens: Math.max(0, Math.round(tokens)), calls: (this.context?.calls ?? 0) + 1 };
+    const size = Math.max(0, Math.round(tokens));
+    this.firstCall ??= size;
+    this.context = { tokens: size, calls: (this.context?.calls ?? 0) + 1 };
   }
 }
 
@@ -225,6 +232,14 @@ export abstract class LocalEngine implements Engine {
 
   protected async cliSessions(): Promise<CliSession[]> {
     return [];
+  }
+
+  /**
+   * One conversation of the CLI, by its id. A message sent and a reply ended both ask, so an
+   * engine that knows where the file is looks there instead of going through the whole folder.
+   */
+  protected async cliSession(cliId: string): Promise<CliSession | undefined> {
+    return (await this.cliSessions()).find((c) => c.cliId === cliId);
   }
 
   protected async readCliSession(_session: CliSession, _sessionId: string, _from: number): Promise<CliTranscript> {
@@ -292,6 +307,7 @@ export abstract class LocalEngine implements Engine {
 
   private async adopt(sessionId: string): Promise<StoredSession | undefined> {
     const cliId = sessionId.slice(CLI_PREFIX.length);
+    // From the list, not `cliSession`: here the conversation's title and dates are kept for good.
     const found = (await this.cliSessions()).find((c) => c.cliId === cliId);
     if (!found) return undefined;
     const read = await this.readCliSession(found, sessionId, 0);
@@ -310,7 +326,7 @@ export abstract class LocalEngine implements Engine {
     const cliId = session.meta[this.cliRefKey!];
     if (typeof cliId !== 'string') return session;
     try {
-      const found = (await this.cliSessions()).find((c) => c.cliId === cliId);
+      const found = await this.cliSession(cliId);
       if (!found) return session;
       const seen = session.meta.cliSize;
       if (typeof seen !== 'number') {
@@ -352,7 +368,7 @@ export abstract class LocalEngine implements Engine {
   protected async markCliRead(session: StoredSession): Promise<void> {
     const cliId = this.cliRefKey ? session.meta[this.cliRefKey] : undefined;
     if (typeof cliId !== 'string') return;
-    const found = (await this.cliSessions().catch(() => [] as CliSession[])).find((c) => c.cliId === cliId);
+    const found = await this.cliSession(cliId).catch(() => undefined);
     if (found) session.meta.cliSize = found.size;
   }
 
@@ -542,6 +558,8 @@ export abstract class LocalEngine implements Engine {
       ],
     };
     const assistantMessage: ChatMessage = { id: newId('msg'), sessionId, role: 'assistant', createdAt: now + 1, parts: [], model: input.model, agent: input.agent };
+    const before = session.messages.length;
+    this.store.beginTurn(sessionId);
     session.messages.push(user, assistantMessage);
     if (!session.meta.titled && session.messages.length <= 2 && input.text) {
       // Until the session gets its name (see `SessionNamer`) it goes by what the user wrote, without
@@ -556,11 +574,18 @@ export abstract class LocalEngine implements Engine {
     this.emit({ type: 'session.status', sessionId, activity: 'busy' });
 
     // Save right away, and every few seconds while the reply streams, so closing VS Code
-    // in the middle of a reply keeps the conversation.
+    // in the middle of a reply keeps the conversation. Until its end only what it added is written.
     this.store.pin(sessionId);
     const save = () => this.store.persist(sessionId).catch((e) => this.ctx.log.warn(`Could not save session: ${errorMessage(e)}`));
-    void save();
-    const autosave = setInterval(() => void save(), 3000);
+    let saving = false;
+    const saveAdded = async () => {
+      if (saving) return;
+      saving = true;
+      await this.store.autosave(sessionId, before).catch((e) => this.ctx.log.warn(`Could not save session: ${errorMessage(e)}`));
+      saving = false;
+    };
+    void saveAdded();
+    const autosave = setInterval(() => void saveAdded(), 3000);
 
     const writer = new AssistantWriter(assistantMessage, this.emit);
     // Run detached: callers get control back as soon as the turn has started.
@@ -597,9 +622,11 @@ export abstract class LocalEngine implements Engine {
         if (writer.context && writer.context.tokens > 0) {
           last.contextTokens = writer.context.tokens;
           last.calls = writer.context.calls;
+          if (writer.context.calls > 1) last.firstCallTokens = writer.firstCall;
         }
         session.info = { ...session.info, updatedAt: last.completedAt };
         await this.markCliRead(session).catch(() => undefined);
+        this.store.endTurn(sessionId);
         await save();
         this.store.unpin(sessionId);
         this.emit({ type: 'message.updated', message: structuredClone(last) });
