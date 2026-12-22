@@ -514,7 +514,7 @@ describe('loading the model ahead, and recording while it loads', () => {
     const b = setup(['nemotron-multi']);
     b.engine.reply = () => [];
     const w = b.voice.warm(local);
-    await tick();
+    await expect.poll(() => b.engine.sent.some((m) => m.t === 'warm')).toBe(true); // it is loading now
     b.engine.crash('SIGABRT');
     expect(await w).toEqual({ ok: true, state: 'failed' });
     expect(b.events).toEqual([]);

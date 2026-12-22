@@ -58,7 +58,7 @@ describe.skipIf(!hasGit)('Snapshots', () => {
     snaps = new Snapshots({ storageDir: path.join(root, 'storage'), cwd: work, log, git: 'git' });
   });
   afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const write = (f: string, s: string) => fs.mkdir(path.dirname(path.join(work, f)), { recursive: true }).then(() => fs.writeFile(path.join(work, f), s));
   const read = (f: string) => fs.readFile(path.join(work, f), 'utf8');

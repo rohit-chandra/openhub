@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, promises as fs, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, promises as fs, readdirSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ beforeEach(async () => {
   dir = Snapshots.dirFor(storageDir, work);
   snaps = new Snapshots({ storageDir, cwd: work, log, git: 'git' });
 });
-afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 const take = async (text: string) => {
   await fs.writeFile(path.join(work, 'a.txt'), text);
