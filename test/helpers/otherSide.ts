@@ -93,8 +93,40 @@ export async function holdCodexThread(bin: string, ctx: TestContext, threadId: s
   };
 }
 
+/** Another Claude Code that has the conversation open, without a screen. Works on every system. */
+export function otherClaude(bin: string, ctx: TestContext, cliId: string): { say(text: string): void; out(): string; close(): Promise<void> } {
+  const child = spawnCli(bin, ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--resume', cliId], { cwd: ctx.cwd()!, env: ctx.env! });
+  let out = '';
+  child.stdout.on('data', (d: Buffer) => (out += d.toString()));
+  child.stderr.on('data', (d: Buffer) => (out += d.toString()));
+  return {
+    say: (text) => void child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`),
+    out: () => out,
+    close: async () => {
+      const gone = new Promise<void>((r) => child.once('exit', () => r()));
+      child.stdin.end();
+      setTimeout(() => killTree(child), 5000).unref();
+      await gone;
+    },
+  };
+}
+
 /** Let Codex's screen start in this folder without asking whether it is trusted. */
 export function trustForCodex(ctx: TestContext): void {
   const config = path.join(ctx.env!.CODEX_HOME!, 'config.toml');
   if (!readFileSync(config, 'utf8').includes('trust_level')) appendFileSync(config, `\n[projects.${JSON.stringify(realpathSync(ctx.cwd()!))}]\ntrust_level = "trusted"\n`);
+}
+
+/** Let Claude Code's screen start in this folder without its first-start questions. */
+export function trustForClaude(ctx: TestContext): void {
+  const file = path.join(ctx.env!.HOME!, '.claude.json');
+  let known: Record<string, unknown> = {};
+  try {
+    known = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  } catch {
+    /* it has not run yet */
+  }
+  const projects = { ...(known.projects as Record<string, unknown> | undefined) };
+  for (const dir of new Set([ctx.cwd()!, realpathSync(ctx.cwd()!)])) projects[dir] = { ...(projects[dir] as object | undefined), hasTrustDialogAccepted: true };
+  writeFileSync(file, JSON.stringify({ ...known, hasCompletedOnboarding: true, theme: 'dark', customApiKeyResponses: { approved: ['sk-mock'], rejected: [] }, projects }));
 }

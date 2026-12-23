@@ -1,3 +1,4 @@
+import { elsewhereTag } from '../../../src/shared/elsewhere';
 import type { ComponentChildren } from 'preact';
 import { MonthView, monthTitle } from './Workflow';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -9,7 +10,7 @@ import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
 import { TokenBoard } from './TokenBoard';
 import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn, IconBranch } from '../icons';
+import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn, IconBranch, IconTerminal } from '../icons';
 import { folderName, otherProjects } from '../../../src/shared/projects';
 import { drawMessage } from '../olderMessages';
 import { send } from '../store';
@@ -200,6 +201,15 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                         <span class="branch-tag" title={`Works in the worktree ${wt.path}`}>
                           <IconBranch size={10} />
                           {wt.branch}
+                        </span>
+                      ) : null;
+                    })()}
+                    {(() => {
+                      const other = here ? s.elsewhere.sessions.find((o) => o.sessionId === x.id) : undefined;
+                      return other ? (
+                        <span class="branch-tag">
+                          <IconTerminal size={10} />
+                          {elsewhereTag(other)}
                         </span>
                       ) : null;
                     })()}

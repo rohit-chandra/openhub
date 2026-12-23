@@ -38,6 +38,7 @@ import type {
   SignInAttempt,
   SlashCommand,
 } from '../../shared/types';
+import type { SessionElsewhere } from '../../shared/elsewhere';
 import { OpencodeClient } from './client';
 import { mapCommand, mapMcp, mapMessage, mapPart, mapPermission, mapProvider, mapQuestion, mergeProviderLists, mapSession, mapUsage, savedLoginKinds, signInLabel } from './mapping';
 import type { OcApiModel, OcMessageInfo, OcPart, OcProvider, OcSession } from './mapping';
@@ -904,6 +905,11 @@ export class OpencodeEngine implements Engine {
   async abort(sessionId: string): Promise<void> {
     if (this.v2) return this.v2.abort(sessionId);
     await this.api(sessionId).post(`session/${sessionId}/abort`);
+  }
+
+  /** OpenCode 1 gives no sign of what its terminal has open. */
+  async elsewhere(ids: string[]): Promise<SessionElsewhere[]> {
+    return (await this.v2?.elsewhere(ids)) ?? [];
   }
 
   async sessionActivity(sessionId: string): Promise<SessionActivity> {

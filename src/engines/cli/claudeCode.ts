@@ -2,6 +2,8 @@ import { CLAUDE_CACHE_VARS, KEEP_ON_KEY, claudeSwitchesFor, isOn, keepOnEntry, k
 import type { CacheOff } from '../../shared/promptCache';
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { VAULT_LIST_TOOL, VAULT_SERVER, VAULT_TOOL } from '../../shared/vault';
+import type { SessionElsewhere } from '../../shared/elsewhere';
+import { openClaudes } from './claudeOpen';
 import { claudeAllSessions, claudeHome, claudeSession, claudeSessions, heads, readClaudeSession, rememberHeads } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
@@ -12,7 +14,7 @@ import type { McpServerConfig } from '../../mcp/manager';
 import type { ProjectSwitches } from '../../shared/promptSize';
 import type { AsideAnswer, EngineAccount, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError } from '../../core/engine';
-import { LocalEngine } from '../../core/localEngine';
+import { CLI_PREFIX, LocalEngine } from '../../core/localEngine';
 import type { ForkCut, Turn } from '../../core/localEngine';
 import { listPriceInfo, listedModels } from '../../core/listPrices';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
@@ -1202,6 +1204,20 @@ export class ClaudeCodeEngine extends LocalEngine {
     await super.deleteSession(sessionId);
     this.starts.delete(sessionId);
     await this.procs.stop(sessionId, true);
+  }
+
+  /** What other programs have open: Claude Code says so itself (see `claudeOpen.ts`). */
+  async elsewhere(): Promise<SessionElsewhere[]> {
+    const out = new Map<string, SessionElsewhere>();
+    for (const at of await openClaudes(claudeHome(this.env()), new Set(this.procs.pids().values()))) {
+      const sessionId = (await this.store.byRef(at.cliId))?.id ?? CLI_PREFIX + at.cliId;
+      // One without a screen is a script, or OpenHub in another window: news only while it writes.
+      if (!at.by && (!at.busy || this.isRunning(sessionId))) continue;
+      const known = out.get(sessionId);
+      if (known && (known.state === 'busy' || !at.busy)) continue;
+      out.set(sessionId, { sessionId, state: at.busy ? 'busy' : 'open', since: at.since, by: at.by ?? 'other' });
+    }
+    return [...out.values()];
   }
 
   /** A fork is read from the conversation's file: the process that writes it finishes first. */

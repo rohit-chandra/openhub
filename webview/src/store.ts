@@ -106,7 +106,7 @@ const EMPTY: ViewState = {
   workspaceChanges: undefined,
   menuUse: {},
   advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
-  elsewhere: { sessions: [], closed: [], copiedUpTo: undefined },
+  elsewhere: { sessions: [], closed: [], copied: undefined },
   localModels: NO_LOCAL_MODELS,
 };
 
