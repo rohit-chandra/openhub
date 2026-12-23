@@ -7,6 +7,8 @@ import type { EngineId, SessionInfo } from '../shared/types';
 const COPIES_KEY = 'elsewhere.copies';
 /** Copies whose line in the conversation is remembered. */
 const MAX_COPIES = 100;
+/** How often the open session is read again after something changed there. */
+const READS = 2;
 
 export interface ElsewhereHost {
   log: Logger;
@@ -18,6 +20,8 @@ export interface ElsewhereHost {
   set(patch: Partial<ElsewhereView>): void;
   /** A session became free: what waits for it can go out. */
   freed(): void;
+  /** Show what the other side added to the open conversation. */
+  read(): void;
   title(sessionId: string): string | undefined;
   lastMessage(): string | undefined;
   /** The copy exists: list it, take the waiting messages along, open it, and put `text` in the message box. */
@@ -37,6 +41,11 @@ export class Elsewhere {
   private asking: Promise<void> | undefined;
   private disposed = false;
   private copying = false;
+  /**
+   * The open session is read again at the next looks: a program says it is done a moment before the
+   * end of its reply is in the conversation's file, and a session can be opened just then.
+   */
+  private again: { sessionId: string; left: number; changed: boolean } | undefined;
   /** Sessions the user goes on with here although a reply is being written there, until that one is done. */
   private readonly allowed = new Set<string>();
 
@@ -106,6 +115,7 @@ export class Elsewhere {
     // v0.40.1 kept the message's id alone.
     const copied = typeof kept === 'string' ? { upTo: kept } : kept;
     if (copied?.upTo !== this.c.view().copied?.upTo) this.c.set({ copied });
+    this.again = sessionId ? { sessionId, left: READS, changed: false } : undefined;
     this.changed();
   }
 
@@ -130,9 +140,22 @@ export class Elsewhere {
       for (const id of [...this.allowed]) if (now.get(id)?.state !== 'busy') this.allowed.delete(id);
       this.c.set({ sessions: found, closed: this.c.view().closed.filter((id) => now.has(id)) });
       // Something ended there (also a reply so short that it was never seen as one): it is read, and what waits goes out.
-      if (before.some((s) => now.get(s.sessionId)?.state !== 'busy' && (s.state !== 'open' || now.get(s.sessionId)?.since !== s.since))) this.c.freed();
+      if (before.some((s) => now.get(s.sessionId)?.state !== 'busy' && (s.state !== 'open' || now.get(s.sessionId)?.since !== s.since))) {
+        if (sessionId) this.again = { sessionId, left: READS, changed: true };
+        this.c.freed();
+      }
     }
+    this.readAgain();
     this.arm(this.everyMs);
+  }
+
+  private readAgain(): void {
+    const { engine, sessionId, idle } = this.c.open();
+    if (!this.again || !idle || this.again.sessionId !== sessionId) return;
+    // A session that was only opened, and that nobody else has, is as it was read.
+    if (!this.again.changed && !this.at(engine.id, sessionId)) return void (this.again = undefined);
+    if (--this.again.left <= 0) this.again = undefined;
+    this.c.read();
   }
 
   async handle(action: ElsewhereAction): Promise<void> {

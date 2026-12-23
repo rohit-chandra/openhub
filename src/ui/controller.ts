@@ -469,6 +469,7 @@ export class ChatController {
       view: () => this.state.elsewhere,
       set: (patch) => this.set({ elsewhere: { ...this.state.elsewhere, ...patch } }),
       freed: () => void this.readOtherSide().finally(() => this.debounce('sendLater', 100, () => void this.deliverDue())),
+      read: () => void this.readOtherSide(),
       title: (id) => this.state.sessions.find((s) => s.id === id)?.title,
       lastMessage: () => this.state.messages.at(-1)?.id,
       openCopy: (from, copy, text) => this.openCopy(from, copy, text),
