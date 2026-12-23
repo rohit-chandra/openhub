@@ -10,6 +10,7 @@
 !dist/mermaid.js
 !dist/visual.js
 !dist/visualThree.js
+!dist/spell.js
 !dist/katex.js
 !dist/katex.css
 !dist/katex-fonts/*.woff2

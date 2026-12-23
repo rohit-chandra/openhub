@@ -1,0 +1,159 @@
+/* Commands that run on: the card of the one a reply waits for, the card over the message box,
+   and the plain cards of those that are over. They are `.change-card`s, so every folding card
+   looks and moves alike; the accent border says that something runs. */
+.bg-card {
+  margin: 0;
+}
+.bg-card.live {
+  border-color: var(--oh-accent);
+}
+.bg-card.live.open > .change-head,
+.bg-card.live .change-foot,
+.bg-card.live .bg-row + .bg-row {
+  border-color: color-mix(in srgb, var(--oh-accent) 55%, var(--oh-border));
+}
+.bg-card .change-chev,
+.change-card.open.bg-card .bg-rows .change-chev {
+  transform: rotate(-90deg);
+}
+.bg-card .change-chev.down,
+.change-card.open.bg-card .bg-rows .change-chev.down {
+  transform: none;
+}
+.bg-line .change-title {
+  flex: none;
+}
+.bg-command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.92em;
+  color: var(--vscode-foreground);
+  background: none;
+  padding: 0;
+}
+.bg-elapsed,
+.bg-progress {
+  flex: none;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bg-card .change-head-actions {
+  align-items: center;
+  gap: 6px;
+}
+.bg-dot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+.bg-dot.live::before,
+.bg-dot.stopped::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--oh-accent);
+  border-radius: 50%;
+}
+.bg-dot.stopped::before {
+  background: var(--oh-muted);
+  border-radius: 1px;
+}
+.bg-dot.ok {
+  color: var(--oh-ok);
+}
+.bg-dot.bad {
+  color: var(--oh-bad);
+}
+.btn.small.bg-stop {
+  color: var(--oh-accent);
+  background: transparent;
+  border: 1px solid var(--oh-accent);
+}
+.btn.small.bg-stop:hover {
+  background: color-mix(in srgb, var(--oh-accent) 16%, transparent);
+}
+.bg-link {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 0.95em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bg-link:hover {
+  text-decoration: underline;
+}
+.bg-link.address {
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vscode-textLink-foreground, var(--oh-accent));
+}
+.bg-link.bad {
+  color: var(--oh-bad);
+}
+.bg-text {
+  margin: 0;
+  padding: 7px 12px 7px 26px;
+  max-height: 220px;
+  overflow: auto;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.88em;
+  line-height: 1.55;
+  color: var(--oh-muted);
+  white-space: pre;
+}
+.bg-nothing {
+  margin: 0;
+  padding: 7px 12px 7px 26px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.bg-rows {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.bg-row > .bg-line {
+  border-bottom: 0 !important;
+  min-height: 28px;
+  padding-left: 10px;
+}
+.bg-row-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0 6px 4px 10px;
+}
+.bg-row-body > :not(.bg-link) {
+  align-self: stretch;
+}
+.bg-tray {
+  flex: none;
+  margin-block: 0 6px;
+  position: relative;
+  z-index: 1;
+}
+/* Narrow: the words before the command go first, then how far it is; Stop always stays. */
+@container (max-width: 420px) {
+  .bg-tray .bg-line:has(.bg-command) .change-title,
+  .bg-link.address,
+  .bg-progress {
+    display: none;
+  }
+}
+@container (max-width: 330px) {
+  .bg-card[data-bg='front'] .change-title {
+    display: none;
+  }
+}

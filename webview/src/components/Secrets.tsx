@@ -3,8 +3,9 @@ import type { RefObject } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
 import { isBuiltin, parseSlash } from '../../../src/core/slashCommands';
 import { shellCommand } from '../../../src/shared/shell';
-import { maskValue, scanOutbound, scanSecrets, secretsTitle, siteOf } from '../../../src/shared/secretScan';
-import type { OutboundMatch } from '../../../src/shared/secretScan';
+import { checkText, scanOutbound } from '../../../src/shared/secretCheck';
+import type { CheckOptions, OutboundMatch } from '../../../src/shared/secretCheck';
+import { maskValue, secretsTitle, siteOf } from '../../../src/shared/secretScan';
 import { VAULT_NAME, agoText } from '../../../src/shared/vault';
 import type { SecretDecision, VaultAsk } from '../../../src/shared/vault';
 import { IconClose, IconCopy, IconKey, IconShield, IconWarn } from '../icons';
@@ -12,19 +13,21 @@ import { send } from '../store';
 import { Sheet } from './Panels';
 import '../styles/secrets.css';
 
+const optionsOf = (s: ViewState): CheckOptions => ({ extraPatterns: s.secrets.extraPatterns, ignore: s.secrets.ignore, known: s.secrets.known, allowed: s.secrets.allowed });
+
 /** Secrets in what Send would send now (the text, a quote, attachments' text); none when the check does not apply. */
 export function findSecrets(s: ViewState, text: string, quote?: string): OutboundMatch[] {
   if (!s.secrets.check || s.secrets.local) return [];
   if (shellCommand(text) !== undefined) return [];
   const slash = parseSlash(text.trim());
   if (slash && isBuiltin(slash.name)) return [];
-  const all = scanOutbound({ text: quote ? `${quote}\n\n${text}` : text, attachments: s.attachments }, { extraPatterns: s.secrets.extraPatterns, ignore: s.secrets.ignore });
+  const all = scanOutbound({ text: quote ? `${quote}\n\n${text}` : text, attachments: s.attachments }, optionsOf(s));
   // One row per value: the same token twice is one decision.
   const seen = new Set<string>();
   return all.filter((m) => (seen.has(m.value) ? false : (seen.add(m.value), true)));
 }
 
-type Choice = 'save' | 'mask' | 'send';
+type Choice = 'save' | 'mask' | 'send' | 'allow';
 interface Row {
   choice: Choice;
   name: string;
@@ -58,7 +61,7 @@ export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; match
   const problems = rows.map((r) => rowProblem(s, r, rows));
   const choices = new Set(rows.map((r) => r.choice));
   const danger = choices.has('send');
-  const label = choices.size > 1 ? (danger ? 'Send anyway' : 'Send') : rows[0].choice === 'save' ? 'Save and send' : rows[0].choice === 'mask' ? 'Mask and send' : 'Send anyway';
+  const label = choices.size > 1 ? (danger ? 'Send anyway' : 'Send') : rows[0].choice === 'save' ? 'Save and send' : rows[0].choice === 'mask' ? 'Mask and send' : rows[0].choice === 'allow' ? 'Send' : 'Send anyway';
   const go = () => onSend(matches.map((m, i) => ({ value: m.value, action: rows[i].choice, ...(rows[i].choice === 'save' ? { name: rows[i].name, site: siteOf(rows[i].site) ?? rows[i].site, keep: rows[i].keep } : {}) })));
   const many = matches.length > 1;
   // Esc closes the card like Edit message, wherever the focus is: before the message box sees it, where Esc would stop a reply.
@@ -95,7 +98,7 @@ export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; match
           <SecretOptions s={s} m={m} row={rows[i]} problem={problems[i]} onChange={(p) => set(i, p)} compact={many} />
         </div>
       ))}
-      <div class="secret-foot">Checked on this computer before anything is sent. Local models skip this check.</div>
+      <div class="secret-foot">{matches.every((m) => m.uncertain) ? `Found because ${many ? 'they look' : 'it looks'} like a key or is named as one, not by a known format. Checked on this computer; nothing was sent.` : 'Checked on this computer before anything is sent. Local models skip this check.'}</div>
       <div class="secret-actions">
         <button type="button" class={`btn ${danger ? 'danger-outline' : 'safe'}`} disabled={problems.some(Boolean)} onClick={go}>
           {label}
@@ -117,7 +120,7 @@ function uniqueName(name: string, s: ViewState): string {
 function SecretOptions({ s, m, row, problem, onChange, compact }: { s: ViewState; m: OutboundMatch; row: Row; problem?: string; onChange: (p: Partial<Row>) => void; compact: boolean }) {
   const blocked = saveBlocked(s, m);
   const where = row.site.trim() ? siteOf(row.site) ?? row.site.trim() : 'the site you name';
-  const word = /password/i.test(m.kind) ? 'password' : /key/i.test(m.kind) ? 'key' : 'token';
+  const word = m.kind === 'key or password' ? 'value' : /password/i.test(m.kind) ? 'password' : /key/i.test(m.kind) ? 'key' : 'token';
   const fields = (
         <span class="secret-fields" onClick={(e) => e.stopPropagation()}>
             <label>
@@ -176,11 +179,12 @@ function SecretOptions({ s, m, row, problem, onChange, compact }: { s: ViewState
         <div class="secret-choices" role="radiogroup" aria-label={m.kind}>
           {seg('save', 'Save for the agent')}
           {seg('mask', 'Mask it')}
-          {seg('send', 'Send anyway')}
+          {m.uncertain ? seg('allow', 'Not a secret') : seg('send', 'Send anyway')}
         </div>
         {row.choice === 'save' && <span class="secret-opt-text">The agent can use it on {where} but never sees it.</span>}
         {row.choice === 'save' && fields}
         {row.choice === 'mask' && <span class="secret-opt-text">{blocked ? `Save is not available: ${blocked}` : "Removed from the message. The agent can't use it."}</span>}
+        {row.choice === 'allow' && <span class="secret-opt-text">Sent as it is. OpenHub will not ask about this value again.</span>}
         {row.choice === 'send' && <span class="secret-opt-text warn">The model will see the {word}. It stays in this chat's history and the CLI's own history files, where later agents can read it.</span>}
       </div>
     );
@@ -205,7 +209,8 @@ function SecretOptions({ s, m, row, problem, onChange, compact }: { s: ViewState
         fields,
       )}
       {opt('mask', 'Mask it', <span class="secret-opt-text">Removed from the message. The agent can't use it.</span>)}
-      {opt(
+      {m.uncertain && opt('allow', 'Not a secret', <span class="secret-opt-text">Send it as it is. OpenHub will not ask about this value again.</span>)}
+      {!m.uncertain && opt(
         'send',
         'Send anyway',
         <span class="secret-opt-text">The model will see the {word}.</span>,
@@ -223,9 +228,9 @@ function SecretOptions({ s, m, row, problem, onChange, compact }: { s: ViewState
  * colour a part of its text): a copy of the text in the same box is shown, and the textarea's
  * own text is made transparent until the card closes.
  */
-export function SecretMirror({ input, text, s }: { input: RefObject<HTMLTextAreaElement | null>; text: string; s: ViewState }) {
+export function SecretMirror({ input, text, s, width }: { input: RefObject<HTMLTextAreaElement | null>; text: string; s: ViewState; width: number }) {
   const [box, setBox] = useState<{ top: number; left: number; width: number; height: number; style: Record<string, string> }>();
-  const matches = useMemo(() => scanSecrets(text, { extraPatterns: s.secrets.extraPatterns, ignore: s.secrets.ignore }), [text]);
+  const matches = useMemo(() => checkText(text, optionsOf(s)), [text]);
   // After the message box has sized itself to the text (its own layout effect runs after this one).
   useEffect(() => {
     const el = input.current;
@@ -235,7 +240,7 @@ export function SecretMirror({ input, text, s }: { input: RefObject<HTMLTextArea
     for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'whiteSpace', 'wordBreak', 'overflowWrap', 'tabSize'] as const) style[k] = cs[k];
     // A textarea lays text out a hair wider than a div of the same width: a few pixels more keeps the lines the same.
     setBox({ top: el.offsetTop, left: el.offsetLeft, width: el.offsetWidth + 4, height: Math.max(el.offsetHeight, el.scrollHeight), style });
-  }, [text]);
+  }, [text, width]);
   if (!box || !matches.length) return null;
   const parts: preact.ComponentChildren[] = [];
   let at = 0;

@@ -27,6 +27,7 @@ import { MOVE_SECONDS, SPLIT_SECONDS, ease, freshExtra, movePose, resetExtra, si
 import type { MoveName, Pose } from './moves';
 import { Particles } from './particles';
 import { MoveProps } from './props';
+import { WinterOutfit } from './winter';
 
 export type AvatarStyle = 'buddy' | 'dots';
 
@@ -72,6 +73,8 @@ export interface AvatarHandle {
   setClones(n: number): void;
   /** Singing into a mic while the user dictates and speaks; `level` (0..1) is the voice, and the mic glows with it. */
   setSinging(on: boolean, level?: number): void;
+  /** The winter outfit: hat, scarf and mittens, and what the winter moves show around him. */
+  setWinter(on: boolean): void;
   dispose(): void;
   readonly renderer: 'webgl' | '2d';
 }
@@ -612,6 +615,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   });
 
   const particles = new Particles(scene);
+  let outfit: WinterOutfit | undefined;
 
   const applyStyle = () => {
     buddy.visible = s.style === 'buddy';
@@ -984,6 +988,9 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         const sweepTo = s.sweep ? { color: s.sweep.accent ?? OWN.top, accent: s.sweep.accent } : undefined;
         moveProps().update({ t, dt, move: s.move, mu, accent, sweep: sweepTo, aura: s.aura, clones: held ? 0 : s.clones, sing: still ? 0 : ease(singK), level: s.level });
       }
+      // The hat covers the antenna; its propeller comes through when he floats down.
+      antenna.visible = !outfit || rotorTilt.visible;
+      outfit?.update({ t, move: s.move, mu: posing ? mu : -1, sway: antA, lift: hop, accent: s.accent ?? OWN.top, glow: moodColor, glowK: mood === 'idle' || mood === 'sleepy' ? 0 : 0.55 });
       shadow.scale.x = 1 - hop * 0.5;
       shadow.scale.y = 0.5 * (1 - hop * 0.5);
       shadowMat.opacity = shadowOpacity * (1 - airK); // no ground under him in the air
@@ -1148,6 +1155,16 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setAura: shared.setAura,
     setClones: shared.setClones,
     setSinging: shared.setSinging,
+    setWinter(on) {
+      if (on === !!outfit) return;
+      // The copies of him are made from what he wears now: they are made again.
+      props?.dispose();
+      props = undefined;
+      outfit?.dispose();
+      outfit = on ? new WinterOutfit({ scene, buddy, torso, handL, handR, particles }) : undefined;
+      canvas.dataset.winter = String(on);
+      shared.nudge();
+    },
     react(kind) {
       s.reaction = kind;
       s.reactionAt = performance.now();
@@ -1178,6 +1195,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       body.geometry.dispose();
       particles.dispose();
       props?.dispose();
+      outfit?.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
     },
@@ -1215,6 +1233,37 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
 /* ------------------------------------------------------------------ fallback */
 
+/** The outfit for the 2D fallback, drawn flat: scarf and hat. The body's middle is 0,0 and `r` its size. */
+function drawWinter(g: CanvasRenderingContext2D, r: number, sway: number): void {
+  g.save();
+  g.lineCap = 'round';
+  g.strokeStyle = '#d8303a';
+  g.lineWidth = r * 0.2;
+  g.beginPath();
+  g.ellipse(0, r * 0.3, r * 0.96, r * 0.24, 0, 0.12 * Math.PI, 0.88 * Math.PI);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(r * 0.45, r * 0.52);
+  g.lineTo(r * (0.5 + sway), r * 0.86);
+  g.stroke();
+  g.fillStyle = '#d8303a';
+  g.beginPath();
+  g.moveTo(-r * 0.56, -r * 0.8);
+  g.quadraticCurveTo(-r * 0.25, -r * 1.55, r * (0.5 + sway), -r * 1.3);
+  g.quadraticCurveTo(r * 0.45, -r * 1.05, r * 0.56, -r * 0.8);
+  g.fill();
+  g.strokeStyle = '#f7f4ee';
+  g.beginPath();
+  g.moveTo(-r * 0.54, -r * 0.8);
+  g.quadraticCurveTo(0, -r * 0.92, r * 0.54, -r * 0.8);
+  g.stroke();
+  g.fillStyle = '#f7f4ee';
+  g.beginPath();
+  g.arc(r * (0.54 + sway), -r * 1.26, r * 0.15, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
 function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   const g = canvas.getContext('2d');
   const shared = sharedState(canvas, options);
@@ -1241,6 +1290,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let singK = 0;
   let singFrom = 0;
   let movePrev = -1;
+  let winter = false;
   const ro = new ResizeObserver(() => shared.nudge());
   ro.observe(canvas);
   const step = (now: number): boolean => {
@@ -1357,6 +1407,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : (ex.face ?? mood);
     drawFace(fg, face.width, face.height, { mood: look, t, gazeX: s.walk || lookX(s), gazeY: lookY(s), energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
     g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + lookX(s) * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
+    if (winter) drawWinter(g, r, Math.sin(t * 1.7) * 0.05);
     if (singK > 0.01) {
       // The mic at his mouth, its head glowing with the voice.
       g.globalAlpha = ease(singK);
@@ -1419,6 +1470,12 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setAura: shared.setAura,
     setClones: shared.setClones,
     setSinging: shared.setSinging,
+    setWinter(on) {
+      if (on === winter) return;
+      winter = on;
+      canvas.dataset.winter = String(on);
+      shared.nudge();
+    },
     dispose() {
       cleanup();
       stopLoop();

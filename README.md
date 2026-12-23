@@ -96,7 +96,7 @@ A fresh agent checks the changes and lists what it would fix. You see about how 
 <td valign="top">
 
 ### Ask for something you can see
-"Show me how a planetary gear works in 3D" runs right in the reply. Turn it, pause it, or save it as a file. Charts and diagrams work too.
+"Show me how a planetary gear works in 3D" runs right in the reply. Turn it, pause it, or save it as a file. Diagrams work too, and charts you can point at, zoom and save.
 
 <img src="docs/images/readme/gifs/visual.gif" alt="A 3D planetary gear running inside a reply: the pointer turns it, then pauses it and runs it again">
 
@@ -236,9 +236,9 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <tr>
 <td width="50%" valign="top">
 
-**Waiting, not thinking.** The status line says what a turn is doing: *Thinking*, *Running* with the command, *Writing*. When the reply has ended but a background command or agents still run, a strip says what it is waiting for, with its last output and **Details**.
+**A long command does not hold the chat.** **Run in background** lets the reply go on while tests or a server run; servers move by themselves. One card over the message box lists what runs, with its output and **Stop**, and you send the next message meanwhile.
 
-<img src="docs/images/readme/waiting.png" alt="A turn waiting on CI: a strip above the message box reads Waiting for 1 background task, 4m 18s, with gh run watch, its last output and Details">
+<img src="docs/images/readme/waiting.png" alt="The card over the message box: 2 running in the background, uvicorn and npm run test:e2e, each with Stop, and Stop all">
 
 </td>
 <td width="50%" valign="top">
@@ -300,9 +300,9 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <tr>
 <td valign="top">
 
-**Models, newest first.** The list comes live from the engine and your account. Effort is a slider where the model has levels.
+**Models, newest first**, on every engine. The list comes live from the engine and your account. Effort is a slider where the model has levels.
 
-<img src="docs/images/readme/models.png" alt="The model popup: five models, More models, the engine switch, an effort slider from Default to Max, and the agent">
+<img src="docs/images/readme/models.png" alt="The model popup: the newest models, More models, the engine switch, an effort slider from Default to Max, and the agent">
 
 </td>
 <td valign="top">
@@ -338,13 +338,14 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 
 <br>
 
-- **Steering:** edit, reorder or remove queued messages, or **Steer now** to hand one to the agent mid-reply; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
+- **Steering:** edit, reorder or remove queued messages, or **Send now** to hand one to the agent mid-reply; long commands run in the background; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
 - **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
 - **Context:** `@` file mentions, image paste, PDFs, terminal output, GitHub issues, failing tests, the debugger.
 - **Safety:** protected files, a command guard, saved secrets an agent uses without seeing them, a secret check before an agent pushes, no AI co-author on commits and pull requests.
-- **Tools:** MCP servers with a toggle each, forms for MCP servers that need details, Explain / Fix Selection and a lightbulb fix.
+- **Writing:** misspelled words are marked as you type, with a fix on click; nothing leaves your computer for it.
+- **Tools:** MCP servers with a switch each that stays as you set it, forms for MCP servers that need details, Explain / Fix Selection and a lightbulb fix.
 - **Reading:** HTML previews, LaTeX math, pictures from tools, bookmarks, the chat on the left, the right or in an editor tab.
 - **When something is off:** `/doctor`, and a line in the log that says how soon each reply started.
 
@@ -383,7 +384,7 @@ A power-up when a big job starts, a copy of himself for each running sub-agent, 
 
 - **No telemetry, no server, no account.** Your prompts go from your editor to the engine and model you chose.
 - **Sessions stay on your computer.** Keys go to VS Code Secret Storage, never to settings files.
-- **Tokens in your messages are caught before they are sent.** Agents' file tools are kept from `.env` files and keys. This helps a lot but is not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
+- **Tokens, keys and passwords in your messages are caught before they are sent**, whatever their format. Agents' file tools are kept from `.env` files and keys. This helps a lot but is not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 - **Only your name on an agent's commits.** No `Co-Authored-By` or "Generated with" line, whichever engine it is.
 
 <details>
@@ -406,11 +407,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.40** | Long commands run in the background while you go on in the same chat. The secret check finds keys of any format. Spelling as you type, charts you can explore, newest models on top. MCP switches that stay after a restart. Snow, and Agent Smith in winter clothes, until the end of February. |
 | **v0.39** | Helpers for your agents: the editor checks every edit, a reviewer for larger changes, find and rename like an editor, a look at your running app, noticing circles, a project card, and *Think hard, then work fast*. |
 | **v0.38** | Prompt caching on for every engine, and a card only when something switched it off, with one click to turn it on again. Local models: what fits your computer, and how much context to load. MCP tools that only read can run without asking. Right-to-left text. |
 | **v0.37** | Codex replies appear word by word. Second opinion, backup model, how far to go, what is slowing my replies. Live 3D visuals, charts and pictures in replies. Your last chat at once, and safer Undo. A calmer message box. 47 more skills. |
 | **v0.36** | Set up your agents, reorganised: Start here, Browse all and Installed. A secret check before an agent pushes. |
-| **v0.35** | Dictation that is easier on your laptop: the speech model rests while you pause, and Processor use sets how much it may take. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

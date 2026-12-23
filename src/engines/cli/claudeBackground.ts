@@ -1,3 +1,4 @@
+import type { EndedTask } from '../../shared/background';
 import type { BackgroundKind, BackgroundState, BackgroundTask } from '../../shared/turnStatus';
 
 /**
@@ -26,6 +27,57 @@ export class ClaudeBackground {
   /** Output files the CLI named for a task before the task itself was announced. */
   private paths = new Map<string, string>();
   private replyEndedAt: number | undefined;
+  /** Tasks off the list whose report has not come yet: it says how they ended. */
+  private leaving = new Map<string, BackgroundTask>();
+  /** Tasks the user stopped from their card. */
+  private stopped = new Set<string>();
+  private over: EndedTask[] = [];
+
+  /** The background tasks that have ended since this was last asked, agents left out (their report is in the conversation). */
+  takeEnded(): EndedTask[] {
+    const out = this.over;
+    this.over = [];
+    return out;
+  }
+
+  /** The user stops this task: its end is theirs. */
+  stopping(taskId: string): void {
+    this.stopped.add(taskId);
+  }
+
+  /** The task of a command the reply still waits for, by its tool call; undefined while the CLI has not announced it (its first seconds). */
+  foreground(callId?: string): BackgroundTask | undefined {
+    return [...this.known.values()].find((t) => !this.tasks.has(t.id) && !this.leaving.has(t.id) && t.kind === 'command' && (!callId || t.callId === callId));
+  }
+
+  /** The process is gone, and everything in it. */
+  endAll(now: number): void {
+    for (const t of this.tasks.values()) this.finish(t, { status: 'stopped' }, now);
+    this.tasks.clear();
+    this.leaving.clear();
+    this.known.clear();
+  }
+
+  private finish(task: BackgroundTask, ev: Record<string, unknown>, now: number): void {
+    if (task.kind === 'agent') return;
+    const said = typeof ev.summary === 'string' ? ev.summary : '';
+    const code = /exit(?:ed)?(?: with)?(?: code)?:? (-?\d+)/i.exec(said)?.[1];
+    const killed = ev.status === 'stopped' || ev.status === 'killed';
+    const file = typeof ev.output_file === 'string' && ev.output_file ? ev.output_file : task.outputPath;
+    this.over.push({
+      id: task.id,
+      label: task.label,
+      command: task.command,
+      startedAt: task.startedAt,
+      endedAt: now,
+      ...(killed ? { stoppedBy: this.stopped.has(task.id) ? ('you' as const) : ('agent' as const) } : {}),
+      ...(!killed && code !== undefined ? { exitCode: Number(code) } : {}),
+      ...(!killed && (ev.status === 'failed' || (code !== undefined && Number(code) !== 0)) ? { failed: true } : {}),
+      output: task.output,
+      outputPath: file,
+    });
+    this.stopped.delete(task.id);
+  }
 
   /** Follow one event. Returns whether the state changed. */
   feed(ev: Record<string, unknown>, now: number): boolean {
@@ -52,9 +104,12 @@ export class ClaudeBackground {
         const patch = (ev.patch && typeof ev.patch === 'object' ? ev.patch : {}) as { is_backgrounded?: unknown; status?: unknown };
         const known = this.known.get(id);
         if (patch.is_backgrounded === true && known) this.tasks.set(id, known);
-        if (typeof patch.status === 'string' && patch.status !== 'running' && patch.status !== 'pending') this.tasks.delete(id);
+        if (typeof patch.status === 'string' && patch.status !== 'running' && patch.status !== 'pending') this.leave(id);
       } else if (ev.subtype === 'task_notification' && id) {
+        const task = this.tasks.get(id) ?? this.leaving.get(id);
+        if (task) this.finish(task, ev, now);
         this.tasks.delete(id);
+        this.leaving.delete(id);
         this.known.delete(id);
       } else if (ev.subtype === 'background_tasks_changed' && Array.isArray(ev.tasks)) {
         // The CLI's own list is the truth: what it does not name has ended.
@@ -66,10 +121,18 @@ export class ClaudeBackground {
           this.known.set(taskId, task);
           next.set(taskId, task);
         }
+        for (const taskId of this.tasks.keys()) if (!next.has(taskId)) this.leave(taskId);
         this.tasks = next;
       }
     }
     return this.signature() !== before;
+  }
+
+  private leave(id: string): void {
+    const task = this.tasks.get(id);
+    if (!task) return;
+    this.leaving.set(id, task);
+    this.tasks.delete(id);
   }
 
   /** What a task has printed so far (the end of it), as the CLI answered `get_task_output`. Returns whether anything changed. */
@@ -90,10 +153,23 @@ export class ClaudeBackground {
     return [...this.tasks.values()].filter((t) => t.kind !== 'agent');
   }
 
-  /** `canStop`: the process can take requests (it is kept open), so one task can be stopped by itself. */
-  state(canStop: boolean): BackgroundState {
+  /** Whether anything but an agent runs in the background. */
+  get commandsRunning(): boolean {
+    return this.printing().length > 0;
+  }
+
+  /** Whether agents do: the reply waits for those. */
+  get agentsRunning(): boolean {
+    return this.tasks.size > this.printing().length;
+  }
+
+  /**
+   * `canStop`: the process can take requests (it is kept open), so one task can be stopped by
+   * itself. `held`: the reply stays open for what runs, so the end of the model's answer starts a wait.
+   */
+  state(canStop: boolean, held = true): BackgroundState {
     const tasks = [...this.tasks.values()].sort((a, b) => a.startedAt - b.startedAt).map((t) => ({ ...t, ...(canStop && t.kind !== 'agent' ? { canStop: true } : {}) }));
-    return { tasks, ...(tasks.length && this.replyEndedAt !== undefined ? { replyEndedAt: this.replyEndedAt } : {}) };
+    return { tasks, ...(held && tasks.length && this.replyEndedAt !== undefined ? { replyEndedAt: this.replyEndedAt } : {}) };
   }
 
   private replace(task: BackgroundTask): void {

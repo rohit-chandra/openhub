@@ -25,8 +25,8 @@ describe('steeredSteps', () => {
   });
 
   it('labels in plain words', () => {
-    expect(steeredLabel(3)).toBe('Steered in after 3 steps');
-    expect(steeredLabel(1)).toBe('Steered in after 1 step');
-    expect(steeredLabel(0)).toBe('Steered in while it worked');
+    expect(steeredLabel(3)).toBe('Sent while it worked, after 3 steps');
+    expect(steeredLabel(1)).toBe('Sent while it worked, after 1 step');
+    expect(steeredLabel(0)).toBe('Sent while it worked');
   });
 });

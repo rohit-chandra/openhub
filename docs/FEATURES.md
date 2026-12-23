@@ -90,7 +90,7 @@ If an engine's CLI is not installed or not signed in, the chat says what is wron
 #### Every model, newest first
 <sub>Since v0.6 · <a href="GUIDE.md#retry-and-recent-models">In the guide</a></sub>
 
-Click the model's name: a small popup lists the model in use, the ones you picked lately and the newest of each provider. **More models** has the full list by provider, with search. Lists come live from the engine and your account, so a model released today shows up today.
+Click the model's name: a small popup lists the newest models first, with a **NEW** mark on those newer than yours, then the ones you used lately. **More models** has the full list by provider, with search. Lists come live from the engine and your account, so a model released today shows up today.
 
 <img src="images/features/model-popup.png" alt="The model popup over the message box with five models and More models">
 
@@ -304,22 +304,24 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 <tr>
 <td width="50%" valign="top">
 
-#### Waiting for a background task
-<sub>Since v0.29 · <a href="GUIDE.md#when-a-turn-waits-for-something-in-the-background">In the guide</a></sub>
+#### A long command does not hold the chat
+<sub>Since v0.40 · <a href="GUIDE.md#commands-in-the-background">In the guide</a></sub>
 
-The reply has ended and `gh run watch` still runs: a strip says what the turn waits for, for how long, the command's last output, and that nothing is needed from you. Agent Smith looks up at it and waits too. Claude Code reports this; other engines never show it.
+A command that still runs after 10 seconds gets a card with its last output and **Run in background**. Click it and the reply goes on, or let it: servers move by themselves in seconds, other commands after 2 minutes. You can send the next message while it runs. Claude Code and OpenCode 2; Codex goes on by itself within 30 seconds.
 
-<img src="images/features/waiting-strip.png" alt="A strip under the reply: Waiting for 1 background task, 4m 18s, gh run watch, its last output, and Claude carries on when it finishes">
+<img src="images/features/run-in-background.png" alt="In a reply, npm run test:e2e is running: its last lines of output, Run in background, Stop, and that it goes to the background by itself after 2 minutes">
 
 </td>
 <td width="50%" valign="top">
 
-#### Everything in the background, and stopping one task
-<sub>Since v0.29 · <a href="GUIDE.md#when-a-turn-waits-for-something-in-the-background">In the guide</a></sub>
+#### What runs in the background
+<sub>Since v0.40 · <a href="GUIDE.md#commands-in-the-background">In the guide</a></sub>
 
-**Details** lists each background command with its recent output and **Open full output**, and each agent with its current step. **Stop this task** (Claude Code) ends one command and leaves the turn running.
+One folding card over the message box lists every command, Monitor and agent with its output, a server's address, and **Stop** for each. When one ends or you stop it, a plain line stays in the conversation at that moment, and the agent is told.
 
-<img src="images/features/waiting-details.png" alt="Running in the background: Watch the CI run with its output, a Monitor, and an agent with Open in agent map">
+<img src="images/features/background-card.png" alt="The card over the message box: 2 running in the background, uvicorn and npm run test:e2e, each with Stop, and Stop all">
+
+<img src="images/features/background-stopped.png" alt="A folding line in the conversation: You stopped npm run test:e2e after 3m 12s, with the messages after it below">
 
 </td>
 </tr>
@@ -363,7 +365,7 @@ Ask to see how something works and the reply can hold a drawing that moves, with
 #### Charts
 <sub>Since v0.37 · <a href="GUIDE.md#live-visuals-charts-and-pictures">In the guide</a></sub>
 
-Bars, lines and shares drawn by OpenHub from the numbers in the reply, in your theme. The arrow keys read the values, and **Show the numbers** opens them as a table.
+Bars, lines and shares drawn by OpenHub from the numbers in the reply, in your theme. Point at one for its values, click a name to hide it, drag to zoom in, switch between **Lines**, **Bars** and **Numbers**, open it at full size or save it as a picture.
 
 <img src="images/features/charts.png" alt="Two charts in a reply: response time by route before and after as bars, and requests per day as lines">
 
@@ -447,19 +449,19 @@ Every file the agent changed in the session, the turns that touched it, and whet
 
 Messages sent during a reply wait under **Queued**. Edit one where it is, drag it to another place, remove it (with Undo) or send it later.
 
-<img src="images/features/queue.png" alt="The Queued list over the message box with three messages, one hovered with Steer now, edit, send later, remove and a drag handle">
+<img src="images/features/queue.png" alt="The Queued list over the message box with three messages, each with Send now, one hovered with edit, send later, remove and a drag handle">
 
 <img src="images/features/queue-edit.png" alt="A queued message being edited in place, with Save and Cancel">
 
 </td>
 <td width="50%" valign="top">
 
-#### Steer now
+#### Send now
 <sub>Since v0.26 · <a href="GUIDE.md#queue-and-steering">In the guide</a></sub>
 
-**Steer now** (`Ctrl+Enter`) hands a message to the agent while it works: it reads it after its current step, in the same reply, on Claude Code, OpenCode 2, Direct BYOK and Copilot. Engines that cannot take it mid-reply offer **Stop and send**.
+**Send now** (`Ctrl+Enter`) hands a message to the agent while it works: it reads it after its current step, in the same reply, on every engine but OpenCode 1, which offers **Stop and send**. A running command moves to the background first, and the agent is told that its result is not known yet.
 
-<img src="images/features/steered.png" alt="A message marked Steered in after 2 steps, and another waiting with Reaches the agent after its current step">
+<img src="images/features/steered.png" alt="A message marked Sent while it worked, after 2 steps, and another waiting with Reaches the agent after its current step">
 
 <img src="images/features/stop-and-send.png" alt="A card explaining that opencode cannot take a message during a reply, with Stop and send, Keep it queued and Don't ask again">
 
@@ -659,12 +661,12 @@ The **+** menu adds the last terminal command with its output, a terminal select
 </td>
 <td width="50%" valign="top">
 
-#### Suggested next
-<sub>Since v0.27 · <a href="GUIDE.md#suggested-next">In the guide</a></sub>
+#### Next step
+<sub>Since v0.27 · <a href="GUIDE.md#next-step">In the guide</a></sub>
 
-After a turn that did work and left something undone, one suggested task under the answer: start it in a new session, send it here, or dismiss it.
+After a turn that did work and left something undone, one line under the answer names the next task: **Do it**, start it in a **New session**, or close it. Off until you turn on **Suggest next step** in the `/` menu.
 
-<img src="images/features/suggested-next.png" alt="Under the answer, Suggested next: Fix the same rounding in the CSV invoice export, with Start in new session, Here and Dismiss">
+<img src="images/features/suggested-next.png" alt="Under the answer a folding card, Next step: Fix the same rounding in the CSV invoice export, opened with Do it and New session">
 
 </td>
 </tr>
@@ -747,9 +749,11 @@ The prompt it was given, then every step it took with its output, exactly like a
 #### A secret check before sending
 <sub>Since v0.28 · <a href="GUIDE.md#tokens-and-passwords-in-messages">In the guide</a></sub>
 
-When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**; **×** or `Esc` closes it without sending. The check runs on your computer.
+When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**; **×** or `Esc` closes it without sending. Since v0.40 it finds keys of any format and length, and passwords you name in words; for those it offers **Not a secret** and remembers it. The check runs on your computer.
 
 <img src="images/features/secret-card.png" alt="Your message has a personal access token, with a close button: Save for the agent to use, Recommended, with a name, the one site it is for and how long to keep it; Mask it; Send anyway. The token is marked in the message box">
+
+<img src="images/features/secret-any-format.png" alt="This looks like a key or password: a random value in a sentence is marked, with Save for the agent to use, Mask it and Not a secret">
 
 </td>
 <td width="50%" valign="top">
@@ -1265,6 +1269,28 @@ The agent, how far to go, approvals and Send later are behind one button next to
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Spelling, as you type
+<sub>Since v0.40 · <a href="GUIDE.md#the-message-box">In the guide</a></sub>
+
+Misspelled words get a wavy line on every engine. Click one, or press `F7`, for a fix, **Add to my dictionary** or **Ignore in this message**. It knows the words of programming, leaves code, paths and other languages alone, and runs on your computer.
+
+<img src="images/features/spelling.png" alt="can you add all the tickcts: the word is marked, and a small list offers tickets, Add to my dictionary and Ignore in this message">
+
+</td>
+<td width="50%" valign="top">
+
+#### Your MCP switches stay
+<sub>Since v0.40 · <a href="GUIDE.md#mcp-servers">In the guide</a></sub>
+
+A server you switch on or off stays that way in this project after a restart of VS Code, on every engine. Your config files are not edited.
+
+<img src="images/features/mcp-read-only.png" alt="The MCP servers sheet with a switch for each server">
+
+</td>
+</tr>
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
@@ -1582,6 +1608,28 @@ Short moves for the moments worth noticing: a power-up when a big job starts, a 
 The same moods as a row of dots, for a quieter chat.
 
 <img src="images/features/moods-dots.png" alt="The dots companion in each mood">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Snow on the start screen
+<sub>Since v0.40 · <a href="GUIDE.md#winter-look">In the guide</a></sub>
+
+From December 15, 2026 to February 28, 2027 snow falls behind the empty start screen. It is gone as soon as you send a message. **Winter look** in the `/` menu switches it off.
+
+<img src="images/features/winter-start.png" alt="The start screen with snowflakes behind the greeting, and Agent Smith in a hat and a scarf on the message box">
+
+</td>
+<td width="50%" valign="top">
+
+#### Agent Smith in winter
+<sub>Since v0.40 · <a href="GUIDE.md#winter-look">In the guide</a></sub>
+
+In the same weeks he wears a hat, a scarf and mittens, and has winter moves: a snowball, a present, a snowman, a cocoa and a dance with a candy cane.
+
+<img src="images/features/winter-smith.png" alt="Agent Smith in his winter clothes, warming up with a cup of cocoa">
 
 </td>
 </tr>

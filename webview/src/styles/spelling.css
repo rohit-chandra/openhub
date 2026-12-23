@@ -1,0 +1,78 @@
+/* Misspelled words in the message box (Spelling.tsx). */
+.input-box:has(> .spell-marks) {
+  position: relative;
+}
+.spell-marks {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.spell-marks > div {
+  box-sizing: border-box;
+  width: 100%;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.spell-marks mark {
+  color: transparent;
+  background: none;
+  text-decoration: underline wavy var(--vscode-editorError-foreground, #f14c4c) 1px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+.spell-marks mark.open {
+  background: color-mix(in srgb, var(--oh-accent) 28%, transparent);
+  border-radius: 3px;
+}
+.spell-menu {
+  position: absolute;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  max-width: min(280px, 100%);
+  padding: 4px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  background: var(--vscode-menu-background, var(--oh-surface));
+  color: var(--vscode-menu-foreground, inherit);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.spell-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+.spell-row.fix {
+  font-weight: 600;
+}
+.spell-row.on {
+  background: var(--oh-hover);
+}
+.spell-row.first {
+  margin-top: 9px;
+}
+.spell-row.first::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  margin-top: -33px;
+  border-top: 1px solid var(--oh-border);
+}
+.spell-row kbd {
+  border: 0;
+  font-weight: 400;
+  color: var(--oh-muted);
+}
+.spell-none {
+  padding: 4px 8px;
+  color: var(--oh-muted);
+}

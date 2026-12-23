@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { modelListNote } from '../../../src/shared/modelList';
-import { shortList } from '../../../src/shared/modelOrder';
+import { isNewer, shortList } from '../../../src/shared/modelOrder';
 import type { ViewState } from '../../../src/shared/protocol';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, ModelRef } from '../../../src/shared/types';
@@ -8,6 +8,7 @@ import { compact } from '../format';
 import { IconCheck, IconChevron, IconInfo, IconSearch } from '../icons';
 import { useFitAbove } from '../hooks';
 import { send } from '../store';
+import '../styles/newTag.css';
 import { AgentRows, EffortSlider, EngineRows, moveFocus } from './Pickers';
 
 /** What the picker says while it has no models: what it is waiting for, or what went wrong and how to try again. */
@@ -56,7 +57,11 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
   const pick = (m: ModelRef) => (send({ type: 'setModel', model: { providerId: m.providerId, modelId: m.modelId } }), onClose(true));
   const providerName = new Map(s.providers.map((p) => [p.id, p.name]));
   const any = s.providers.some((p) => p.models.length > 0);
-  const few = shortList(s.providers, s.model, s.recentModels, 5);
+  const few = shortList(s.providers, s.model, s.recentModels);
+  const all = s.providers.flatMap((p) => p.models);
+  // What the user has used, to tell what is newer than that.
+  const used = [s.model, ...s.recentModels].flatMap((r) => (r && all.find((m) => m.providerId === r.providerId && m.modelId === r.modelId)) || []);
+  const several = s.providers.filter((p) => p.models.length > 0).length > 1;
 
   const q = query.trim().toLowerCase();
   let room = MAX_MODEL_ROWS;
@@ -76,7 +81,14 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
   const modelRow = (m: ModelInfo, sub: string, title?: string) => (
     <li key={`${m.providerId}/${m.modelId}`} class={`model-row ${isActive(m) ? 'active' : ''}`}>
       <button type="button" role="option" aria-selected={isActive(m)} class="model-pick" data-nav title={title} onClick={() => pick(m)}>
-        <span class="model-name">{m.name}</span>
+        <span class="model-name">
+          {m.name}
+          {isNewer(m, used) && (
+            <span class="new-tag" title="Newer than the models of this line you have used">
+              NEW
+            </span>
+          )}
+        </span>
         {sub && <span class="model-sub">{sub}</span>}
       </button>
       {isActive(m) && <IconCheck size={14} class="row-check" />}
@@ -139,11 +151,24 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
               </label>
             )}
             {!any && <ModelsNote s={s} />}
-            {!more && any && (
-              <ul class="model-list" role="listbox" aria-label="Newest models">
-                {few.map((m) => modelRow(m, [providerName.get(m.providerId), context(m)].filter(Boolean).join(' · '), `${m.providerId}/${m.resolvedId ?? m.modelId}`))}
-              </ul>
-            )}
+            {!more &&
+              any &&
+              (
+                [
+                  [several ? 'Newest of each provider' : 'Newest', few.newest],
+                  ['Recently used', few.recent],
+                ] as const
+              ).map(
+                ([title, models]) =>
+                  models.length > 0 && (
+                    <section key={title} class="model-group">
+                      <h3>{title}</h3>
+                      <ul class="model-list" role="listbox" aria-label={title}>
+                        {models.map((m) => modelRow(m, [providerName.get(m.providerId), context(m)].filter(Boolean).join(' · '), `${m.providerId}/${m.resolvedId ?? m.modelId}`))}
+                      </ul>
+                    </section>
+                  ),
+              )}
             {more && any && groups.length === 0 && <p class="empty-note">No model matches.</p>}
             {groups.map((p) => (
               <section key={p.id} class="model-group">
@@ -156,7 +181,7 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
             {more && hidden > 0 && <p class="pop-foot">{hidden} more not shown. Type to search.</p>}
             {more && (s.engine === 'claude-code' || s.engine === 'codex') && (
               <div class="pop-foot add-model">
-                <span>{s.engine === 'claude-code' ? 'First the models Claude Code reports for your account, then every other Claude version, by name.' : 'This is the list Codex reports for your account.'} Missing one?</span>
+                <span>{s.engine === 'claude-code' ? 'The models Claude Code reports for your account and every other Claude version, newest first.' : 'This is the list Codex reports for your account.'} Missing one?</span>
                 <button type="button" class="btn small" data-nav onClick={() => (send({ type: 'addModel' }), onClose())}>
                   Add a model by name…
                 </button>

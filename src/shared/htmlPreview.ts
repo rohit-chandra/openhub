@@ -14,11 +14,24 @@ export const PREVIEW_LANG = 'html-preview';
 export const PREVIEW_MARKER = '<!-- opencode-hub: html-preview -->';
 /** The same for the instructions on live visuals and charts (see `visuals.ts`). */
 export const VISUAL_MARKER = '<!-- opencode-hub: visual -->';
+/** The same for what the agent is told about commands that still run, or have ended, in the background. */
+export const NOTE_MARKER = '<!-- opencode-hub: note -->';
 
 /** Where the instructions the chat added to a message start; -1 when it added none. */
 export function addedInstructionsAt(text: string): number {
-  const at = [text.indexOf(PREVIEW_MARKER), text.indexOf(VISUAL_MARKER)].filter((i) => i !== -1);
+  const at = [text.indexOf(PREVIEW_MARKER), text.indexOf(VISUAL_MARKER), text.indexOf(NOTE_MARKER)].filter((i) => i !== -1);
   return at.length ? Math.min(...at) : -1;
+}
+
+/** A message with a note for the agent that the chat does not show. */
+export function withNote(message: string, note: string | undefined): string {
+  return note ? `${message}\n\n${NOTE_MARKER}\n${note}` : message;
+}
+
+/** A message to send again, without a note that was true only then. */
+export function withoutNote(message: string): string {
+  const at = message.indexOf(NOTE_MARKER);
+  return at === -1 ? message : message.slice(0, at).trimEnd();
 }
 
 const INSTRUCTIONS = [

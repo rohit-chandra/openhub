@@ -103,22 +103,69 @@ export function newestFirst<T extends Pick<ModelInfo, 'modelId' | 'resolvedId' |
     .map((p) => p.model);
 }
 
+type Ref = { providerId: string; modelId: string };
+const refKey = (m: Ref) => `${m.providerId}\n${m.modelId}`;
+
+/** A model line and its size: `claude-opus` for every Opus, whatever its version, date or provider's prefix. */
+function family(model: Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name'>): string {
+  const id = (model.resolvedId ?? model.modelId).toLowerCase();
+  return (
+    id
+      .slice(id.lastIndexOf('/') + 1)
+      .replace(/:.*$/, '')
+      .replace(/^(?:[a-z]{2}\.)?[a-z]+\.(?=[a-z])/, '')
+      .split(/[-_.\s]+/)
+      .filter((w) => !/^v?\d+$/.test(w) && w !== 'latest')
+      .join('-') || id
+  );
+}
+
 /**
- * The few models the picker shows before "More models": the one in use, the ones picked
- * lately, then the newest of every provider in turn (each provider's list is newest first).
+ * The few models the picker shows before "More models". `newest`: the newest model of every
+ * family of one provider (Opus, Sonnet, Haiku), or with several providers the newest of each in
+ * turn; every provider's list is newest first already. `recent`: the one in use and the ones
+ * picked lately, where they are not among those.
  */
-export function shortList<T extends { providerId: string; modelId: string }>(providers: readonly { models: readonly T[] }[], current: { providerId: string; modelId: string } | undefined, recent: readonly { providerId: string; modelId: string }[] = [], max = 5): T[] {
-  const all = providers.flatMap((p) => p.models);
-  const out: T[] = [];
+export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'name'>>(providers: readonly { models: readonly T[] }[], current: Ref | undefined, recent: readonly Ref[] = [], max = { newest: 4, recent: 2 }): { newest: T[]; recent: T[] } {
+  const lists = providers.filter((p) => p.models.length > 0);
+  const all = lists.flatMap((p) => p.models);
+  const newest: T[] = [];
   const seen = new Set<string>();
-  const key = (m: { providerId: string; modelId: string }) => `${m.providerId}\n${m.modelId}`;
-  const add = (m: T | undefined) => {
-    if (!m || seen.has(key(m)) || out.length >= max) return;
-    seen.add(key(m));
-    out.push(m);
-  };
-  for (const ref of [current, ...recent]) if (ref) add(all.find((m) => key(m) === key(ref)));
-  const longest = Math.max(0, ...providers.map((p) => p.models.length));
-  for (let rank = 0; rank < longest && out.length < max; rank++) for (const p of providers) add(p.models[rank]);
-  return out;
+  const families = new Set<string>();
+  // Each provider's next model of a family that is not shown yet.
+  const queues = lists.map((p) => {
+    const mine = new Set<string>();
+    return p.models.filter((m) => {
+      const f = family(m);
+      if (mine.has(f)) return false;
+      mine.add(f);
+      return true;
+    });
+  });
+  for (let rank = 0; newest.length < max.newest && queues.some((q) => q.length > rank); rank++) {
+    for (const q of queues) {
+      const m = q[rank];
+      // The same model from a second provider (Anthropic and Copilot) is one row here.
+      if (!m || newest.length >= max.newest || (rank > 0 && families.has(family(m)))) continue;
+      families.add(family(m));
+      seen.add(refKey(m));
+      newest.push(m);
+    }
+  }
+  const used: T[] = [];
+  for (const ref of [current, ...recent]) {
+    const m = ref && all.find((x) => refKey(x) === refKey(ref));
+    if (!m || seen.has(refKey(m)) || used.length >= max.recent) continue;
+    seen.add(refKey(m));
+    used.push(m);
+  }
+  return { newest, recent: used };
+}
+
+/** Whether a model is newer than every model of its line the user has used, and was not used yet: it gets a NEW tag. */
+export function isNewer<T extends Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'name'>>(model: T, used: readonly T[]): boolean {
+  if (used.some((u) => refKey(u) === refKey(model))) return false;
+  const v = modelVersion(model);
+  const mine = used.map((u) => modelVersion(u)).filter((u) => u.line === v.line && u.version.length > 0);
+  return v.version.length > 0 && mine.length > 0 && mine.every((u) => compareVersions(v.version, u.version) > 0);
 }

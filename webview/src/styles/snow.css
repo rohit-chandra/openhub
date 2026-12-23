@@ -1,0 +1,89 @@
+/*
+ * Snow behind the empty start screen. Only transforms move, so the graphics side draws it without
+ * a script running for each frame: it stays smooth while the chat is busy, and costs nothing while
+ * the view is hidden. Two sheets of small flakes repeat; a few six-armed ones fall one by one.
+ */
+.app > .body > .snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fff;
+  contain: strict;
+  animation: snow-in 1.2s ease-out both;
+}
+.app > .body:has(> .snow) > .welcome {
+  position: relative;
+}
+.vscode-light .app > .body > .snow,
+.vscode-high-contrast-light .app > .body > .snow {
+  color: #7d9bc4;
+}
+.snow i {
+  position: absolute;
+  display: block;
+}
+.snow .far,
+.snow .mid {
+  left: -20px;
+  right: -20px;
+  bottom: 0;
+  background: currentColor;
+  will-change: transform;
+}
+.snow .far {
+  top: -420px;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'360'%20height%3D'420'%3E%3Ccircle%20cx%3D'8'%20cy%3D'380'%20r%3D'0.84'%20opacity%3D'0.34'%2F%3E%3Ccircle%20cx%3D'259'%20cy%3D'223'%20r%3D'0.86'%20opacity%3D'0.45'%2F%3E%3Ccircle%20cx%3D'268'%20cy%3D'227'%20r%3D'1.04'%20opacity%3D'0.43'%2F%3E%3Ccircle%20cx%3D'289'%20cy%3D'106'%20r%3D'0.89'%20opacity%3D'0.44'%2F%3E%3Ccircle%20cx%3D'248'%20cy%3D'30'%20r%3D'1.04'%20opacity%3D'0.39'%2F%3E%3Ccircle%20cx%3D'325'%20cy%3D'334'%20r%3D'0.76'%20opacity%3D'0.40'%2F%3E%3Ccircle%20cx%3D'326'%20cy%3D'286'%20r%3D'1.02'%20opacity%3D'0.42'%2F%3E%3Ccircle%20cx%3D'322'%20cy%3D'375'%20r%3D'0.89'%20opacity%3D'0.37'%2F%3E%3Ccircle%20cx%3D'296'%20cy%3D'142'%20r%3D'0.78'%20opacity%3D'0.36'%2F%3E%3Ccircle%20cx%3D'155'%20cy%3D'127'%20r%3D'1.17'%20opacity%3D'0.41'%2F%3E%3Ccircle%20cx%3D'259'%20cy%3D'363'%20r%3D'0.73'%20opacity%3D'0.35'%2F%3E%3Ccircle%20cx%3D'201'%20cy%3D'214'%20r%3D'0.91'%20opacity%3D'0.34'%2F%3E%3Ccircle%20cx%3D'321'%20cy%3D'30'%20r%3D'0.88'%20opacity%3D'0.37'%2F%3E%3Ccircle%20cx%3D'237'%20cy%3D'381'%20r%3D'0.96'%20opacity%3D'0.33'%2F%3E%3Ccircle%20cx%3D'148'%20cy%3D'123'%20r%3D'0.88'%20opacity%3D'0.38'%2F%3E%3Ccircle%20cx%3D'122'%20cy%3D'223'%20r%3D'1.01'%20opacity%3D'0.35'%2F%3E%3C%2Fsvg%3E");
+  animation: snow-far 34s linear infinite;
+}
+.snow .mid {
+  top: -520px;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'520'%20height%3D'520'%3E%3Ccircle%20cx%3D'465'%20cy%3D'239'%20r%3D'1.89'%20opacity%3D'0.64'%2F%3E%3Ccircle%20cx%3D'328'%20cy%3D'268'%20r%3D'1.60'%20opacity%3D'0.66'%2F%3E%3Ccircle%20cx%3D'482'%20cy%3D'208'%20r%3D'1.77'%20opacity%3D'0.53'%2F%3E%3Ccircle%20cx%3D'304'%20cy%3D'185'%20r%3D'1.46'%20opacity%3D'0.57'%2F%3E%3Ccircle%20cx%3D'409'%20cy%3D'450'%20r%3D'1.29'%20opacity%3D'0.70'%2F%3E%3Ccircle%20cx%3D'47'%20cy%3D'213'%20r%3D'1.32'%20opacity%3D'0.47'%2F%3E%3Ccircle%20cx%3D'510'%20cy%3D'119'%20r%3D'1.71'%20opacity%3D'0.49'%2F%3E%3Ccircle%20cx%3D'238'%20cy%3D'307'%20r%3D'1.31'%20opacity%3D'0.73'%2F%3E%3Ccircle%20cx%3D'454'%20cy%3D'457'%20r%3D'1.91'%20opacity%3D'0.72'%2F%3E%3Ccircle%20cx%3D'392'%20cy%3D'147'%20r%3D'1.21'%20opacity%3D'0.52'%2F%3E%3Ccircle%20cx%3D'46'%20cy%3D'9'%20r%3D'1.69'%20opacity%3D'0.52'%2F%3E%3C%2Fsvg%3E");
+  animation: snow-mid 24s linear infinite;
+}
+.snow .one {
+  top: -24px;
+  height: calc(100% + 48px);
+  will-change: transform;
+  animation: snow-one linear infinite;
+}
+.snow .one b {
+  display: block;
+  width: 100%;
+  opacity: 0.8;
+  will-change: transform;
+  animation: snow-sway ease-in-out infinite alternate;
+}
+@keyframes snow-far {
+  to {
+    transform: translate3d(0, 420px, 0);
+  }
+}
+@keyframes snow-mid {
+  to {
+    transform: translate3d(0, 520px, 0);
+  }
+}
+@keyframes snow-one {
+  to {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes snow-sway {
+  from {
+    transform: translate3d(-14px, 0, 0) rotate(-50deg);
+  }
+  to {
+    transform: translate3d(14px, 0, 0) rotate(70deg);
+  }
+}
+@keyframes snow-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app > .body > .snow {
+    display: none;
+  }
+}

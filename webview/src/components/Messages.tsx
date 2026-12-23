@@ -3,6 +3,10 @@ import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, ModelRef, Part, SteerMessage, ToolImage } from '../../../src/shared/types';
 import { steeredLabel, steeredSteps } from '../../../src/shared/steer';
+import { commandInFront, marksByMessage } from '../../../src/shared/background';
+import type { BackgroundMark } from '../../../src/shared/background';
+import { useDue } from '../hooks';
+import { MarksAfter, MarksContext, RunningCommandCard, CARD_AFTER_MS } from './Background';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { ShellCard } from './Shell';
 import { SelectionBar } from './Aside';
@@ -236,6 +240,23 @@ function ToolCard({ part, live, inGroup }: { part: ToolPartT; live: boolean; inG
   // A protected file the agent was refused: a calm line and a card instead of a failure.
   const blocked = blockedOf(part);
   if (blocked) return <BlockedStep part={part} short={blocked.short} path={blocked.path} />;
+  const kind = stepKind(part.tool, !!part.sub);
+  const state = toolState(part, live);
+  // A command that holds the reply for a while is a card, with a way to go on without it.
+  if (kind === 'run' && state === 'running' && live && !part.parentCallId && !inGroup) return <LongCommand part={part} step={<ToolStep part={part} live={live} />} />;
+  return <ToolStep part={part} live={live} inGroup={inGroup} />;
+}
+
+/** The step of a running command, and its card once it has run for ten seconds as the one the reply waits for. */
+function LongCommand({ part, step }: { part: ToolPartT; step: ComponentChildren }) {
+  const [seenAt] = useState(() => Date.now());
+  const due = useDue((part.startedAt ?? seenAt) + CARD_AFTER_MS);
+  const command = stepCommand(part.input);
+  if (!command || !due || commandInFront(store.state.messages, store.state.capabilities.background)?.callId !== part.callId) return <>{step}</>;
+  return <RunningCommandCard part={part} command={command} seenAt={seenAt} />;
+}
+
+function ToolStep({ part, live, inGroup }: { part: ToolPartT; live: boolean; inGroup?: boolean }) {
   const kind = stepKind(part.tool, !!part.sub);
   const state = toolState(part, live);
   const target = stepTarget(part, kind, store.state.folder);
@@ -896,9 +917,10 @@ const Message = memo(function Message({ message, live, parts, foot, pictures }: 
  * The conversation in rows (see `messageRows`), each row the same array as last time unless
  * one of its messages changed, so the memoized rows of a long conversation are left alone.
  */
-function useRows(messages: ChatMessage[]): ChatMessage[][] {
-  const previous = useRef<{ messages: ChatMessage[]; rows: ChatMessage[][] }>({ messages: [], rows: [] });
-  const old = previous.current;
+function useRows(messages: ChatMessage[], breaks: ReadonlySet<string>): ChatMessage[][] {
+  const previous = useRef<{ messages: ChatMessage[]; rows: ChatMessage[][]; breaks: ReadonlySet<string> }>({ messages: [], rows: [], breaks });
+  // Another card between the messages: the rows are made again.
+  const old = previous.current.breaks === breaks ? previous.current : { messages: [], rows: [], breaks };
   if (old.messages === messages) return old.rows;
   // Everything ahead of the first message that changed is as it was: a streamed chunk looks at the end alone.
   let same = 0;
@@ -908,13 +930,24 @@ function useRows(messages: ChatMessage[]): ChatMessage[][] {
   // The row the change is in, or right behind, may be another one now.
   while (kept < old.rows.length && count + old.rows[kept].length < same) count += old.rows[kept++].length;
   const known = new Map(old.rows.slice(kept).map((row) => [row[0].id, row]));
-  const tail = messageRows(messages.slice(count)).map((row) => {
+  const tail = messageRows(messages.slice(count), breaks).map((row) => {
     const was = known.get(row[0].id);
     return was && was.length === row.length && was.every((m, i) => m === row[i]) ? was : row;
   });
   const rows = [...old.rows.slice(0, kept), ...tail];
-  previous.current = { messages, rows };
+  previous.current = { messages, rows, breaks };
   return rows;
+}
+
+const START = [''];
+
+/** Where the cards of ended tasks stand. The same maps as long as no card moves, so the memoized rows are left alone while a reply streams. */
+function usePlacedMarks(marks: BackgroundMark[], messages: ChatMessage[]): { byMessage: Map<string, BackgroundMark[]>; breaks: ReadonlySet<string> } {
+  const kept = useRef<{ marks: BackgroundMark[]; key: string; byMessage: Map<string, BackgroundMark[]>; breaks: ReadonlySet<string> } | undefined>(undefined);
+  const byMessage = marks.length ? marksByMessage(marks, messages) : new Map<string, BackgroundMark[]>();
+  const key = [...byMessage.keys()].join(' ');
+  if (!kept.current || kept.current.marks !== marks || kept.current.key !== key) kept.current = { marks, key, byMessage, breaks: new Set(byMessage.keys()) };
+  return kept.current;
 }
 
 function useGroups(rows: ChatMessage[][]): Group<ChatMessage[]>[] {
@@ -1032,9 +1065,14 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
         // replies when steering messages split it, keyed by the user's message that started it.
         let start: ChatMessage | undefined;
         for (let j = i - 1; j >= 0 && !start; j--) if (rows[j][0].role === 'user' && !rows[j][0].shell && !isSteer(rows[j][0])) start = rows[j][0];
-        const endOfTurn = !isSteer(rows[i + 1]?.[0]);
+        // A reply that goes on below a card (a task that ended, and what the agent said about it) is the same turn.
+        const next = rows[i + 1]?.[0];
+        const endOfTurn = !isSteer(next) && !(next?.role === 'assistant' && !next.id.startsWith('local_'));
         const item = !turn ? (
-          <Message key={row[0].id} message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} />
+          <Fragment key={row[0].id}>
+            <Message message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} />
+            <MarksAfter ids={[row[0].id]} />
+          </Fragment>
         ) : (
           <Fragment key={row[0].id}>
             <Turn replies={row} liveId={liveId} />
@@ -1043,6 +1081,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
             {endOfTurn && !row.some((m) => m.id === liveId) && <GitTurnNotes replyIds={row.map((m) => m.id)} />}
             {endOfTurn && !row.some((m) => m.id === liveId) && <SuggestedNextCard replyIds={row.map((m) => m.id)} />}
             {endOfTurn && start && <CompareCards userId={start.id} />}
+            <MarksAfter ids={row.map((m) => m.id)} />
           </Fragment>
         );
         return day || sw ? (
@@ -1229,14 +1268,17 @@ function useFollowEnd(sessionId: string | undefined) {
   return { scroller, content, follow, lastTop, jump, onScroll, pin, toEnd };
 }
 
-export function MessageList({ messages, busy, canRetry, steered = [], steering = [] }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[] }) {
+const NO_MARKS: BackgroundMark[] = [];
+
+export function MessageList({ messages, busy, canRetry, steered = [], steering = [], marks = NO_MARKS }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[]; marks?: BackgroundMark[] }) {
   const steeredMap = useSteered(messages, steered);
   const { scroller, content, follow, lastTop, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
   // The reply being written: a command card run in the middle of a reply does not take its place.
   let liveId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !liveId; i--) if (!messages[i].id.startsWith('local_')) liveId = messages[i].id;
-  const groups = useGroups(useRows(messages));
+  const placed = usePlacedMarks(marks, messages);
+  const groups = useGroups(useRows(messages, placed.breaks));
   // The model each group starts from, filled in while the groups are drawn.
   let model: ModelRef | undefined;
   // Before the first paint of a new message, so a sent message never shows a frame out of place.
@@ -1290,10 +1332,12 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
     <div class="messages-wrap">
       <FindBar />
       <div class="messages" ref={scroller} onScroll={() => (onScroll(), older.onScroll())} onClick={onClick}>
+        <MarksContext.Provider value={placed.byMessage}>
         <SteeredContext.Provider value={steeredMap}>
           <div class="messages-list" ref={content}>
           {/* At the very beginning of the conversation, so not before that is drawn. */}
           {older.whole && <EnvNoticeCard />}
+          <MarksAfter ids={START} />
           {groups.map(({ key, rows }, i) => {
             const beforeModel = model;
             model = lastModel(rows) ?? model;
@@ -1323,6 +1367,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           <EnvHintCard />
           </div>
         </SteeredContext.Provider>
+        </MarksContext.Provider>
       </div>
       <SelectionBar scroller={scroller} />
       {jump && (

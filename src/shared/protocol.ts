@@ -1,3 +1,4 @@
+import type { BackgroundMark } from './background';
 import type { AgentSetupAction, AgentSetupView } from './agentSetup';
 import type { MenuUse } from './menuUse';
 import type { NewFeature } from './newFeatures';
@@ -79,6 +80,10 @@ export interface ViewState {
   activityDetail: string | undefined;
   /** What the open session's turn left running in the background, where the engine reports it (see `src/shared/turnStatus.ts`). */
   background: BackgroundState;
+  /** Tasks of the open conversation that ended or were stopped, each where the chat was at that moment. */
+  backgroundMarks: BackgroundMark[];
+  /** After how many minutes a running command moves to the background by itself; 0: never (`opencodeHub.chat.backgroundAfter`). */
+  backgroundAfter: number;
   /** Since when the open turn has been kept open only for its agents (the engine called it idle already). */
   agentsWaitingSince: number | undefined;
   providers: ProviderInfo[];
@@ -102,6 +107,12 @@ export interface ViewState {
   companionCue: { kind: 'rewind' | 'compact'; nonce: number } | undefined;
   /** Tint the chat's frame with the colour of the model's provider (Claude orange, OpenAI green, …). */
   providerColors: boolean;
+  /** `opencodeHub.winterLook`: snow on the start screen and Agent Smith's winter outfit, on the days of `src/shared/winter.ts`. */
+  winterLook: boolean;
+  /** `opencodeHub.suggestNext`: one next step under a reply that left something undone. */
+  suggestNext: boolean;
+  /** The user's own words, right in every message ("Add to my dictionary"). */
+  spellWords: string[];
   /** The file open in the editor (and its selected lines), offered as context with one click. */
   activeFile: { path: string; name: string; selection?: { startLine: number; endLine: number } } | undefined;
   /** Text scale of the chat (1 = VS Code's font size). */
@@ -137,7 +148,7 @@ export interface ViewState {
   notify: NotifySettings;
   /** Keeping the computer from sleeping while agents work: the setting, and whether it is held now. */
   keepAwake: AwakeState;
-  /** Messages handed to the agent while it works ("Steer now") that it has not read yet. */
+  /** Messages handed to the agent while it works ("Send now") that it has not read yet. */
   steering: SteerMessage[];
   /** Ids of the open conversation's user messages that were steering messages (labelled as such). */
   steered: string[];
@@ -284,6 +295,20 @@ export type WebviewToHost =
   /** The waiting strip's Details: stop one background task (engines that can), or open everything it has printed. */
   | { type: 'backgroundStop'; taskId: string }
   | { type: 'backgroundOutput'; taskId: string }
+  /** "Stop all…": every background task of the open conversation, asked first. */
+  | { type: 'backgroundStopAll' }
+  /** "Winter look" in the `/` menu. */
+  | { type: 'winterLook'; on: boolean }
+  /** "Suggest next step" in the `/` menu. */
+  | { type: 'suggestNext'; on: boolean }
+  /** "Add to my dictionary" on a word marked as misspelled. */
+  | { type: 'spellAdd'; word: string }
+  /** "Run in background" on the command the reply waits for. */
+  | { type: 'backgroundMove' }
+  /** "Stop" on the command the reply waits for: only that command, and the reply goes on (engines that cannot: the reply stops). */
+  | { type: 'commandStop'; callId: string }
+  /** "Open full output" of a task that is over. */
+  | { type: 'markOutput'; markId: string; taskId: string }
   /** A `!` command's card: stop it, hand its output to the agent with the next message, or open its full log. */
   | { type: 'shellStop'; id: string }
   | { type: 'shellSend'; id: string }
@@ -379,6 +404,8 @@ export type WebviewToHost =
   | { type: 'insertCode'; text: string }
   /** Save a rendered preview as a self-contained HTML file. */
   | { type: 'saveHtml'; html: string }
+  /** A chart of a reply as a picture (see `chartSvg.ts`). */
+  | { type: 'saveChart'; svg: string; title?: string }
   /** A picture a tool returned (`ToolPart.images`): its bytes, to show it, or a copy in a file of the user's choice. */
   | { type: 'toolImage'; id: string }
   | { type: 'saveImage'; id: string }

@@ -773,7 +773,7 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
   const bodyWith = (text: string) => mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes(text)).pop()!.body;
   const replies = (rec: ReturnType<typeof record>, sessionId: string) => rec.messages(sessionId).filter((m) => m.role === 'assistant');
 
-  it('Steer now: a message written while Claude works is read after the current tool call, in the same reply', async () => {
+  it('Send now: a message written while Claude works is read after the current tool call, in the same reply', async () => {
     ctx.settings.approvals = 'auto';
     onTestFinished(() => void delete ctx.settings.approvals);
     expect(engine.capabilities.steer).toBe(true);

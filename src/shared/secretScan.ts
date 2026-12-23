@@ -27,6 +27,8 @@ export interface SecretMatch {
   name: string;
   /** Found by its label (`token: …`), not by a known format: the weaker kind of find. */
   labelled?: boolean;
+  /** May be something else (see `secretCheck.ts`): the card offers "Not a secret". */
+  uncertain?: boolean;
 }
 
 export interface ScanOptions {
@@ -196,7 +198,7 @@ export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'secret';
 }
 
-function labelKind(label: string): { kind: string; short: string; notSaveable?: string } {
+export function labelKind(label: string): { kind: string; short: string; notSaveable?: string } {
   const l = label.toLowerCase().replace(/[_.\s-]+/g, ' ');
   if (/personal access token|\bpat\b/.test(l)) return { kind: 'personal access token', short: 'pat' };
   if (/private key/.test(l)) return { kind: 'private key', short: 'key', notSaveable: `A private key signs things; ${NOT_HEADER}` };
@@ -208,7 +210,7 @@ function labelKind(label: string): { kind: string; short: string; notSaveable?: 
   return { kind: 'secret', short: 'secret' };
 }
 
-function ignored(value: string, ignore: readonly string[] | undefined): boolean {
+export function isIgnored(value: string, ignore: readonly string[] | undefined): boolean {
   for (const rule of ignore ?? []) {
     if (!rule) continue;
     const re = /^\/(.+)\/([a-z]*)$/.exec(rule);
@@ -229,7 +231,7 @@ export function scanSecrets(text: string, options: ScanOptions = {}): SecretMatc
   const found: SecretMatch[] = [];
   const taken = (s: number, e: number) => found.some((f) => s < f.end && e > f.start);
   const add = (m: Omit<SecretMatch, 'name'> & { short?: string }) => {
-    if (taken(m.start, m.end) || ignored(m.value, options.ignore)) return;
+    if (taken(m.start, m.end) || isIgnored(m.value, options.ignore)) return;
     const { short, ...rest } = m;
     found.push({ ...rest, name: suggestName(m.site, short ?? 'secret') });
   };
@@ -279,7 +281,8 @@ export function scanSecrets(text: string, options: ScanOptions = {}): SecretMatc
     }
   }
   for (const l of labelled(text)) {
-    const value = l.value.replace(/[.!?]+$/, '');
+    // In an address, a value ends at the next `&`.
+    const value = (/[?&][\w.-]{1,60}=$/.test(text.slice(Math.max(0, l.index - 62), l.index)) ? l.value.split(/[&#]/)[0] : l.value).replace(/[.!?]+$/, '');
     if (!looksRandom(value)) continue;
     const start = l.index;
     const end = start + value.length;
@@ -319,26 +322,10 @@ export function maskSecrets(text: string, options: ScanOptions = {}, replacement
   return { text: matches.length ? replaceMatches(text, matches, replacement ?? maskText) : text, matches };
 }
 
-/** Where in an outbound message a secret was found: the text, or an attachment by id. */
-export interface OutboundMatch extends SecretMatch {
-  where: 'text' | string;
-  /** The attachment's chip name, when it is in one. */
-  whereLabel?: string;
-}
-
-/** Everything that goes to the model with a message: its text and each attachment's text. */
-export function scanOutbound(input: { text: string; attachments?: readonly { id: string; name: string; label?: string; text?: string }[] }, options: ScanOptions = {}): OutboundMatch[] {
-  const out: OutboundMatch[] = scanSecrets(input.text, options).map((m) => ({ ...m, where: 'text' }));
-  for (const a of input.attachments ?? []) {
-    if (!a.text) continue;
-    for (const m of scanSecrets(a.text, options)) out.push({ ...m, where: a.id, whereLabel: a.label ?? a.name });
-  }
-  return out;
-}
-
 /** How the card names what it found: "a personal access token", "3 secrets". */
-export function secretsTitle(matches: readonly Pick<SecretMatch, 'kind'>[]): string {
+export function secretsTitle(matches: readonly Pick<SecretMatch, 'kind' | 'uncertain'>[]): string {
   if (matches.length === 1) {
+    if (matches[0].uncertain) return 'This looks like a key or password';
     const k = matches[0].kind;
     return `Your message has ${/^[aeiouAEIOU]/.test(k) && !/^(?:one|use)/i.test(k) ? 'an' : 'a'} ${k}`;
   }

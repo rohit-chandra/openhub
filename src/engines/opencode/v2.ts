@@ -12,6 +12,7 @@ import type { OcApiModel, OcTokens } from './mapping';
 import { connectionsKey, formAnswer, v2SignIn, isAbort, mapV2Form, mapV2Integration, mapV2Mcp, mapV2Messages, mapV2Permission, mapV2Session, mapV2Tool, mapV2Usage, reasoningPartId, textPartId, v2ModelRef } from './mappingV2';
 import type { V2Error, V2File, V2Form, V2Integration, V2Message, V2ModelRef, V2Permission, V2Session, V2ToolContent, V2ToolState, V2ToolTime } from './mappingV2';
 import { LiveOutput } from './liveOutput';
+import { V2Shells } from './shells';
 import { SubAgentTracker, callTitle, hydrateAgents } from './subagents';
 
 interface V2Event {
@@ -76,7 +77,10 @@ export class OpencodeV2 {
     this.client = new OpencodeClient({ ...conn, directory: undefined });
     this.requested = conn.directory;
     this.subagents = new SubAgentTracker(emit);
+    this.shells = new V2Shells(this.client, () => this.where(), emit, (id) => this.subagents.root(id));
   }
+  /** The commands the server runs, in front of and behind the replies. */
+  readonly shells: V2Shells;
   private readonly requested: string | undefined;
 
   /** Query that scopes a call to the project, for a server that was not started in it. */
@@ -98,6 +102,7 @@ export class OpencodeV2 {
     const found = new Promise<void>((r) => (seen = r));
     this.settled = this.settle(wanted, seen);
     await Promise.race([this.settled, found]);
+    void this.shells.load(async (id) => (await this.sessionActivity(id).catch(() => 'idle')) !== 'idle');
   }
 
   /**
@@ -146,6 +151,15 @@ export class OpencodeV2 {
     const now = event.created ?? Date.now();
     if (this.subagents.isChild(sessionId)) this.followAgent(event.type, sessionId!, d, now);
     switch (event.type) {
+      case 'shell.created':
+        this.shells.created(d.info as Parameters<V2Shells['created']>[0], now);
+        break;
+      case 'shell.exited':
+        if (typeof d.id === 'string') this.shells.exited(d.id, { exit: typeof d.exit === 'number' ? d.exit : undefined, status: d.status as string | undefined }, now);
+        break;
+      case 'shell.deleted':
+        if (typeof d.id === 'string') this.shells.exited(d.id, { status: 'killed' }, now);
+        break;
       case 'session.created': {
         if (!sessionId) break;
         if (d.parentID) this.subagents.child(sessionId);
@@ -239,8 +253,10 @@ export class OpencodeV2 {
         break;
       case 'session.tool.success':
         if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'completed', content: d.content as V2ToolContent[] | undefined } }, now);
+        if (typeof d.id === 'string') this.shells.callReturned(d.id);
         break;
       case 'session.tool.failed':
+        if (typeof d.id === 'string' && this.shells.wasStopped(d.id)) d.error = { type: 'stopped', message: 'You stopped this command.' };
         if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'error', error: d.error as V2Error | undefined, content: d.content as V2ToolContent[] | undefined } }, now);
         break;
       case 'session.step.ended':
@@ -703,7 +719,7 @@ export class OpencodeV2 {
   }
 
   /**
-   * "Steer now": a prompt sent while the session works goes to its inbox, and the server hands
+   * "Send now": a prompt sent while the session works goes to its inbox, and the server hands
    * it to the model after the current step, in the same turn. When the session is not working
    * the caller sends the message as usual.
    */
