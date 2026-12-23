@@ -20,7 +20,7 @@ const KEEP = 8000;
 interface Held {
   server: CodexServer;
   threadId: string;
-  tasks: Map<string, BackgroundTask & { processId: string; stopped?: boolean }>;
+  tasks: Map<string, BackgroundTask & { processId: string; stopped?: boolean; missing?: boolean }>;
   stop(): void;
   poll: ReturnType<typeof setInterval>;
 }
@@ -50,7 +50,7 @@ export class CodexTerminals {
 
   state(sessionId: string): BackgroundState {
     const h = this.held.get(sessionId);
-    return h?.tasks.size ? { tasks: [...h.tasks.values()].map(({ processId: _p, stopped: _s, ...t }) => t).sort((a, b) => a.startedAt - b.startedAt) } : NO_BACKGROUND;
+    return h?.tasks.size ? { tasks: [...h.tasks.values()].map(({ processId: _p, stopped: _s, missing: _m, ...t }) => t).sort((a, b) => a.startedAt - b.startedAt) } : NO_BACKGROUND;
   }
 
   static async list(server: CodexServer, threadId: string): Promise<Terminal[]> {
@@ -215,7 +215,16 @@ export class CodexTerminals {
   private sync(sessionId: string, h: Held, list: Terminal[], known?: Map<string, { command?: string; startedAt: number; output?: string }>): void {
     let changed = false;
     const running = new Set(list.map((t) => t.itemId));
-    for (const id of [...h.tasks.keys()]) if (!running.has(id)) this.finish(sessionId, h, id, {}, false);
+    for (const [id, task] of [...h.tasks]) {
+      if (running.has(id)) continue;
+      // Off the list a moment before Codex says how it ended (on Windows, while its last output is
+      // read): give that word a chance, and only then call it ended without one.
+      if (task.missing) this.finish(sessionId, h, id, {}, false);
+      else {
+        task.missing = true;
+        setTimeout(() => void this.look(sessionId), 3000).unref?.();
+      }
+    }
     for (const t of list) {
       if (h.tasks.has(t.itemId)) continue;
       const k = known?.get(t.itemId);
