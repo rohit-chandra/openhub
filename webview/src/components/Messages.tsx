@@ -1046,6 +1046,10 @@ function switchLabel(to: ModelRef, from: ModelRef): string {
   return to.modelId === from.modelId || next.name === modelLabel(from).name ? `Switched to ${next.name} · ${next.provider}` : `Switched to ${next.name}`;
 }
 
+/** The last message a copy made with "Use a copy" took over from the original (`ViewState.elsewhere`). */
+const CopiedContext = createContext<string | undefined>(undefined);
+const COPIED = 'Copied here. The terminal keeps the original.';
+
 /**
  * `before`: when the message ahead of this group was written, so its first row knows its day;
  * `beforeModel`: the model of the last reply ahead of it, so a switch at its first row shows.
@@ -1053,6 +1057,7 @@ function switchLabel(to: ModelRef, from: ModelRef): string {
 const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeModel }: { rows: ChatMessage[][]; liveId: string | undefined; before: number | undefined; beforeModel: ModelRef | undefined }) {
   const days = dayBreaks(rows, before);
   const switches = modelSwitches(rows, beforeModel);
+  const copiedUpTo = useContext(CopiedContext);
   const steered = useContext(SteeredContext);
   const isSteer = (m: ChatMessage | undefined) => !!m && m.role === 'user' && (steered.has(m.id) || !!m.steered);
   return (
@@ -1072,6 +1077,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
           <Fragment key={row[0].id}>
             <Message message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} />
             <MarksAfter ids={[row[0].id]} />
+            {copiedUpTo === row[0].id && <DayLine label={COPIED} />}
           </Fragment>
         ) : (
           <Fragment key={row[0].id}>
@@ -1082,6 +1088,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
             {endOfTurn && !row.some((m) => m.id === liveId) && <SuggestedNextCard replyIds={row.map((m) => m.id)} />}
             {endOfTurn && start && <CompareCards userId={start.id} />}
             <MarksAfter ids={row.map((m) => m.id)} />
+            {copiedUpTo && row.some((m) => m.id === copiedUpTo) && <DayLine label={COPIED} />}
           </Fragment>
         );
         return day || sw ? (
@@ -1270,7 +1277,7 @@ function useFollowEnd(sessionId: string | undefined) {
 
 const NO_MARKS: BackgroundMark[] = [];
 
-export function MessageList({ messages, busy, canRetry, steered = [], steering = [], marks = NO_MARKS }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[]; marks?: BackgroundMark[] }) {
+export function MessageList({ messages, busy, canRetry, steered = [], steering = [], marks = NO_MARKS, copiedUpTo }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[]; marks?: BackgroundMark[]; copiedUpTo?: string }) {
   const steeredMap = useSteered(messages, steered);
   const { scroller, content, follow, lastTop, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
@@ -1333,6 +1340,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
       <FindBar />
       <div class="messages" ref={scroller} onScroll={() => (onScroll(), older.onScroll())} onClick={onClick}>
         <MarksContext.Provider value={placed.byMessage}>
+        <CopiedContext.Provider value={copiedUpTo}>
         <SteeredContext.Provider value={steeredMap}>
           <div class="messages-list" ref={content}>
           {/* At the very beginning of the conversation, so not before that is drawn. */}
@@ -1367,6 +1375,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           <EnvHintCard />
           </div>
         </SteeredContext.Provider>
+        </CopiedContext.Provider>
         </MarksContext.Provider>
       </div>
       <SelectionBar scroller={scroller} />

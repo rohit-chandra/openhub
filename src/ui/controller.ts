@@ -1,5 +1,7 @@
 import { KEEP_ON_KEY, keptOpencodeProviders } from '../shared/promptCache';
 import { Advice } from './advice';
+import { Elsewhere } from './elsewhere';
+import { NOTHING_ELSEWHERE } from '../shared/elsewhere';
 import { LocalModels } from './localModels';
 import { NO_LOCAL_MODELS } from '../shared/localModels';
 import { promises as fs } from 'node:fs';
@@ -459,6 +461,19 @@ export class ChatController {
       set: (patch) => this.set({ advice: { ...this.state.advice, ...patch } }),
       notify: (level, text) => this.notify(level, text),
     });
+    this.elsewhere = new Elsewhere({
+      log: host.log,
+      state: host.state,
+      open: () => ({ engine: this.engine, sessionId: this.state.sessionId, idle: this.state.activity === 'idle', visible: host.presence().visible }),
+      waiting: (engine) => this.state.scheduled.filter((m) => m.engine === engine && m.sessionId && m.sendAt <= Date.now() && !m.held && !m.problem).map((m) => m.sessionId!),
+      view: () => this.state.elsewhere,
+      set: (patch) => this.set({ elsewhere: { ...this.state.elsewhere, ...patch } }),
+      freed: () => void this.readOtherSide().finally(() => this.debounce('sendLater', 100, () => void this.deliverDue())),
+      title: (id) => this.state.sessions.find((s) => s.id === id)?.title,
+      lastMessage: () => this.state.messages.at(-1)?.id,
+      openCopy: (from, copy, text) => this.openCopy(from, copy, text),
+      notify: (level, text) => this.notify(level, text),
+    });
     this.localModels = new LocalModels({
       log: host.log,
       config: (k, f) => host.config(k, f),
@@ -565,6 +580,7 @@ export class ChatController {
       replyTools: this.tools.initial(),
       aids: this.aids.initial(),
       advice: this.advice.initial(),
+      elsewhere: NOTHING_ELSEWHERE,
       localModels: NO_LOCAL_MODELS,
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
       git: this.git.initial(),
@@ -953,6 +969,8 @@ export class ChatController {
 
   /** Prompt caching that is off, and the sign-in reminder (see `advice.ts`). */
   private advice!: Advice;
+  /** Sessions a terminal has open too (see `elsewhere.ts`). */
+  elsewhere!: Elsewhere;
   /** Ollama and LM Studio on this computer (see `localModels.ts`). */
   private localModels!: LocalModels;
 
@@ -1179,6 +1197,7 @@ export class ChatController {
     this.disposed = true;
     this.marks.dispose();
     this.namer.dispose();
+    this.elsewhere.dispose();
     this.tasks.dispose();
     this.nextTasks.dispose();
     this.changeTracker.endReview();
@@ -1265,6 +1284,8 @@ export class ChatController {
     }
     if (otherSession && this.changeTracker) this.refreshChanges();
     if (otherSession && this.workflow) this.workflow.viewChanged();
+    if (this.elsewhere && otherSession) this.elsewhere.viewChanged();
+    else if (this.elsewhere && ('scheduled' in patch || ('activity' in patch && patch.activity === 'idle' && !wasIdle))) this.elsewhere.changed();
     if (otherSession && !this.state.sessionId) this.uncommitted?.shown();
     // Also after each reply: a switch may have been set meanwhile, and what was billed shows whether the cache works.
     if (this.advice && (otherSession || 'engine' in patch || 'model' in patch || 'providers' in patch || 'auth' in patch || ('activity' in patch && patch.activity === 'idle' && !wasIdle))) this.debounce('advice', 150, () => void this.advice.refresh());
@@ -1993,6 +2014,7 @@ export class ChatController {
   presenceChanged(): void {
     this.checkSeen();
     this.dictation.presenceChanged(this.host.presence().visible);
+    if (this.host.presence().visible) this.elsewhere.changed();
   }
 
   /** A finished session that stays on screen for a moment counts as seen. */
@@ -2202,6 +2224,7 @@ export class ChatController {
       return;
     }
     this.trackAttention(engineId, event);
+    if (event.type === 'turn.refused') return this.messageRefused(engineId, event.sessionId);
     if (engineId !== this.state.engine) return;
     // Only what the open session says counts as a sign of life: other sessions may be busy too.
     if ('sessionId' in event && event.sessionId === this.state.sessionId) {
@@ -2883,6 +2906,57 @@ export class ChatController {
     }
   }
 
+  /** The message handed to an engine last, to give it back when the engine did not take it (`turn.refused`). */
+  private handed: { engine: EngineId; sessionId: string; text: string; attachments: Attachment[]; item?: ScheduledMessage; own: boolean; restore(): void } | undefined;
+  /** The message from the queue that is being handed over. */
+  private deliveringItem: ScheduledMessage | undefined;
+
+  /** Another program has the session open and the engine took nothing: the message is the user's again. */
+  private messageRefused(engine: EngineId, sessionId: string): void {
+    const m = this.handed?.engine === engine && this.handed.sessionId === sessionId ? this.handed : undefined;
+    this.handed = undefined;
+    m?.restore();
+    this.turnTimer.cancel();
+    this.marks.turnEnded(engine, sessionId);
+    this.workflow.turnEnded(engine, sessionId, { stopped: false, error: `${ENGINE_LABELS[engine]} has this session open in a terminal` });
+    if (engine !== this.state.engine) return;
+    const open = sessionId === this.state.sessionId;
+    this.stopRequested = false;
+    if (open) this.set({ activity: 'idle', activityDetail: undefined, canRetry: false });
+    this.elsewhere.refused(sessionId);
+    if (!m || m.own) return;
+    // From the queue: back to its front. From the message box: back into it.
+    if (m.item) return this.saveScheduled([...this.state.scheduled, { ...m.item, queued: true, sendAt: this.frontOfQueue(m.item), held: undefined, problem: undefined }]);
+    if (!open) return;
+    if (m.attachments.length) this.set({ attachments: [...m.attachments, ...this.state.attachments] });
+    if (m.text) this.host.post({ type: 'insertText', text: m.text });
+  }
+
+  /** The other program is done with a session: what was said there shows in the open conversation. */
+  private async readOtherSide(): Promise<void> {
+    const engine = this.engine;
+    const id = this.state.sessionId;
+    if (!id || this.state.activity !== 'idle' || this.handing) return;
+    const messages = await engine.getMessages(id).catch(() => undefined);
+    if (!messages || engine !== this.engine || id !== this.state.sessionId || this.currentActivity() !== 'idle' || this.handing) return;
+    const known = new Set(this.state.messages.map((m) => m.id));
+    if (messages.some((m) => !known.has(m.id))) this.set({ messages: this.withShellCards(messages, id) });
+  }
+
+  /** "Use a copy": the copy is opened, with the messages that waited for the original and what was in the message box. */
+  private async openCopy(from: string, copy: SessionInfo, text: string): Promise<void> {
+    const engine = this.state.engine;
+    const attachments = this.state.attachments;
+    await this.refreshSessions();
+    await this.openSession(copy.id);
+    if (attachments.length) this.set({ attachments });
+    if (text) this.host.post({ type: 'insertText', text });
+    const mine = (m: ScheduledMessage) => m.queued && m.engine === engine && m.sessionId === from;
+    if (!this.state.scheduled.some(mine)) return;
+    this.saveScheduled(this.state.scheduled.map((m) => (mine(m) ? { ...m, sessionId: copy.id } : m)));
+    this.debounce('sendLater', 300, () => void this.deliverDue());
+  }
+
   /** True while a message is on its way to the engine (starting it, creating the session) and the chat is not marked busy yet. */
   private handing = false;
 
@@ -2980,6 +3054,8 @@ export class ChatController {
     this.tools.sent(engine.id, sessionId, input);
     this.turnTimer.begin(engine.id, sessionId);
     const untold = this.tasks.untoldOf(engine.id, sessionId);
+    const item = this.deliveringItem;
+    this.handed = { engine: engine.id, sessionId, text, attachments: input.attachments.filter((a) => a !== kept), item, own, restore: () => this.tasks.restoreNote(engine.id, sessionId, untold) };
     try {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
       if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, sent);
@@ -3261,7 +3337,7 @@ export class ChatController {
     this.saveScheduled([...this.state.scheduled, item]);
     // A queued message shows up under Queued, over the message box: that says enough.
     if (!soon) this.notify('info', `Scheduled for ${whenLabel(item.sendAt, now)} (${untilLabel(item.sendAt, now)}). VS Code has to be open then.`);
-    else if (this.state.activity === 'idle' && !this.starting) this.notify('info', 'Sending it now.');
+    else if (this.state.activity === 'idle' && !this.starting && !this.elsewhere.holds(item.engine, item.sessionId)) this.notify('info', 'Sending it now.');
     if (soon) await this.deliverDue();
   }
 
@@ -3479,7 +3555,8 @@ export class ChatController {
     try {
       for (;;) {
         const now = Date.now();
-        const next = this.state.scheduled.find((m) => m.sendAt <= now && !m.held && !m.problem);
+        // One for a session that a terminal holds waits until that is free (`Elsewhere.freed`).
+        const next = this.state.scheduled.find((m) => m.sendAt <= now && !m.held && !m.problem && !this.elsewhere.holds(m.engine, m.sessionId));
         if (!next) return;
         const outcome = await this.deliver(next);
         // Sent: the chat is busy now, and the rest follows when it is free again.
@@ -3526,7 +3603,8 @@ export class ChatController {
     // "Send anyway" values come back from Secret Storage only now.
     const back = await this.gate.restore(item.id, item.text, item.attachments);
     this.set({ attachments: back.attachments });
-    const failed = await this.trySend(back.text);
+    this.deliveringItem = { ...item, sessionId: this.state.sessionId ?? item.sessionId };
+    const failed = await this.trySend(back.text).finally(() => (this.deliveringItem = undefined));
     if (failed) {
       this.set({ attachments: composing });
       return fail(failed.text);
@@ -4816,6 +4894,8 @@ export class ChatController {
         return this.refreshMcp();
       case 'advice':
         return this.advice.handle(msg.action);
+      case 'elsewhere':
+        return this.elsewhere.handle(msg.action);
       case 'localModels':
         return this.localModels.handle(msg.action);
       case 'attachProblem':

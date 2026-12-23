@@ -6,6 +6,7 @@ import { AgentMapPanel } from './components/AgentMap';
 import { OPEN_AGENTS } from './agentOpen';
 import { Composer, droppedPaths, fileToAttachment } from './components/Composer';
 import { CacheOffNotice, SignInEndsSoon } from './components/Advice';
+import { OpenElsewhere } from './components/Elsewhere';
 import { LocalModelsSheet } from './components/LocalModels';
 import type { Attachment } from '../../src/shared/types';
 import { MessageList } from './components/Messages';
@@ -458,7 +459,7 @@ export function App() {
             )}
           </div>
         ) : (
-          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} marks={s.backgroundMarks} />
+          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} marks={s.backgroundMarks} copiedUpTo={s.elsewhere.copiedUpTo} />
         )}
 
         {empty && (s.workflow.testCard || s.workflow.budgetCard) && (
@@ -468,6 +469,7 @@ export function App() {
         )}
         {!empty && needsAccount(s) && <AccountPrompt s={s} bar />}
         {!needsAccount(s) && <SignInEndsSoon s={s} />}
+        {!empty && !busy && <OpenElsewhere s={s} />}
 
         {waitingFor ? (
           <WaitingStrip s={s} status={waitingFor} agents={agents} now={now} onDetails={() => (setDetail(undefined), setPanel('background'))} />

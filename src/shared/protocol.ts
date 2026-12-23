@@ -3,6 +3,7 @@ import type { AgentSetupAction, AgentSetupView } from './agentSetup';
 import type { MenuUse } from './menuUse';
 import type { NewFeature } from './newFeatures';
 import type { AdviceAction, AdviceView } from './promptCache';
+import type { ElsewhereAction, ElsewhereView } from './elsewhere';
 import type { LocalModelsAction, LocalModelsView } from './localModels';
 import type { GitAction, GitAttributionView } from './gitAttribution';
 import type { MovesSetting } from './avatarMoves';
@@ -194,6 +195,8 @@ export interface ViewState {
   menuUse: MenuUse;
   /** Prompt caching that is switched off, and a sign-in reminder put off (see `src/shared/promptCache.ts`). */
   advice: AdviceView;
+  /** Sessions that another program has open at the same time (see `src/shared/elsewhere.ts`). */
+  elsewhere: ElsewhereView;
   /** The "Local models" sheet (see `src/shared/localModels.ts`). */
   localModels: LocalModelsView;
 }
@@ -361,6 +364,7 @@ export type WebviewToHost =
   /** Let a server's read-only tools run without asking, or ask again. */
   | { type: 'mcpReadOnly'; name: string; on: boolean }
   | { type: 'advice'; action: AdviceAction }
+  | { type: 'elsewhere'; action: ElsewhereAction }
   | { type: 'localModels'; action: LocalModelsAction }
   /** Pasted or dropped files that could not be attached, in words for the user. */
   | { type: 'attachProblem'; text: string }

@@ -205,6 +205,13 @@ export class AttentionTracker {
         this.entries.delete(key(engine, event.sessionId));
         this.parents.delete(key(engine, event.sessionId));
         return undefined;
+      case 'turn.refused': {
+        // The message was never taken: nothing finished.
+        const e = this.entry(engine, event.sessionId);
+        e.busy = false;
+        e.error = undefined;
+        return undefined;
+      }
       case 'session.status': {
         // A sub-agent's own session going busy or idle says nothing about the turn of its parent.
         if (this.isChild(engine, event.sessionId)) return undefined;

@@ -1,4 +1,5 @@
 import type { CacheOff } from '../shared/promptCache';
+import type { SessionElsewhere } from '../shared/elsewhere';
 import type { FormReply } from '../shared/elicitation';
 import type { PlanReply } from '../shared/plan';
 import type { BackgroundState, BackgroundTask } from '../shared/turnStatus';
@@ -254,6 +255,12 @@ export interface Engine {
   /** Tools of the servers that are connected in this process, for engines that use OpenHub's own MCP client. */
   mcpTools?(): McpTool[];
 
+  /**
+   * Which sessions another program has open right now (the engine's own terminal). `ids`: the open
+   * session, and those with a message waiting. Asked every few seconds while the chat is on screen,
+   * so it has to be cheap. Engines that cannot tell leave it out: the chat then says nothing.
+   */
+  elsewhere?(ids: string[]): Promise<SessionElsewhere[]>;
   /** Whether a session is still working (it may have been started before this view opened it). */
   sessionActivity?(sessionId: string): Promise<SessionActivity>;
   replyPermission?(sessionId: string, requestId: string, reply: PermissionReply): Promise<void>;
@@ -316,6 +323,14 @@ export class EngineError extends Error {
   constructor(message: string, readonly hint?: string) {
     super(message);
     this.name = 'EngineError';
+  }
+}
+
+/** The backend did not take a message because another program has the session open. Nothing was sent. */
+export class SessionHeldError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SessionHeldError';
   }
 }
 
