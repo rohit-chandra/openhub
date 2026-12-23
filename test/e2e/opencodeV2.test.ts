@@ -259,7 +259,7 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     expect(history).toMatchObject({ id: tool.id, status: 'completed' });
   });
 
-  it('Steer now: a message sent while it works goes to the inbox and is read after the current step', async () => {
+  it('Send now: a message sent while it works goes to the inbox and is read after the current step', async () => {
     expect(engine.capabilities.steer).toBe(true);
     const rec = record(engine);
     const session = await engine.createSession();

@@ -24,7 +24,10 @@ import { DictationOffer, DictationSheet } from './components/Dictation';
 import { GitSheet } from './components/GitAttribution';
 import { AgentSetupOffer, AgentSetupSheet } from './components/AgentSetup';
 import { PromptSizeSheet } from './components/PromptSize';
+import { commandInFront } from '../../src/shared/background';
 import { BackgroundPanel, WaitingStrip } from './components/Waiting';
+import { Snow, useWinter } from './components/Snow';
+import { BackgroundTray, CARD_AFTER_MS } from './components/Background';
 import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
 import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
@@ -49,6 +52,7 @@ const Slice = {
   AttentionBanner: sliced(AttentionBanner as FunctionComponent<{ s: ViewState; minute: number }>),
   Scheduled: sliced(Scheduled),
   Queue: sliced(Queue),
+  BackgroundTray: sliced(BackgroundTray),
   BudgetPopup: sliced(BudgetPopupHost),
   Sessions: sliced(SessionsPanel as FunctionComponent<{ s: ViewState; onClose: () => void; minute: number }>),
   Mcp: sliced(McpPanel),
@@ -276,6 +280,10 @@ export function App() {
   const agentWorktrees = s.compare.runs.filter((r) => r.kind === 'agents' && !r.kept && !r.discarded).reduce((n, r) => n + r.sides.filter((x) => x.worktree).length, 0);
   const empty = s.messages.length === 0 && s.compare.runs.length === 0;
   const drag = useFileDrag(s.sessionId);
+  // A command that has its own card says there how long it runs: no second line about it.
+  const front = busy ? commandInFront(s.messages, s.capabilities.background) : undefined;
+  const frontCard = !!front?.startedAt && now - front.startedAt >= CARD_AFTER_MS;
+  const winter = useWinter(s.winterLook);
   const agents = useAgents(s);
   // The message box shows how many there are and how many still run, not what each is doing.
   const pill = useMemo(() => agents, [agents.running, agents.agents.length]);
@@ -397,6 +405,7 @@ export function App() {
       </header>
 
       <div class="body">
+        {empty && winter && panel === 'none' && !detail && <Snow />}
         {empty ? (
           <div class="welcome">
             <div class="brand-mark">
@@ -449,7 +458,7 @@ export function App() {
             )}
           </div>
         ) : (
-          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} />
+          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} marks={s.backgroundMarks} />
         )}
 
         {empty && (s.workflow.testCard || s.workflow.budgetCard) && (
@@ -463,7 +472,8 @@ export function App() {
         {waitingFor ? (
           <WaitingStrip s={s} status={waitingFor} agents={agents} now={now} onDetails={() => (setDetail(undefined), setPanel('background'))} />
         ) : (
-          status && (
+          status &&
+          !frontCard && (
             <div class={`status-line ${mood === 'sad' ? 'bad' : ''} ${info.status?.note ? 'with-note' : ''}`} data-kind={info.status?.kind}>
               {/* One icon per state: only what is being computed spins. */}
               {info.status ? (
@@ -528,12 +538,13 @@ export function App() {
         {drag.dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
       </div>
 
-      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} />}
+      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       <Slice.VaultAsks s={s} />
       {panel === 'none' && !detail && <Slice.AttentionBanner s={s} minute={minute} />}
       <Slice.Scheduled s={s} />
       <Slice.Queue s={s} />
+      <Slice.BackgroundTray s={s} />
       <Slice.Composer s={s} agents={pill} waiting={waitingFor?.kind} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );

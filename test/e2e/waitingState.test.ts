@@ -1,10 +1,9 @@
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { UsageLedger } from '../../src/core/usageLedger';
-import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { DirectEngine } from '../../src/engines/direct/engine';
 import { secretKeyFor } from '../../src/engines/direct/presets';
 import { McpManager } from '../../src/mcp/manager';
@@ -16,8 +15,7 @@ import type { BackgroundTask, TurnStatus } from '../../src/shared/turnStatus';
 import { ENGINE_LABELS } from '../../src/shared/types';
 import type { ChatMessage, EngineEvent, EngineId, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
-import { MemoryStore, findBin, makeContext, sleep } from '../helpers/context';
-import type { TestContext } from '../helpers/context';
+import { MemoryStore, makeContext, sleep } from '../helpers/context';
 import { FakeHost } from '../helpers/fakeHost';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
@@ -48,9 +46,9 @@ function calls(host: FakeHost): { badge: number; alerts: number; chimes: number;
 const QUIET = { badge: 0, alerts: 0, chimes: 0, needs: 0 };
 
 /**
- * A turn that is open only for background work, as the chat drives it. The first suite needs no
- * CLI: the events an engine would send are handed to the controller. The second runs the real
- * `claude` CLI against the mock model, with a real command in the background.
+ * A turn that is open only for background work, as the chat drives it. It needs no
+ * CLI: the events an engine would send are handed to the controller. Commands that run on after
+ * their reply, with the real CLIs, are in `backgroundChat.test.ts`.
  */
 describe('a turn that waits for background work (ChatController, engine events)', () => {
   let cleanups: (() => Promise<void> | void)[] = [];
@@ -239,147 +237,5 @@ describe('a turn that waits for background work (ChatController, engine events)'
     expect(host.view!.agentsWaitingSince).toBeUndefined();
     expect(shown(host.view!)).toBeUndefined();
     for (const id of ['wa_user', 'wa_reply']) inject({ type: 'message.removed', sessionId, messageId: id });
-  });
-});
-
-const claudeBin = await findBin('claude', 'CLAUDE_BIN');
-
-function cleanEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const k of Object.keys(env)) if (/^(CLAUDE|ANTHROPIC_|OPENAI_|CODEX_)/.test(k)) delete env[k];
-  return { ...env, ...extra };
-}
-
-describe.skipIf(!claudeBin)('a turn that waits for a background command (real `claude` CLI + mock Anthropic API)', () => {
-  let mock: Mock;
-  let ctx: TestContext;
-  let engine: ClaudeCodeEngine;
-  let host: FakeHost;
-  let controller: ChatController;
-
-  beforeAll(async () => {
-    mock = createMockLlm();
-    const port = await mock.listen();
-    ctx = makeContext({ settings: { defaultEngine: 'claude-code', 'sessions.autoName': false, suggestNext: false } });
-    const project = path.join(ctx.dir, 'project');
-    const home = path.join(ctx.dir, 'home');
-    mkdirSync(project, { recursive: true });
-    mkdirSync(home, { recursive: true });
-    Object.assign(ctx, { cwd: () => project, env: cleanEnv({ HOME: home, USERPROFILE: home, ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, ANTHROPIC_API_KEY: 'sk-mock', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_TELEMETRY: '1', DISABLE_AUTOUPDATER: '1' }) });
-    ctx.settings['claudeCode.path'] = claudeBin;
-    ctx.settings['claudeCode.auth'] = 'apiKey';
-    ctx.settings.approvals = 'auto';
-    engine = new ClaudeCodeEngine(ctx);
-    engine.outputPollMs = 400;
-    host = new FakeHost(ctx);
-    controller = new ChatController(new Map<EngineId, Engine>([['claude-code', engine]]), new UsageLedger(new MemoryStore()), host);
-    await controller.handleMessage({ type: 'ready' });
-    await controller.activate();
-    await host.until((v) => !v.loading && !!v.model, 60_000, 'a model');
-    await controller.handleMessage({ type: 'setNotify', levels: { approval: 'desktop', question: 'desktop', finished: 'desktop', failed: 'desktop' }, sound: true, badgeUnseen: true });
-  });
-
-  afterAll(async () => {
-    controller?.dispose();
-    await engine?.dispose();
-    await mock?.close();
-    ctx?.cleanup();
-  });
-
-  /** A loop that prints a line a second: long enough to be watched, short enough to end by itself. */
-  const loop = (n: number) => `for i in ${Array.from({ length: n }, (_, i) => i + 1).join(' ')}; do echo line $i; sleep 1; done`;
-  const start = (command: string) => `watch it [[tool:Bash ${JSON.stringify({ command, description: 'count slowly', run_in_background: true })}]]`;
-
-  it('the reply ends, the command runs on: the turn waits, shows the command and its output, and calls nobody', async () => {
-    host.shown = { visible: false, focused: false };
-    controller.presenceChanged();
-    host.alerts = [];
-    host.posted = [];
-    const command = loop(40);
-    await controller.handleMessage({ type: 'send', text: start(command) });
-    const v = await host.until((s) => s.background.tasks.length === 1 && s.background.replyEndedAt !== undefined, 100_000, 'the reply to end with the command still running');
-    const sessionId = v.sessionId!;
-    expect(v.activity).toBe('busy');
-    const task = v.background.tasks[0];
-    // What Claude Code reports of the task: its kind, the model's description, the command line, the call, the output file.
-    expect(task).toMatchObject({ kind: 'command', label: 'count slowly', command, canStop: true });
-    expect(task.callId).toBeTruthy();
-    expect(task.outputPath).toMatch(/\.output$/);
-    expect(engine.background(sessionId).tasks.map((t) => t.id)).toEqual([task.id]);
-    // The status line: waiting, counted from the end of the reply. Not Thinking, not Working.
-    expect(shown(v)).toMatchObject({ kind: 'background', text: 'Waiting for 1 background task', code: 'for i in', icon: 'hourglass', since: v.background.replyEndedAt });
-    // The reply itself is there to read while it waits.
-    expect(JSON.stringify(v.messages.at(-1)!.parts)).toContain('Command running in background');
-
-    // Its output is asked for now and then: the last lines, and when they came.
-    const withOutput = await host.until((s) => /line 2/.test(s.background.tasks[0]?.output ?? ''), 20_000, 'the command\'s output');
-    expect(withOutput.background.tasks[0].output).toMatch(/^line 1\nline 2/);
-    expect(withOutput.background.tasks[0].outputAt).toBeGreaterThan(0);
-    expect(await engine.backgroundOutput(sessionId, task.id)).toMatch(/^line 1\n/);
-
-    // History says Waiting; the tab says "· waiting"; no badge, no notification, no chime, nothing that needs the user.
-    await sleep(900);
-    expect(host.view!.activity).toBe('busy');
-    expect(host.view!.attention.find((i) => i.sessionId === sessionId)).toMatchObject({ kind: 'waiting', event: undefined, text: 'Waiting for 1 background task · for i in' });
-    expect(host.waitingShown.map((i) => i.sessionId)).toEqual([sessionId]);
-    expect(calls(host)).toEqual(QUIET);
-
-    // A message typed now is queued behind the turn ("Queue a message for when it's done"), not sent into it.
-    await controller.handleMessage({ type: 'send', text: 'Then tag the release' });
-    expect(host.view!.scheduled.filter((m) => m.queued).map((m) => m.text)).toEqual(['Then tag the release']);
-    expect(host.view!.activity).toBe('busy');
-    await controller.handleMessage({ type: 'scheduledCancel', id: host.view!.scheduled[0].id });
-    expect(host.view!.scheduled).toEqual([]);
-
-    // "Open full output" opens the file the CLI writes.
-    await controller.handleMessage({ type: 'backgroundOutput', taskId: task.id });
-    expect(host.opened.at(-1)).toBe(task.outputPath);
-
-    // "Stop this task": only that task ends (the CLI's own stop_task), and with nothing left the turn is over.
-    const turns = mock.log.filter((l) => l.path === '/messages').length;
-    await controller.handleMessage({ type: 'backgroundStop', taskId: task.id });
-    const done = await host.until((s) => s.activity === 'idle', 30_000, 'the turn to end once the task was stopped');
-    expect(done.background).toEqual({ tasks: [] });
-    expect(shown(done)).toBeUndefined();
-    expect(done.messages.at(-1)!.error).toBeUndefined();
-    // The process was not killed for it: the conversation's process is still the kept one.
-    expect(engine.keptProcesses().get(sessionId)).toBeGreaterThan(0);
-    expect(mock.log.filter((l) => l.path === '/messages').length).toBeGreaterThanOrEqual(turns);
-    await sleep(300);
-    expect(host.view!.attention.some((i) => i.kind === 'waiting')).toBe(false);
-    expect(host.waitingShown).toEqual([]);
-  });
-
-  it('a command that finishes by itself wakes the model, and the turn ends with its answer', async () => {
-    host.shown = { visible: true, focused: true };
-    controller.presenceChanged();
-    await controller.handleMessage({ type: 'newSession' });
-    await controller.handleMessage({ type: 'send', text: start(loop(4)) });
-    const waiting = await host.until((s) => s.background.tasks.length === 1 && s.background.replyEndedAt !== undefined, 100_000, 'the wait');
-    const sessionId = waiting.sessionId!;
-    expect(shown(waiting)!.kind).toBe('background');
-    const done = await host.until((s) => s.sessionId === sessionId && s.activity === 'idle', 60_000, 'the turn to end after the command');
-    expect(done.background).toEqual({ tasks: [] });
-    // The model was told the command had finished, and answered in the same turn.
-    const text = done.messages.filter((m) => m.role === 'assistant').map((m) => JSON.stringify(m.parts)).join('\n');
-    expect(text).toMatch(/task-notification|count slowly/);
-    expect(done.messages.at(-1)!.error).toBeUndefined();
-  });
-
-  it('Stop during the wait ends the turn and its background command', async () => {
-    await controller.handleMessage({ type: 'newSession' });
-    await controller.handleMessage({ type: 'send', text: start(loop(60)) });
-    const waiting = await host.until((s) => s.background.tasks.length === 1 && s.background.replyEndedAt !== undefined, 100_000, 'the wait');
-    const file = waiting.background.tasks[0].outputPath!;
-    await controller.handleMessage({ type: 'abort' });
-    const done = await host.until((s) => s.activity === 'idle', 30_000, 'the turn to stop');
-    expect(done.background).toEqual({ tasks: [] });
-    expect(engine.background(done.sessionId!)).toEqual({ tasks: [] });
-    // The command itself is gone too: its output stops growing.
-    const { statSync } = await import('node:fs');
-    await sleep(1500);
-    const size = statSync(file).size;
-    await sleep(2500);
-    expect(statSync(file).size).toBe(size);
   });
 });

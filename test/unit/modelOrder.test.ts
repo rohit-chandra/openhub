@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modelVersion, newestFirst, shortList } from '../../src/shared/modelOrder';
+import { isNewer, modelVersion, newestFirst, shortList } from '../../src/shared/modelOrder';
 
 const models = (...ids: string[]) => ids.map((modelId) => ({ modelId, name: modelId }));
 const order = (...ids: string[]) => newestFirst(models(...ids)).map((m) => m.modelId);
@@ -109,18 +109,34 @@ describe('newestFirst', () => {
 });
 
 describe('shortList', () => {
-  const m = (providerId: string, modelId: string) => ({ providerId, modelId });
-  const providers = [{ models: [m('a', 'a3'), m('a', 'a2'), m('a', 'a1')] }, { models: [m('b', 'b2'), m('b', 'b1')] }, { models: [m('c', 'c1')] }];
-  const ids = (list: { modelId: string }[]) => list.map((x) => x.modelId);
+  const m = (providerId: string, modelId: string) => ({ providerId, modelId, name: modelId });
+  const ids = (l: { newest: { modelId: string }[]; recent: { modelId: string }[] }) => [l.newest.map((x) => x.modelId), l.recent.map((x) => x.modelId)];
+  const claude = { models: newestFirst([m('cc', 'claude-opus-4-8'), m('cc', 'claude-opus-5-5'), m('cc', 'claude-opus-5-6'), m('cc', 'claude-sonnet-5-5'), m('cc', 'claude-sonnet-5-6'), m('cc', 'claude-haiku-5-5'), m('cc', 'claude-fable-5-2')]) };
 
-  it('takes the newest of every provider in turn', () => {
-    expect(ids(shortList(providers, undefined))).toEqual(['a3', 'b2', 'c1', 'a2', 'b1']);
+  it('one provider: the newest of every family on top, the model in use below when there is a newer one', () => {
+    expect(ids(shortList([claude], m('cc', 'claude-opus-5-5')))).toEqual([['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2'], ['claude-opus-5-5']]);
+    expect(ids(shortList([claude], m('cc', 'claude-opus-5-6')))[1]).toEqual([]);
   });
-  it('puts the model in use first, then the ones picked lately', () => {
-    expect(ids(shortList(providers, m('a', 'a1'), [m('b', 'b1'), m('a', 'a1'), m('x', 'gone')]))).toEqual(['a1', 'b1', 'a3', 'b2', 'c1']);
+  it('reads a family through aliases, dates and prefixes', () => {
+    const list = { models: newestFirst([{ providerId: 'cc', modelId: 'opus', resolvedId: 'claude-opus-5-6', name: 'Opus' }, m('cc', 'us.anthropic.claude-opus-5-5'), m('cc', 'claude-opus-4-1-20250805'), m('cc', 'anthropic/claude-haiku-4.5')]) };
+    expect(ids(shortList([list], undefined))[0]).toEqual(['opus', 'anthropic/claude-haiku-4.5']);
   });
-  it('never repeats a model and never exceeds the limit', () => {
-    expect(ids(shortList(providers, m('a', 'a3'), [], 3))).toEqual(['a3', 'b2', 'c1']);
-    expect(shortList([], m('a', 'a3'))).toEqual([]);
+  it('several providers: the newest of each in turn, and a model two of them have is one row', () => {
+    const providers = [{ models: [m('a', 'claude-opus-5-6'), m('a', 'claude-sonnet-5-6')] }, { models: [m('b', 'gpt-6.3-astra'), m('b', 'claude-sonnet-5.6'), m('b', 'gpt-6.2-sol')] }, { models: [m('c', 'grok-4.7')] }];
+    expect(ids(shortList(providers, m('b', 'gpt-6.2-sol')))).toEqual([['claude-opus-5-6', 'gpt-6.3-astra', 'grok-4.7', 'claude-sonnet-5-6'], ['gpt-6.2-sol']]);
+  });
+  it('keeps to its limits, repeats nothing and forgets models that are gone', () => {
+    expect(ids(shortList([claude], m('cc', 'claude-opus-4-8'), [m('cc', 'claude-opus-4-8'), m('cc', 'gone'), m('cc', 'claude-opus-5-5'), m('cc', 'claude-sonnet-5-5')]))[1]).toEqual(['claude-opus-4-8', 'claude-opus-5-5']);
+    expect(shortList([], m('a', 'x'))).toEqual({ newest: [], recent: [] });
+  });
+});
+
+describe('isNewer', () => {
+  const m = (modelId: string) => ({ providerId: 'p', modelId, name: modelId });
+  const used = [m('claude-opus-5-5'), m('gpt-6.2')];
+  it('marks what is newer than anything used of its line, until it is used', () => {
+    expect(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-4-8', 'gpt-6.3-astra', 'grok-9', 'default'].filter((x) => isNewer(m(x), used))).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.3-astra']);
+    expect(isNewer(m('claude-opus-5-6'), [...used, m('claude-opus-5-6')])).toBe(false);
+    expect(isNewer(m('claude-opus-5-6'), [])).toBe(false);
   });
 });

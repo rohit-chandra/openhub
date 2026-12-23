@@ -155,7 +155,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.deepEqual(await t.page.$$eval('.wf-round-note', (els) => els.map((e) => e.textContent)), ['7 failing', '2 failing', 'fixing…']);
     assert.match(await t.text('.wf-goal-card .wf-meta'), /^4m 1\ds · \$0\.38$/);
     assert.equal(await t.text('.wf-goal-chip span'), 'Goal: until npm test passes · max 5 rounds · $2');
-    assert.equal(await t.page.$eval('textarea', (el) => el.placeholder), 'Steer the goal, or wait for it to finish');
+    assert.equal(await t.page.$eval('textarea', (el) => el.placeholder), 'Add to the goal, or wait for it to finish');
     await t.shot('w-4-goal-running');
     await t.page.$$eval('.wf-goal-card .btn', (els) => els.find((e) => e.textContent === 'Steer…').click());
     assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');

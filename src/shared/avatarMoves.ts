@@ -19,7 +19,7 @@ export type { MoveName } from './moveNames';
 
 /** The three dances a double-click picks from. */
 export const RANDOM_DANCES = ['danceRobot', 'danceTwist', 'danceFloss'] as const;
-const DANCES = new Set<MoveName>(['victory', 'bigDance', ...RANDOM_DANCES]);
+const DANCES = new Set<MoveName>(['victory', 'bigDance', 'openGift', 'caneDance', ...RANDOM_DANCES]);
 export const isDance = (m: MoveName): boolean => DANCES.has(m);
 
 /** `opencodeHub.avatar.moves`: all of them; no dances, aura levels or afterimages; none. */

@@ -1,3 +1,4 @@
+import { McpChoices, startingSwitches } from '../../core/mcpChoices';
 import { VAULT_SERVER, VAULT_TOOL } from '../../shared/vault';
 import { KEEP_ON_KEY, keptOpencodeProviders } from '../../shared/promptCache';
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
@@ -249,23 +250,28 @@ async function noAttribution(ctx: EngineContext, env: NodeJS.ProcessEnv): Promis
   }
 }
 
+/** Where OpenHub remembers the MCP switches used with opencode. */
+export const opencodeMcpChoices = (ctx: EngineContext): McpChoices => new McpChoices(path.join(ctx.storageDir, 'opencode-mcp.json'));
+
 /**
- * What is turned off for this project ("What is slowing my replies"), for OpenCode 1: servers as
- * `enabled: false` in the configuration it reads from the environment, over the user's own, and
- * the list of skills by its `skill` permission. OpenCode 2 is told once it runs (`v2ProjectOff`).
+ * The MCP servers the user switched in OpenHub, and what is turned off for this project ("What is
+ * slowing my replies"), for OpenCode 1: servers as `enabled` in the configuration it reads from
+ * the environment, over the user's own, and the list of skills by its `skill` permission.
+ * OpenCode 2 is told once it runs (`OpencodeEngine.v2Switches`).
  */
 async function turnOff(ctx: EngineContext, exe: string, env: NodeJS.ProcessEnv): Promise<void> {
   const off = ctx.projectOff?.('opencode');
-  if (!off || (!off.mcp.length && !off.skills)) return;
+  const mcpSwitches = startingSwitches(await opencodeMcpChoices(ctx).of(ctx.cwd()), off?.mcp ?? []);
+  if (!Object.keys(mcpSwitches).length && !off?.skills) return;
   const res = await runCapture(exe, ['--version'], { env, timeoutMs: 15_000 }).catch(() => undefined);
   if (majorOf((res?.stdout ?? '').trim().split(/\s+/).pop() ?? '') >= 2) return;
   try {
-    if (off.mcp.length) {
+    if (Object.keys(mcpSwitches).length) {
       const own = env.OPENCODE_CONFIG_CONTENT ? (JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>) : {};
       const mcp = (own.mcp && typeof own.mcp === 'object' ? own.mcp : {}) as Record<string, object>;
-      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, mcp: { ...mcp, ...Object.fromEntries(off.mcp.map((name) => [name, { ...mcp[name], enabled: false }])) } });
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, mcp: { ...mcp, ...Object.fromEntries(Object.entries(mcpSwitches).map(([name, enabled]) => [name, { ...mcp[name], enabled }])) } });
     }
-    if (off.skills) env.OPENCODE_PERMISSION = JSON.stringify({ ...(env.OPENCODE_PERMISSION ? (JSON.parse(env.OPENCODE_PERMISSION) as object) : {}), skill: { '*': 'deny' } });
+    if (off?.skills) env.OPENCODE_PERMISSION = JSON.stringify({ ...(env.OPENCODE_PERMISSION ? (JSON.parse(env.OPENCODE_PERMISSION) as object) : {}), skill: { '*': 'deny' } });
   } catch (err) {
     ctx.log.warn(`opencode: could not turn off what this project does not need (${err instanceof Error ? err.message : String(err)}).`);
   }

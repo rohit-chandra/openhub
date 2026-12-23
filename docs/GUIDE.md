@@ -28,7 +28,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests) |  |  |
 |  | [Goal mode](#goal-mode) |  |  |
 |  | [Which engines support the v0.28 features](#which-engines-support-the-v028-features) |  |  |
-|  | [Suggested next](#suggested-next) |  |  |
+|  | [Next step](#next-step) |  |  |
 |  | [Worktree sessions](#worktree-sessions) |  |  |
 |  | [Compare models](#compare-models) |  |  |
 |  | [Plans as documents](#plans-as-documents) |  |  |
@@ -308,7 +308,7 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 ### Retry and recent models
 
 - When a reply fails, or you stop it, a **Retry** button appears under it. It sends your last message again (attachments are not re-sent).
-- The model picker is a small popup over the model's name. It lists five models: the one in use, the ones you picked lately, then the newest of each provider. **More models** shows the full list by provider, with a search box.
+- The model picker is a small popup over the model's name. The newest models come first (marked **NEW** when they are newer than the one you use), then the ones you picked lately under **Recently used**. **More models** shows the full list by provider, newest version first on every engine, with a search box.
 - New models appear by themselves. The lists are not built into the extension: they come from the engine each time (the CLI's list for your account, opencode's catalogue, a BYOK provider's `/models`, VS Code's model API). The chat asks again when you open the picker, when it comes back into view after a while and after a reply, so a window left open for days still gets a model released today. With Codex the CLI decides what it lists, and an old CLI may not list the newest models: update the CLI when one is missing.
 - **Claude Code lists every Claude version by name.** First come the models the CLI reports for your account ("Opus 5.5", "Sonnet 5.5"…). After them comes every other Claude model, newest first, each with its real name and full id (`claude-opus-5-5`), from the catalogue that ships with the extension and is refreshed every week. Nothing is called "latest": picking "Opus 5.5" runs Opus 5.5, also when an older CLI still takes a bare `opus` to mean an earlier version. A model your plan does not include answers with Anthropic's own message.
 - **Which model answered.** Point at the **ⓘ** under the answer to see the id of the model that produced it, as the provider reports it (`claude-opus-5-5`). That is the one to trust: a model asked "which model are you?" answers from its training data and often names an older version.
@@ -400,19 +400,30 @@ You see nothing of this while it works. A card appears only for an engine where 
 
 ### Tokens and passwords in messages
 
-When you press Send, OpenHub looks for tokens, keys and passwords in the message, in quoted text and in everything attached to it (terminal output, a selection, a GitHub issue, a PDF's text, `!` command output). This happens on your computer, before anything is sent. When it finds one, a card opens above the message box and the message stays where it is, with the token marked:
+When you press Send, OpenHub looks for tokens, keys and passwords of any format and length in the message, in quoted text and in everything attached to it (terminal output, a selection, a GitHub issue, a PDF's text, `!` command output). This happens on your computer, before anything is sent. When it finds one, a card opens above the message box and the message stays where it is, with the token marked:
 
 - **Save for the agent to use** (Recommended). The token is kept encrypted by VS Code on this computer, never in `.env` or the chat. The message is sent with `[saved as wiki-pat: use the openhub_request tool]` in its place. The agent can then make HTTPS requests to the one site you name in **Only for**, and OpenHub adds the token to each request itself: the agent never sees it. **Keep**: *This session* (removed when the session is deleted or VS Code starts again) or *Until I remove it*.
 - **Mask it.** The token is replaced with `[SECRET: <kind> removed]`. The agent can't use it.
 - **Send anyway.** The model sees the token. It stays in this chat's history on your computer and in the CLI's own history files, where agents in later sessions can read it. Revoke or rotate it once you're done.
+- **Not a secret** takes the place of *Send anyway* when the value was found by how it looks or by what the message calls it, not by a known format (the card then says "This looks like a key or password"). It is sent as it is, and OpenHub does not ask about that value again, in any project. Only a salted hash of it is remembered, never the value.
 
 **Edit message**, the **×** at the top of the card, or `Esc` closes the card without sending or saving anything, and selects the token in the message box so you can delete it. `Esc` here only closes the card: it doesn't stop a reply that is running. With several secrets each gets its own row of choices. In a short panel the choices scroll, and the card's title and buttons stay in view.
 
 Save is greyed, with the reason, when it can't work: for private keys, AWS keys and Azure storage keys (they sign requests rather than travel as a header), database passwords (not web requests), webhook addresses (the secret is the address), and on opencode when OpenHub is attached to a server it did not start (`opencodeHub.opencode.serverUrl`).
 
-**What is found:** about 40 known formats (GitHub, GitLab, OpenAI, Anthropic, Google, Slack, Stripe, Twilio, SendGrid, npm, PyPI, Hugging Face, AWS, Azure, JWTs, PEM private keys, passwords in connection strings, Bearer and Basic headers, and more), and values under a label such as `token:`, `API_KEY=` or `"password": "…"` when the value looks random. Placeholders (`<your-key>`, `xxxx`, `changeme`, `${TOKEN}`), UUIDs, git hashes and AWS's documented example keys are left alone. A secret in a format OpenHub doesn't know, with no label in front of it, can be missed: add its format to `opencodeHub.secrets.extraPatterns`.
+**What is found**, in five ways, all on this computer:
 
-**Every way out is checked.** Messages that are not sent from the message box are checked too: queued and Send later messages (when they are queued or scheduled, so no token is written to disk; a "Send anyway" token waits in VS Code's secret storage until the message goes), steering messages, side questions, comparisons, session names, Suggested next and plan comments. Where there is no card (an edit of a queued message, a side question), a secret is masked and the chat says so. Unsent drafts are kept with `[SECRET]` instead of the value, and a restored draft says "A token was removed from this draft".
+1. **Secrets this computer already has:** the values in your project's `.env*` files (up to three folders deep, not the `.example` ones) and in environment variables whose name says token, key, password or secret. They are found whatever they look like. OpenHub reads them, keeps only salted hashes in memory, and writes nothing down.
+2. **Known formats:** GitHub, GitLab, OpenAI, Anthropic, Google, Slack, Stripe, AWS, Azure, JWTs, PEM private keys, passwords in connection strings and more, and over 400 formats taken from [Betterleaks](https://github.com/betterleaks/betterleaks), refreshed every week.
+3. **What the message calls a key or password:** `token: …`, `DB_PASSWORD=…`, "the password is hunter2", "log in with admin and pass …", short ones too.
+4. **What looks made by a computer:** letters and digits in an order that words and names in code do not have.
+5. **A message that is nothing but a code.**
+
+Placeholders (`<your-key>`, `xxxx`, `changeme`, `${TOKEN}`), git commits, checksums, session ids, versions, paths and AWS's documented example keys are left alone. `opencodeHub.secrets.extraPatterns` adds a format of your own, `opencodeHub.secrets.ignore` leaves a value or pattern alone.
+
+**What can still pass.** In the project's own test about 96 of 100 random keys are found, written seven ways in 28 shapes. The ones that pass are mostly: a key that looks exactly like a git commit (40 hex digits) or a UUID in the middle of a sentence with no word such as *key* near it, a random value under 12 characters that nothing names, and a password made of plain words that is not in your `.env` files. And now and then an ordinary value is taken for a key: say **Not a secret**.
+
+**Every way out is checked.** Messages that are not sent from the message box are checked too: queued and Send later messages (when they are queued or scheduled, so no token is written to disk; a "Send anyway" token waits in VS Code's secret storage until the message goes), steering messages, side questions, comparisons, session names, next steps and plan comments. Where there is no card (an edit of a queued message, a side question), a secret is masked and the chat says so. Unsent drafts are kept with `[SECRET]` instead of the value, and a restored draft says "A token was removed from this draft".
 
 **What is not checked:** messages to models that run on this computer (a provider at `localhost`, `127.0.0.1` or `::1`, or opencode's Ollama, LM Studio and llama.cpp providers); a file attached by path, which the engine reads itself; and files the agent opens with its own tools (see [Protected files](#protected-files)).
 
@@ -575,7 +586,7 @@ The History button in the header (or `/sessions`) lists your saved sessions, new
 The History panel has tabs: **All · Needs you · Working · On hold · Done**, each with its count.
 
 - **Needs you**: sessions waiting for an approval or an answer, replies that ended by asking you something, and replies a reload cut off. Each row says why in colour: amber "Waiting for approval", blue "Asked you a question" or "Stopped when VS Code reloaded".
-- **Working**: a reply is running (spinner), or its turn is open only for a background command or its agents (grey hourglass, "Waiting for 1 background task · gh run watch"). The waiting ones come after the busy ones. See [When a turn waits for something in the background](#when-a-turn-waits-for-something-in-the-background).
+- **Working**: a reply is running (spinner), or its turn is open only for its agents (grey hourglass). The waiting ones come after the busy ones. See [Commands in the background](#commands-in-the-background).
 - **On hold**: sessions you put aside. They stay out of Needs you, the badges and the banner until you take them back (the card in the chat still shows when you open one).
 - **Done**: sessions you marked done. Sending a new message in one brings it back.
 - **All**: everything, with sessions that need you and those at work first.
@@ -626,7 +637,7 @@ Several sessions can run at once, in any engine. OpenHub follows all of them, so
 |---|---|
 | Amber dot | Needs you: it asks for approval, asks a question or shows a plan |
 | Spinner | Working |
-| Grey hourglass | Waiting: the reply has ended and the turn is open only for a background command or its agents. Nothing is needed from you, so it never counts as *Needs you* |
+| Grey hourglass | Waiting: the reply has ended and the turn is open only for its agents. Nothing is needed from you, so it never counts as *Needs you* |
 | Green check | Finished while you were elsewhere, not opened yet |
 | Red cross | Stopped with an error (a failed request, a usage limit, a crashed engine), not opened yet |
 | Blue "?" flag | The last reply asked you something |
@@ -816,14 +827,19 @@ A message you send while a reply is being written is not lost and does not inter
 - **Send later**: the clock moves it off the queue to a time of its own, under Scheduled.
 - Queued messages of another conversation are listed under Scheduled, with where they go.
 
-**Steer now** hands a message to the agent while it works, instead of after: it reads it after its current step (a command, a file edit) and takes it into account in the same reply. Hover a queued message for **Steer now**, or press `Ctrl+Enter` (`Cmd+Enter` on a Mac) in the message box during a reply; `Enter` still queues. Until the agent has read it, the message waits at the end of the reply, dashed, with "Reaches the agent after its current step". Then it takes its place in the conversation, marked "Steered in after 3 steps", and stays marked when you open the conversation again. If the reply ends before the agent reads it, it goes first in the queue instead.
+The queue waits for the reply, never for [commands in the background](#commands-in-the-background).
 
-| Engine | Steer now |
+**Send now** hands a message to the agent while it works, instead of after: it reads it after its current step and takes it into account in the same reply. Click **Send now** on a queued message, or press `Ctrl+Enter` (`Cmd+Enter` on a Mac) in the message box during a reply; `Enter` still queues. Until the agent has read it, the message waits at the end of the reply, dashed, with "Reaches the agent after its current step". Then it takes its place in the conversation, marked "Sent while it worked, after 3 steps", and stays marked when you open the conversation again. If the reply ends before the agent reads it, it goes first in the queue instead.
+
+**When a command is running,** Send now moves it to the [background](#commands-in-the-background) first (Claude Code and OpenCode 2), so the agent reads your message at once instead of when the command ends. The command is never stopped by it, and OpenHub adds a line for the agent: which command still runs, and that its result is not known yet. So "now commit it" can commit before the tests are done. When the message depends on the result, let it wait in the queue.
+
+| Engine | Send now |
 |---|---|
-| Claude Code | During the reply: the message is written to the Claude Code process the chat keeps open for the conversation (`opencodeHub.claudeCode.keepProcess`, on by default), and Claude reads it after the current tool call. With that setting off: Stop and send |
-| OpenCode 2 | During the reply: it goes to the session's inbox, and the server gives it to the model after the current step |
-| Direct BYOK, Copilot | During the reply: OpenHub runs the agent loop itself and adds the message to the next request |
-| OpenCode 1, Codex | **Stop and send**: they cannot take a message during a reply, so the reply is stopped and the message is sent straight after. What was done stays. A card asks first; tick **Don't ask again for …** to skip it for that engine |
+| Claude Code | During the reply: the message is written to the Claude Code process the chat keeps open for the conversation (`opencodeHub.claudeCode.keepProcess`, on by default), and Claude reads it after the current tool call. A running command moves to the background. With that setting off: Stop and send |
+| OpenCode 2 | During the reply: it goes to the session's inbox, and the server gives it to the model after the current step. A running command moves to the background |
+| Direct BYOK, Copilot | During the reply: OpenHub runs the agent loop itself and adds the message to the next request, after the tool that runs now |
+| Codex | During the reply, with the streaming connection (`opencodeHub.codex.stream`, on by default). While a command runs, Codex reads it when the command hands control back, at most 30 seconds later. With that setting off: Stop and send |
+| OpenCode 1 | **Stop and send**: it cannot take a message during a reply, so the reply is stopped and the message is sent straight after. What was done stays. A card asks first; tick **Don't ask again for …** to skip it for that engine |
 
 After a Stop and send, the rest of the queue goes on as usual; after a plain Stop it waits for you.
 
@@ -917,15 +933,15 @@ Engines: opencode, Claude Code and Codex. Copilot / VS Code models and Direct BY
 | Pick up after a reload | Continue (your own server still running is simply followed again) | Continue | Continue | Try again only | Try again only |
 | Asked a question, History tabs, math, file links, link paste | Yes | Yes | Yes | Yes | Yes |
 
-### Suggested next
+### Next step
 
-After a turn that ran tools or changed files, and whose answer says something was left alone ("I didn't touch the invoice export: it still rounds per line"), a **Suggested next** card may appear under the answer with one task:
+Off by default. Turn it on with **Suggest next step** in the `/` menu, or `opencodeHub.suggestNext`. Then, after a turn that ran tools or changed files, and whose answer says something was left alone ("I didn't touch the invoice export: it still rounds per line"), one line appears under the answer: **Next step** and the task. Click it to read the rest.
 
-- **Start in new session**: a new session with the same engine and model, whose first message is the task and two lines on where it came from (what you asked, what the agent answered).
-- **Here**: sends the task as your next message in this session.
-- **Dismiss**: closes the card.
+- **Do it**: sends the task as your next message in this session.
+- **New session**: a new session with the same engine and model, whose first message is the task and two lines on where it came from (what you asked, what the agent answered).
+- **×**: closes it.
 
-There is at most one card, under the latest turn, and none while a reply is being written; sending anything else closes it. It costs one small extra request to the session's model, only for such turns (counted in the usage under the session). When Claude Code suggests a next prompt itself, that is used instead. Turn it off with `opencodeHub.suggestNext`.
+There is at most one, under the latest turn, and none while a reply is being written; sending anything else closes it. It costs one small extra request to the session's model, only for such turns (counted in the usage under the session). When Claude Code suggests a next prompt itself, that is used instead.
 
 ### Worktree sessions
 
@@ -1012,7 +1028,7 @@ Ask for something to look at ("show how a hash ring spreads keys", "chart these 
 
 - **A live visual** is an `openhub-visual` code block: HTML, CSS and JavaScript, with three.js built in. It starts once the block is complete and in view. At most two run at once; the others wait, and all of them stop while out of view. With *reduce motion* on it waits for **Run**. Under it are **Pause**, **Reset**, **Full size**, **Code**, **Copy code** and **Save as HTML**.
 - **It is sealed off.** It cannot use the network, your files, storage or the chat. A visual that keeps the chat busy for about a second is stopped, and code OpenHub cannot check is not run; a note says why. **Ask to fix it** puts a message in the box; nothing is sent until you send it.
-- **A chart** is an `openhub-chart` block of JSON that OpenHub draws itself, in your theme, as bars, a line or shares. The arrow keys read its values and **Show the numbers** opens a table. No code of the model runs for it.
+- **A chart** is an `openhub-chart` block of JSON that OpenHub draws itself, in your theme, as lines, bars or shares. Point at it for a box with every series' value at that place; click a name in the legend to hide or show that series; drag over a part to zoom in, **Reset zoom** to go back. **Lines**, **Bars** and **Numbers** show the same data another way, **Full size** opens it large, and **Save** writes it as an SVG picture. The arrow keys read its values. No code of the model runs for it.
 - **Pictures** that a tool or an engine returned (a screenshot, an image from an MCP server, an image Codex made) show under the answer. Click one for its full size, **Save** and **Attach to message**. They are kept on this computer for up to 60 days (300 MB at most). A picture shows only when one was really returned.
 - `opencodeHub.chat.liveVisuals` turns live visuals off; the block is then shown as code. Charts stay on.
 
@@ -1029,11 +1045,13 @@ The header of the chat has three things: the session title, **History** and **Ne
 | A pill with a number | Appears while a reply uses [sub-agents](#sub-agents) |
 | The ring | How full the model's context window is; click it for the usage panel |
 | The microphone | [Dictation](#dictation): talk instead of typing (`Ctrl+Shift+Space`, hold to talk). While it listens it is a pill with the time and Stop |
-| The arrow | Send. While a reply is being written there are two: Stop (`Esc`), and the arrow, which queues the message (`Enter`) or steers it in (`Ctrl+Enter`, see [Queue and steering](#queue-and-steering)) |
+| The arrow | Send. While a reply is being written there are two: Stop (`Esc`), and the arrow, which queues the message (`Enter`) or sends it now (`Ctrl+Enter`, see [Queue and steering](#queue-and-steering)) |
 
 When the row is too full for a narrow side bar, the least important things give way first: the effort level and other labels, then the words on the sliders button, then the microphone (its shortcut works on), the ring and the sub-agents. **Auto** always stays in view.
 
 What you type but do not send is kept, per session: after the view reloads or VS Code restarts it comes back, with "Draft restored from before the reload" and **Clear** over the box. The newest 30 drafts are kept per project, in OpenHub's own files on your computer. Sending a message (or clearing the box) forgets its draft.
+
+**Misspelled words** get a wavy line as you type, on every engine. Click one, or press `F7` to go to the next, for a fix (`Enter` takes the first), **Add to my dictionary** or **Ignore in this message**. The dictionary is English, British and American, with the words of programming added, and it runs on this computer. Code in backticks, paths, addresses, `@` files, names with capitals and `!` commands are not checked, and a message in another language gets no lines at all. The word you are typing waits until you go on. Nothing is ever changed by itself.
 
 **Paste a web address over selected words** and they become a Markdown link, `[the rounding rules](https://…)`, instead of being replaced. The message box is plain text, so the link shows as Markdown there; the model reads it as a link. Without a selection, or when the clipboard holds more than one address, a paste is an ordinary paste. Undo takes the link back.
 
@@ -1193,7 +1211,6 @@ The line names what is actually happening, with an icon for the kind of state an
 | *Running tests* `npm test` *· 1m 05s* | A step of the reply is running, in plain words: *Running*, *Running tests*, *Installing packages*, *Building*, *Reading files · 6 files so far*, *Editing* `login.test.ts` *· 2 changes*, *Searching the project*, *Searching the web*, *Running an agent* | Spinner |
 | *Still running tests*, and below it *No output for 1m 02s. The process is alive.* | The command has printed nothing for a minute. From 5 seconds on the second line says *Last output 8s ago*. Only with opencode, which reports a command's output as it runs; the other engines do not, so nothing is said about it | Spinner |
 | *Writing the answer · 12s* | The reply's text is streaming | Spinner |
-| *Waiting for 1 background task* `gh run watch` *· 4m 12s* | The model's reply has ended, and a command, a Monitor or an agent it started in the background has not finished (see below) | Hourglass, standing still |
 | *Waiting for agents · 1 of 3 done · 2m 40s* | Only the agents of the turn are still at work | Agent, standing still |
 | *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
 | *No word from Claude Code for 40s* | The turn is open, none of the above applies, and nothing at all has been heard of the session for 30 seconds | Clock |
@@ -1202,26 +1219,34 @@ The line names what is actually happening, with an icon for the kind of state an
 
 Only a state in which something is being computed spins. The timer is not read out by a screen reader every second; the words are, when they change.
 
-#### When a turn waits for something in the background
+#### Commands in the background
 
-An agent can start a command and carry on without waiting for it: Claude Code's Bash tool with `run_in_background` (`gh run watch`, a dev server, a long test run), a **Monitor** that watches a log, or an agent launched in the background. The model then ends its reply, and Claude Code wakes it again when the command reports. In between, nothing is thinking. The turn is still open (so the answer that follows belongs to it), and a **waiting strip** under the last message takes the place of the status line:
+A long command does not hold the chat. Everything here works the same way, whether the agent started the command in the background or you moved it there.
 
-![A strip under the last reply: Waiting for 1 background task, 4m 18s, the command gh run watch, its last line of output and "Claude carries on when it finishes. Nothing needed from you."](images/features/waiting-strip.png)
+**A command that is still running after 10 seconds** gets a card in the reply: the command, its last lines of output, and **Run in background**. Click it and the reply goes on; the command keeps running. Without a click:
 
-- **What it says:** what the turn waits for and for how long (from the end of the reply), the command, "Last output 20s ago:" with the last line it printed, and that nothing is needed from you. Other engines' agents are called "The agent".
-- **Details** lists everything running in the background. A command shows its last lines of output, how long it has run, and **Open full output** (the file Claude Code writes the output to, opened in an editor; for a Monitor, the end of the output Claude Code still has). An agent shows its current step and **Open in agent map**.
-- **Stop this task** ends that one command or Monitor; the turn and its other tasks go on (when it was the last thing the turn waited for, the turn ends). Claude Code only, and only with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). An agent has no such button.
-- **Stop** (`Esc`) ends the turn *and* everything it runs in the background. A line by the button says so while the turn waits.
-- **The message box** reads "Queue a message for when it's done…": what you send now is [queued](#queue-and-steering) and goes out when the turn has ended.
-- **History** marks the session with a grey hourglass and lists it under **Working**, after the busy ones. It never counts as *Needs you*: no badge, no banner, no notification and no chime. An approval or a question asked during the wait still does. The chat's editor tab reads "OpenHub · waiting" while no session needs you.
-- **Agent Smith** stands calm and keeps looking up at the strip.
+- a server or a watcher (`npm run dev`, `node server.js`, `vite`, `tsc --watch`) moves by itself within seconds;
+- any other command moves after 2 minutes (`opencodeHub.chat.backgroundAfter`, `0` for never). While a message waits in the [queue](#queue-and-steering) it stays in front until it ends, because a queued message goes out only when the reply is done, and may need the result.
 
-| Engine | Waiting for a background task | Waiting for agents |
-|---|---|---|
-| Claude Code | Yes: background commands, Monitors and background agents, from the CLI's own events. Output and **Stop this task** need the kept process; with `keepProcess` off the tasks are listed without output and without that button | Yes |
-| opencode (1 and 2), Codex, Copilot, Direct BYOK | Never shown: these engines report no background commands, and OpenHub does not guess | Yes, whenever the turn is kept open for sub-agents that still run (see [Sub-agents](#sub-agents)) |
+![The card over the message box: 2 running in the background, uvicorn and npm run test:e2e, each with Stop, and Stop all](images/features/background-card.png)
 
-When the output was last seen to change is right to within about four seconds: OpenHub asks Claude Code for it that often while a command runs.
+- **The card over the message box** lists what runs in the background, one folding card for all of it, with an accent edge while something runs. Open it for each command's output, how long it has run, the address of a server as a link, and **Stop**. **Stop all** ends everything. An agent shows its current step and **Open in agent map**.
+- **You can go on typing.** When the reply has ended, a message goes out at once: commands in the background are not waited for.
+- **When a command ends or you stop it,** the card closes and a plain folding line stays in the conversation at that moment, "You stopped …" or how it ended. Later messages come below it.
+- **The agent is told.** Claude Code and OpenCode 2 report the end of a command by themselves, and the agent may answer to it. Codex does not: OpenHub adds a line to your next message, and says so on the card.
+- **Stop** (`Esc`) ends the reply and the command it is running, and leaves the commands in the background alone.
+- **Before something would end a running command** (another model, effort or approval mode on Claude Code starts its process again), OpenHub asks.
+- **History** marks a session whose agents still work with a grey hourglass and lists it under **Working**. It never counts as *Needs you*.
+
+| Engine | Move a running command | Stop from the card | Output while it runs |
+|---|---|---|---|
+| Claude Code | Yes, with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). With it off, a command cannot be moved, and one the agent starts in the background itself holds the reply open: a strip under it says what it waits for | Yes | Yes |
+| OpenCode 2 | Yes | Yes | Yes |
+| Codex | It goes on by itself, at most 30 seconds after a command started; there is no request to do it sooner. Its commands now live on after the reply | Yes | What it printed before Codex went on shows when the command ends; what comes after shows at once |
+| OpenCode 1 | No. Send your message with **Stop and send**, or let it wait | | |
+| Direct BYOK, Copilot | They have no commands of their own; an MCP tool cannot be moved | | |
+
+All of it ends when VS Code closes.
 
 ### Ask or Auto
 
@@ -1317,10 +1342,12 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 
 | Engine | Where servers are defined | What the toggle does |
 |---|---|---|
-| opencode | `mcp` in `opencode.json` | Connects or disconnects the server in the running opencode instance |
+| opencode | `mcp` in `opencode.json` | Connects or disconnects the server in the running opencode instance, and does the same each time opencode starts |
 | Direct BYOK, Copilot | `opencodeHub.mcp.servers` in VS Code settings | Connects or disconnects the extension's own MCP client. Tool calls ask for your approval. A server that asks for details gets a form in the chat ([Forms for MCP servers](#forms-for-mcp-servers)) |
 | Claude Code | `.mcp.json`, `~/.claude.json` | Starts the CLI with only the enabled servers. A change takes effect with your next message, which starts a new process |
-| Codex | `~/.codex/config.toml` | Starts the CLI with `mcp_servers.<name>.enabled` set for each server. A change takes effect with your next message |
+| Codex | `~/.codex/config.toml` | Starts the CLI with `mcp_servers.<name>.enabled` set for each server, on or off. A change takes effect with your next message |
+
+**Your choice stays.** A server you switch on or off stays that way in this project, on every engine, after a reload, a restart of VS Code or an update of the CLI. OpenHub remembers it in its own storage and applies it when the engine starts; your config files are not edited. A server you never touched follows its config file.
 
 ```jsonc
 // settings.json — MCP servers for the Direct BYOK and Copilot engines
@@ -1411,7 +1438,7 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 | The turn is open and nothing else is known | The same thoughtful look | *Working* |
 | Text is streaming | Mouth moves in time with the incoming text | *Writing the answer* |
 | A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running tests* `npm test`, *Editing* `login.test.ts`, *Searching the project* |
-| The turn waits for a background command or its agents | Stands calm, as when nothing is happening, and keeps looking up and to the left at the waiting strip instead of following the pointer. He does not stroll | *Waiting for 1 background task*, *Waiting for agents* (in the strip) |
+| The turn waits for its agents | Stands calm, as when nothing is happening, and keeps looking at the card that lists them instead of following the pointer. He does not stroll | *Waiting for agents* |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
 | The agent needs your approval | Waves at you under a question mark. This look means only that: the agent waits for *you* | *Waiting for your approval* |
@@ -1431,6 +1458,12 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 - **Click him** to poke him. **Double-click him** for a dance: the robot, the twist or the floss, picked at random.
 - **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
 - He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden, while a panel covers him and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
+
+#### Winter look
+
+From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and mittens, and has winter moves: he shakes the snow off, opens a present, throws a snowball, warms up with a cocoa, builds a snowman and dances with a candy cane. Double-click him for one. Snow falls behind the empty start screen and is gone as soon as you send a message, so a chat stays still. It is drawn by the page's own animation, needs next to no processor, and does not show with *reduce motion*.
+
+**Winter look** in the `/` menu (shown only in that season), or `opencodeHub.winterLook`, switches both off.
 
 #### His moves
 
@@ -1530,8 +1563,8 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 - **Claude Code** pays this once per conversation. OpenHub keeps one Claude Code process open for each conversation and hands it every further message, so only the first message waits. Measured with two MCP servers that take 1.5 seconds to start: the first message showed its first text after 1.7 seconds, each later one after about 15 milliseconds (with a test model that answers at once). **Stop** interrupts the reply without ending the process.
 - **The first message of a chat** has its process started while you write it: as soon as you type the first character of a message (not of a slash command), OpenHub starts the process for that chat, so the CLI and its MCP servers are usually up by the time you send. Nothing goes to the model before you send. If you send sooner than the start-up takes, the message waits for the rest. A process started for a message you never send stops after 10 minutes like any idle one.
 - **The process starts again** when you change the model, the effort, the permission mode, the MCP servers, the account or the API key, and when you fork or rewind. It is stopped after 10 minutes without a message, at most 3 are kept (the one used longest ago goes first), and all of them stop when VS Code closes. When the computer is short of memory, only one is kept, for 2 minutes. The next message after any of these waits like a first message.
-- **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`. Background commands are then listed while a turn waits for them, but without their output and without **Stop this task**: a process that has been handed its one message takes no further requests.
-- **Codex** keeps one `codex app-server` process (about 155 MB on Linux) and streams from it. A conversation is loaded for one reply and closed after it, because Codex locks an open conversation and `codex resume` in a terminal would be refused. Its MCP servers therefore start with each message, but the program itself is already running. The process ends after 10 minutes without a message, and when the account, the sandbox, an MCP switch or Codex's config changes. With `opencodeHub.codex.stream` off, or when the app-server does not start, every message runs `codex exec`, which shows a message once it is complete.
+- **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`. Commands then cannot be moved to the [background](#commands-in-the-background): a process that has been handed its one message takes no further requests.
+- **Codex** keeps one `codex app-server` process (about 155 MB on Linux) and streams from it. A conversation is loaded for one reply and closed after it (or when the last command it left in the background has ended), because Codex locks an open conversation and `codex resume` in a terminal would be refused. Its MCP servers therefore start with each message, but the program itself is already running. The process ends after 10 minutes without a message, and when the account, the sandbox, an MCP switch or Codex's config changes. With `opencodeHub.codex.stream` off, or when the app-server does not start, every message runs `codex exec`, which shows a message once it is complete.
 - **opencode** runs as a local server that stays up, and **Direct BYOK** and **Copilot** have nothing to start but their MCP servers (see [MCP servers](#mcp-servers)).
 - **Prompt caching** is on for every engine, so follow-up messages in a longer chat cost less and can start sooner. See [Prompt caching](#prompt-caching).
 
@@ -1582,13 +1615,15 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.backup.model` | `{}` | The [backup model](#backup-model): `engine`, `provider`, `model` and `name`. Easiest to set from the `/` menu. Empty: none |
 | `opencodeHub.worktrees.folder` | `""` | Where **New session in a worktree** puts its worktrees. Empty: `<project>.worktrees/<session>` next to the project; a relative path is taken from the project folder |
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from a low-cost model of the same engine (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
-| `opencodeHub.suggestNext` | `true` | After a turn that did work and left something undone, show one **Suggested next** task under the answer (one small extra request). See [Suggested next](#suggested-next) |
+| `opencodeHub.suggestNext` | `false` | After a turn that did work and left something undone, show one **Next step** under the answer (one small extra request). See [Next step](#next-step) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
+| `opencodeHub.winterLook` | `true` | Snow on the empty start screen and Agent Smith's winter clothes, from December 15, 2026 to February 28, 2027 (see [Winter look](#winter-look)) |
 | `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, aura or copies of him) or `off`. See [His moves](#his-moves) |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
 | `opencodeHub.chat.liveVisuals` | `true` | Run live visuals (3D, animations, drawings with controls) of a reply in a sealed frame. Off: shown as code (see [Live visuals, charts and pictures](#live-visuals-charts-and-pictures)) |
+| `opencodeHub.chat.backgroundAfter` | `2` | Minutes after which a running command moves to the background by itself (Claude Code, OpenCode 2); servers and watchers move within seconds. `0`: only by hand (see [Commands in the background](#commands-in-the-background)) |
 | `opencodeHub.chat.sendLater.sendMissed` | `true` | Send a scheduled message whose time passed while VS Code was closed as soon as the chat runs again |
 | `opencodeHub.chat.askQuestions` | `true` | Direct BYOK and Copilot: let the model ask you clarifying questions through the chat |
 | `opencodeHub.plan.openAsDocument` | `true` | Open a plan the agent proposes as a document in an editor tab. Off: it waits in a card in the chat until you click **Open plan** (see [Plans as documents](#plans-as-documents)) |
@@ -1685,10 +1720,11 @@ A custom provider looks like this:
 - A side question on OpenCode 1, Codex, Copilot or Direct BYOK sends a copy of the conversation (the newest 80,000 characters), so it costs about as much as a message in a long chat, and a very long conversation is cut from the start.
 - `!` command cards stay in the window they were run in; after a reload the logs in `.openhub/shell/` are still there, the cards are not. Interactive commands (ones that wait for you to type) cannot be answered from the chat: run those in the terminal.
 - Keeping the computer awake works only while VS Code is open, and on battery it lets the computer sleep.
-- Steer now cannot be taken back once the agent has the message. OpenCode 1 and Codex cannot take a message during a reply at all (Stop and send instead). On Copilot it is OpenHub's own loop, tested without a real Copilot model.
+- A message sent with **Send now** cannot be taken back once the agent has it. OpenCode 1 cannot take a message during a reply at all (Stop and send instead). On Copilot it is OpenHub's own loop, tested without a real Copilot model.
 - Plans as documents: Claude Code's plan comes from its plan mode, and opencode's from its `plan` agent; Codex, Direct BYOK and Copilot have no plan step. A plan lives in the window: after a reload, a Claude Code plan that still waits is gone with the reply that asked (send the message again).
 - Forms for MCP servers need an engine that passes the server's request on: Direct BYOK, Copilot and Claude Code (with `keepProcess` on) do; OpenCode 1 and Codex do not.
-- The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files.
+- The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files. A few keys can pass: see [what can still pass](#tokens-and-passwords-in-messages).
+- Spelling is checked in English only.
 - No AI co-author: a commit made through an API (a GitHub MCP tool) or with `git commit --no-verify` skips the git hook, and the hook needs git 2.31 or later; there only the engine's setting and the instruction line apply.
 - The secret check before a push sees only `git push` commands an agent runs from OpenHub. A push through an API (a GitHub MCP tool), `git push --no-verify` that you approve, or a script that changes git's environment first, is not checked; and its own patterns can miss a secret in a format they do not know.
 - Protected files do not stop shell commands, and the command guard sees opencode's commands only when your opencode config asks about them. With Codex (and Claude Code when it does not ask) a stopped command may already have run.

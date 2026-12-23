@@ -33,6 +33,8 @@ export const base = {
   activity: 'idle',
   activityDetail: undefined,
   background: { tasks: [] },
+  backgroundMarks: [],
+  backgroundAfter: 2,
   agentsWaitingSince: undefined,
   providers: [
     { id: 'anthropic', name: 'Anthropic', connected: true, signIn: 'Subscription sign-in', account: 'you@example.com', models: [{ providerId: 'anthropic', modelId: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', contextWindow: 1000000 }, { providerId: 'anthropic', modelId: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', contextWindow: 200000 }] },
@@ -62,6 +64,9 @@ export const base = {
   htmlPreview: true,
   liveVisuals: true,
   providerColors: true,
+  winterLook: false,
+  suggestNext: false,
+  spellWords: [],
   activeFile: undefined,
   trusted: true,
   canRetry: false,

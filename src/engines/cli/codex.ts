@@ -19,7 +19,7 @@ import type { Pricing } from '../../core/listPrices';
 import { estimateCost } from '../../core/usageLedger';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
-import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, ProviderInfo } from '../../shared/types';
+import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
 import { codexEfforts, codexModels } from './modelDiscovery';
 import { apiKeySecret, authMode, codexEnv, parseCodexLoginStatus, shellExe } from './auth';
 import { CodexStreamTranslator } from './codexStream';
@@ -27,6 +27,8 @@ import { StateFile, imageBase64, promptForAgent, runJsonl } from './common';
 import { FreshList } from './freshList';
 import { CodexAppTranslator } from './codexAppStream';
 import { CodexSessionFiles, homeFiles, projectFiles, stampFiles } from './codexFiles';
+import { CodexTerminals, endsWithStop } from './codexTerminals';
+import type { BackgroundState, BackgroundTask } from '../../shared/turnStatus';
 import { CodexGoneError, CodexRpcError, CodexServer, serverKey } from './codexServer';
 import type { Params, ServerSpec } from './codexServer';
 import { codexTotals, codexTurnUsage, repairCodexUsage } from './usageRepair';
@@ -34,6 +36,8 @@ import type { CodexTotals } from './usageRepair';
 
 interface CodexState {
   disabledMcp: string[];
+  /** Servers that are off in `config.toml` and were switched on in OpenHub. */
+  enabledMcp?: string[];
 }
 
 /** An MCP server as `codex mcp list --json` prints it. */
@@ -42,6 +46,12 @@ interface McpEntry {
   enabled?: boolean;
   transport?: { type?: string };
   auth_status?: string;
+}
+
+/** Whether a server is on: OpenHub's own switch, where it was used, goes over `config.toml`; what is off for this project stays off. */
+export function codexMcpOn(server: { name: string; enabled?: boolean }, state: { disabledMcp: string[]; enabledMcp?: string[] }, off: readonly string[]): boolean {
+  if (off.includes(server.name) || state.disabledMcp.includes(server.name)) return false;
+  return server.enabled !== false || (state.enabledMcp ?? []).includes(server.name);
 }
 
 /** What a turn gives Codex, whichever way it is run. */
@@ -94,7 +104,7 @@ export class CodexEngine extends LocalEngine {
     return readCodexSession(session.file, sessionId, from);
   }
 
-  readonly capabilities: EngineCapabilities = {
+  private readonly caps: EngineCapabilities = {
     agents: false,
     fork: false,
     forkAt: false,
@@ -110,6 +120,12 @@ export class CodexEngine extends LocalEngine {
     remoteSessions: false,
     steer: false,
   };
+  /** With the app-server, Codex takes a message while it works, and its commands can outlive a reply. `codex exec` can do neither. */
+  private readonly capsServer: EngineCapabilities = { ...this.caps, steer: true, background: 'yields' };
+  get capabilities(): EngineCapabilities {
+    const streamed = this.ctx.config<boolean>('codex.stream', true) !== false;
+    return streamed && !(this.serverOff && Date.now() < this.serverOff.until) ? this.capsServer : this.caps;
+  }
 
   private exe: string | undefined;
   private version = '0';
@@ -263,7 +279,7 @@ export class CodexEngine extends LocalEngine {
     const off = this.ctx.projectOff?.('codex').mcp ?? [];
     return servers
       .map((s) => {
-        const enabled = s.enabled !== false && !state.disabledMcp.includes(s.name) && !off.includes(s.name);
+        const enabled = codexMcpOn(s, state, off);
         const status: McpServerInfo['status'] = !enabled ? 'disabled' : s.auth_status === 'not_logged_in' ? 'needs_auth' : 'connected';
         return { name: s.name, enabled, status, transport: s.transport?.type === 'stdio' ? ('stdio' as const) : ('http' as const), source: '~/.codex/config.toml', canToggle: true };
       })
@@ -302,9 +318,10 @@ export class CodexEngine extends LocalEngine {
   override async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     const state = await this.stateFile.read();
     const disabled = new Set(state.disabledMcp);
-    if (enabled) disabled.delete(name);
-    else disabled.add(name);
-    await this.stateFile.update({ disabledMcp: [...disabled] });
+    const on = new Set(state.enabledMcp ?? []);
+    (enabled ? disabled : on).delete(name);
+    (enabled ? on : disabled).add(name);
+    await this.stateFile.update({ disabledMcp: [...disabled], enabledMcp: [...on] });
     this.emit({ type: 'mcp.changed' });
   }
 
@@ -399,9 +416,8 @@ export class CodexEngine extends LocalEngine {
     this.ctx.log.info(`Codex ${this.version ?? ''} reported "${kind}", which this version of OpenHub does not show.`);
   };
 
-  protected async runTurn(turn: Turn): Promise<void> {
-    if (!this.exe) throw new EngineError('Codex CLI not found.');
-    const { input } = turn;
+  /** The `-c` overrides every way of running Codex gets. */
+  private async overrides(): Promise<string[]> {
     const config: string[] = [];
     // No quotes: Codex takes a value that is not valid TOML as a literal string, and bare
     // words survive every shell (the CLI is a .cmd shim on Windows).
@@ -411,7 +427,7 @@ export class CodexEngine extends LocalEngine {
     const off = this.ctx.projectOff?.('codex');
     // Explicit overrides both ways, so a server disabled in config.toml can be switched on from the UI.
     for (const s of [...mcp].sort((a, b) => a.name.localeCompare(b.name))) {
-      if (/^[A-Za-z0-9_-]+$/.test(s.name)) config.push('-c', `mcp_servers.${s.name}.enabled=${!state.disabledMcp.includes(s.name) && !off?.mcp.includes(s.name) && s.enabled !== false}`);
+      if (/^[A-Za-z0-9_-]+$/.test(s.name)) config.push('-c', `mcp_servers.${s.name}.enabled=${codexMcpOn(s, state, off?.mcp ?? [])}`);
     }
     // Turned off for this project: the list of skills is left out (the servers are above).
     if (off?.skills) config.push('-c', 'skills.include_instructions=false');
@@ -422,7 +438,11 @@ export class CodexEngine extends LocalEngine {
     // above: a value that is not TOML is taken as the literal text.
     if (attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' && !(await this.ownDeveloperInstructions())) config.push('-c', `developer_instructions=${ATTRIBUTION_INSTRUCTION}`);
 
-    const env = await this.runEnv();
+    return config;
+  }
+
+  /** A message as Codex takes it: its text, and its images as files (`temp`: written for this, to be removed). */
+  private async messageFiles(input: PromptInput): Promise<{ text: string; files: string[]; temp: string[] }> {
     const { text, images } = promptForAgent(input);
     const files: string[] = [];
     const temp: string[] = [];
@@ -440,6 +460,15 @@ export class CodexEngine extends LocalEngine {
       temp.push(file);
       files.push(file);
     }
+    return { text, files, temp };
+  }
+
+  protected async runTurn(turn: Turn): Promise<void> {
+    if (!this.exe) throw new EngineError('Codex CLI not found.');
+    const { input } = turn;
+    const config = await this.overrides();
+    const env = await this.runEnv();
+    const { text, files, temp } = await this.messageFiles(input);
     const launch: TurnLaunch = {
       config,
       env,
@@ -469,6 +498,64 @@ export class CodexEngine extends LocalEngine {
   private readonly servers = new Set<CodexServer>();
   /** The launch that did not work: for a while messages with the same one go straight to `codex exec`. */
   private serverOff: { key: string; until: number } | undefined;
+  /** Commands that run on after their reply, and the conversations kept open for them. */
+  private readonly terminals = new CodexTerminals((event) => this.emit(event), (sid) => this.isRunning(sid));
+  /** The reply each session is writing on an app-server. */
+  private readonly active = new Map<string, { server: CodexServer; threadId: string; translator: CodexAppTranslator }>();
+
+  background(sessionId: string): BackgroundState {
+    return this.terminals.state(sessionId);
+  }
+
+  stopBackgroundTask(sessionId: string, taskId: string): Promise<boolean> {
+    return this.terminals.stop(sessionId, taskId);
+  }
+
+  async backgroundOutput(sessionId: string, taskId: string): Promise<string | undefined> {
+    return this.terminals.output(sessionId, taskId);
+  }
+
+  async stopCommand(sessionId: string, callId: string): Promise<boolean> {
+    const at = this.active.get(sessionId);
+    if (!at) return false;
+    const terminal = (await CodexTerminals.list(at.server, at.threadId)).find((t) => t.itemId === callId);
+    return !!terminal && CodexTerminals.terminate(at.server, at.threadId, terminal.processId);
+  }
+
+  /** What a new process for this message would end: another account, sandbox, MCP server or a changed `config.toml`. Model and effort go with the message. */
+  async tasksEndedBy(sessionId: string): Promise<BackgroundTask[]> {
+    const held = this.terminals.get(sessionId);
+    if (!held || !this.exe) return [];
+    const { spec } = await this.serverSpec(await this.overrides(), await this.runEnv());
+    return serverKey(spec) === held.server.key ? [] : this.terminals.state(sessionId).tasks;
+  }
+
+  private async serverSpec(config: string[], env: NodeJS.ProcessEnv): Promise<{ spec: ServerSpec }> {
+    return { spec: { exe: this.exe!, args: config, env, cwd: this.ctx.cwd() ?? this.ctx.storageDir, stamp: await stampFiles(homeFiles(this.env())) } };
+  }
+
+  /** "Send now": Codex reads the message after its current step, or once the command it waits for has had its 30 seconds. */
+  protected override async onSteer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {
+    const at = this.active.get(sessionId);
+    if (!at?.translator.turnId || at.translator.finished) return false;
+    const { text, files, temp } = await this.messageFiles(input);
+    try {
+      await at.server.request('turn/steer', { threadId: at.threadId, expectedTurnId: at.translator.turnId, input: [...(text || !files.length ? [{ type: 'text', text, text_elements: [] }] : []), ...files.map((f) => ({ type: 'localImage', path: f }))] }, 10_000);
+      return true;
+    } catch (err) {
+      this.ctx.log.info(`[codex] the message was not taken while Codex works: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    } finally {
+      // Codex reads a picture when it takes the message; a moment is left for one it reads later.
+      if (temp.length) setTimeout(() => temp.forEach((f) => void fs.rm(f, { force: true }).catch(() => undefined)), 60_000).unref?.();
+    }
+  }
+
+  override async deleteSession(sessionId: string): Promise<void> {
+    await super.deleteSession(sessionId);
+    await this.terminals.release(sessionId);
+  }
+
   /** Process ids of the running app-servers (tests, `/doctor`). */
   serverPids(): number[] {
     return [...this.servers].flatMap((s) => (s.pid === undefined ? [] : [s.pid]));
@@ -501,15 +588,22 @@ export class CodexEngine extends LocalEngine {
     const { session, assistant, signal } = turn;
     const threadId = session.meta.codexThreadId as string | undefined;
     const cwd = this.cwdOf(session);
-    const stamp = await stampFiles(homeFiles(this.env()));
+    const { spec } = await this.serverSpec(launch.config, launch.env);
     if (signal.aborted) return true;
-    const spec: ServerSpec = { exe: this.exe!, args: launch.config, env: launch.env, cwd: this.ctx.cwd() ?? this.ctx.storageDir, stamp };
     const key = serverKey(spec);
     if (this.serverOff?.key === key && Date.now() < this.serverOff.until) return false;
 
     if (!this.server?.usable || this.server.key !== key) {
       this.server?.retire();
       this.server = this.startServer(spec);
+    }
+    const sid = session.info.id;
+    // Commands of earlier replies still run: the message goes to the conversation that is open for them.
+    // With other settings that cannot be (the chat asked before, see `tasksEndedBy`), and they end here.
+    let held = this.terminals.get(sid);
+    if (held && (held.server !== this.server || held.threadId !== threadId)) {
+      await this.terminals.release(sid);
+      held = undefined;
     }
     const server = this.server;
     server.hold();
@@ -547,7 +641,7 @@ export class CodexEngine extends LocalEngine {
     try {
       try {
         if ((await Promise.race([server.ready, aborted])) === 'aborted') return true;
-        const open = this.openThread(server, threadId, launch, cwd);
+        const open = held ? Promise.resolve(held.threadId) : this.openThread(server, threadId, launch, cwd);
         const opened = await Promise.race([open.then((v) => ({ id: v })), aborted]);
         if (opened === 'aborted') {
           // Half loaded: the next message starts from a clean process.
@@ -569,9 +663,14 @@ export class CodexEngine extends LocalEngine {
 
       // What the thread had reached is reported when it is loaded; the kept figure is for a Codex that does not say.
       translator = new CodexAppTranslator(assistant, id, threadId ? this.usageSoFar(session) : undefined, this.unknownStep);
+      translator.onSteered = () => void this.landSteering(turn, 1);
+      this.active.set(sid, { server, threadId: id, translator });
       for (const [method, params] of early) translator.handle(method, params);
       const start = server.request<{ turn?: { id?: string } }>('turn/start', {
         threadId: id,
+        // A conversation that was not loaded for this message is told what it is to be answered with.
+        ...(held && launch.model ? { model: launch.model } : {}),
+        ...(held && launch.effort ? { effort: launch.effort } : {}),
         input: [...(launch.text || !launch.images.length ? [{ type: 'text', text: launch.text, text_elements: [] }] : []), ...launch.images.map((p) => ({ type: 'localImage', path: p }))],
       });
       try {
@@ -588,6 +687,15 @@ export class CodexEngine extends LocalEngine {
       if ((await Promise.race([end, aborted])) === 'aborted') {
         if (translator.turnId) void server.request('turn/interrupt', { threadId: id, turnId: translator.turnId }).catch(() => undefined);
         await end;
+        // Codex leaves the commands of a stopped reply running.
+        const open = translator.openCommands();
+        const terminals = server.usable ? await CodexTerminals.list(server, id) : [];
+        await Promise.all(
+          terminals.map((t) => {
+            const c = open.get(t.itemId);
+            return c && endsWithStop(c.command ?? t.command, c.startedAt, c.goneOn, Date.now()) ? CodexTerminals.terminate(server, id!, t.processId) : undefined;
+          }),
+        );
       }
       const finished = translator.finished;
       translator.finish();
@@ -606,13 +714,16 @@ export class CodexEngine extends LocalEngine {
       clearTimeout(late);
       unlisten();
       ungone();
-      if (translator?.startedAgents) {
+      this.active.delete(sid);
+      const kept = !!id && !!translator && (await this.terminals.keep(sid, server, id, translator.openCommands()));
+      if (kept && translator?.startedAgents) for (const a of translator.workingAgents()) void server.request('turn/interrupt', { ...a }).catch(() => undefined);
+      else if (translator?.startedAgents) {
         // `codex exec` takes its agents with it when it ends. Here the process does, once no other
         // chat is using it; until then the ones still at work are stopped one by one.
         for (const a of translator.workingAgents()) void server.request('turn/interrupt', { ...a }).catch(() => undefined);
         server.retire();
       }
-      if (id) await server.closeThread(id);
+      if (id && !kept) await server.closeThread(id);
       server.release();
       if (!server.usable && !server.busy) await server.end();
     }

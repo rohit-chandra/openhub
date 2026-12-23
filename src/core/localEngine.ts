@@ -540,6 +540,8 @@ export abstract class LocalEngine implements Engine {
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
     const session = await this.load(sessionId);
     if (!session) throw new Error('Session not found');
+    // The engine is answering the report of a background task (`startOwnTurn`): the message goes right after.
+    await this.ownTurns.get(sessionId);
     if (this.running.has(sessionId)) throw new Error('This session is still responding. Stop it first.');
     const controller = new AbortController();
     this.running.set(sessionId, controller);
@@ -572,7 +574,47 @@ export abstract class LocalEngine implements Engine {
     this.emit({ type: 'message.updated', message: structuredClone(user) });
     this.emit({ type: 'message.updated', message: structuredClone(assistantMessage) });
     this.emit({ type: 'session.status', sessionId, activity: 'busy' });
+    void this.follow(session, controller, { input, user, assistantMessage, before }, (turn) => this.runTurn(turn));
+  }
 
+  /** Replies nobody sent a message for that are being written, by session. */
+  private ownTurns = new Map<string, Promise<void>>();
+
+  /**
+   * A reply the engine's backend began by itself (a background task ended and its report woke the
+   * model): a turn without a message of the user's. `begin` runs at once, so nothing the backend
+   * says is missed while the session is read, and returns what follows the reply. One that says
+   * nothing leaves no trace.
+   */
+  protected startOwnTurn(sessionId: string, begin: (signal: AbortSignal) => (turn: Turn) => Promise<void>): void {
+    if (this.running.has(sessionId)) return;
+    const controller = new AbortController();
+    this.running.set(sessionId, controller);
+    const run = begin(controller.signal);
+    const done = (async () => {
+      const session = await this.store.get(sessionId).catch(() => undefined);
+      const user = session && [...session.messages].reverse().find((m) => m.role === 'user');
+      if (!session || !user) {
+        this.running.delete(sessionId);
+        return;
+      }
+      const last = [...session.messages].reverse().find((m) => m.role === 'assistant');
+      const assistantMessage: ChatMessage = { id: newId('msg'), sessionId, role: 'assistant', createdAt: Date.now(), parts: [], model: last?.model ?? user.model, agent: last?.agent };
+      const before = session.messages.length;
+      this.store.beginTurn(sessionId);
+      session.messages.push(assistantMessage);
+      this.emit({ type: 'message.updated', message: structuredClone(assistantMessage) });
+      this.emit({ type: 'session.status', sessionId, activity: 'busy' });
+      await this.follow(session, controller, { input: { text: '', attachments: [], model: user.model }, user, assistantMessage, before, own: true }, run);
+    })();
+    this.ownTurns.set(sessionId, done);
+    void done.finally(() => this.ownTurns.get(sessionId) === done && this.ownTurns.delete(sessionId));
+  }
+
+  /** Write a reply into `assistantMessage` as `run` produces it, keep it saved, and close it. Resolves when it is over. */
+  private follow(session: StoredSession, controller: AbortController, at: { input: PromptInput; user: ChatMessage; assistantMessage: ChatMessage; before: number; own?: boolean }, run: (turn: Turn) => Promise<void>): Promise<void> {
+    const { input, user, assistantMessage, before } = at;
+    const sessionId = session.info.id;
     // Save right away, and every few seconds while the reply streams, so closing VS Code
     // in the middle of a reply keeps the conversation. Until its end only what it added is written.
     this.store.pin(sessionId);
@@ -591,7 +633,7 @@ export abstract class LocalEngine implements Engine {
     // Run detached: callers get control back as soon as the turn has started.
     const turn = (async () => {
       try {
-        await this.runTurn({ session, input, user, assistant: writer, signal: controller.signal, model: input.model });
+        await run({ session, input, user, assistant: writer, signal: controller.signal, model: input.model });
       } catch (err) {
         if (!controller.signal.aborted) {
           writer.message.error = errorMessage(err);
@@ -605,7 +647,10 @@ export abstract class LocalEngine implements Engine {
         this.running.delete(sessionId);
         this.cancelPermissions(sessionId);
         const last = writer.message;
-        if (controller.signal.aborted) {
+        // The backend had nothing to say after all.
+        const nothing = !!at.own && last === assistantMessage && last.parts.length === 0 && !last.error;
+        if (nothing) session.messages = session.messages.filter((m) => m !== last);
+        else if (controller.signal.aborted) {
           writer.finishOpenTools('Stopped');
           writer.notice('info', 'Stopped');
         }
@@ -629,7 +674,8 @@ export abstract class LocalEngine implements Engine {
         this.store.endTurn(sessionId);
         await save();
         this.store.unpin(sessionId);
-        this.emit({ type: 'message.updated', message: structuredClone(last) });
+        if (nothing) this.emit({ type: 'message.removed', sessionId, messageId: last.id });
+        else this.emit({ type: 'message.updated', message: structuredClone(last) });
         if (last.usage && last.model) {
           this.emit({ type: 'usage', sessionId, messageId: last.id, model: last.model, usage: last.usage });
         }
@@ -640,6 +686,7 @@ export abstract class LocalEngine implements Engine {
     })();
     this.turns.add(turn);
     void turn.finally(() => this.turns.delete(turn));
+    return turn;
   }
 
   async abort(sessionId: string): Promise<void> {
@@ -647,7 +694,7 @@ export abstract class LocalEngine implements Engine {
   }
 
   /**
-   * "Steer now": keep the message for the turn that is running, which reads it after its current
+   * "Send now": keep the message for the turn that is running, which reads it after its current
    * step (`landSteering`). Engines that cannot take one say so in `capabilities.steer`.
    */
   async steer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {

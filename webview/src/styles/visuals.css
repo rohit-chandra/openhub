@@ -124,22 +124,130 @@ body.vscode-high-contrast-light .visual-stage iframe {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
 }
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: -5px -6px 6px 0;
+}
 .chart-title {
-  margin-bottom: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chart-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: auto;
+}
+.chart button.chart-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.chart button.chart-btn:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: inherit;
+}
+.chart-tools > .chart-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+  color: var(--vscode-foreground);
+}
+.chart button.chart-btn.reset {
+  color: var(--oh-accent);
+  border: 1px solid var(--oh-accent);
 }
 .chart-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-bottom: 8px;
-  color: var(--oh-muted);
-  font-size: 0.92em;
+  gap: 2px;
+  margin: 0 0 6px -7px;
 }
-.chart-legend span {
-  display: inline-flex;
+.chart-legend > .chart-btn[aria-pressed='false'] {
+  text-decoration: line-through;
+}
+.chart-legend > .chart-btn[aria-pressed='false'] .chart-key {
+  background: var(--oh-border) !important;
+}
+.chart-stage {
+  position: relative;
+}
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  max-width: 80%;
+  padding: 6px 10px;
+  border: 1px solid var(--oh-border);
+  border-radius: 5px;
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background));
+  color: var(--vscode-editorHoverWidget-foreground, inherit);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-size: 0.92em;
+  pointer-events: none;
+}
+.chart-tip-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chart-tip-row {
+  display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.chart-tip-row span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chart-tip-row b {
+  font-variant-numeric: tabular-nums;
+}
+.chart-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.chart.full {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  overflow: auto;
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+.chart.full .chart-stage {
+  flex: 1;
+  min-height: 260px;
+}
+.chart.full .chart-lines {
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.chart.full .chart-plot {
+  height: auto;
+}
+.chart.full .chart-scroll {
+  max-height: none;
 }
 .chart-key {
   flex: none;
@@ -226,6 +334,15 @@ body.vscode-high-contrast-light .visual-stage iframe {
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
+.chart-column {
+  stroke: none;
+}
+.chart-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--oh-accent) 22%, transparent);
+}
 .chart-guide {
   position: absolute;
   top: 0;
@@ -242,15 +359,28 @@ body.vscode-high-contrast-light .visual-stage iframe {
   box-shadow: 0 0 0 2px var(--vscode-sideBar-background, var(--vscode-editor-background));
 }
 .chart [hidden] {
-  display: none;
+  display: none !important;
 }
 .chart-x {
   grid-column: 2;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  position: relative;
+  height: 1.5em;
   color: var(--oh-muted);
   font-size: 0.85em;
+}
+.chart-x span {
+  position: absolute;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.chart-x span.first {
+  transform: none;
+}
+.chart-x span.last {
+  transform: translateX(-100%);
 }
 .chart-pie {
   display: flex;
@@ -295,15 +425,6 @@ body.vscode-high-contrast-light .visual-stage iframe {
   margin-top: 6px;
   color: var(--oh-muted);
   font-size: 0.92em;
-}
-.chart-pick.on {
-  color: inherit;
-}
-.chart-table summary {
-  width: fit-content;
-  color: var(--oh-muted);
-  font-size: 0.92em;
-  cursor: pointer;
 }
 .chart-scroll {
   max-height: 260px;

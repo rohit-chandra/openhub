@@ -18,13 +18,17 @@ import { GoalChip, GoalSetup, IconBeaker, IconBug, act, goalText } from './Workf
 import { goalUnsupportedReason } from '../../../src/shared/goal';
 import { CommandMenu, menuNeedsAttention } from './CommandMenu';
 import { ModelPopup } from './ModelPopup';
+import { SpellMarks, SpellMenu } from './Spelling';
+import type { SpellKeys } from './Spelling';
+import { useSpelling } from '../spelling';
 import type { PanelName } from './Panels';
 import { NextMessageButton, NextMessageSheet } from './NextMessage';
 import { moveFocus } from './Pickers';
-import { askStopAndSend } from './Queue';
+import { askStopAndSend, sendNowTip } from './Queue';
 import { SecretCard, SecretMirror, findSecrets } from './Secrets';
 import { DictationCard, DictationLineView, DictationLoading, DictationMirror, DictationPill, DownloadBar, MicButton, useDictation } from './Dictation';
-import type { OutboundMatch } from '../../../src/shared/secretScan';
+import type { OutboundMatch } from '../../../src/shared/secretCheck';
+import type { Word } from '../../../src/shared/spelling';
 import type { SecretDecision } from '../../../src/shared/vault';
 import { useRunOptions } from './RunOptions';
 import { compact, contextAfter } from '../format';
@@ -147,12 +151,21 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = s.activity !== 'idle';
 
+  // As high as its text, also when the panel gets narrower and the text needs more lines.
+  const [inputWidth, setInputWidth] = useState(0);
+  useEffect(() => {
+    const el = input.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setInputWidth(el.offsetWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  }, [text]);
+  }, [text, inputWidth]);
 
   useEffect(
     () =>
@@ -292,7 +305,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   };
   const submitChecked = (value: string, steer: boolean, secrets?: SecretDecision[]) => {
     // While a reply is being written the message waits its turn (the host queues it); it is never dropped.
-    // Ctrl+Enter hands it to the agent now instead ("Steer now"); an engine that cannot take it mid-reply asks first.
+    // Ctrl+Enter hands it to the agent now instead ("Send now"); an engine that cannot take it mid-reply asks first.
     if (steer && busy && shellCommand(value) === undefined) {
       const text = runOptions.take(withQuote(value));
       if (s.capabilities.steer || s.steerNoAsk.includes(s.engine)) send({ type: 'steer', text, stop: !s.capabilities.steer, secrets });
@@ -325,6 +338,25 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   // The ! commands run in this chat, newest first, each once. Read when a key asks for them: the box is not drawn again with every word of a reply.
   const shellHistory = () => [...new Set(store.state.messages.filter((m) => m.shell).map((m) => m.shell!.command).reverse())];
   const history = useRef(-1);
+  // Misspelled words. Not in a ! command, and not while something else draws over the text.
+  const [ignored, setIgnored] = useState<ReadonlySet<string>>(new Set());
+  const misspelled = useSpelling(text, input, !shellMode && !secretCheck && !dict.recording && !dict.interim, s.spellWords, ignored);
+  const [spellAt, setSpellAt] = useState<number>();
+  const spellKeys = useRef<SpellKeys | undefined>(undefined);
+  const spellWord = misspelled.find((w) => w.start === spellAt);
+  // Ignored words are this message's: an empty box begins another one.
+  useEffect(() => {
+    if (!text && ignored.size) setIgnored(new Set());
+  }, [!text]);
+  /** Put a fix in the word's place, so that Ctrl+Z takes it back like typing. */
+  const fixWord = (w: Word, fix: string) => {
+    const el = input.current;
+    setSpellAt(undefined);
+    if (!el || el.value.slice(w.start, w.end) !== w.text) return;
+    el.focus();
+    el.setSelectionRange(w.start, w.end);
+    if (!document.execCommand('insertText', false, fix)) setText(el.value.slice(0, w.start) + fix + el.value.slice(w.end));
+  };
   const quote = store.quote;
 
   /** "Mention file": an @ at the end of the message, with the file list open as if it had been typed. */
@@ -371,6 +403,15 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (spellWord && spellKeys.current?.(e)) return e.preventDefault();
+    // F7: the next misspelled word after the cursor, as in other editors.
+    if (e.key === 'F7' && misspelled.length) {
+      e.preventDefault();
+      const caret = spellWord ? spellWord.end : (input.current?.selectionStart ?? 0);
+      const next = misspelled.find((w) => w.start >= caret) ?? misspelled[0];
+      input.current?.setSelectionRange(next.end, next.end);
+      return setSpellAt(next.start);
+    }
     if (popup && !(goalShown && popup.kind === 'slash')) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -575,7 +616,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
       <DictationCard s={s} />
       <div class={`input-box ${menu === 'commands' || menu === 'model' || menu === 'options' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck || dict.interim ? 'has-mirror' : ''} ${dict.recording ? 'dictating' : ''}`} ref={box}>
         {dict.recording && <span class="dict-edge" aria-hidden="true" />}
-        {secretCheck && <SecretMirror input={input} text={text} s={s} />}
+        {secretCheck && <SecretMirror input={input} text={text} s={s} width={inputWidth} />}
         {!secretCheck && dict.interim && <DictationMirror input={input} text={text} range={dict.interim} />}
         {shellMode && (
           <div class="shell-hint">
@@ -609,11 +650,12 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
           rows={1}
           value={text}
           readOnly={dict.recording}
-          placeholder={dict.recording ? (loadingText(s.dictation.recording) ?? 'Listening… speak now') : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : 'Ask OpenHub'}
+          placeholder={dict.recording ? (loadingText(s.dictation.recording) ?? 'Listening… speak now') : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Add to the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : 'Ask OpenHub'}
           aria-label="Message"
           onInput={(e) => {
             const el = e.currentTarget;
             store.typing();
+            setSpellAt(undefined);
             // Once per message: an engine may start its process now, so the reply starts sooner. Not for a command.
             if (!composing.current && el.value.trim() && !el.value.startsWith('/') && shellCommand(el.value) === undefined) {
               composing.current = true;
@@ -624,14 +666,23 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
+          spellcheck={false}
+          onClick={(e) => {
+            const el = e.currentTarget;
+            const at = el.selectionStart === el.selectionEnd ? el.selectionStart : -1;
+            setSpellAt(misspelled.find((w) => at > w.start && at < w.end)?.start);
+          }}
           onFocus={() => clearTimeout(blurTimer.current)}
-          onBlur={() => (blurTimer.current = setTimeout(() => setPopup(undefined), 120))}
+          onBlur={() => (blurTimer.current = setTimeout(() => (setPopup(undefined), setSpellAt(undefined)), 120))}
         />
+        {misspelled.length > 0 && <SpellMarks input={input} text={text} words={misspelled} open={spellWord?.start} />}
+        {spellWord && <SpellMenu word={spellWord} box={box} keys={spellKeys} onFix={(f) => fixWord(spellWord, f)} onIgnore={() => (setIgnored(new Set([...ignored, spellWord.text.toLowerCase()])), setSpellAt(undefined))} onClose={() => setSpellAt(undefined)} />}
         {waiting && (
           <div class="stop-hint" id="stop-hint">
             Stop ends the turn and its {waiting === 'agents' ? 'agents' : 'background task'}
           </div>
         )}
+        {!waiting && busy && !text && s.background.tasks.some((t) => t.kind !== 'agent') && <div class="stop-hint">Stop ends this reply. Background tasks keep running.</div>}
         {s.dictation.download && <DownloadBar d={s.dictation} />}
         {s.dictation.line && !dict.recording && <DictationLineView line={s.dictation.line} />}
         {s.dictation.line?.level === 'info' && dict.recording && <DictationLineView line={s.dictation.line} />}
@@ -818,7 +869,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
             <button
               type="button"
               class="send"
-              title={busy ? `Queue: send when this reply is done (Enter). ${s.capabilities.steer ? 'Steer now: the agent reads it after its current step' : 'Stop and send'} (Ctrl+Enter)` : 'Send (Enter)'}
+              title={busy ? `Queue: send when this reply is done (Enter). ${s.capabilities.steer ? sendNowTip(s) : 'Stop and send'} (Ctrl+Enter)` : 'Send (Enter)'}
               aria-label={busy ? 'Queue, send when this reply is done' : 'Send'}
               disabled={nothingToSend}
               onClick={(e) => submit(input.current?.value ?? text, e.ctrlKey || e.metaKey)}

@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -681,8 +681,8 @@
         },
         "opencodeHub.suggestNext": {
           "type": "boolean",
-          "default": true,
-          "markdownDescription": "After a turn that ran tools or changed files, and whose answer says something was left undone, show one **Suggested next** task under the reply: **Start in new session**, **Here** (sends it as your next message) or **Dismiss**. It costs one small extra request to the session's model, only for such turns; Claude Code's own suggestion is used when it makes one. Turn this off to never see it."
+          "default": false,
+          "markdownDescription": "After a turn that ran tools or changed files, and whose answer says something was left undone, show one **Next step** under the reply, folded to a line: **Do it** (sends it as your next message), **New session**, or dismiss it. Off by default; also **Suggest next step** in the `/` menu. It costs one small extra request to the session's model, only for such turns; Claude Code's own suggestion is used when it makes one."
         },
         "opencodeHub.worktrees.folder": {
           "type": "string",
@@ -1006,6 +1006,11 @@
           "default": "buddy",
           "description": "Companion style."
         },
+        "opencodeHub.winterLook": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "From December 15, 2026 to February 28, 2027: snow behind the empty start screen, and Agent Smith in a hat, a scarf and mittens with winter moves. The snow is gone as soon as you send a message, and does not show when your computer is set to reduce motion."
+        },
         "opencodeHub.avatar.moves": {
           "type": "string",
           "enum": [
@@ -1132,6 +1137,13 @@
           "minimum": 0.8,
           "maximum": 1.6,
           "description": "Text scale of the chat view. 1 follows VS Code's font size."
+        },
+        "opencodeHub.chat.backgroundAfter": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 60,
+          "markdownDescription": "After how many minutes a running command moves to the background by itself, so the reply goes on and you can send the next message (Claude Code and OpenCode 2). Servers and watchers move within seconds. While a message waits in the queue, other commands stay in front until they end. Use 0 to move commands only by hand. Codex goes on by itself after at most 30 seconds, whatever is set here."
         },
         "opencodeHub.chat.askQuestions": {
           "type": "boolean",
@@ -1508,6 +1520,7 @@
     "diagrams": "node scripts/render-diagrams.mjs",
     "stats": "node scripts/stats.mjs",
     "prices": "node scripts/update-prices.mjs",
+    "secret-formats": "node scripts/update-secret-formats.mjs",
     "catalog:pin": "node scripts/catalog-pin.mjs",
     "prices:copilot": "node scripts/update-copilot-prices.mjs"
   },
@@ -1516,11 +1529,13 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.8",
+    "@types/nspell": "^2.1.6",
     "@types/three": "^0.187.0",
     "@types/vscode": "1.98",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "acorn": "^8.19.0",
+    "dictionary-en": "^4.0.0",
     "dompurify": "^3.5.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
@@ -1529,8 +1544,10 @@
     "katex": "^0.18.10",
     "marked": "^18.4.1",
     "mocha": "^11.8.0",
+    "nspell": "^2.1.5",
     "preact": "^11.3.0",
     "puppeteer-core": "^26.1.0",
+    "randexp": "^0.5.3",
     "smol-toml": "^1.9.1",
     "three": "^0.187.0",
     "typescript": "^6.0.3",

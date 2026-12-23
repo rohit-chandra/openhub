@@ -261,6 +261,10 @@ kbd {
   color: var(--oh-muted);
   font-size: 0.9em;
 }
+/* A pill as wide as what it says, not a line across the column. */
+.welcome > .account-chip {
+  width: fit-content;
+}
 .account-chip > span:first-of-type {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -300,25 +304,53 @@ kbd {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-gutter: stable;
+  /* The scroll bar's 10 px, on both sides: the conversation and the message box share both edges. */
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: auto;
   /* A scroll that reaches either end stays here instead of moving the page around it. */
   overscroll-behavior: contain;
 }
+.messages::-webkit-scrollbar {
+  width: 10px;
+}
+.messages::-webkit-scrollbar-thumb {
+  background: var(--vscode-scrollbarSlider-background);
+}
+.messages::-webkit-scrollbar-thumb:hover {
+  background: var(--vscode-scrollbarSlider-hoverBackground);
+}
+.messages::-webkit-scrollbar-thumb:active {
+  background: var(--vscode-scrollbarSlider-activeBackground);
+}
 .messages-list {
-  padding: 12px 12px 16px;
+  padding: 12px 0 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-/* On a wide view (editor tab, large side bar) the conversation stays a readable column. */
+/*
+ * One column for everything in the chat: every message, card and line in the conversation, and
+ * what stands between it and the message box, has the message box's left and right edge. On a wide
+ * view (editor tab, large side bar) the column stays readable. New cards need nothing for it.
+ */
+.messages-list > :not(.messages-chunk, .turn),
+.messages-list .messages-chunk > *,
+.messages-list .turn > *,
 .msg,
-.retry-row,
 .welcome > *,
 .composer > *,
 .requests > * {
   width: 100%;
   max-width: 880px;
   margin-inline: auto;
+  box-sizing: border-box;
+}
+.app > :is(.att-banner, .queue, .bg-tray, .scheduled),
+.body > :is(.att-banner, .status-line, .waiting-strip, .callout, .wf-empty-cards) {
+  width: calc(100% - 20px);
+  max-width: 880px;
+  margin-inline: auto;
+  box-sizing: border-box;
 }
 .msg {
   display: flex;
@@ -2453,9 +2485,6 @@ body.vscode-light .when-custom input {
   color: var(--oh-accent);
   background: color-mix(in srgb, var(--oh-accent) 16%, transparent);
 }
-.queue-item:not(:hover):not(:focus-within) .queue-steer:not(.stuck-send) {
-  display: none;
-}
 .queue-steer:hover {
   background: color-mix(in srgb, var(--oh-accent) 26%, transparent);
 }
@@ -3801,7 +3830,7 @@ button.agent-node.selected {
 /* One line above the box, only while there is something to say. */
 .status-line {
   min-width: 0;
-  padding: 2px 14px 0;
+  padding: 2px 0 0;
   font-size: 0.92em;
 }
 .status-line > .status-text {
@@ -5265,9 +5294,9 @@ button.agent-node.selected {
   }
 }
 /* Narrower still: the line counts go too (they are on every file when the list is open).
-   270 px, not less: in a 300 px panel the card is about 260 px wide, and with CI's fonts
+   285 px, not less: in a 300 px panel the card is about 278 px wide, and with CI's fonts
    "16 files +415 −15 Keep all Review" did not fit there. */
-@container (max-width: 270px) {
+@container (max-width: 285px) {
   .change-card:not(.done) .change-head .change-counts {
     display: none;
   }
@@ -5486,34 +5515,29 @@ button.agent-node.selected {
   opacity: 0.7;
 }
 
-/* "Suggested next": one task the agent left alone, under the turn's answer (FollowUp.tsx). */
-.next-card {
-  margin: 6px 0 2px;
-  padding: 8px 9px 7px;
-  border: 1px solid var(--oh-border);
-  border-radius: var(--oh-radius);
-  background: var(--vscode-textCodeBlock-background, var(--oh-surface));
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.next-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.92em;
-  color: var(--vscode-descriptionForeground);
-}
-.next-head .icon {
+/* "Next step": one task the agent left alone, under the turn's answer (FollowUp.tsx). A folding card like the others. */
+.next-icon {
+  flex: none;
   color: var(--oh-accent);
 }
+.next-title {
+  flex: none;
+}
+.next-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--oh-muted);
+}
 .next-text {
+  margin: 0;
+  padding: 8px 12px 8px 26px;
   overflow-wrap: anywhere;
 }
-.next-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+@container (max-width: 420px) {
+  .next-new {
+    display: none;
+  }
 }
 
 /* Terminal, GitHub and PDF chips (moreContext.ts): the icon says where the text came from. */

@@ -11,6 +11,7 @@ import type { CommandDanger } from './commandGuard';
 import type { Pricing } from './pricing';
 import type { ShellRun } from './shell';
 import type { FormRequest } from './elicitation';
+import type { EndedTask } from './background';
 import type { BackgroundTask } from './turnStatus';
 
 export type EngineId = 'opencode' | 'direct' | 'claude-code' | 'codex' | 'vscode-lm';
@@ -299,7 +300,7 @@ export interface ChatMessage {
   checkpoint?: boolean;
   /** A command the user ran with `!` (a message of the extension's own, never sent to the model). */
   shell?: ShellRun;
-  /** A user message handed to the agent while it was working ("Steer now"), read in the same turn. */
+  /** A user message handed to the agent while it was working ("Send now"), read in the same turn. */
   steered?: boolean;
 }
 
@@ -459,10 +460,17 @@ export interface EngineCapabilities {
   /** Engine keeps sessions itself (true) or the extension stores them locally (false). */
   remoteSessions: boolean;
   /**
-   * A message can be handed to the agent while it works ("Steer now"): it reads it after its
+   * A message can be handed to the agent while it works ("Send now"): it reads it after its
    * current step, in the same turn. Without it, steering means stopping the reply first.
    */
   steer: boolean;
+  /**
+   * What happens to a long command, for engines whose commands can run on behind the chat.
+   * `move`: a running command can be moved to the background (`Engine.moveToBackground`).
+   * `yields`: the engine itself goes on after a while and leaves the command running (Codex).
+   * Unset: a reply waits for its commands, and nothing outlives it.
+   */
+  background?: 'move' | 'yields';
 }
 
 export type EngineState = 'idle' | 'starting' | 'ready' | 'unavailable' | 'error';
@@ -523,7 +531,9 @@ export type EngineEvent =
    * when the model's reply ended with it still running. Only from engines whose backend reports
    * this (Claude Code); an empty list when the last of it has finished.
    */
-  | { type: 'background.changed'; sessionId: string; tasks: BackgroundTask[]; replyEndedAt?: number };
+  | { type: 'background.changed'; sessionId: string; tasks: BackgroundTask[]; replyEndedAt?: number }
+  /** A background command is over: it ran to its end, or was stopped. Said once, after the list without it. */
+  | { type: 'background.ended'; sessionId: string; task: EndedTask };
 
 export interface PromptInput {
   text: string;

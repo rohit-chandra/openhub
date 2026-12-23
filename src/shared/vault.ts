@@ -1,3 +1,5 @@
+import type { HashedValues } from './secretCheck';
+
 /**
  * Shared shapes of the secret check and the saved secrets (vault), for the host and the
  * webview. Pure: no Node, no `vscode`.
@@ -25,7 +27,8 @@ export interface VaultEntryView {
 /** What the user chose on the secret card for one secret (matched by its value). */
 export interface SecretDecision {
   value: string;
-  action: 'save' | 'mask' | 'send';
+  /** `allow`: "Not a secret", for a find that may be something else; it is remembered. */
+  action: 'save' | 'mask' | 'send' | 'allow';
   name?: string;
   site?: string;
   keep?: 'session' | 'forever';
@@ -55,6 +58,9 @@ export interface SecretsView {
   check: boolean;
   extraPatterns: string[];
   ignore: string[];
+  /** Salted hashes of the secrets in the project's `.env` files and the environment, and of what the user said is not a secret. Never the values. */
+  known?: HashedValues;
+  allowed?: HashedValues;
   /** The model in use runs on this computer: its messages are not checked. */
   local: boolean;
   /** Whether "Save for the agent to use" works with this engine now, and why not. */

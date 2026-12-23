@@ -159,7 +159,7 @@ describe.skipIf(!codexBin)('Codex replies as they are written (real `codex app-s
     expect((await engine.getMessages(session.id)).filter((m) => m.role === 'user')).toHaveLength(3);
   }, 60_000);
 
-  it.skipIf(!posix)('a command that is still running ends with the reply, stopped or not', async () => {
+  it.skipIf(!posix)('Stop ends the command that was running; one in the background lives on until it is stopped', async () => {
     const left = async (n: string) => (await runCapture('ps', ['-eo', 'args'])).stdout.split('\n').filter((l) => l.trim() === `sleep ${n}`).length;
     const session = await engine.createSession();
     const rec = record(engine);
@@ -170,7 +170,7 @@ describe.skipIf(!codexBin)('Codex replies as they are written (real `codex app-s
     await engine.abort(session.id);
     await rec.waitIdle(session.id, 10_000);
     expect(await left('7311')).toBe(0);
-    // In the background, with another chat's reply running on the same process: only the command goes.
+    // In the background, with another chat's reply running on the same process: it outlives its own reply, and ends alone.
     const other = await engine.createSession();
     const long = turn(engine, other.id, `[[slow]] ${'long '.repeat(50)}`);
     await sleep(400);
@@ -178,6 +178,10 @@ describe.skipIf(!codexBin)('Codex replies as they are written (real `codex app-s
     expect(message.error).toBeUndefined();
     expect(message.parts.find((p) => p.type === 'tool')).toMatchObject({ status: 'completed' });
     await sleep(500);
+    expect(await left('7312')).toBe(1);
+    const [task] = engine.background(session.id).tasks;
+    expect(await engine.stopBackgroundTask(session.id, task.id)).toBe(true);
+    for (let i = 0; i < 50 && (await left('7312')) > 0; i++) await sleep(100);
     expect(await left('7312')).toBe(0);
     expect(textOf(await long)).toContain('long long');
   }, 90_000);

@@ -4,8 +4,10 @@ import type { VaultCaller, VaultTool } from '../core/vaultBridge';
 import { checkCall, runVaultCall } from '../core/vaultRequest';
 import type { VaultCall } from '../core/vaultRequest';
 import { newId } from '../core/ids';
-import { maskSecrets, maskText, replaceMatches, savedText, scanSecrets } from '../shared/secretScan';
-import type { ScanOptions, SecretMatch } from '../shared/secretScan';
+import { checkText, maskChecked } from '../shared/secretCheck';
+import type { CheckOptions } from '../shared/secretCheck';
+import { maskText, replaceMatches, savedText } from '../shared/secretScan';
+import type { SecretMatch } from '../shared/secretScan';
 import type { SecretDecision, VaultAsk } from '../shared/vault';
 import { bodyTitle, bytesText, lineChange } from '../shared/vault';
 import type { Attachment, EngineId, ModelRef, PromptInput } from '../shared/types';
@@ -17,7 +19,9 @@ export interface GateHost {
   secrets: SecretStore;
   vault: Vault;
   /** `opencodeHub.secrets.*` read now. */
-  options(): ScanOptions & { check: boolean };
+  options(): CheckOptions & { check: boolean };
+  /** "Not a secret" was chosen for this value: remember it (as a hash). */
+  allow(value: string): Promise<void>;
   /** Whether a model runs on this computer (its messages are not checked). */
   isLocal(engine: EngineId, model: ModelRef | undefined): boolean;
 }
@@ -77,8 +81,7 @@ export class SecretGate {
    */
   forDisk(text: string): string {
     if (!text) return text;
-    const { extraPatterns, ignore } = this.host.options();
-    return this.replaceSaved(maskSecrets(text, { extraPatterns, ignore }).text);
+    return this.replaceSaved(maskChecked(text, this.host.options()).text);
   }
 
   /** Apply the user's choices to a message. `store`: the id under which "send anyway" values wait (queued and scheduled messages). */
@@ -90,9 +93,11 @@ export class SecretGate {
     const kept: Record<string, string> = {};
     let marks = 0;
     const savedNames = new Map<string, string>();
+    // "Not a secret" first: from here on the value is not found any more, here or in the last check.
+    for (const d of byValue.values()) if (d.action === 'allow') await this.host.allow(d.value);
     const options = this.host.options();
     const one = async (input: string): Promise<string> => {
-      const found = scanSecrets(input, options);
+      const found = checkText(input, options);
       const parts: { m: SecretMatch; to: string }[] = [];
       for (const m of found) {
         const d = byValue.get(m.value);
@@ -162,10 +167,16 @@ export class SecretGate {
   /** The last check, right before a text leaves for a model. */
   last(engine: EngineId, model: ModelRef | undefined, text: string): string {
     if (!text || !this.active(engine, model)) return text;
-    const found = scanSecrets(text, this.host.options()).filter((m) => !this.sentAnyway.has(m.value));
+    const found = checkText(text, this.host.options()).filter((m) => !this.wasSentAnyway(m));
     const masked = found.length ? replaceMatches(text, found, maskText) : text;
     if (found.length) this.host.log.info(`Secret check: masked ${found.length} secret(s) (${[...new Set(found.map((m) => m.kind))].join(', ')}) in a request to ${ENGINE_LABELS[engine]}.`);
     return this.replaceSaved(masked);
+  }
+
+  /** In another text around it, a value that was sent on purpose can be found a little longer or shorter. */
+  private wasSentAnyway(m: SecretMatch): boolean {
+    if (this.sentAnyway.has(m.value)) return true;
+    return !!m.uncertain && [...this.sentAnyway].some((v) => v.includes(m.value) || (m.value.includes(v) && m.value.length - v.length < 8));
   }
 
   private lastInput<T extends PromptInput>(engine: EngineId, input: T): T {

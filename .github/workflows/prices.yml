@@ -55,6 +55,15 @@ jobs:
           else
             note="${note:+$note }Copilot's prices were refreshed from GitHub's published list."
           fi
+          # The shapes of keys and tokens the secret check knows, from Betterleaks' rules (MIT). The
+          # unit tests below measure what is found and what is stopped for nothing, and fail the run
+          # when a new rule makes either worse.
+          git clone --quiet --depth 1 --filter=blob:none --sparse https://github.com/betterleaks/betterleaks "$RUNNER_TEMP/betterleaks"
+          git -C "$RUNNER_TEMP/betterleaks" sparse-checkout set config
+          npm run secret-formats -- "$RUNNER_TEMP/betterleaks/config/betterleaks.toml"
+          if ! git diff --quiet -- src/shared/secretFormats.json; then
+            note="${note:+$note }The secret check knows the newest key formats."
+          fi
           if [ -z "$note" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No price changed this week. Nothing to do." >> "$GITHUB_STEP_SUMMARY"
@@ -85,8 +94,8 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/core/prices.json src/core/copilotPrices.json package.json package-lock.json CHANGELOG.md
-          git commit -m "v$version: model prices refreshed"
+          git add src/core/prices.json src/core/copilotPrices.json src/shared/secretFormats.json package.json package-lock.json CHANGELOG.md
+          git commit -m "v$version: model prices and key formats refreshed"
           git push origin HEAD:main
           # CI on main, then the Release workflow, turn this commit into the release.
           gh workflow run ci.yml --ref main

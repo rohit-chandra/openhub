@@ -193,7 +193,7 @@ export const IconAwake = svg(
     <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1" />
   </>,
 );
-/** An arrow up to a bar: hand a message to the agent now, while it works ("Steer now"). */
+/** An arrow up to a bar: hand a message to the agent now, while it works ("Send now"). */
 export const IconSteer = svg(
   <>
     <path d="M2.5 8h8M7.5 4.5 11 8l-3.5 3.5" />

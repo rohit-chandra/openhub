@@ -644,7 +644,7 @@ await test('send: Enter and the Send button always send, also while a reply is b
   await t.page.keyboard.type('a follow-up while it works');
   await t.page.waitForSelector('.send:not(.stop)');
   // Enter queues it; Ctrl+Enter steers it in (see the queue test).
-  assert.match(await t.page.$eval('.send:not(.stop)', (el) => el.title), /^Queue: send when this reply is done \(Enter\)\. (Steer now: the agent reads it after its current step|Stop and send) \(Ctrl\+Enter\)$/);
+  assert.match(await t.page.$eval('.send:not(.stop)', (el) => el.title), /^Queue: send when this reply is done \(Enter\)\. (Send now: the agent reads it after its current step|Stop and send) \(Ctrl\+Enter\)$/);
   assert.ok(await t.page.$('.send.stop.beside'), 'Stop stays within reach next to Send');
   await t.shot('06b-send-while-busy');
   await t.page.keyboard.press('Enter');
@@ -733,7 +733,7 @@ await test('model picker: Claude Code and Codex can add a model by name', async 
   await t.page.waitForSelector('.model-chip');
   await modelPopup(t, true);
   assert.deepEqual(await t.page.$$eval('.model-pop .model-group .model-name', (els) => els.map((e) => e.textContent)), models.map((m) => m.name));
-  assert.match(await t.text('.add-model'), /First the models Claude Code reports for your account, then every other Claude version, by name\. Missing one\?/);
+  assert.match(await t.text('.add-model'), /The models Claude Code reports for your account and every other Claude version, newest first\. Missing one\?/);
   await t.shot('18-claude-models');
   await t.clearPosted();
   await t.page.click('.add-model .btn');
@@ -1349,6 +1349,8 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   assert.ok(Math.abs(box.width - 320) <= 2 && box.height <= box.view * 0.6 + 1 && box.top >= 0 && box.bottom <= box.boxTop && Math.abs(box.left - box.boxLeft) <= 2 && box.scrolls, JSON.stringify(box));
   // Seven sections, each with its rows: a label, a dim hint, and what is set now.
   const sections = await t.page.$$eval('.cmd-section', (els) => els.map((e) => [e.querySelector('h3').textContent, [...e.querySelectorAll('[data-row]')].map((r) => r.dataset.row).join(' ')]));
+  // The winter row stands there for a few weeks a year (suites/winter.mjs).
+  for (const x of sections) x[1] = x[1].replace(' winter', '');
   assert.deepEqual(sections, [
     // Before there are counts: the usual three.
     ['You use these most', 'history changes prompt-size'],
@@ -1356,7 +1358,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Session', 'bookmarks export new'],
     ['Model', 'engine model backup agent'],
     ['Customize', 'agentSetup mcp providers localModels notifications dictation secrets commands'],
-    ['While agents work', 'goal helpers awake'],
+    ['While agents work', 'goal helpers awake suggest-next'],
     ['Options', 'git-attribution protected environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
@@ -1601,7 +1603,7 @@ await test('composer: one box with everything on its bottom row, and nothing ove
   }
 });
 
-await test('model popup: the five newest, More models with search, the engine switcher, effort and agent', async () => {
+await test('model popup: the newest, More models with search, the engine switcher, effort and agent', async () => {
   const t = await open('dark', 400, 760);
   const openai = { id: 'openai', name: 'OpenAI', connected: true, models: [{ providerId: 'openai', modelId: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', contextWindow: 400000 }, { providerId: 'openai', modelId: 'gpt-6.3-mini', name: 'GPT-6.3 mini', contextWindow: 400000 }] };
   const providers = [conversation.providers[0], openai, ...conversation.providers.slice(1)];
@@ -1615,14 +1617,14 @@ await test('model popup: the five newest, More models with search, the engine sw
   await modelPopup(t);
   assert.equal((await t.posted('modelsShown')).length, 1);
   assert.equal(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-expanded')), 'true');
-  // Five models: the one in use first (with a check), then the newest of every provider in turn. Each says its maker and context size.
+  // The newest of every provider in turn, the one in use with a check. Each says its maker and context size.
   assert.deepEqual(await t.page.$$eval('.model-pop .model-row', (els) => els.map((e) => [e.querySelector('.model-name').textContent, e.querySelector('.model-sub').textContent, e.classList.contains('active')])), [
     ['Claude Sonnet 5.5', 'Anthropic · 1.0M context', true],
     ['GPT-6.3 Astra', 'OpenAI · 400k context', false],
     ['Qwen3 Coder', 'OpenRouter · 262k context', false],
     ['llama3.3:70b', 'Ollama (local)', false],
-    ['Claude Haiku 5.5', 'Anthropic · 200k context', false],
   ]);
+  assert.deepEqual(await t.page.$$eval('.model-pop .model-group h3', (els) => els.map((e) => e.textContent)), ['Newest of each provider']);
   assert.ok(await t.page.$('.model-row.active .row-check'));
   assert.equal(await t.page.$('.model-pop .search'), null);
   // Small, over the chip, inside the view; the keyboard starts on the model in use and walks the rows.
@@ -1768,13 +1770,13 @@ await test('context meter, retry after a failed reply, and recent models', async
   await t.page.waitForFunction(() => !document.querySelector('.retry'));
   await t.host({ type: 'patch', patch: { activity: 'idle', canRetry: false } });
 
-  // The model in use comes first in the popup, then the models picked lately (one that is gone is skipped), then the newest.
+  // The newest of every provider first; one used lately that is among them is not shown twice, and one that is gone is skipped.
   await t.host({ type: 'patch', patch: { recentModels: [{ providerId: 'ollama', modelId: 'llama3.3:70b' }, { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' }, { providerId: 'gone', modelId: 'removed-model' }] } });
   await modelPopup(t);
-  assert.deepEqual(await t.page.$$eval('.model-pop .model-name', (els) => els.map((e) => e.textContent)), ['Claude Sonnet 5.5', 'llama3.3:70b', 'Qwen3 Coder', 'Claude Haiku 5.5']);
+  assert.deepEqual(await t.page.$$eval('.model-pop .model-name', (els) => els.map((e) => e.textContent)), ['Claude Sonnet 5.5', 'Qwen3 Coder', 'llama3.3:70b', 'Claude Haiku 5.5']);
   await t.shot('23-recent-models-dark');
   await t.clearPosted();
-  await t.page.click('.model-pop .model-row:nth-child(2) .model-pick');
+  await t.page.click('.model-pop .model-row:nth-child(3) .model-pick');
   assert.deepEqual(await t.posted('setModel'), [{ type: 'setModel', model: { providerId: 'ollama', modelId: 'llama3.3:70b' } }]);
   await modelPopup(t, true);
   await t.page.type('.model-pop .search input', 'haiku');
@@ -2992,7 +2994,7 @@ await test('queue: edit in place, reorder, remove and undo, steer now, and stop 
   await t.host({ type: 'state', state: { ...conversation, activity: 'busy', capabilities: { ...conversation.capabilities, steer: true }, scheduled } });
   await t.page.waitForSelector('.queue-item');
   assert.equal(await t.page.$$eval('.queue-item', (els) => els.length), 3);
-  assert.equal(await t.text('.queue-toggle'), 'Queued (3)· after this reply · Ctrl+Enter steers');
+  assert.equal(await t.text('.queue-toggle'), 'Queued (3)· after this reply · Ctrl+Enter sends now');
   assert.equal(await t.text('.scheduled-head'), 'Scheduled (1)');
   assert.deepEqual(await t.page.$$eval('.queue-text', (els) => els.map((e) => e.textContent)), ['Also round VAT per invoice line, not on the total', "Don't touch the public API of refund.ts", 'Then update the CHANGELOG · 1 file']);
   await t.page.hover('.queue-item:nth-child(2)');
@@ -3082,7 +3084,7 @@ await test('steering messages: labelled where the agent read them, and waiting u
   await t.host({ type: 'state', state: { ...conversation, activity: 'busy', messages: [...base, steer, after], steered: ['mS'], steering: [{ id: 'x1', sessionId: 'ses_1', text: 'Use Decimal, not float' }] } });
   await t.page.waitForSelector('.msg.user.steered .steer-label');
   const labels = await t.page.$$eval('.msg.user.steered .steer-label', (els) => els.map((e) => e.textContent.trim()));
-  assert.equal(labels[0], steps ? `Steered in after ${steps} ${steps === 1 ? 'step' : 'steps'}` : 'Steered in while it worked');
+  assert.equal(labels[0], steps ? `Sent while it worked, after ${steps} ${steps === 1 ? 'step' : 'steps'}` : 'Sent while it worked');
   assert.equal(labels[1], 'Reaches the agent after its current step');
   assert.equal(await t.text('.msg.user.steered.pending .bubble'), 'Use Decimal, not float');
   await t.page.evaluate(() => document.querySelector('.msg.user.steered').scrollIntoView({ block: 'center' }));
@@ -4744,15 +4746,19 @@ await test('more context: terminal, GitHub and PDF in the + menu, their chips, a
   }
 });
 
-await test('suggested next: one card under the turn, its buttons, hidden while a turn runs or in another session', async () => {
+await test('next step: one folded card under the turn, its buttons and switch, hidden while a turn runs or in another session', async () => {
   for (const theme of ['dark', 'light']) {
     const t = await open(theme);
     const s = refundState();
     await t.host({ type: 'state', state: { ...s, suggestion } });
     await t.page.waitForSelector('.next-card');
-    assert.equal(await t.text('.next-head'), 'Suggested next');
-    assert.equal(await t.text('.next-text'), 'Fix the same rounding in the CSV invoice export');
-    assert.deepEqual(await t.page.$$eval('.next-actions button', (els) => els.map((b) => b.textContent.trim())), ['Start in new session', 'Here', 'Dismiss']);
+    assert.equal(await t.text('.next-title'), 'Next step');
+    assert.equal(await t.text('.next-line'), 'Fix the same rounding in the CSV invoice export');
+    assert.ok((await t.page.$eval('.next-card', (el) => el.getBoundingClientRect().height)) < 40, 'one line');
+    const shown = () => t.page.$$eval('.next-card .change-head-actions button', (els) => els.filter((b) => b.offsetWidth).map((b) => b.textContent.trim() || b.getAttribute('aria-label')));
+    assert.deepEqual(await shown(), ['Do it', 'Dismiss this suggestion'], 'a narrow view keeps the two that matter');
+    await t.page.setViewport({ width: 700, height: 760 });
+    assert.deepEqual(await shown(), ['New session', 'Do it', 'Dismiss this suggestion']);
     // Under the turn it came from, after its answer.
     assert.ok(await t.page.$eval('.next-card', (el) => !!el.previousElementSibling?.closest('.turn, .change-card, .change-fold') || el.previousElementSibling?.classList.contains('turn')));
     assert.equal(await t.page.$$eval('.next-card', (els) => els.length), 1);
@@ -4760,12 +4766,23 @@ await test('suggested next: one card under the turn, its buttons, hidden while a
     await sleep(150);
     await t.shot(theme === 'dark' ? '102-suggested-next' : '103-suggested-next-light');
     await t.clearPosted();
-    for (const b of await t.page.$$('.next-actions button')) await b.click();
+    for (const b of await t.page.$$('.next-card .change-head-actions button')) await b.click();
     assert.deepEqual(await t.posted('suggestion'), [
       { type: 'suggestion', id: 'next_1', action: 'new' },
       { type: 'suggestion', id: 'next_1', action: 'here' },
       { type: 'suggestion', id: 'next_1', action: 'dismiss' },
     ]);
+    await t.page.click('.next-card .change-toggle');
+    assert.equal(await t.text('.next-text'), 'Fix the same rounding in the CSV invoice export');
+    await t.page.click('.next-card .bg-link');
+    assert.deepEqual(await t.posted('suggestNext'), [{ type: 'suggestNext', on: false }]);
+    // The switch in the "/" menu is off unless the user turns it on.
+    await t.page.click('.slash-btn');
+    await t.page.waitForSelector('.cmd-menu [data-row="suggest-next"]');
+    assert.equal(await t.page.$('.cmd-menu [data-row="suggest-next"] .switch-mark.on'), null);
+    await t.page.$eval('.cmd-menu [data-row="suggest-next"]', (el) => el.click());
+    assert.deepEqual((await t.posted('suggestNext')).at(-1), { type: 'suggestNext', on: true });
+    await t.page.keyboard.press('Escape');
     // Never while a turn runs, and not in another session.
     await t.host({ type: 'patch', patch: { activity: 'busy' } });
     await t.page.waitForFunction(() => !document.querySelector('.next-card'));

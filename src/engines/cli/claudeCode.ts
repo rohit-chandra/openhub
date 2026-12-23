@@ -29,11 +29,14 @@ import { apiKeySecret, authMode, claudeEnv, parseClaudeAuthStatus, shellExe } fr
 import { APPROVER_SERVER, APPROVER_TOOL, ClaudeApprover } from './claudeApprover';
 import type { ApproverHandle, TurnCallbacks } from './claudeApprover';
 import { formRequest } from '../../shared/elicitation';
-import { ClaudeProcessPool, launchKey, restartReason } from './claudeProcess';
+import { ClaudeProcessPool, fixedKey, isUserReplay, launchKey, restartReason } from './claudeProcess';
 import type { ClaudeProcess, LaunchSpec } from './claudeProcess';
 import { ClaudeStreamTranslator } from './claudeStream';
 import { ClaudeBackground } from './claudeBackground';
-import type { BackgroundState } from '../../shared/turnStatus';
+import { readTail } from '../../core/readTail';
+import { MARK_OUTPUT } from '../../shared/background';
+import type { EndedTask } from '../../shared/background';
+import type { BackgroundState, BackgroundTask } from '../../shared/turnStatus';
 import { StateFile, imageBase64, promptForAgent, readJsonFile, runJsonl } from './common';
 import { claudeTurnTokens, repairClaudeCosts } from './usageRepair';
 import type { ClaudeTotals } from './usageRepair';
@@ -117,10 +120,10 @@ export class ClaudeCodeEngine extends LocalEngine {
   };
   /**
    * With a process kept open per session (the default), a message written to it while Claude
-   * works is read after the current tool call, in the same turn ("Steer now"). A process per
+   * works is read after the current tool call, in the same turn ("Send now"). A process per
    * message has its stdin closed by then.
    */
-  private readonly capsKept: EngineCapabilities = { ...this.caps, steer: true };
+  private readonly capsKept: EngineCapabilities = { ...this.caps, steer: true, background: 'move' };
   get capabilities(): EngineCapabilities {
     return this.keepsProcess() ? this.capsKept : this.caps;
   }
@@ -318,6 +321,10 @@ export class ClaudeCodeEngine extends LocalEngine {
   async listProviders(): Promise<ProviderInfo[]> {
     const extra = this.ctx.config<string[]>('claudeCode.models', []);
     let models = [...(await this.accountModels())];
+    // An older CLI does not say which model an alias runs, but names it ("Opus 5.5"): the catalogue
+    // knows that name's id, so the list sorts by version and a newer Opus is offered next to it.
+    const versions = claudeVersions(listedModels('anthropic'));
+    models = models.map((m) => (m.resolvedId || m.modelId === 'default' ? m : { ...m, resolvedId: versions.find((v) => v.name === m.name && v.id !== m.modelId)?.id }));
     const reported = models.length > 0;
     if (!reported) models = [{ providerId: 'claude-code', modelId: 'default', name: 'Default (from Claude Code settings)', supportsImages: true, supportsTools: true }];
     // Models the CLI did not list run through the same CLI, so they take the same effort levels.
@@ -460,7 +467,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const { session, user } = turn;
     if (ev.type === 'assistant') {
       session.meta.lastAssistantUuid = ev.uuid;
-    } else if (ev.type === 'user' && ev.isReplay === true && !user.checkpoint) {
+    } else if (isUserReplay(ev) && !user.checkpoint) {
       session.meta.checkpoints = { ...checkpointsOf(session.meta), [user.id]: { uuid: ev.uuid, ...(resumeAt ? { resumeAt } : {}) } };
       user.checkpoint = true;
       this.emit({ type: 'message.updated', message: structuredClone(user) });
@@ -604,7 +611,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     return args;
   }
 
-  /** "Steer now": the message goes straight to the process that is answering; it is placed when the CLI repeats it. */
+  /** "Send now": the message goes straight to the process that is answering; it is placed when the CLI repeats it. */
   protected override async onSteer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {
     const proc = this.procs.get(sessionId);
     if (!proc) return false;
@@ -648,7 +655,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const started = Date.now();
     let readyMs: number | undefined;
     // This process takes no requests once its message is written, so its tasks are listed but cannot be stopped one by one or asked for output.
-    this.backgrounds.set(sid, { tracker: new ClaudeBackground() });
+    this.backgrounds.set(sid, { tracker: new ClaudeBackground(), held: true });
     try {
       const { code, stderr } = await runJsonl({
         file: spec.exe,
@@ -702,7 +709,12 @@ export class ClaudeCodeEngine extends LocalEngine {
     else if (!proc && !session.meta.claudeSessionId && this.procs.get(SPARE)) await this.procs.stop(SPARE);
     // A reply that was stopped a moment ago may still be winding down in it.
     await proc?.settled();
-    const why = proc ? restartReason({ key: proc.key, alive: proc.alive, cliSessionId: proc.cliSessionId }, { key: launchKey(spec), cliSessionId: session.meta.claudeSessionId as string | undefined, forkPending: !!session.meta.forkPending }) : undefined;
+    let why = proc ? restartReason({ key: proc.key, alive: proc.alive, cliSessionId: proc.cliSessionId }, { key: launchKey(spec), cliSessionId: session.meta.claudeSessionId as string | undefined, forkPending: !!session.meta.forkPending }) : undefined;
+    // Another model, effort or permission mode reaches a process with commands in the background without ending them.
+    if (proc && why && proc.holds && proc.key !== launchKey(spec) && proc.cliSessionId === (session.meta.claudeSessionId as string | undefined) && !session.meta.forkPending && (await proc.adjust(spec))) {
+      this.ctx.log.info('Claude Code: changed the settings of the running process, so its background commands run on.');
+      why = undefined;
+    }
     if (proc && why) {
       this.ctx.log.info(`Claude Code: starting a new process for this session because ${why}.`);
       await this.procs.stop(sid);
@@ -728,7 +740,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     bridge.approver.use(this.asking(sid, mode, signal, this.cwdOf(session)));
     this.procs.wake(sid);
     let readyMs: number | undefined;
-    this.backgrounds.set(sid, { tracker: new ClaudeBackground(), proc });
+    this.followProcess(sid, proc);
     try {
       const outcome = await proc.turn(line, signal, (ev) => {
         if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh, ahead, readyMs: (readyMs = Date.now() - started) });
@@ -750,10 +762,61 @@ export class ClaudeCodeEngine extends LocalEngine {
       }
       await this.afterTurn(turn, translator, outcome.exited ? `Claude Code exited (code ${outcome.code ?? '?'}) before finishing.` : 'Claude Code stopped answering before finishing.', outcome.stderr);
     } finally {
-      this.endBackground(sid);
       bridge.approver.release();
+      this.emitBackground(sid);
       this.procs.rest(sid);
     }
+  }
+
+  /** Follow what a kept process runs in the background, for as long as it lives. */
+  private followProcess(sid: string, proc: ClaudeProcess): void {
+    if (this.backgrounds.get(sid)?.proc === proc) return;
+    this.endBackground(sid);
+    this.backgrounds.set(sid, { tracker: new ClaudeBackground(), proc });
+    proc.onAny = (ev) => this.noteBackground(sid, ev);
+    proc.onIdle = (ev) => {
+      // A task's report woke the model. (`session_state_changed` says so before the model's first word.)
+      const starts = (ev.type === 'system' && (ev.subtype === 'init' || (ev.subtype === 'session_state_changed' && ev.state === 'running'))) || ((ev.type === 'stream_event' || ev.type === 'assistant') && !ev.parent_tool_use_id);
+      if (starts && this.backgrounds.get(sid)?.proc === proc) this.answerReport(sid, proc);
+    };
+  }
+
+  /**
+   * The CLI answers the report of a background task on its own: a reply nobody asked for in the
+   * chat, shown like any other. It is over when the CLI is idle again; a message the user sends
+   * meanwhile waits for that (`LocalEngine.startOwnTurn`).
+   */
+  private answerReport(sid: string, proc: ClaudeProcess): void {
+    this.startOwnTurn(sid, (signal) => {
+      // Taken over at once, in the same tick as the event that began it.
+      const events: Record<string, unknown>[] = [];
+      let deliver: ((ev: Record<string, unknown>) => void) | undefined;
+      const outcome = proc.listen(signal, (ev) => (deliver ? deliver(ev) : void events.push(ev)), this.eliciting(sid, signal));
+      return async (turn) => {
+        const { session } = turn;
+        const costBefore = proc.lastCost ?? costSoFar(session);
+        const translator = new ClaudeStreamTranslator(turn.assistant, costBefore, proc.lastTokens ?? tokensSoFar(session));
+        if (proc.lastInit) translator.handle(proc.lastInit);
+        const mode = this.ctx.config<string>('claudeCode.permissionMode', 'acceptEdits');
+        const bridge = this.bridges.get(sid);
+        if (bridge?.proc === proc) bridge.approver.use(this.asking(sid, mode, signal, this.cwdOf(session)));
+        const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
+        this.procs.wake(sid);
+        deliver = (ev) => this.onTurnEvent(turn, translator, ev, resumeAt);
+        for (const ev of events.splice(0)) deliver(ev);
+        try {
+          const how = await outcome;
+          if (signal.aborted) return;
+          // The CLI had nothing to say after all.
+          if (!turn.assistant.message.parts.length && !translator.finished && !how.exited) return;
+          await this.afterTurn(turn, translator, 'Claude Code stopped answering before finishing.', how.stderr);
+        } finally {
+          if (bridge?.proc === proc) bridge.approver.release();
+          this.emitBackground(sid);
+          this.procs.rest(sid);
+        }
+      };
+    });
   }
 
   /**
@@ -789,6 +852,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       args: [...spec.args, ...resume, '--mcp-config', mcpFile],
       onText: (text) => this.ctx.log.debug(`[claude] ${text}`),
       onExit: () => {
+        for (const [id, bg] of [...this.backgrounds]) if (mine.proc && bg.proc === mine.proc) this.endBackground(id);
         approver.close();
         for (const [id, b] of [...this.bridges]) if (mine.proc && b.proc === mine.proc) this.bridges.delete(id);
         void fs.rm(mcpFile, { force: true }).catch(() => undefined);
@@ -871,20 +935,58 @@ export class ClaudeCodeEngine extends LocalEngine {
   /* ------------------------------------------------------ background tasks */
 
   /** What the running reply of each session has left in the background, and the process to ask about it (a kept one). */
-  private backgrounds = new Map<string, { tracker: ClaudeBackground; proc?: ClaudeProcess; poll?: ReturnType<typeof setInterval>; polling?: boolean }>();
+  private backgrounds = new Map<string, { tracker: ClaudeBackground; proc?: ClaudeProcess; poll?: ReturnType<typeof setInterval>; polling?: boolean; /** The reply stays open for commands too: a process that ends with its reply. */ held?: boolean }>();
   /** How often a background command is asked what it has printed (the tests shorten it). */
   outputPollMs = 4000;
 
   /** What the session's open reply has running in the background (see `Engine.background`). */
   background(sessionId: string): BackgroundState {
     const bg = this.backgrounds.get(sessionId);
-    return bg ? bg.tracker.state(!!bg.proc?.alive) : { tasks: [] };
+    return bg ? bg.tracker.state(!!bg.proc?.alive, bg.held || (this.isRunning(sessionId) && bg.tracker.agentsRunning)) : { tasks: [] };
+  }
+
+  /** How long to wait for the CLI to announce a command: it does so once the command has run for about three seconds. */
+  private static readonly ANNOUNCE_MS = 5000;
+
+  private async announced(sessionId: string, callId?: string): Promise<{ proc: ClaudeProcess; tracker: ClaudeBackground; taskId: string } | undefined> {
+    const until = Date.now() + ClaudeCodeEngine.ANNOUNCE_MS;
+    for (;;) {
+      const bg = this.backgrounds.get(sessionId);
+      if (!bg?.proc?.alive || !this.isRunning(sessionId)) return undefined;
+      const task = bg.tracker.foreground(callId);
+      if (task) return { proc: bg.proc, tracker: bg.tracker, taskId: task.id };
+      if (Date.now() >= until) return undefined;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+
+  /** The CLI's own Ctrl+B: every command the reply waits for runs on in the background, and the reply goes on. */
+  async moveToBackground(sessionId: string): Promise<boolean> {
+    const at = await this.announced(sessionId);
+    return !!at && (await at.proc.request({ subtype: 'background_tasks' })) !== undefined;
+  }
+
+  async stopCommand(sessionId: string, callId: string): Promise<boolean> {
+    const at = await this.announced(sessionId, callId);
+    return !!at && (await at.proc.request({ subtype: 'stop_task', task_id: at.taskId })) !== undefined;
+  }
+
+  /** What a restart of the session's process for this message would end: see `restartReason` and `ClaudeProcess.adjust`. */
+  async tasksEndedBy(sessionId: string, input: Pick<PromptInput, 'model' | 'effort'>): Promise<BackgroundTask[]> {
+    const bg = this.backgrounds.get(sessionId);
+    const session = await this.store.get(sessionId);
+    if (!bg?.proc?.alive || !bg.tracker.commandsRunning || !session) return [];
+    const running = bg.tracker.state(true).tasks.filter((t) => t.kind !== 'agent');
+    if (!this.keepsProcess()) return running;
+    const { spec } = await this.launchSpec(input, this.cwdOf(session));
+    return fixedKey(spec) === bg.proc.fixed && !session.meta.forkPending ? [] : running;
   }
 
   /** Stop one background command or Monitor with the CLI's own `stop_task` request; the reply and its other tasks go on. */
   async stopBackgroundTask(sessionId: string, taskId: string): Promise<boolean> {
     const bg = this.backgrounds.get(sessionId);
     if (!bg?.proc?.alive || !bg.tracker.get(taskId)) return false;
+    bg.tracker.stopping(taskId);
     return (await bg.proc.request({ subtype: 'stop_task', task_id: taskId })) !== undefined;
   }
 
@@ -898,9 +1000,25 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   private noteBackground(sessionId: string, ev: Record<string, unknown>): void {
     const bg = this.backgrounds.get(sessionId);
-    if (!bg || !bg.tracker.feed(ev, Date.now())) return;
-    this.emitBackground(sessionId);
-    this.watchOutput(sessionId);
+    if (!bg) return;
+    const changed = bg.tracker.feed(ev, Date.now());
+    if (bg.proc) {
+      const held = bg.proc.holds;
+      bg.proc.holds = bg.tracker.commandsRunning;
+      // The last command ended while nothing else went on: from now on the process only rests.
+      if (held && !bg.proc.holds && !bg.proc.busy) this.procs.rest(sessionId);
+    }
+    if (changed) {
+      this.emitBackground(sessionId);
+      this.watchOutput(sessionId);
+    }
+    for (const task of bg.tracker.takeEnded()) void this.sayEnded(sessionId, task);
+  }
+
+  /** Tell the chat that a task is over, with the end of what it printed. */
+  private async sayEnded(sessionId: string, task: EndedTask): Promise<void> {
+    const output = (task.outputPath ? await readTail(task.outputPath, MARK_OUTPUT).catch(() => undefined) : undefined) ?? task.output;
+    this.emit({ type: 'background.ended', sessionId, task: { ...task, output } });
   }
 
   private emitBackground(sessionId: string): void {
@@ -949,15 +1067,25 @@ export class ClaudeCodeEngine extends LocalEngine {
     if (!bg) return;
     if (bg.poll) clearInterval(bg.poll);
     this.backgrounds.delete(sessionId);
-    if (bg.tracker.state(false).tasks.length) this.emit({ type: 'background.changed', sessionId, tasks: [] });
+    if (bg.proc) {
+      bg.proc.onAny = undefined;
+      bg.proc.onIdle = undefined;
+      bg.proc.holds = false;
+    }
+    if (!bg.tracker.state(false).tasks.length) return;
+    this.emit({ type: 'background.changed', sessionId, tasks: [] });
+    if (bg.held) return;
+    bg.tracker.endAll(Date.now());
+    for (const task of bg.tracker.takeEnded()) void this.sayEnded(sessionId, task);
   }
 
   private onTurnEvent(turn: Turn, translator: ClaudeStreamTranslator, ev: Record<string, unknown>, resumeAt: string | undefined): void {
     const { session } = turn;
-    this.noteBackground(session.info.id, ev);
+    // A kept process is followed all the time (`followProcess`), not only during its replies.
+    if (this.backgrounds.get(session.info.id)?.held) this.noteBackground(session.info.id, ev);
     // The CLI repeats a message it was handed during the reply (`--replay-user-messages`) at the
     // moment it reads it: that is where it goes in the conversation.
-    if (ev.type === 'user' && ev.isReplay === true && !ev.parent_tool_use_id && turn.user.checkpoint && this.hasSteering(session.info.id)) {
+    if (isUserReplay(ev) && turn.user.checkpoint && this.hasSteering(session.info.id)) {
       this.landSteering(turn, 1);
       const steered = session.messages[session.messages.length - 2];
       if (steered?.role === 'user' && typeof ev.uuid === 'string') {

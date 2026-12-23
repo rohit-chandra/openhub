@@ -33,6 +33,12 @@ export class CodexAppTranslator {
   private held: (() => void)[] = [];
   /** Commands and other steps that have started and not ended. */
   private readonly running = new Map<string, Json>();
+  /** When each step started, in order: what came after a command shows that the reply went on from it. */
+  private readonly started = new Map<string, number>();
+  /** User messages the turn has read: its own, then the ones handed over while it works. */
+  private userMessages = 0;
+  /** A message handed over with `turn/steer` was read here. */
+  onSteered: (() => void) | undefined;
   private readonly output = new Map<string, { text: string; at: number; timer?: ReturnType<typeof setTimeout> }>();
   private plan: Json | undefined;
   /** Sub-agents of this turn: thread → the turn it is working on, if any. */
@@ -40,6 +46,17 @@ export class CodexAppTranslator {
 
   constructor(private readonly sink: TurnSink, private readonly threadId: string, private before?: CodexTotals, onUnknown?: (kind: string) => void) {
     this.base = new CodexStreamTranslator(sink, undefined, onUnknown);
+  }
+
+  /** The commands that have not ended, with what is known of them. `goneOn`: the reply did something else since. */
+  openCommands(): Map<string, { command?: string; startedAt: number; output?: string; goneOn: boolean }> {
+    const out = new Map<string, { command?: string; startedAt: number; output?: string; goneOn: boolean }>();
+    const order = [...this.started.keys()];
+    for (const [id, item] of this.running) {
+      if (item.type !== 'command_execution') continue;
+      out.set(id, { command: typeof item.command === 'string' ? item.command : undefined, startedAt: this.started.get(id) ?? Date.now(), output: this.output.get(id)?.text, goneOn: order.indexOf(id) < order.length - 1 });
+    }
+    return out;
   }
 
   /** Whether the turn started agents: they are conversations of their own and work on without it. */
@@ -55,6 +72,8 @@ export class CodexAppTranslator {
   handle(method: string, p: Params): void {
     if (this.finished) return;
     if (p.threadId !== this.threadId) return this.onOther(method, p);
+    // A command of an earlier reply that runs on in the background is not a step of this one.
+    if (method.startsWith('item/') && this.turnId && typeof p.turnId === 'string' && p.turnId !== this.turnId) return;
     switch (method) {
       case 'turn/started':
         this.turnId ??= (p.turn as { id?: string } | undefined)?.id;
@@ -142,6 +161,11 @@ export class CodexAppTranslator {
   private onItem(item: Json, completed: boolean): void {
     const id = String(item.id ?? '');
     if (!id) return;
+    if (!this.started.has(id)) this.started.set(id, Date.now());
+    if (item.type === 'userMessage') {
+      if (!completed && ++this.userMessages > 1) this.whenTextEnds(() => this.onSteered?.());
+      return;
+    }
     if (item.type === 'agentMessage' || item.type === 'reasoning') {
       if (!completed) return;
       const kind = item.type === 'reasoning' ? 'reasoning' : 'text';
@@ -201,12 +225,12 @@ export class CodexAppTranslator {
     if (turn?.status === 'failed') this.error = turn.error?.message ?? this.error ?? 'Codex turn failed';
     else if (turn?.status === 'interrupted') this.error = 'Codex stopped this reply before it was finished.';
     else this.error = undefined;
-    // A command that runs on in the background ends with the reply, like the process of `codex exec` did.
+    // A command that outlives the reply runs on in the background (`codexTerminals.ts`).
     // After a Stop the engine marks what was open itself.
     if (turn?.status !== 'interrupted') for (const [id, item] of this.running) {
       const command = item.type === 'command_execution';
       const text = this.output.get(id)?.text ?? '';
-      const patch = command ? { status: 'completed' as const, output: `${text}${text && !text.endsWith('\n') ? '\n' : ''}(still running when the reply ended, so it was stopped)` } : { status: 'error' as const, error: 'This step did not finish.' };
+      const patch = command ? { status: 'completed' as const, output: `${text}${text && !text.endsWith('\n') ? '\n' : ''}(still running when the reply ended)` } : { status: 'error' as const, error: 'This step did not finish.' };
       this.whenTextEnds(() => this.sink.tool(id, patch));
     }
     this.finish();
@@ -217,7 +241,7 @@ export class CodexAppTranslator {
     if (this.finished) return;
     if (this.plan) this.step(this.plan, true);
     this.closeText();
-    for (const id of [...this.output.keys()]) this.dropOutput(id);
+    for (const o of this.output.values()) clearTimeout(o.timer);
     if (this.totals) this.sink.setUsage(codexTurnUsage(this.totals, this.before));
     this.finished = true;
   }
