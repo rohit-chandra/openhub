@@ -19,7 +19,8 @@ export function candidates(versions, latest, count = 3) {
 
 /** npm and the installed commands are `.cmd` files on Windows, which only a shell starts. Every argument here is quoted for it. */
 function run(command, args) {
-  const quoted = windows ? [`"${command}"`, ...args.map((a) => `"${a}"`)] : [];
+  // A command found on the PATH stays without quotes: in quotes, npm.cmd looks for its files in the current folder.
+  const quoted = windows ? [path.isAbsolute(command) ? `"${command}"` : command, ...args.map((a) => `"${a}"`)] : [];
   const options = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5 * 60_000 };
   return (windows ? execFileSync(quoted.join(' '), { ...options, shell: true }) : execFileSync(command, args, options)).trim();
 }
