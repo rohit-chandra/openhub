@@ -19,13 +19,14 @@ const isLocal = (m: ChatMessage): boolean => m.id.startsWith('local_');
  * The conversation in rows: a message of the user, a message of the extension, or the replies
  * of one turn together.
  */
-export function messageRows(messages: readonly ChatMessage[]): ChatMessage[][] {
+export function messageRows(messages: readonly ChatMessage[], breaks?: ReadonlySet<string>): ChatMessage[][] {
   const rows: ChatMessage[][] = [];
   let run: ChatMessage[] | undefined;
   for (const m of messages) {
     if (m.role === 'assistant' && !isLocal(m)) {
       if (!run) rows.push((run = []));
       run.push(m);
+      if (breaks?.has(m.id)) run = undefined;
     } else {
       run = undefined;
       rows.push([m]);

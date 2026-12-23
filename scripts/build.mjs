@@ -107,7 +107,21 @@ const targets = [
     target: 'es2022',
     plugins: [bundledText()],
   },
+  {
+    // The spelling dictionary and its worker, as text. Loaded with the first word typed.
+    ...common,
+    sourcemap: false,
+    entryPoints: ['webview/src/spell/index.ts'],
+    outfile: 'dist/spell.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+    plugins: [bundledText()],
+  },
 ];
+
+/** What went into the bundles that are shipped as text, for the licence list. */
+const inner = [];
 
 /** `import text from 'bundled-text:./entry'`: that entry, bundled and minified, as a string that can stand in an inline script. */
 function bundledText() {
@@ -116,7 +130,8 @@ function bundledText() {
     setup(b) {
       b.onResolve({ filter: /^bundled-text:/ }, (args) => ({ path: path.resolve(args.resolveDir, `${args.path.slice('bundled-text:'.length)}.ts`), namespace: 'bundled-text' }));
       b.onLoad({ filter: /.*/, namespace: 'bundled-text' }, async (args) => {
-        const { outputFiles, metafile } = await build({ entryPoints: [args.path], bundle: true, minify: true, write: false, metafile: true, platform: 'browser', format: 'iife', target: 'es2022', legalComments: 'none', charset: 'ascii' });
+        const { outputFiles, metafile } = await build({ entryPoints: [args.path], bundle: true, minify: true, write: false, metafile: true, platform: 'browser', format: 'iife', target: 'es2022', legalComments: 'none', charset: 'ascii', loader: { '.aff': 'text', '.dic': 'text' } });
+        inner.push({ metafile });
         return { contents: outputFiles[0].text.replace(/<(?=\/script|!--)/gi, '\\x3C'), loader: 'text', watchFiles: Object.keys(metafile.inputs).map((f) => path.resolve(f)) };
       });
     },
@@ -145,8 +160,8 @@ if (watch) {
   console.log('watching…');
 } else {
   const results = await Promise.all(targets.map((t) => build(t)));
-  writeNotices(results);
-  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js', 'dist/katex.js', 'dist/katex.css', 'dist/visual.js', 'dist/visualThree.js']) {
+  writeNotices([...results, ...inner]);
+  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js', 'dist/katex.js', 'dist/katex.css', 'dist/visual.js', 'dist/visualThree.js', 'dist/spell.js']) {
     console.log(`${f}  ${(statSync(f).size / 1024).toFixed(0)} kB`);
   }
   const fonts = existsSync('dist/katex-fonts') ? readdirSync('dist/katex-fonts') : [];
@@ -167,6 +182,8 @@ function writeNotices(results) {
       packages.set(dir, { name: pkg.name, version: pkg.version, license: typeof pkg.license === 'string' ? pkg.license : (pkg.license?.type ?? 'see package'), text: licenceFile ? readFileSync(path.join(dir, licenceFile), 'utf8').trim() : '' });
     }
   }
+  // Not a package: the key formats of the secret check are made from its rules (src/shared/secretFormats.json).
+  packages.set('betterleaks', { name: 'betterleaks', version: 'rules', license: 'MIT', text: readFileSync('scripts/licences/betterleaks.txt', 'utf8').trim() });
   const list = [...packages.values()].sort((a, b) => a.name.localeCompare(b.name));
   const out = ['THIRD-PARTY NOTICES', '', 'OpenHub bundles the following open-source packages.', '', ...list.map((p) => `- ${p.name}@${p.version} (${p.license})`), '', ...list.flatMap((p) => ['='.repeat(78), `${p.name}@${p.version} (${p.license})`, '='.repeat(78), p.text || '(no licence file shipped with the package)', ''])];
   writeFileSync('dist/THIRD_PARTY_NOTICES.txt', out.join('\n'));

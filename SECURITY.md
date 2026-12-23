@@ -25,7 +25,7 @@ The short version is in the README under *The privacy promise*: no telemetry, no
 
 Since v0.28.0 OpenHub tries to keep your secrets away from the agents it runs:
 
-- **A secret check before sending.** Tokens, keys and passwords in a message or its attachments are found on your computer and masked, saved for the agent to use, or sent only if you choose so ([guide](docs/GUIDE.md#tokens-and-passwords-in-messages)).
+- **A secret check before sending.** Tokens, keys and passwords of any format in a message or its attachments are found on your computer (by known formats, by what the message calls them, by how random they look, and by comparing with salted hashes of the values in your `.env` files and environment) and masked, saved for the agent to use, or sent only if you choose so ([guide](docs/GUIDE.md#tokens-and-passwords-in-messages)).
 - **Skills from the catalog.** Agent setup installs only skills pinned to a commit and checksum in the shipped catalog, read by a maintainer before each pin; it checks the download against the checksum, scans it with the secret check and the command guard, and runs nothing from it. A skill is still instructions and scripts your agent may follow and run with your permissions: read SKILL.md first (the sheet links it), especially for skills marked **Has scripts** or **Posts or pushes**.
 - **Saved secrets.** The agent calls `openhub_request` and OpenHub adds the token to the request: HTTPS only, the exact site you named, no redirects followed, the token scrubbed from the answer. The first read in a conversation asks, and every change asks ([guide](docs/GUIDE.md#saved-secrets)).
 - **A clean environment.** Engines and the MCP servers OpenHub starts get no secret-looking environment variables unless you allow them per project ([guide](docs/GUIDE.md#engines-start-without-your-secrets)).
@@ -45,7 +45,7 @@ Not a secret, but yours: **no AI co-author** on the commits and pull requests ag
 
 **What these do not do.** They lower the chance of an accident; they are not a sandbox. Know the limits:
 
-- The secret check protects what you type, paste or attach in OpenHub. It does not see files the agent opens with its own tools, or a file attached by path, which the engine reads itself.
+- The secret check protects what you type, paste or attach in OpenHub. It finds most keys of unknown formats, not all: one that looks like a git commit or a UUID in the middle of a sentence, or a password made of plain words that is not in a `.env` file, can pass ([measured](docs/GUIDE.md#tokens-and-passwords-in-messages)). It does not see files the agent opens with its own tools, or a file attached by path, which the engine reads itself.
 - Detection can miss a secret in a format it doesn't know that has no label such as `API_KEY=` in front of it.
 - **Send anyway** puts the token in the model's context. It stays in the chat's history on your computer and in the CLI's own history files, where later sessions can read it. OpenHub cannot take it back: rotate the token.
 - The secret check before a push covers `git push` commands an agent runs from OpenHub, not your own pushes and not a push made through an API (a GitHub MCP tool). `git push --no-verify` skips it; the command guard asks about that, but cannot see a script that does it. It reads only the lines the pushed commits add, up to 200 commits, and its own patterns can miss a format they do not know. If the check cannot run, the push goes on and a line says so.

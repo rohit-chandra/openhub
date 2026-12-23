@@ -174,17 +174,7 @@
     ]
   },
   "waiting": {
-    "screenshot": "w-03-waiting-strip-dark",
-    "keep": [
-      [
-        0,
-        205
-      ],
-      [
-        400,
-        720
-      ]
-    ]
+    "screenshot": "bg-03-two-tasks-dark-440"
   },
   "dictation": {
     "screenshot": "d-06-recording-loud",

@@ -1,3 +1,4 @@
+import { withoutNote } from './htmlPreview';
 import { VISUAL_MARKER } from './htmlPreview';
 import type { ChatMessage, EngineCapabilities } from './types';
 
@@ -50,7 +51,7 @@ export function messageActions(caps: EngineCapabilities, message: ChatMessage, b
 export function promptText(message: ChatMessage): string {
   return message.parts
     .filter((p): p is Extract<ChatMessage['parts'][number], { type: 'text' }> => p.type === 'text')
-    .map((p) => p.text)
+    .map((p) => withoutNote(p.text))
     .join('\n\n')
     // What the chat added about live visuals is not the user's: it is added again when needed.
     .replace(new RegExp(`\\s*${VISUAL_MARKER}[\\s\\S]*$`), '');

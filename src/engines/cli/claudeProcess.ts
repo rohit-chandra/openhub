@@ -36,6 +36,27 @@ export function launchKey(spec: LaunchSpec): string {
   return createHash('sha256').update(JSON.stringify([spec.exe, spec.args, spec.cwd, env, spec.mcp])).digest('hex');
 }
 
+/** Arguments whose value a running process can still be given (`ClaudeProcess.adjust`), with their value. */
+const LIVE_ARGS = ['--model', '--effort', '--permission-mode'] as const;
+
+/** Model, effort and permission mode of a launch: what a running process can change without a restart. */
+export interface LiveSettings {
+  model?: string;
+  effort?: string;
+  mode?: string;
+}
+
+export function liveSettings(args: readonly string[]): LiveSettings {
+  const of = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  return { model: of('--model'), effort: of('--effort'), mode: of('--permission-mode') };
+}
+
+/** `launchKey` without what a running process can change: equal ones need no restart. */
+export function fixedKey(spec: LaunchSpec): string {
+  const args = spec.args.filter((a, i) => !(LIVE_ARGS as readonly string[]).includes(a) && !(LIVE_ARGS as readonly string[]).includes(spec.args[i - 1]));
+  return launchKey({ ...spec, args });
+}
+
 export interface KeptProcessFacts {
   key: string;
   alive: boolean;
@@ -60,6 +81,23 @@ export function restartReason(kept: KeptProcessFacts, wanted: WantedTurnFacts): 
   return undefined;
 }
 
+/** Whether a background task is an agent (`local_agent`, `remote_agent`), which reports to the reply that started it. A type that is not known counts as one. */
+export function isAgentTask(type: unknown): boolean {
+  return typeof type !== 'string' || !/bash|shell|powershell|command|monitor/i.test(type);
+}
+
+/**
+ * The CLI repeating a message of the user's as it reads it. It repeats what it tells the model on
+ * its own the same way (a task's report, the answer to a setting): those are plain strings that
+ * start with a tag of the CLI's.
+ */
+export function isUserReplay(ev: Record<string, unknown>): boolean {
+  if (ev.type !== 'user' || ev.isReplay !== true || ev.parent_tool_use_id) return false;
+  const content = (ev.message as { content?: unknown } | undefined)?.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? (content.find((c: { type?: unknown }) => c?.type === 'text') as { text?: unknown } | undefined)?.text : undefined;
+  return !(typeof text === 'string' && /^\s*<(?:task-notification|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder)\b/.test(text));
+}
+
 /** How long after the last event a reply counts as over when the CLI does not say so itself. */
 export const SETTLE_MS = 400;
 
@@ -72,7 +110,13 @@ export const SETTLE_MS = 400;
  *
  *  - `system/session_state_changed` (asked for with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`)
  *    says `idle` when nothing is queued any more;
- *  - `system/background_tasks_changed` lists what still runs in the background.
+ *  - `system/background_tasks_changed` lists what still runs in the background. Agents keep the
+ *    reply open until they have reported. Commands do not (`holdsForCommands` false): a server
+ *    never ends, and the CLI answers further messages while it runs.
+ *
+ * With `afterReplay`, a reply is not over before the CLI has repeated the user's message
+ * (`--replay-user-messages`): with commands in the background, the CLI may be answering the
+ * report of one that has just ended when the message arrives, and that round's `result` is not ours.
  *
  * A CLI that reports no session state is taken to be done when a `result` is followed by
  * silence (`settling`) while nothing runs in the background.
@@ -82,10 +126,26 @@ export class TurnEndTracker {
   private idle = false;
   private result = false;
   private tasks = new Set<string>();
+  private readonly holdsForCommands: boolean;
+  private awaited: boolean;
 
-  /** Whether anything still runs in the background (agents, shell commands). */
+  constructor(options: { holdsForCommands?: boolean; afterReplay?: boolean } = {}) {
+    this.holdsForCommands = options.holdsForCommands ?? true;
+    this.awaited = options.afterReplay ?? false;
+  }
+
+  /** Whether anything the reply waits for still runs in the background. */
   get backgroundRunning(): boolean {
     return this.tasks.size > 0;
+  }
+
+  /** The background tasks the reply waits for. */
+  get holding(): string[] {
+    return [...this.tasks];
+  }
+
+  private counts(task: { task_type?: unknown } | undefined): boolean {
+    return this.holdsForCommands || isAgentTask(task?.task_type);
   }
 
   /** Whether the reply has reached a `result`. */
@@ -109,14 +169,18 @@ export class TurnEndTracker {
         this.idle = ev.state === 'idle';
         becameIdle = this.idle;
       } else if (ev.subtype === 'background_tasks_changed' && Array.isArray(ev.tasks)) {
-        this.tasks = new Set((ev.tasks as { task_id?: unknown }[]).map((t) => String(t?.task_id)));
-      } else if (ev.subtype === 'task_started' && ev.is_backgrounded && typeof ev.task_id === 'string') {
+        this.tasks = new Set((ev.tasks as { task_id?: unknown; task_type?: unknown }[]).filter((t) => this.counts(t)).map((t) => String(t?.task_id)));
+      } else if (ev.subtype === 'task_started' && ev.is_backgrounded && typeof ev.task_id === 'string' && this.counts(ev)) {
         this.tasks.add(ev.task_id);
       } else if (ev.subtype === 'task_notification' && typeof ev.task_id === 'string') {
         this.tasks.delete(ev.task_id);
       }
+    } else if (isUserReplay(ev)) {
+      this.awaited = false;
+      // What the CLI said before it read the message belongs to something else.
+      this.result = false;
     }
-    if (!this.result || this.tasks.size > 0) return 'open';
+    if (!this.result || this.awaited || this.tasks.size > 0) return 'open';
     if (!this.stateEvents) return 'settling';
     if (!this.idle) return 'open';
     // Idle said after the result: over. Idle from before (the last background task has just
@@ -147,7 +211,17 @@ export interface ProcessStart {
 const INTERRUPT_MS = 5000;
 
 export class ClaudeProcess {
-  readonly key: string;
+  /** What the process runs with now (`launchKey`); `adjust` changes it. */
+  key: string;
+  /** The part of it that only a new process can change (`fixedKey`). */
+  readonly fixed: string;
+  private live: LiveSettings;
+  /** Commands run in the background of this process: it is not stopped for being idle, nor to make room. */
+  holds = false;
+  /** Hears everything the CLI says, replies and the time between them alike: what runs in the background is followed here. */
+  onAny: ((ev: Record<string, unknown>) => void) | undefined;
+  /** Hears what the CLI says while no reply runs: that is how a task's report waking the model shows. */
+  onIdle: ((ev: Record<string, unknown>) => void) | undefined;
   readonly startedAt = Date.now();
   /** When the process last started or finished a reply. */
   lastUsed = Date.now();
@@ -175,6 +249,8 @@ export class ClaudeProcess {
 
   constructor(start: ProcessStart) {
     this.key = launchKey(start.spec);
+    this.fixed = fixedKey(start.spec);
+    this.live = liveSettings(start.spec.args);
     // Known before the CLI says anything: a process started ahead of its first message has said nothing yet.
     this.cliSessionId = start.resumes;
     // The CLI then says when it is idle, which is what ends a reply here (see TurnEndTracker).
@@ -253,6 +329,9 @@ export class ClaudeProcess {
     if (ev.type === 'system' && ev.subtype === 'init') this.lastInit = ev;
     if (ev.type === 'result' && typeof ev.total_cost_usd === 'number' && ev.total_cost_usd >= 0) this.lastCost = ev.total_cost_usd;
     if (ev.type === 'result') this.lastTokens = claudeTotals(ev.modelUsage) ?? this.lastTokens;
+    this.onAny?.(ev);
+    // May start a reply of its own (`listen`), which then takes this event first.
+    if (!this.current && !this.winding) this.onIdle?.(ev);
     const cur = this.current;
     if (!cur) return;
     if (cur.settle) clearTimeout(cur.settle);
@@ -293,6 +372,15 @@ export class ClaudeProcess {
     this.write({ type: 'control_response', response: { subtype: 'success', request_id: id, response: response ?? { action: 'cancel' } } });
   }
 
+  /**
+   * Follow a reply the CLI has begun by itself: a background task ended and its report woke the
+   * model. Nothing is written. Called from `onIdle`, whose event is then the reply's first.
+   */
+  listen(signal: AbortSignal, onEvent: (ev: Record<string, unknown>) => void, onRequest?: (request: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>): Promise<TurnOutcome> {
+    this.lastUsed = Date.now();
+    return this.follow(undefined, signal, onEvent, onRequest);
+  }
+
   async turn(line: string, signal: AbortSignal, onEvent: (ev: Record<string, unknown>) => void, onRequest?: (request: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>): Promise<TurnOutcome> {
     await this.winding;
     if (this.exit) return { exited: true, code: this.exit.code, stderr: this.stderr };
@@ -301,11 +389,15 @@ export class ClaudeProcess {
     this.turns++;
     this.lastUsed = Date.now();
     this.stderr = '';
+    return this.follow(line, signal, onEvent, onRequest);
+  }
+
+  private follow(line: string | undefined, signal: AbortSignal, onEvent: (ev: Record<string, unknown>) => void, onRequest?: (request: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>): Promise<TurnOutcome> {
     return new Promise<TurnOutcome>((resolve) => {
       const cur = {
         onEvent,
         onRequest,
-        tracker: new TurnEndTracker(),
+        tracker: new TurnEndTracker({ holdsForCommands: false, afterReplay: line !== undefined && this.holds }),
         listening: true,
         settle: undefined as ReturnType<typeof setTimeout> | undefined,
         finish: (outcome: TurnOutcome) => {
@@ -321,8 +413,11 @@ export class ClaudeProcess {
         // The reply is over for the caller now; the CLI gets a moment to stop it properly.
         cur.listening = false;
         resolve({ exited: false, code: null, stderr: '' });
-        // Something still runs in the background: only ending the process stops that too.
-        if (cur.tracker.backgroundRunning || this.exit) return void this.stop(true);
+        // Agents of the reply still work in the background: only ending the process stops them all.
+        // With commands behind the chat (a server) that would end those too, so there the agents are stopped one by one.
+        const agents = cur.tracker.holding;
+        if (this.exit || (agents.length && !this.holds)) return void this.stop(true);
+        for (const id of agents) void this.request({ subtype: 'stop_task', task_id: id });
         this.winding = new Promise<void>((done) => {
           const timer = setTimeout(() => void this.stop(true), INTERRUPT_MS);
           released = () => {
@@ -335,8 +430,23 @@ export class ClaudeProcess {
       };
       this.current = cur;
       signal.addEventListener('abort', onAbort, { once: true });
-      this.write(line);
+      if (line !== undefined) this.write(line);
     });
+  }
+
+  /**
+   * Give the running process another model, effort or permission mode, so that its background
+   * commands live on. False when the CLI did not take one of them; it then has to be started again.
+   */
+  async adjust(spec: LaunchSpec): Promise<boolean> {
+    if (this.exit || fixedKey(spec) !== this.fixed) return false;
+    const next = liveSettings(spec.args);
+    if (next.model !== this.live.model && !(await this.request({ subtype: 'set_model', model: next.model ?? 'default' }))) return false;
+    if (next.effort !== this.live.effort && !(await this.request({ subtype: 'apply_flag_settings', settings: { effortLevel: next.effort ?? null } }))) return false;
+    if (next.mode !== this.live.mode && !(await this.request({ subtype: 'set_permission_mode', mode: next.mode ?? 'default' }))) return false;
+    this.live = next;
+    this.key = launchKey(spec);
+    return true;
   }
 
   private asks = new Map<string, (response: Record<string, unknown> | undefined) => void>();
@@ -418,9 +528,9 @@ export const MAX_KEPT = 3;
 export const LOW_IDLE_MS = 2 * 60_000;
 export const LOW_MAX_KEPT = 1;
 
-/** Which kept processes to stop so that one more can start: idle ones, least recently used first. */
-export function overLimit<T extends { lastUsed: number; busy: boolean }>(kept: T[], max: number): T[] {
-  const idle = kept.filter((p) => !p.busy).sort((a, b) => a.lastUsed - b.lastUsed);
+/** Which kept processes to stop so that one more can start: idle ones, least recently used first. One with commands in the background is never idle. */
+export function overLimit<T extends { lastUsed: number; busy: boolean; holds?: boolean }>(kept: T[], max: number): T[] {
+  const idle = kept.filter((p) => !p.busy && !p.holds).sort((a, b) => a.lastUsed - b.lastUsed);
   return idle.slice(0, Math.max(0, kept.length - (max - 1)));
 }
 
@@ -505,6 +615,8 @@ export class ClaudeProcessPool {
         const low = !over && (await this.low());
         // Meanwhile it may have been given another message, or another session.
         if (this.timers.get(sessionId) !== timer || this.procs.get(sessionId) !== proc || proc.busy) return;
+        // Its background commands would end with it: it rests from when the last of them has ended.
+        if (proc.holds) return this.clearTimer(sessionId);
         if (!over && !low) return look();
         this.log(`Claude Code: stopped a process that was idle for ${Math.round(rested / 60_000)} minutes${low ? ', because memory is low' : ''}. The next message starts a new one.`);
         void this.stop(sessionId);

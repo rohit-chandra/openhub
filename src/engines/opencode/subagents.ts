@@ -43,6 +43,17 @@ export class SubAgentTracker {
     return !!sessionId && this.children.has(sessionId);
   }
 
+  /** The conversation a session belongs to: itself, or the one that started the agent working in it. */
+  root(sessionId: string): string {
+    let id = sessionId;
+    for (let i = 0; i < 10; i++) {
+      const up = this.children.get(id)?.parent?.sessionId;
+      if (!up) break;
+      id = up;
+    }
+    return id;
+  }
+
   private get(sessionId: string): Child {
     let c = this.children.get(sessionId);
     if (!c) {

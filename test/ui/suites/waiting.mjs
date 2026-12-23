@@ -71,9 +71,9 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     const first = await t.page.$eval('.status-line .status-time', (el) => Number(el.textContent.replace(/\D/g, '')));
     assert.ok(first <= 2, `the timer counts from the change of state, not from the start of the turn (${first}s)`);
     // C: a command in the foreground is named, with how long it has run.
-    await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'Bash', callId: 'c9', status: 'running', title: 'npm test', input: { command: 'npm test -- --run ledger' }, startedAt: Date.now() - 65_000 } } });
+    await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'Bash', callId: 'c9', status: 'running', title: 'npm test', input: { command: 'npm test -- --run ledger' }, startedAt: Date.now() - 3000 } } });
     await t.page.waitForFunction(() => document.querySelector('.status-line[data-kind="tool"] .status-code')?.textContent === 'npm test -- --run ledger');
-    assert.match(await statusLine(t), /^Running tests ?npm test -- --run ledger ?· 1m 0\ds$/);
+    assert.match(await statusLine(t), /^Running tests ?npm test -- --run ledger ?· \ds$/);
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'working');
     await t.shot('w-02-running-command-dark');
     // The time ticks without being read out each second.
@@ -288,7 +288,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await o.page.close();
   });
 
-  await test('waiting: a quiet command says when it last printed something and that it still runs', async () => {
+  await test('waiting: a quiet command says for how long it has printed nothing', async () => {
     for (const [theme, width] of [
       ['dark', 400],
       ['light', 400],
@@ -298,18 +298,15 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       const call = (live) => ({ id: 'q1', type: 'tool', tool: 'bash', callId: 'cq', status: 'running', input: { command: 'npm test -- --run test/unit/usageLedger.test.ts' }, startedAt: Date.now() - 95_000, live });
       const step = (part) => t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'mq', part } });
       await t.host({ type: 'state', state: { ...fixtures.conversation, activity: 'busy', messages: [...fixtures.conversation.messages, { id: 'mq', sessionId: 'ses_1', role: 'assistant', createdAt: Date.now(), parts: [call({ outputAt: Date.now() })] }] } });
-      await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running tests');
-      assert.equal(await t.page.$('.status-line .status-note'), null, 'it printed something just now');
-      await step(call({ outputAt: Date.now() - 8000 }));
-      await t.page.waitForFunction(() => /^Last output \d+s ago$/.test(document.querySelector('.status-line .status-note')?.textContent ?? ''));
+      // A command that runs this long has a card of its own, and nothing says it twice.
+      await t.page.waitForSelector('[data-bg="front"]');
+      assert.equal(await t.page.$('.status-line'), null);
+      assert.match(await t.text('[data-bg="front"] .bg-elapsed'), /^1m 3\ds$/, 'it printed something just now');
       await step(call({ outputAt: Date.now() - 62_000 }));
-      await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Still running tests');
-      assert.match(await t.text('.status-line .status-note'), /^No output for 1m 0\ds\. The process is alive\.$/);
-      assert.match(await t.text('.status-line .status-time'), /1m 3\ds/);
-      assert.ok(await t.page.$eval('.status-line .status-text', (el) => el.scrollWidth <= el.clientWidth + 1), 'the words are not cut');
-      const over = await t.page.$eval('.status-line', (el) => el.scrollWidth - el.clientWidth);
+      await t.page.waitForFunction(() => /^1m [34]\ds · no output for 1m 0\ds$/.test(document.querySelector('[data-bg="front"] .bg-elapsed')?.textContent ?? ''));
+      const over = await t.page.$eval('[data-bg="front"]', (el) => el.scrollWidth - el.clientWidth);
       assert.ok(over <= 0, `fits ${width} px (${over} px over)`);
-      assert.equal(await t.page.$('.status-line progress, .status-line [role="progressbar"]'), null);
+      assert.equal(await t.page.$('.bg-card progress, .bg-card [role="progressbar"]'), null);
       await t.shot(`w-09-quiet-command-${theme}-${width}`);
       // Reading and editing are counted, never estimated.
       const read = (n, status = 'completed') => ({ id: `r${n}`, type: 'tool', tool: 'read', callId: `cr${n}`, status, input: { filePath: `/work/app/src/file${n}.ts` } });

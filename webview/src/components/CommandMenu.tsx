@@ -1,3 +1,4 @@
+import { inWinter } from '../../../src/shared/winter';
 import { openAgentSetup } from './AgentSetup';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -182,6 +183,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
           }),
         },
         { id: 'awake', label: 'Keep computer awake', hint: s.keepAwake.holding ? 'Holding now' : undefined, value: AWAKE_MODES.find((m) => m.id === s.keepAwake.mode)?.label, more: true, keep: true, run: () => (setQuery(''), setView('awake')) },
+        { id: 'suggest-next', label: 'Suggest next step', hint: 'One line after a reply', title: 'When a reply leaves something undone, one suggested next step under it. Costs one small extra request to the model.', on: s.suggestNext, keep: true, run: () => send({ type: 'suggestNext', on: !s.suggestNext }) },
       ],
     },
     {
@@ -242,6 +244,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
               },
             ]
           : []),
+        ...(inWinter() ? [{ id: 'winter', label: 'Winter look', hint: 'Snow, and a hat for him', title: 'Snow on the start screen, and Agent Smith in a hat and scarf with winter moves. Until February 28, 2027.', on: s.winterLook, keep: true, run: () => send({ type: 'winterLook', on: !s.winterLook }) }] : []),
         ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
       ],
     },

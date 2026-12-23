@@ -1,7 +1,7 @@
 import type { CacheOff } from '../shared/promptCache';
 import type { FormReply } from '../shared/elicitation';
 import type { PlanReply } from '../shared/plan';
-import type { BackgroundState } from '../shared/turnStatus';
+import type { BackgroundState, BackgroundTask } from '../shared/turnStatus';
 import type { ProjectOff, ProjectSwitches } from '../shared/promptSize';
 import type { McpServerConfig, McpTool } from '../mcp/manager';
 import type {
@@ -162,6 +162,18 @@ export interface Engine {
   stopBackgroundTask?(sessionId: string, taskId: string): Promise<boolean>;
   /** Everything the engine still has of what a background task printed, when there is no file to open (`BackgroundTask.outputPath`). */
   backgroundOutput?(sessionId: string, taskId: string): Promise<string | undefined>;
+  /**
+   * Move the commands the running reply waits for to the background: they run on, and the reply
+   * goes on without them (`capabilities.background` is `move`). False when there was nothing to move.
+   */
+  moveToBackground?(sessionId: string): Promise<boolean>;
+  /** Stop one command the running reply waits for, by its tool call, and let the reply go on. False when it could not be stopped. */
+  stopCommand?(sessionId: string, callId: string): Promise<boolean>;
+  /**
+   * The background tasks that sending this message would end, because the engine has to start its
+   * process again for it (another account, other MCP servers). The chat asks the user first.
+   */
+  tasksEndedBy?(sessionId: string, input: Pick<PromptInput, 'model' | 'effort'>): Promise<BackgroundTask[]>;
   /**
    * The messages of a session of another project (one that `listAllSessions` returned), to
    * read. Nothing is opened, resumed or changed: continuing it happens in its own folder.

@@ -1,4 +1,7 @@
+import { startingSwitches } from '../../core/mcpChoices';
 import { keepOnEntry, sendsCacheKey } from '../../shared/promptCache';
+import { NO_BACKGROUND } from '../../shared/turnStatus';
+import type { BackgroundState } from '../../shared/turnStatus';
 import type { CacheOff } from '../../shared/promptCache';
 import type { ModelInfo } from '../../shared/types';
 import * as path from 'node:path';
@@ -41,7 +44,7 @@ import type { OcApiModel, OcMessageInfo, OcPart, OcProvider, OcSession } from '.
 import { LiveOutput } from './liveOutput';
 import { SubAgentTracker, hydrateAgents } from './subagents';
 import { OpencodeV2 } from './v2';
-import { startOpencodeServer } from './server';
+import { opencodeMcpChoices, startOpencodeServer } from './server';
 import type { RunningServer } from './server';
 
 interface OcEvent {
@@ -60,7 +63,7 @@ const CREDENTIAL_POLL_MS = 1500;
 const CAPABILITIES: EngineCapabilities = { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true, steer: false };
 /** OpenCode 2 has no share links in its API. */
 // OpenCode 2 takes a message while it works (its inbox) and hands it to the model after the current step.
-const CAPABILITIES_V2: EngineCapabilities = { ...CAPABILITIES, share: false, steer: true };
+const CAPABILITIES_V2: EngineCapabilities = { ...CAPABILITIES, share: false, steer: true, background: 'move' };
 
 export class OpencodeEngine implements Engine {
   readonly id = 'opencode' as const;
@@ -158,7 +161,7 @@ export class OpencodeEngine implements Engine {
         // OpenCode 2 may still be reading its logins: what is connected is noted once it has.
         if (v2) void v2.settled.then(() => (this.v2 === v2 ? this.watchCredentials() : undefined)).catch(() => undefined);
         else await this.watchCredentials();
-        if (v2) await this.v2ProjectOff();
+        if (v2) await this.v2Switches();
       }
       return this.setStatus('ready');
     } catch (err) {
@@ -297,6 +300,7 @@ export class OpencodeEngine implements Engine {
     this.server = undefined;
     this.serverOsAsked = undefined;
     this.client = undefined;
+    this.v2?.shells.dispose();
     this.v2 = undefined;
   }
 
@@ -875,6 +879,28 @@ export class OpencodeEngine implements Engine {
     return this.v2 ? this.v2.steer(sessionId, input) : false;
   }
 
+  /* Background commands are OpenCode 2's (`shells.ts`). OpenCode 1 has them for sub-agents only, and nothing a command starts outlives its call. */
+
+  background(sessionId: string): BackgroundState {
+    return this.v2?.shells.state(sessionId) ?? NO_BACKGROUND;
+  }
+
+  async stopBackgroundTask(sessionId: string, taskId: string): Promise<boolean> {
+    return (await this.v2?.shells.stop(sessionId, taskId)) ?? false;
+  }
+
+  async backgroundOutput(_sessionId: string, taskId: string): Promise<string | undefined> {
+    return this.v2?.shells.output(taskId);
+  }
+
+  async moveToBackground(sessionId: string): Promise<boolean> {
+    return (await this.v2?.shells.move(sessionId)) ?? false;
+  }
+
+  async stopCommand(sessionId: string, callId: string): Promise<boolean> {
+    return (await this.v2?.shells.stopCall(sessionId, callId)) ?? false;
+  }
+
   async abort(sessionId: string): Promise<void> {
     if (this.v2) return this.v2.abort(sessionId);
     await this.api(sessionId).post(`session/${sessionId}/abort`);
@@ -978,7 +1004,13 @@ export class OpencodeEngine implements Engine {
     return mapMcp((await this.api().get<Record<string, { status?: string; error?: string }>>('mcp')) ?? {});
   }
 
+  /** The server only connects or disconnects now and forgets it when it ends: the switch is remembered here, for this project. */
   async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
+    await this.switchMcp(name, enabled);
+    await opencodeMcpChoices(this.ctx).set(this.ctx.cwd(), name, enabled).catch((err) => this.ctx.log.warn(`opencode: could not remember the MCP server "${name}" (${errorMessage(err)}).`));
+  }
+
+  private async switchMcp(name: string, enabled: boolean): Promise<void> {
     if (this.v2) return this.v2.setMcpEnabled(name, enabled);
     await this.api().post(`mcp/${encodeURIComponent(name)}/${enabled ? 'connect' : 'disconnect'}`);
     this.emitter.fire({ type: 'mcp.changed' });
@@ -998,12 +1030,24 @@ export class OpencodeEngine implements Engine {
     if (!off || !this.server?.owned || this.state.state !== 'ready') return;
     // The skills' rule is part of what the server is started with. Sessions are kept.
     if (off.skills !== before.skills && !this.v2) return void (await this.restart());
-    for (const name of off.mcp.filter((n) => !before.mcp.includes(n))) await this.setMcpEnabled(name, false);
-    for (const name of before.mcp.filter((n) => !off.mcp.includes(n))) await this.setMcpEnabled(name, true);
+    for (const name of off.mcp.filter((n) => !before.mcp.includes(n))) await this.switchMcp(name, false);
+    for (const name of before.mcp.filter((n) => !off.mcp.includes(n))) await this.switchMcp(name, true);
   }
 
-  private async v2ProjectOff(): Promise<void> {
-    for (const name of this.ctx.projectOff?.('opencode').mcp ?? []) await this.v2!.setMcpEnabled(name, false).catch((err) => this.ctx.log.warn(`opencode: could not turn off the MCP server "${name}" for this project: ${errorMessage(err)}`));
+  /** Put OpenCode 2's MCP servers as the user left them: it starts with what its config files say. */
+  private async v2Switches(): Promise<void> {
+    const v2 = this.v2!;
+    const wanted = Object.entries(startingSwitches(await opencodeMcpChoices(this.ctx).of(this.ctx.cwd()), this.ctx.projectOff?.('opencode').mcp ?? []));
+    if (!wanted.length) return;
+    // One that is as it should be is left alone, and one that is gone from the config is no error.
+    const now = await v2.listMcp().catch(() => []);
+    await Promise.all(
+      wanted.map(async ([name, on]) => {
+        const server = now.find((s) => s.name === name);
+        if (now.length && (!server || server.enabled === on)) return;
+        await v2.setMcpEnabled(name, on).catch((err) => this.ctx.log.warn(`opencode: could not turn ${on ? 'on' : 'off'} the MCP server "${name}" as you left it: ${errorMessage(err)}`));
+      }),
+    );
   }
 
   async mcpConfigs(): Promise<Record<string, McpServerConfig> | undefined> {

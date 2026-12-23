@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Manners, RANDOM_DANCES, Singing, agentShow, moveFor, movesSetting, turnKey } from '../../src/shared/avatarMoves';
 import type { MoveContext, MoveName, MovesSetting } from '../../src/shared/avatarMoves';
 import type { ViewState } from '../../src/shared/protocol';
+import { winterMove, winterMoveFor } from '../../src/shared/winter';
 import { providerBrand } from '../../src/shared/providerColors';
 import { agentsRunning } from '../../src/shared/subagents';
 import type { AvatarHandle } from './avatar/index';
@@ -13,6 +14,9 @@ import { voiceLevel } from './voiceLevel';
 type MovesHandle = Partial<Pick<AvatarHandle, 'play' | 'setAura' | 'setClones' | 'setSinging'>>;
 
 const reducedMotion = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+/** On the winter start screen: the first time snow settles on his hat, and about how often after that. */
+const SNOW_FIRST_MS = 12_000;
+const SNOW_EVERY_MS = 60_000;
 /** The user typed this recently: no move now. */
 const TYPING_MS = 1600;
 
@@ -28,7 +32,7 @@ const accentOf = (s: ViewState): string | undefined => (s.providerColors ? provi
  * @param handle the avatar, once its bundle has loaded
  * @returns `dance` for a double-click on him, and `sync` to call when the avatar handle arrives
  */
-export function useCompanionMoves(handle: { current: MovesHandle | undefined }, opts: { moves: MovesSetting | undefined; hidden: boolean; mood: Mood; held: () => boolean }): { dance: () => void; sync: () => void } {
+export function useCompanionMoves(handle: { current: MovesHandle | undefined }, opts: { /** The winter look is on: the winter moves too. */ winter: boolean; moves: MovesSetting | undefined; hidden: boolean; mood: Mood; held: () => boolean }): { dance: () => void; sync: () => void } {
   const latest = useRef(opts);
   latest.current = opts;
   const api = useRef({ dance: () => undefined as void, sync: () => undefined as void });
@@ -76,7 +80,8 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
     const off = store.subscribe(() => {
       const next = store.state;
       if (next === prev) return;
-      const move = moveFor(prev, next);
+      const everyday = moveFor(prev, next);
+      const move = latest.current.winter ? ((everyday && winterMove(everyday)) ?? winterMoveFor(prev, next)) : everyday;
       prev = next;
       sync();
       if (move) play(manners.offer(move, Date.now(), ctx(), { to: move === 'colourSweep' ? accentOf(next) : undefined }));
@@ -85,10 +90,18 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
       sync();
       play(manners.poll(Date.now(), ctx()));
     };
-    api.current.dance = () => play(manners.offer(RANDOM_DANCES[Math.floor(Math.random() * RANDOM_DANCES.length)], Date.now(), ctx(), { user: true }));
+    // Snow settles on his hat now and then while the start screen is open and nothing goes on.
+    const settle = () => {
+      const s = store.state;
+      if (latest.current.winter && s.messages.length === 0 && s.activity === 'idle' && !manners.pending && latest.current.mood !== 'sleepy') play(manners.offer('shakeSnow', Date.now(), ctx()));
+      snowTimer = setTimeout(settle, SNOW_EVERY_MS * (0.7 + Math.random() * 0.6));
+    };
+    let snowTimer = setTimeout(settle, SNOW_FIRST_MS);
+    api.current.dance = () => play(manners.offer(latest.current.winter ? 'caneDance' : RANDOM_DANCES[Math.floor(Math.random() * RANDOM_DANCES.length)], Date.now(), ctx(), { user: true }));
     return () => {
       off();
       clearTimeout(timer);
+      clearTimeout(snowTimer);
       cancelAnimationFrame(raf);
     };
   }, []);

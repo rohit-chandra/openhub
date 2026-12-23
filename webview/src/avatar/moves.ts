@@ -286,6 +286,93 @@ export function movePose(name: MoveName, u: number, p: Pose, e: Extra): void {
       e.face = 'waiting';
       break;
     }
+    case 'shakeSnow': {
+      // Snow settles on his hat, he shivers, and shakes it off.
+      const cold = env(u, 0.2, 0.5, 0.95, 1.05);
+      const sh = env(u, 1.0, 1.08, 1.4, 1.6);
+      e.bench = 1 - all;
+      hands(p, cold, [-0.5, -0.28, 0.85], [0.5, -0.28, 0.85]);
+      p.roll += Math.sin(u * 55) * 0.025 * cold;
+      p.squash += -0.05 * cold;
+      p.pitch = mix(p.pitch, -0.12, env(u, 0.1, 0.3, 0.8, 1.0));
+      p.yaw = mix(p.yaw, Math.sin(u * 34) * 0.75, sh);
+      p.roll += Math.sin(u * 34 + 1) * 0.16 * sh;
+      hands(p, sh, [-1.15, 0.0, 0.2], [1.15, 0.0, 0.2]);
+      p.earDroop = mix(p.earDroop, 0.6, cold);
+      e.face = u < 1.0 ? 'waiting' : u < 1.5 ? 'excited' : 'happy';
+      break;
+    }
+    case 'openGift': {
+      // A present drops in front of him; he looks, the lid flies off, he jumps.
+      const look = env(u, 0.3, 0.5, 0.95, 1.05);
+      const joy = env(u, 1.05, 1.2, 2.1, 2.4);
+      e.bench = 1 - all;
+      p.pitch = mix(p.pitch, 0.24, look);
+      hands(p, look, [-0.62, -0.3, 1.0], [0.62, -0.3, 1.0]);
+      hands(p, joy, [-1.0, 0.68, 0.25], [1.0, 0.68, 0.25]);
+      p.lift += Math.abs(Math.sin((u - 1.05) * 6.5)) * 0.3 * joy;
+      p.yaw = mix(p.yaw, 0, all);
+      e.face = u < 0.4 ? 'waiting' : u < 1.05 ? 'thinking' : 'excited';
+      break;
+    }
+    case 'snowball': {
+      // Rolls a snowball between his mittens and throws it to the right.
+      const roll = env(u, 0, 0.12, 0.45, 0.55);
+      const wind = env(u, 0.48, 0.62, 0.72, 0.78);
+      const thr = env(u, 0.76, 0.84, 1.1, 1.4);
+      e.bench = 1 - all;
+      hands(p, roll, [-0.2 + Math.sin(u * 30) * 0.05, -0.28 + Math.sin(u * 30) * 0.06, 1.12], [0.3, -0.28 - Math.sin(u * 30) * 0.06, 1.12]);
+      hands(p, wind, [-0.8, 0.1, 0.7], [0.95, 0.55, -0.25]);
+      hands(p, thr, [-0.95, -0.2, 0.1], [1.05, 0.5, 0.75]);
+      p.yaw = mix(p.yaw, -0.35, wind);
+      p.yaw = mix(p.yaw, 0.6, thr);
+      p.roll += 0.14 * wind - 0.12 * thr;
+      p.squash += -0.07 * wind + 0.04 * thr;
+      e.face = u < 0.76 ? 'thinking' : 'happy';
+      break;
+    }
+    case 'cocoa': {
+      // A mug in both hands, one sip, and a warm sigh.
+      const hold = env(u, 0, 0.25, 2.6, 2.9);
+      const sip = env(u, 0.9, 1.2, 1.7, 2.0);
+      const ahh = env(u, 1.9, 2.1, 2.5, 2.7);
+      e.bench = 1 - all;
+      hands(p, hold, [-0.3, -0.36 + sip * 0.2, 1.2], [0.3, -0.36 + sip * 0.2, 1.2]);
+      p.pitch = mix(p.pitch, -0.1, sip);
+      p.squash += 0.04 * ahh;
+      p.roll += Math.sin(u * 2.4) * 0.03 * hold;
+      p.yaw = mix(p.yaw, 0, hold);
+      e.face = u < 0.9 ? undefined : u < 1.85 ? 'sleepy' : 'happy';
+      break;
+    }
+    case 'caneDance': {
+      // Hops from foot to foot with a candy cane, and turns once.
+      const w = Math.sin(u * 8.4);
+      e.x = w * 0.2 * all;
+      p.roll += -w * 0.13 * all;
+      p.yaw = mix(p.yaw, w * 0.25, all);
+      p.lift += Math.abs(Math.cos(u * 8.4)) * 0.14 * all;
+      hands(p, all, [-0.98, 0.1 - w * 0.25, 0.3], [1.0, 0.15 + w * 0.12, 0.45]);
+      e.feet[w > 0 ? 0 : 1].y += 0.12 * Math.abs(w) * all;
+      e.spin = ease((u - 2.1) / 0.55) * Math.PI * 2;
+      e.bench = 1 - all;
+      e.face = 'happy';
+      break;
+    }
+    case 'buildSnowman': {
+      // Pats a small snowman of himself into shape and shows it.
+      const work = env(u, 0, 0.2, 1.15, 1.35);
+      const proud = env(u, 1.3, 1.5, 2.7, 3);
+      e.bench = 1 - all;
+      e.x = -0.55 * env(u, 0, 0.25, 2.7, 3);
+      p.yaw = mix(p.yaw, 0.6, work);
+      hands(p, work, [0.1, -0.3 + Math.sin(u * 20) * 0.12, 1.1], [1.1, -0.3 - Math.sin(u * 20) * 0.12, 0.8]);
+      p.yaw = mix(p.yaw, 0.18, proud);
+      hands(p, proud, [-0.72, -0.22, 0.1], [1.12, 0.35, 0.35]);
+      p.roll += -0.06 * proud;
+      e.face = u < 1.3 ? 'thinking' : 'happy';
+      break;
+    }
     case 'danceRobot': {
       // Stiff, on the beat: each beat snaps to the next pose.
       const beat = Math.floor(u / 0.25);

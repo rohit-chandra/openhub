@@ -3,7 +3,7 @@ import type { ChatMessage } from './types';
 /**
  * For each steering message of a conversation (a user message handed to the agent while it
  * worked, see `EngineCapabilities.steer`): how many steps the turn had taken when the agent read
- * it, counted from the user's message that started the turn. Shown as "Steered in after 3 steps".
+ * it, counted from the user's message that started the turn. Shown as "Sent while it worked, after 3 steps".
  */
 export function steeredSteps(messages: ChatMessage[], steered: ReadonlySet<string>): Map<string, number> {
   const out = new Map<string, number>();
@@ -21,8 +21,8 @@ export function steeredSteps(messages: ChatMessage[], steered: ReadonlySet<strin
   return out;
 }
 
-/** "after 3 steps", "after 1 step", or "while it was thinking" before any step. */
+/** "Sent while it worked", with how far it was once it had taken a step. */
 export function steeredLabel(steps: number | undefined): string {
-  if (!steps) return 'Steered in while it worked';
-  return `Steered in after ${steps} ${steps === 1 ? 'step' : 'steps'}`;
+  if (!steps) return 'Sent while it worked';
+  return `Sent while it worked, after ${steps} ${steps === 1 ? 'step' : 'steps'}`;
 }

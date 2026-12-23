@@ -33,6 +33,9 @@ export function askStopAndSend(ask: StopAsk): void {
   else if (!ask.id) send({ type: "send", text: ask.text, secrets: ask.secrets });
 }
 
+/** What "Send now" does on this engine, in one sentence. */
+export const sendNowTip = (s: ViewState): string => s.capabilities.background === "move" ? "Send now: a running command moves to the background and the agent reads this next" : "Send now: the agent reads it after its current step";
+
 /** The open conversation's queued messages, in the order they go out. */
 export function queuedHere(s: ViewState): ScheduledMessage[] {
   return s.scheduled
@@ -45,7 +48,7 @@ export function queuedHere(s: ViewState): ScheduledMessage[] {
 /**
  * Messages sent while a reply is written, over the message box: they go out one by one when the
  * reply is done. Each can be changed where it is, moved, removed (with Undo), sent later, or
- * handed to the agent now ("Steer now"; "Stop and send" on engines that cannot take it mid-reply).
+ * handed to the agent now ("Send now"; "Stop and send" on engines that cannot take it mid-reply).
  */
 export function Queue({ s }: { s: ViewState }) {
   const list = queuedHere(s);
@@ -174,7 +177,7 @@ export function Queue({ s }: { s: ViewState }) {
             <span class="queue-title">Queued ({list.length})</span>
             <span class="queue-hint">
               {busy
-                ? `· after this reply${canSteer ? " · Ctrl+Enter steers" : ""}`
+                ? `· after this reply${canSteer ? " · Ctrl+Enter sends now" : ""}`
                 : s.loading
                   ? `· goes when ${ENGINE_LABELS[s.engine]} is ready`
                   : "· sending"}
@@ -294,7 +297,7 @@ export function Queue({ s }: { s: ViewState }) {
                       class={`queue-steer ${canSteer ? "" : "stop"}`}
                       title={
                         canSteer
-                          ? "Steer now: the agent reads it after its current step"
+                          ? sendNowTip(s)
                           : `Stop the reply and send this now (${engine} can't take a message mid-reply)`
                       }
                       onClick={() => steer(m)}
@@ -304,7 +307,7 @@ export function Queue({ s }: { s: ViewState }) {
                       ) : (
                         <IconStop size={11} />
                       )}
-                      {canSteer ? "Steer now" : "Stop and send"}
+                      {canSteer ? "Send now" : "Stop and send"}
                     </button>
                   )}
                   {!busy && stuck && (

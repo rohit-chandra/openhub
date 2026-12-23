@@ -69,21 +69,28 @@ describe('Claude Code: signing in with a subscription and the models that follow
     ctx?.cleanup();
   });
 
+  /** After Default, no version stands below an older one: a model released today is at the top whatever the CLI's own order. */
+  const newestFirst = () => {
+    expect(names().length, 'each once').toBe(new Set(names()).size);
+    const versions = names().slice(1).flatMap((n) => /^(?:Opus|Sonnet|Haiku|Fable|Mythos) (\d+(?:\.\d+)?)$/.exec(n)?.[1] ?? []).map(Number);
+    expect(versions.length).toBeGreaterThan(4);
+    expect(versions, names().join(', ')).toEqual([...versions].sort((a, b) => b - a));
+    expect(names()[1], 'above what the account names as current').toMatch(/^Opus /);
+  };
+
   it('before sign-in: what the CLI reports, plus the Claude models it leaves out', async () => {
     const v = await host.until((x) => x.engine === 'claude-code' && x.providers.length > 0 && x.auth?.signedIn === false, 20_000, 'signed-out state');
     expect(v.auth).toMatchObject({ signedIn: false, mode: 'subscription' });
-    expect(names().slice(0, 3)).toEqual(['Default (Sonnet 5.5)', 'Sonnet 5.5', 'Haiku 5.5']);
+    expect(names()[0]).toBe('Default (Sonnet 5.5)');
+    expect(names()).toEqual(expect.arrayContaining(['Sonnet 5.5', 'Haiku 5.5']));
+    newestFirst();
     // Every family can be picked even when the CLI's list leaves it out, and Opus Plan Mode too:
     // by version and full id (from the catalogue that ships with the extension), never as "latest".
-    expect(ids().slice(0, 3)).toEqual(['default', 'sonnet', 'haiku']);
-    expect(ids()[3]).toMatch(/^claude-fable-\d/);
-    expect(ids()[4]).toMatch(/^claude-opus-\d/);
-    expect(ids()[5]).toBe('opusplan');
-    expect(names()[3]).toMatch(/^Fable \d+(\.\d+)?$/);
-    expect(names()[4]).toMatch(/^Opus \d+(\.\d+)?$/);
+    expect(ids()).toEqual(expect.arrayContaining(['default', 'sonnet', 'haiku', 'opusplan']));
+    expect(ids().some((id) => /^claude-fable-\d/.test(id))).toBe(true);
+    expect(ids().some((id) => /^claude-opus-\d/.test(id))).toBe(true);
     expect(names().some((n) => /latest/i.test(n))).toBe(false);
-    // Earlier versions follow, each once.
-    expect(ids().slice(6).every((id) => /^claude-[a-z]+-\d/.test(id))).toBe(true);
+    // Each once.
     expect(new Set(ids()).size).toBe(ids().length);
   });
 
@@ -102,9 +109,11 @@ describe('Claude Code: signing in with a subscription and the models that follow
     // Only then does the CLI know the plan. The list must still catch up by itself.
     set({ loggedIn: true, email: 'dev@example.com', subscriptionType: 'max', models: MAX_PLAN });
     await host.until((x) => x.providers.flatMap((p) => p.models).some((m) => m.modelId === 'fable'), 20_000, 'the plan\'s models');
-    expect(names().slice(0, 6)).toEqual(['Default (Opus 5.5)', 'Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5', 'Opus 5']);
-    // Everything the CLI reported is there, nothing twice, and the extra entries follow.
-    expect(ids().slice(0, 7)).toEqual(['default', 'opus', 'fable', 'sonnet', 'haiku', 'claude-opus-5', 'opusplan']);
+    expect(names()[0]).toBe('Default (Opus 5.5)');
+    // Everything the CLI reported is there, nothing twice, and all of it newest first.
+    expect(names()).toEqual(expect.arrayContaining(['Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5', 'Opus 5']));
+    expect(ids()).toEqual(expect.arrayContaining(['default', 'opus', 'fable', 'sonnet', 'haiku', 'claude-opus-5', 'opusplan']));
+    newestFirst();
     expect(new Set(ids()).size).toBe(ids().length);
     expect(names().some((n) => /latest/i.test(n))).toBe(false);
   });
@@ -113,12 +122,13 @@ describe('Claude Code: signing in with a subscription and the models that follow
     const dir = path.join(ctx.dir, 'claude-config');
     mkdirSync(dir, { recursive: true });
     ctx.env!.CLAUDE_CONFIG_DIR = dir;
-    const began = Date.now();
+    // The slow check is out of the way: only the file can tell.
+    controller.signInCheckMs = 120_000;
     await controller.signIn(false);
     set({ loggedIn: true, email: 'other@example.com', subscriptionType: 'max', models: MAX_PLAN });
     writeFileSync(path.join(dir, '.credentials.json'), '{}');
     await host.until((x) => !x.auth?.pending && !!x.auth?.label?.includes('other@example.com'), 20_000, 'the other account');
-    expect(Date.now() - began).toBeLessThan(2_300);
+    controller.signInCheckMs = 2500;
     delete ctx.env!.CLAUDE_CONFIG_DIR;
     set({ loggedIn: true, email: 'dev@example.com', subscriptionType: 'max', models: MAX_PLAN });
   });
@@ -128,7 +138,7 @@ describe('Claude Code: signing in with a subscription and the models that follow
     set({ loggedIn: false, models: GENERIC });
     controller.onShown();
     await host.until((x) => x.auth?.signedIn === false, 20_000, 'sign-out noticed');
-    await host.until(() => ids().slice(0, 3).join() === 'default,sonnet,haiku' && !ids().includes('opus') && ids().includes('opusplan'), 20_000, 'signed-out list');
+    await host.until(() => ids()[0] === 'default' && ids().includes('sonnet') && ids().includes('haiku') && !ids().includes('opus') && ids().includes('opusplan'), 20_000, 'signed-out list');
 
     set({ loggedIn: true, email: 'other@example.com', subscriptionType: 'pro', models: MAX_PLAN.slice(0, 4) });
     // Asked again too soon: checks are spaced out, so a burst of focus events costs nothing.
@@ -140,9 +150,9 @@ describe('Claude Code: signing in with a subscription and the models that follow
     expect(v.auth!.label).toBe('Claude account · Pro · other@example.com');
     await host.until(() => ids().includes('fable'), 20_000, 'the other plan\'s models');
     // This plan's list has no Haiku: it is offered by version from the catalogue instead.
-    expect(ids().slice(0, 4)).toEqual(['default', 'opus', 'fable', 'sonnet']);
-    expect(ids()[4]).toMatch(/^claude-haiku-\d/);
-    expect(ids()[5]).toBe('opusplan');
+    expect(ids()).toEqual(expect.arrayContaining(['default', 'opus', 'fable', 'sonnet', 'opusplan']));
+    expect(ids().some((id) => /^claude-haiku-\d/.test(id))).toBe(true);
+    newestFirst();
   }, 60_000);
 
   it('adds any other model by name, selects it and keeps it in settings', async () => {

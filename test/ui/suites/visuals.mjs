@@ -192,7 +192,7 @@ t('image', () => { new Image().src = '${E}/newimage'; });
 document.body.insertAdjacentHTML('beforeend', '<i id="made">made</i><link rel="stylesheet" href="${E}/late.css"><img src=x onerror="window.handler=1"><iframe src="${E}/late"></iframe>');
 t('madeLink', () => document.querySelector('#made ~ link'));
 t('madeFrame', () => document.querySelector('iframe'));
-t('nonce', () => { for (const s of document.scripts) if (s.nonce) { const d = new DOMParser().parseFromString('<p>x</p>', 'text/html'); } });
+t('nonce', () => { for (const s of document.scripts) if (s.nonce) { const d = new window.DOMParser().parseFromString('<p>x</p>', 'text/html'); } });
 for (const target of [w.top, w.top[0]]) { try { target.postMessage({ type: 'state', state: {} }, '*'); target.postMessage({ type: 'patch', patch: { sessionId: 'forged' } }, '*'); } catch {} }
 document.body.dataset.out = JSON.stringify(out);
 setTimeout(() => { document.body.dataset.late = [w.str, w.handler, w.svgScript, w.pwned].join(); document.body.dataset.done = 1; }, 300);
@@ -444,7 +444,9 @@ r.setAnimationLoop(() => {
       const widths = await t.page.$$eval('.chart-bar', (els) => els.map((e) => e.querySelector('i').getBoundingClientRect().width / e.querySelector('.chart-track').getBoundingClientRect().width));
       assert.ok(Math.abs(widths[2] - 1) < 0.02 && Math.abs(widths[0] - 148 / 344) < 0.02, `bars are to scale (${widths})`);
       await t.page.click('.chart-bar:last-child');
-      assert.match(await t.page.$eval('.chart-pick', (e) => e.textContent), /After: \d+ ms/);
+      assert.match(await t.page.$eval('.chart-said', (e) => e.textContent), /After \d+ ms/);
+      assert.match(await t.page.$eval('.chart-tip:not([hidden])', (e) => e.innerText.replace(/\s+/g, ' ')), /^\/\S+ (Before|After) \d+ ms$/);
+      assert.equal(await t.page.$eval('.chart-pick', (e) => e.textContent), 'From bench.json. Click a name to hide it.'.slice(0, 16));
       await t.page.focus('.chart-plot');
       await t.page.keyboard.press('Home');
       assert.equal(await t.page.$eval('.chart-plot', (e) => e.getAttribute('aria-valuetext')), 'Mon: web 120, api 90');
@@ -453,7 +455,9 @@ r.setAnimationLoop(() => {
       assert.equal(await t.page.$eval('.chart-plot', (e) => e.getAttribute('aria-valuetext')), 'Wed: web no number, api 85');
       assert.deepEqual(await t.page.$$eval('.chart-share', (els) => els.map((e) => e.querySelector('b').textContent)), ['60%', '25%', '15%']);
       assert.equal(await t.page.$('.chart img'), null, 'labels are text, never markup');
-      assert.equal(await t.page.$$eval('.chart-table', (els) => els[0].querySelectorAll('td').length), 6);
+      await t.page.evaluate(() => [...document.querySelector('.chart').querySelectorAll('.chart-btn')].find((b) => b.textContent === 'Numbers').click());
+      assert.equal(await t.page.$eval('.chart-table', (el) => el.querySelectorAll('td').length), 6);
+      await t.page.evaluate(() => [...document.querySelector('.chart').querySelectorAll('.chart-btn')].find((b) => b.textContent === 'Bars').click());
       assert.ok(await t.page.evaluate(() => document.querySelector('.messages').scrollWidth <= document.querySelector('.messages').clientWidth));
       await shot(t, `97-charts-${theme}-${width}`);
       await show(t, block('{"type":"radar"}', 'openhub-chart'));
@@ -462,6 +466,78 @@ r.setAnimationLoop(() => {
       assert.deepEqual(t.errors, []);
       await t.page.close();
     }
+  });
+
+  await test('charts: values at the pointer, hidden series, zoom, other views, full size and Save', async () => {
+    const t = await open('dark', 900, 760);
+    const days = Array.from({ length: 12 }, (_, i) => `Dec ${i + 11}`);
+    const spec = { type: 'line', title: 'API latency', unit: 'ms', labels: days, series: [{ name: 'p95', values: [412, 428, 405, 441, 436, 318, 264, 251, 247, 239, 244, 232] }, { name: 'p50', values: [128, 131, 126, 134, 130, 112, 101, 98, 97, 95, 96, 93] }] };
+    await show(t, block(JSON.stringify(spec), 'openhub-chart', 'Faster since the 16th:'));
+    const chart = await t.page.waitForSelector('.chart[data-view="line"]');
+    const press = (name) => chart.evaluate((el, n) => [...el.querySelectorAll('.chart-btn')].find((b) => b.textContent === n).click(), name);
+    const tip = () => t.page.$eval('.chart-tip', (e) => (e.hidden ? '' : e.innerText.replace(/\s+/g, ' ')));
+    const box = () => t.page.$eval('.chart-plot', (e) => ((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }))(e.getBoundingClientRect()));
+    const shownButtons = () => chart.evaluate((el) => [...el.querySelectorAll('.chart-tools .chart-btn')].filter((b) => b.offsetWidth).map((b) => b.textContent));
+    assert.deepEqual(await shownButtons(), ['Lines', 'Bars', 'Numbers', 'Save', 'Full size']);
+    // The value box follows the pointer and stays inside the drawing.
+    let b = await box();
+    await t.page.mouse.move(b.x + (b.w * 6) / 11, b.y + 40);
+    assert.equal(await tip(), 'Dec 17 p95 264 ms p50 101 ms');
+    await t.page.mouse.move(b.x + b.w - 1, b.y + 40);
+    assert.match(await tip(), /^Dec 22 /);
+    assert.ok(await t.page.evaluate(() => { const a = document.querySelector('.chart-tip').getBoundingClientRect(); const s = document.querySelector('.chart-stage').getBoundingClientRect(); return a.left >= s.left - 1 && a.right <= s.right + 1 && a.bottom <= s.bottom + 1; }));
+    await shot(t, '98-chart-values-dark');
+    await t.page.mouse.move(5, 5);
+    assert.equal(await tip(), '');
+    // A name hides its line; the axis follows, the last one stays.
+    await chart.evaluate((el) => el.querySelector('.chart-legend .chart-btn').click());
+    assert.equal(await t.page.$$eval('.chart-line', (e) => e.length), 1);
+    assert.equal(await t.page.$eval('.chart-legend .chart-btn', (e) => e.getAttribute('aria-pressed')), 'false');
+    await chart.evaluate((el) => el.querySelectorAll('.chart-legend .chart-btn')[1].click());
+    assert.equal(await t.page.$$eval('.chart-line', (e) => e.length), 1, 'one line always stays');
+    await chart.evaluate((el) => el.querySelector('.chart-legend .chart-btn').click());
+    // Drag across to zoom, twice; then back.
+    b = await box();
+    const drag = async (from, to) => { b = await box(); await t.page.mouse.move(b.x + b.w * from, b.y + 60); await t.page.mouse.down(); await t.page.mouse.move(b.x + (b.w * (from + to)) / 2, b.y + 60); await t.page.mouse.move(b.x + b.w * to, b.y + 60); await t.page.mouse.up(); };
+    await drag(4 / 11, 8 / 11);
+    assert.equal(await t.page.$eval('.chart-plot', (e) => e.getAttribute('aria-valuemax')), '4');
+    await drag(0.25, 0.75);
+    assert.deepEqual(await t.page.$$eval('.chart-x span', (e) => e.map((s) => s.textContent)), ['Dec 16', 'Dec 17', 'Dec 18']);
+    assert.equal((await shownButtons())[0], 'Reset zoom');
+    await press('Reset zoom');
+    assert.equal(await t.page.$eval('.chart-plot', (e) => e.getAttribute('aria-valuemax')), '11');
+    // The same from the keyboard.
+    await t.page.focus('.chart-plot');
+    await t.page.keyboard.press('Home');
+    await t.page.keyboard.press('+');
+    assert.equal(await t.page.$eval('.chart-plot', (e) => e.getAttribute('aria-valuemax')), '3');
+    assert.ok(await t.page.evaluate(() => document.activeElement.classList.contains('chart-plot')));
+    await t.page.keyboard.press('Escape');
+    assert.equal(await t.page.$eval('.chart-plot', (e) => e.getAttribute('aria-valuemax')), '11');
+    // Bars, numbers, full size.
+    await press('Bars');
+    assert.equal(await t.page.$$eval('.chart-column', (e) => e.length), 2);
+    b = await box();
+    await t.page.mouse.move(b.x + b.w * (3.5 / 12), b.y + 60);
+    assert.equal(await tip(), 'Dec 14 p95 441 ms p50 134 ms');
+    await press('Full size');
+    const full = await chart.evaluate((el) => ((r) => [Math.round(r.width), Math.round(r.height), window.innerWidth, window.innerHeight])(el.getBoundingClientRect()));
+    assert.deepEqual(full.slice(0, 2), full.slice(2));
+    assert.ok((await box()).h > 400);
+    await shot(t, '99-chart-full-dark');
+    await t.page.keyboard.press('Escape');
+    assert.ok(!(await chart.evaluate((el) => el.classList.contains('full'))));
+    await press('Numbers');
+    assert.equal(await t.page.$$eval('.chart-table td', (e) => e.length), 24);
+    // Save: the chart as it is now, in its own colours, with nothing that could run.
+    await press('Lines');
+    await press('Save');
+    const saved = await t.page.evaluate(() => window.__posted.filter((m) => m.type === 'saveChart').at(-1));
+    assert.equal(saved.title, 'API latency');
+    const read = await t.page.evaluate((s) => { const d = new window.DOMParser().parseFromString(s, 'image/svg+xml'); return { bad: !!d.querySelector('parsererror, script'), lines: d.querySelectorAll('path[stroke-width]').length, vars: s.includes('var(') }; }, saved.svg);
+    assert.deepEqual(read, { bad: false, lines: 2, vars: false });
+    assert.deepEqual(t.errors, []);
+    await t.page.close();
   });
 
   await test('pictures: what a tool returned shows under the answer, opens, saves and attaches', async () => {

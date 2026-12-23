@@ -197,6 +197,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
       `style-src ${webview.cspSource} 'unsafe-inline'`,
       `font-src ${webview.cspSource}`,
       `script-src 'nonce-${nonce}'`,
+      // The spelling dictionary runs in a worker, made from the extension's own file (see `webview/src/spelling.ts`).
+      `worker-src blob:`,
     ].join('; ');
     return `<!DOCTYPE html>
 <html lang="en">
@@ -208,7 +210,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
 <title>${surface === 'plan' ? 'Plan' : 'OpenHub'}</title>
 </head>
 <body>
-<div id="root" data-surface="${surface}" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}" data-katex-src="${asset('dist', 'katex.js')}" data-visual-src="${asset('dist', 'visual.js')}" data-three-src="${asset('dist', 'visualThree.js')}"></div>
+<div id="root" data-surface="${surface}" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}" data-katex-src="${asset('dist', 'katex.js')}" data-visual-src="${asset('dist', 'visual.js')}" data-three-src="${asset('dist', 'visualThree.js')}" data-spell-src="${asset('dist', 'spell.js')}"></div>
 <script nonce="${nonce}" src="${asset('dist', 'webview.js')}"></script>
 </body>
 </html>`;

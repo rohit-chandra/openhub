@@ -59,6 +59,9 @@ import { CONTINUE_TEXT, endsWithQuestion, finalAnswer, keepsPartialTurn, notHeld
 import { SessionMarks } from './sessionMarks';
 import { previewPrompt, splitPreviewPrompt } from '../shared/htmlPreview';
 import { withVisualInstructions } from '../shared/visuals';
+import { chartFileName } from '../shared/chartSvg';
+import { withNote, withoutNote } from '../shared/htmlPreview';
+import { BackgroundTasks } from './backgroundTasks';
 import { toolImages } from '../core/toolImages';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
@@ -98,9 +101,11 @@ import type { ToolAnswer, VaultCaller, VaultTool } from '../core/vaultBridge';
 import { isAgentTool } from '../shared/agentTools';
 import type { AgentTool } from '../shared/agentTools';
 import { SecretGate, VaultBroker } from './secrets';
-import { DRAFT_MASK, maskSecrets, scanSecrets } from '../shared/secretScan';
+import { DRAFT_MASK } from '../shared/secretScan';
+import { checkText, hashValues, maskChecked } from '../shared/secretCheck';
+import type { CheckOptions, HashedValues } from '../shared/secretCheck';
+import { KnownSecrets } from '../core/knownSecrets';
 
-import type { ScanOptions } from '../shared/secretScan';
 import { NAME_RE } from '../shared/secretScan';
 import type { SecretDecision, SecretsView, VaultAsk } from '../shared/vault';
 import { NO_SECRETS, VAULT_SERVER, VAULT_TOOLS } from '../shared/vault';
@@ -243,7 +248,12 @@ interface Draft {
   /** A secret was taken out when it was kept. */
   masked?: boolean;
 }
+const SPELL_WORDS_KEY = 'spell.words';
+/** The user's own words as kept: plain words, each once, the newest of a sane number. */
+const spellWords = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : []).filter((w): w is string => typeof w === 'string' && /^[\p{L}'’]{2,40}$/u.test(w)).map((w) => w.toLowerCase()))].slice(-2000);
 /** Ids of the user's messages that were steering messages, per conversation, so the label stays. */
+/** Hashes of values the user said are not secrets. */
+const NOT_SECRET_KEY = 'secrets.notSecret';
 const STEERED_KEY = 'steer.steered';
 /** How many steering messages are remembered per conversation. */
 const STEERED_KEEP = 100;
@@ -312,6 +322,7 @@ export class ChatController {
   /** Names a new session once, after a reply (see `SessionNamer`; the tests shorten its waits). */
   readonly namer: SessionNamer;
   /** "Suggested next" after a turn (see `nextTask.ts`; the tests shorten its waits). */
+  readonly tasks: BackgroundTasks;
   readonly nextTasks: NextTasks;
   /** The + menu's terminal, GitHub and PDF items (see `moreContext.ts`). */
   readonly moreContext: MoreContext;
@@ -333,6 +344,10 @@ export class ChatController {
   readonly vault: Vault;
   /** The check every model-bound text goes through (see `src/ui/secrets.ts`). */
   readonly gate: SecretGate;
+  private readonly known = new KnownSecrets();
+  private knownNow: HashedValues | undefined;
+  private knownAt = 0;
+  private allowedValues: HashedValues = { salt: '', hashes: [] };
   /** Runs agents' `openhub_request` calls (see `src/ui/secrets.ts`). */
   readonly vaultBroker: VaultBroker;
   private readonly engines: Map<EngineId, Engine>;
@@ -343,7 +358,9 @@ export class ChatController {
 
   constructor(rawEngines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
     this.vault = new Vault(host.secrets, host.globalState ?? host.state, newId('win'));
-    this.gate = new SecretGate({ log: host.log, secrets: host.secrets, vault: this.vault, options: () => this.secretOptions(), isLocal: (e, m) => this.isLocalModel(e, m) });
+    const allowed = (host.globalState ?? host.state).get<HashedValues>(NOT_SECRET_KEY);
+    if (allowed && typeof allowed.salt === 'string' && Array.isArray(allowed.hashes)) this.allowedValues = allowed;
+    this.gate = new SecretGate({ log: host.log, secrets: host.secrets, vault: this.vault, options: () => this.secretOptions(), allow: (v) => this.allowValue(v), isLocal: (e, m) => this.isLocalModel(e, m) });
     // Every engine is used through the gate: no text reaches a model without the last check.
     this.engines = new Map([...rawEngines].map(([id, e]) => [id, this.gate.guard(e)]));
     const engines = this.engines;
@@ -358,9 +375,20 @@ export class ChatController {
     toolImages.configure(host.storageDir);
     this.catalog = new CatalogCache(host.storageDir ? path.join(host.storageDir, 'catalog') : undefined, host.log);
     this.copies = new StartCopies(host.storageDir ? path.join(host.storageDir, 'last-chat') : undefined, (text) => this.gate.forDisk(text), () => this.vault.values(), host.log);
+    this.tasks = new BackgroundTasks({
+      log: host.log,
+      state: host.state,
+      view: () => this.state,
+      set: (patch) => this.set(patch),
+      engine: (id) => engines.get(id),
+      minutes: () => this.backgroundAfter(),
+      forDisk: (text) => this.gate.forDisk(text),
+      confirm: (m, a) => host.confirm(m, a),
+      notify: (level, text) => this.notify(level, text),
+    });
     this.nextTasks = new NextTasks({
       log: host.log,
-      enabled: () => host.config<boolean>('suggestNext', true) !== false,
+      enabled: () => host.config<boolean>('suggestNext', false) === true,
       engine: (id) => engines.get(id),
       view: () => ({ engine: this.state.engine, sessionId: this.state.sessionId, activity: this.state.activity, messages: this.state.messages, model: this.state.model }),
       show: (suggestion) => this.set({ suggestion }),
@@ -478,6 +506,8 @@ export class ChatController {
       activity: 'idle',
       activityDetail: undefined,
       background: NO_BACKGROUND,
+      backgroundMarks: [],
+      backgroundAfter: this.backgroundAfter(),
       agentsWaitingSince: undefined,
       providers: [],
       model: undefined,
@@ -498,6 +528,9 @@ export class ChatController {
       htmlPreview: host.config<boolean>('chat.htmlPreview', true) !== false,
       liveVisuals: host.config<boolean>('chat.liveVisuals', true) !== false,
       providerColors: host.config<boolean>('chat.providerColors', true) !== false,
+      winterLook: host.config<boolean>('winterLook', true) !== false,
+      suggestNext: host.config<boolean>('suggestNext', false) === true,
+      spellWords: spellWords((host.globalState ?? host.state).get(SPELL_WORDS_KEY)),
       activeFile: undefined,
       trusted: host.workspaceTrusted(),
       canRetry: false,
@@ -539,6 +572,7 @@ export class ChatController {
       menuUse: menuUse((host.globalState ?? host.state).get(MENU_USE_KEY)),
     };
     this.state.secrets = this.secretsView();
+    this.refreshKnown();
     this.gitModeStarted = this.gitHooksStarted();
     this.opencodeCacheKept = this.opencodeCacheWanted();
     let had = this.vault.size > 0;
@@ -1145,6 +1179,7 @@ export class ChatController {
     this.disposed = true;
     this.marks.dispose();
     this.namer.dispose();
+    this.tasks.dispose();
     this.nextTasks.dispose();
     this.changeTracker.endReview();
     for (const run of this.shells.values()) run.handle.stop();
@@ -1165,10 +1200,12 @@ export class ChatController {
 
   /** Keeps (or, with empty text, forgets) a draft; the newest 30 are kept, each up to 20,000 characters. */
   private saveDraft(key: string, text: string): void {
+    // Someone types: a value just added to a .env file is known before Send.
+    if (Date.now() - this.knownAt > 5_000) this.refreshKnown();
     const kept = { ...(this.host.state.get<Record<string, Draft>>(DRAFTS_KEY) ?? {}) };
     // A secret in an unsent draft is never written to disk: it is kept as [SECRET].
     const o = this.secretOptions();
-    const clean = o.check ? maskSecrets(text, o, () => DRAFT_MASK) : { text, matches: [] };
+    const clean = o.check ? maskChecked(text, o, () => DRAFT_MASK) : { text, matches: [] };
     if (text.trim()) kept[key] = { text: clean.text.slice(0, MAX_DRAFT_CHARS), at: Date.now(), ...(clean.matches.length || (kept[key]?.masked && clean.text.includes(DRAFT_MASK)) ? { masked: true } : {}) };
     else if (kept[key]) delete kept[key];
     else return;
@@ -1208,9 +1245,10 @@ export class ChatController {
     const wasIdle = this.state.activity === 'idle';
     const otherSession = ('sessionId' in patch && patch.sessionId !== this.state.sessionId) || ('engine' in patch && patch.engine !== this.state.engine);
     if (otherSession && !('changes' in patch)) patch = { ...patch, changes: NO_CHANGES };
-    // What runs in the background belongs to one session's open turn: another session shows its own, and a turn that is over has none.
+    // What runs in the background belongs to one session: another session shows its own. It outlives the turn that started it.
     if (otherSession && !('background' in patch)) patch = { ...patch, background: this.backgroundOf(patch.engine ?? this.state.engine, 'sessionId' in patch ? patch.sessionId : this.state.sessionId) };
-    if ('activity' in patch && patch.activity === 'idle' && !('background' in patch) && this.state.background.tasks.length) patch = { ...patch, background: NO_BACKGROUND };
+    if ('activity' in patch && patch.activity === 'idle' && !('background' in patch) && this.state.background.tasks.length) patch = { ...patch, background: this.backgroundOf(this.state.engine, this.state.sessionId) };
+    if (otherSession && !('backgroundMarks' in patch) && this.tasks) patch = { ...patch, backgroundMarks: this.tasks.marksOf(patch.engine ?? this.state.engine, 'sessionId' in patch ? patch.sessionId : this.state.sessionId) };
     if ((otherSession || ('activity' in patch && patch.activity === 'idle')) && !('agentsWaitingSince' in patch) && this.state.agentsWaitingSince !== undefined) patch = { ...patch, agentsWaitingSince: undefined };
     // "Suggested next" belongs under the turn it came from; a turn that starts drops it too.
     if ((otherSession || ('activity' in patch && patch.activity !== 'idle')) && this.state.suggestion && !('suggestion' in patch)) patch = { ...patch, suggestion: undefined };
@@ -1218,6 +1256,7 @@ export class ChatController {
     if (otherSession && !('plan' in patch)) patch = { ...patch, plan: this.planOf(patch.engine ?? this.state.engine, 'sessionId' in patch ? patch.sessionId : this.state.sessionId) };
     if (('engine' in patch || 'model' in patch || 'providers' in patch) && !('secrets' in patch) && this.gate) patch = { ...patch, secrets: this.secretsView({ ...this.state, ...patch }) };
     this.state = { ...this.state, ...patch };
+    if (this.tasks && ('activity' in patch || 'messages' in patch || otherSession)) this.tasks.watch();
     // Comparisons belong to a conversation too.
     if (otherSession && this.comparer && !('compare' in patch)) {
       const compare = this.comparer.current();
@@ -1502,9 +1541,8 @@ export class ChatController {
     if (!agent || !agents.some((a) => a.name === agent)) agent = agents[0]?.name;
     const recentModels = (this.host.state.get<ModelRef[]>(`recentModels.${engineId}`) ?? []).filter(exists).slice(0, MAX_RECENT_MODELS);
     // Lists are shown newest model first (the model picked by default above does not depend on this order).
-    // Claude Code's list is already in that order and means more than a sort can know: the account's
-    // current models as the CLI names them, then the earlier versions, newest first.
-    if (engineId !== 'claude-code') providers = providers.map((p) => ({ ...p, models: newestFirst(p.models) }));
+    // Claude Code's too: an older CLI names the models it knew as current, and newer ones would come after them.
+    providers = providers.map((p) => ({ ...p, models: newestFirst(p.models) }));
     this.set({ providers, agents, commands: mergeCommands(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });
   }
 
@@ -2111,7 +2149,10 @@ export class ChatController {
       return;
     }
     if (event.type === 'session.updated') this.sessionBorn.set(`${engineId}|${event.session.id}`, event.session.createdAt);
-    if (event.type === 'session.deleted') this.sessionBorn.delete(`${engineId}|${event.sessionId}`);
+    if (event.type === 'session.deleted') {
+      this.sessionBorn.delete(`${engineId}|${event.sessionId}`);
+      this.tasks.forget(engineId, event.sessionId);
+    }
     if (event.type === 'usage') {
       const title = engineId === this.state.engine ? this.state.sessions.find((s) => s.id === event.sessionId)?.title : undefined;
       if (this.copiedByFork(engineId, event.sessionId, event.createdAt)) return;
@@ -2256,6 +2297,7 @@ export class ChatController {
           if (message) this.noteSteered(message);
         }
         this.aids.onEvent(event);
+        if (event.type === 'part.updated' || event.type === 'message.updated') this.tasks.watch();
         if (this.waitingForAgents === this.state.sessionId && !agentsAtWork(next)) this.debounce('agentsDone', this.agentReportMs, () => this.endWaitingForAgents());
         // The user's message that started the running turn: what a reload would key the turn's changes by.
         if (event.type === 'message.updated' && event.message.role === 'user' && !event.message.id.startsWith('local_')) this.marks.noteTurn(engineId, event.message.sessionId, { messageId: event.message.id });
@@ -2267,6 +2309,9 @@ export class ChatController {
       case 'question.resolved':
         // Only the open session's requests are shown as cards; the others wait in the banner.
         this.syncRequests();
+        return;
+      case 'background.ended':
+        this.tasks.ended(engineId, event.sessionId, event.task);
         return;
       case 'background.changed':
         // Only the open session's background work is shown in the chat; the others have their row in History.
@@ -2654,9 +2699,34 @@ export class ChatController {
   /* ------------------------------------------------------ secrets and vault */
 
   /** `opencodeHub.secrets.*` now. */
-  private secretOptions(): ScanOptions & { check: boolean } {
+  private secretOptions(): CheckOptions & { check: boolean } {
     const list = (k: string) => (this.host.config<unknown>(k, []) as unknown[]).filter((x): x is string => typeof x === 'string' && x.length > 0);
-    return { check: this.host.config<boolean>('secrets.check', true) !== false, extraPatterns: Array.isArray(this.host.config<unknown>('secrets.extraPatterns', [])) ? list('secrets.extraPatterns') : [], ignore: Array.isArray(this.host.config<unknown>('secrets.ignore', [])) ? list('secrets.ignore') : [] };
+    return { check: this.host.config<boolean>('secrets.check', true) !== false, extraPatterns: Array.isArray(this.host.config<unknown>('secrets.extraPatterns', [])) ? list('secrets.extraPatterns') : [], ignore: Array.isArray(this.host.config<unknown>('secrets.ignore', [])) ? list('secrets.ignore') : [], known: this.knownNow, allowed: this.allowedValues };
+  }
+
+  /** Look again for secrets in the project's `.env` files (and the environment, once). */
+  private refreshKnown(): void {
+    if (this.host.config<boolean>('secrets.check', true) === false || !this.host.workspaceTrusted()) return;
+    this.knownAt = Date.now();
+    try {
+      const now = this.known.read([this.host.cwd()].filter((d): d is string => !!d));
+      if (now === this.knownNow) return;
+      this.knownNow = now;
+      this.set({ secrets: this.secretsView() });
+    } catch (err) {
+      this.host.log.warn(`Secret check: could not read the .env files: ${errorMessage(err)}`);
+    }
+  }
+
+  /** "Not a secret" on the card: remembered in every project, as a hash with a salt of this computer's own. */
+  private async allowValue(value: string): Promise<void> {
+    const salt = this.allowedValues.salt || newId('salt');
+    const add = hashValues(salt, [value]);
+    if (this.allowedValues.hashes.includes(add.hashes[0])) return;
+    const join = (a: readonly number[] | undefined, b: readonly number[] | undefined) => [...new Set([...(a ?? []), ...(b ?? [])])];
+    this.allowedValues = { salt, hashes: [...this.allowedValues.hashes, ...add.hashes].slice(-1000), len: join(this.allowedValues.len, add.len), tags: join(this.allowedValues.tags, add.tags) };
+    await (this.host.globalState ?? this.host.state).update(NOT_SECRET_KEY, this.allowedValues);
+    this.set({ secrets: this.secretsView() });
   }
 
   /** A model of a provider that runs on this computer (a localhost address): its messages are not checked. */
@@ -2672,6 +2742,8 @@ export class ChatController {
       check: o.check,
       extraPatterns: [...(o.extraPatterns ?? [])],
       ignore: [...(o.ignore ?? [])],
+      known: o.known,
+      allowed: o.allowed,
       local: this.isLocalModel(state.engine, state.model, state),
       save: engine?.vaultSupport?.() ?? { ok: true },
       saved: this.vault.view(),
@@ -2687,6 +2759,7 @@ export class ChatController {
 
   /** The check of a message that is sent now: the card's choices applied, the rest masked, saved secrets made ready. */
   private async checkOutbound(text: string, decisions: SecretDecision[] | undefined): Promise<string> {
+    this.refreshKnown();
     const prepared = await this.checkPrepared(await this.gate.prepare(this.state.engine, this.state.model, text, this.state.attachments, decisions, { session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined }));
     if (prepared.attachments !== this.state.attachments) this.set({ attachments: prepared.attachments });
     return prepared.text;
@@ -2875,6 +2948,8 @@ export class ChatController {
     const kept = this.comparer.takeNote(engine.id, sessionId);
     if (kept) input.attachments = [...input.attachments, kept];
     // "Compare once": this message goes to a second model too, and the compare mode ends here.
+    // The engine has to start again for this message (another setting): what it runs in the background would end.
+    if (!(await this.tasks.mayEnd(engine, sessionId, { model: input.model, effort: input.effort }))) return { level: 'warn', text: 'Not sent: the background tasks keep running.' };
     const compareWith = slash || this.ownMessage ? undefined : this.comparer.take();
     if (compareWith && this.comparer.kindFor(engine.id, this.state.agent, this.readOnlyMode(engine.id)) === 'agents') {
       // Both models work as agents, each in a worktree of its own; this conversation only shows the card.
@@ -2904,14 +2979,16 @@ export class ChatController {
     this.turnError = undefined;
     this.tools.sent(engine.id, sessionId, input);
     this.turnTimer.begin(engine.id, sessionId);
+    const untold = this.tasks.untoldOf(engine.id, sessionId);
     try {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
       if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, sent);
       // A message that asks for something to look at carries what the chat can draw; no other does.
-      else await engine.sendPrompt(sessionId, { ...sent, text: withVisualInstructions(sent.text, this.state.liveVisuals) });
+      else await engine.sendPrompt(sessionId, { ...sent, text: withNote(withVisualInstructions(sent.text, this.state.liveVisuals), this.tasks.takeNote(engine.id, sessionId)) });
       this.workflow.noteSend(engine.id, sessionId);
       return undefined;
     } catch (err) {
+      this.tasks.restoreNote(engine.id, sessionId, untold);
       this.turnTimer.cancel();
       this.marks.turnEnded(engine.id, sessionId);
       this.set({ activity: 'idle', attachments: input.attachments });
@@ -3043,15 +3120,26 @@ export class ChatController {
     }
   }
 
-  /** "Stop this task" in the waiting strip's Details: the one task ends, the turn and its other tasks go on. */
-  private async stopBackgroundTask(taskId: string): Promise<void> {
-    const sessionId = this.state.sessionId;
-    const task = this.state.background.tasks.find((t) => t.id === taskId);
-    if (!sessionId || !task) return this.notify('info', 'That task has already finished.');
-    const engine = this.engine;
-    if (!task.canStop || !engine.stopBackgroundTask) return this.notify('warn', `${ENGINE_LABELS[engine.id]} cannot stop one background task by itself. Stop ends the turn and everything it runs.`);
-    const stopped = await this.guard('Could not stop the task', () => engine.stopBackgroundTask!(sessionId, taskId));
-    if (stopped === false) this.notify('warn', 'The task could not be stopped. It may have finished already.');
+  /** `opencodeHub.chat.backgroundAfter`, in minutes; 0 when commands never move by themselves. */
+  private backgroundAfter(): number {
+    const n = Number(this.host.config<number>('chat.backgroundAfter', 2));
+    return Number.isFinite(n) ? Math.min(60, Math.max(0, n)) : 2;
+  }
+
+  /** "Stop" on the running command's card. An engine that cannot end one command ends its reply, as its Stop always did. */
+  private async stopCommand(callId: string): Promise<void> {
+    if (this.tasks.inFront()?.callId !== callId) return;
+    if (!this.engine.stopCommand) return this.abort();
+    if (!(await this.tasks.stopCommand(callId)) && this.tasks.inFront()?.callId === callId) this.notify('warn', 'The command could not be stopped by itself. Stop under the message box ends the whole reply.');
+  }
+
+  /** "Open full output" of a task that is over: its file while there is one, else the end that was kept. */
+  private async openMarkOutput(markId: string, taskId: string): Promise<void> {
+    const task = this.state.backgroundMarks.find((m) => m.id === markId)?.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.outputPath && (await this.host.openFile(task.outputPath).then(() => true, () => false))) return;
+    if (!task.output?.trim()) return this.notify('info', 'The task did not print anything.');
+    await this.guard('Could not open the output', () => this.host.openText(task.output!));
   }
 
   /** "Open full output": the file the engine writes the task's output to, else what it has of it. */
@@ -3252,7 +3340,7 @@ export class ChatController {
   private steerItems = new Map<string, ScheduledMessage>();
 
   /**
-   * "Steer now" for the text in the message box (Ctrl+Enter during a reply). With `stop`, for
+   * "Send now" for the text in the message box (Ctrl+Enter during a reply). With `stop`, for
    * engines that cannot take a message mid-reply: the reply is stopped and the message goes first.
    */
   async steer(rawText: string, stop = false, decisions?: SecretDecision[]): Promise<void> {
@@ -3269,7 +3357,7 @@ export class ChatController {
     await this.steerItem(item, stop);
   }
 
-  /** "Steer now" (or "Stop and send") on a queued message. */
+  /** "Send now" (or "Stop and send") on a queued message. */
   async steerQueued(id: string, stop = false): Promise<void> {
     const item = this.state.scheduled.find((m) => m.id === id);
     if (!item) return;
@@ -3287,7 +3375,9 @@ export class ChatController {
     }
     if (!stop && this.engine.capabilities.steer && this.engine.steer) {
       const back = await this.gate.restore(item.id, item.text, item.attachments, true);
-      const input = { id: item.id, text: withVisualInstructions(back.text, this.state.liveVisuals), attachments: back.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
+      // Sent past a command that still runs: the agent is told that it has no result yet, and the command makes way.
+      const note = this.tasks.runningNote();
+      const input = { id: item.id, text: withNote(withVisualInstructions(back.text, this.state.liveVisuals), note), attachments: back.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
       this.saveScheduled(others);
       this.steerItems.set(item.id, item);
       this.set({ steering: [...this.state.steering, { id: item.id, sessionId: sid, text: item.text }] });
@@ -3295,9 +3385,12 @@ export class ChatController {
       try {
         taken = await this.engine.steer(sid, input);
       } catch (err) {
-        this.host.log.warn(`Steer failed: ${errorMessage(err)}`);
+        this.host.log.warn(`Send now failed: ${errorMessage(err)}`);
       }
-      if (taken) return;
+      if (taken) {
+        if (this.engine.capabilities.background === 'move' && this.tasks.inFront()) await this.tasks.move(false);
+        return;
+      }
       // The reply ended meanwhile (or the engine refused): the message goes first in the queue.
       this.unsteer([item.id], 'front');
       return;
@@ -3461,7 +3554,7 @@ export class ChatController {
       this.notify('warn', 'There is no message to send again.');
       return;
     }
-    await this.send(text);
+    await this.send(withoutNote(text));
   }
 
   /* ---------------------------------------------------------- ! commands */
@@ -3583,7 +3676,7 @@ export class ChatController {
     if (!this.host.workspaceTrusted()) return reply({ error: 'Chat is disabled in untrusted workspaces. Trust the workspace to continue.', branched: false });
     // The question goes through the same last check as everything else (the engine is guarded); say so here.
     const o = this.secretOptions();
-    if (o.check && !this.isLocalModel(this.state.engine, this.state.model) && scanSecrets(`${text}\n${quote ?? ''}`, o).length) this.notify('info', 'A secret in your side question was masked before it was asked.');
+    if (o.check && !this.isLocalModel(this.state.engine, this.state.model) && checkText(`${text}\n${quote ?? ''}`, o).length) this.notify('info', 'A secret in your side question was masked before it was asked.');
     const abort = new AbortController();
     this.asides.set(requestId, abort);
     const model = this.state.model;
@@ -3935,7 +4028,7 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
-    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     this.aids.configChanged();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
@@ -4299,6 +4392,9 @@ export class ChatController {
     this.notify('info', `${ENGINE_LABELS[engine.id]} now uses your API key.`);
   }
 
+  /** How often a sign-in under way is looked for, besides at once when the CLI writes it down (a test makes this long). */
+  signInCheckMs = 2500;
+
   private waitForSignIn(engineId: EngineId): void {
     this.stopSignInWait();
     this.signInPending = engineId;
@@ -4330,7 +4426,7 @@ export class ChatController {
         if (this.state.auth) this.set({ auth: { ...this.state.auth, pending: undefined } });
         return;
       }
-      this.signInTimer = setTimeout(() => void check(), 2500);
+      this.signInTimer = setTimeout(() => void check(), this.signInCheckMs);
     };
     /** One look at a time; one asked for meanwhile follows it. */
     const check = async (): Promise<void> => {
@@ -4342,7 +4438,7 @@ export class ChatController {
         await check();
       }
     };
-    this.signInTimer = setTimeout(() => void check(), 2500);
+    this.signInTimer = setTimeout(() => void check(), this.signInCheckMs);
     // The CLI has just written its sign-in: look now. The slow check stays, for sign-ins kept elsewhere (the macOS Keychain).
     const file = this.engines.get(engineId)?.account?.credentialsFile?.();
     if (file) this.signInWatch = watchFile(file, () => void check());
@@ -4615,7 +4711,15 @@ export class ChatController {
       case 'abort':
         return this.abort();
       case 'backgroundStop':
-        return this.stopBackgroundTask(String(msg.taskId));
+        return this.tasks.stop(String(msg.taskId));
+      case 'backgroundStopAll':
+        return this.tasks.stopAll();
+      case 'backgroundMove':
+        return void (await this.tasks.move());
+      case 'commandStop':
+        return this.stopCommand(String(msg.callId));
+      case 'markOutput':
+        return this.openMarkOutput(String(msg.markId), String(msg.taskId));
       case 'backgroundOutput':
         return this.openBackgroundOutput(String(msg.taskId));
       case 'shellStop':
@@ -4797,6 +4901,9 @@ export class ChatController {
       case 'saveHtml':
         if (typeof msg.html === 'string' && msg.html.length < 5_000_000) await this.guard('Could not save the preview', () => this.host.saveText('preview.html', msg.html));
         return;
+      case 'saveChart':
+        if (typeof msg.svg === 'string' && msg.svg.startsWith('<svg') && msg.svg.length < 5_000_000) await this.guard('Could not save the chart', () => this.host.saveText(`${chartFileName(msg.title)}.svg`, msg.svg));
+        return;
       case 'toolImage':
         if (typeof msg.id === 'string') this.host.post({ type: 'toolImage', id: msg.id, dataUrl: toolImages.dataUrl(msg.id) });
         return;
@@ -4806,6 +4913,17 @@ export class ChatController {
         await this.guard('Could not save the picture', () => this.host.saveImage(`picture${path.extname(msg.id)}`, bytes));
         return;
       }
+      case 'winterLook':
+        return this.guard('Could not change the setting', () => this.host.updateConfig('winterLook', msg.on === true)).then(() => undefined);
+      case 'spellAdd': {
+        const words = spellWords([...this.state.spellWords, String(msg.word)]);
+        this.set({ spellWords: words });
+        await (this.host.globalState ?? this.host.state).update(SPELL_WORDS_KEY, words);
+        return;
+      }
+      case 'suggestNext':
+        if (msg.on !== true) this.set({ suggestion: undefined });
+        return this.guard('Could not change the setting', () => this.host.updateConfig('suggestNext', msg.on === true)).then(() => undefined);
       case 'setAvatar':
         return this.setAvatar(msg);
       case 'moveView':
@@ -4984,6 +5102,6 @@ function readNotify(host: Pick<ControllerHost, 'config'>): NotifySettings {
 function decisionsOf(raw: unknown): SecretDecision[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   return raw
-    .filter((d): d is SecretDecision => !!d && typeof d === 'object' && typeof (d as SecretDecision).value === 'string' && ['save', 'mask', 'send'].includes((d as SecretDecision).action))
+    .filter((d): d is SecretDecision => !!d && typeof d === 'object' && typeof (d as SecretDecision).value === 'string' && ['save', 'mask', 'send', 'allow'].includes((d as SecretDecision).action))
     .map((d) => ({ value: d.value, action: d.action, name: typeof d.name === 'string' ? d.name : undefined, site: typeof d.site === 'string' ? d.site : undefined, keep: d.keep === 'forever' ? 'forever' : d.keep === 'session' ? 'session' : undefined }));
 }

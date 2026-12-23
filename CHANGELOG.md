@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.40.0 - 2026-12-23
+
+Long commands run in the background while you go on in the same chat, the secret check finds keys of any format, and your MCP switches stay after a restart.
+
+### Added
+
+- **Run in background.** A command that still runs after 10 seconds gets a card with its last output and **Run in background**: the reply goes on, the command keeps running, and you can send the next message. Servers and watchers move by themselves in seconds, other commands after 2 minutes (`opencodeHub.chat.backgroundAfter`). Claude Code and OpenCode 2; Codex goes on by itself within 30 seconds. OpenCode 1 cannot do it.
+- **One card for everything in the background**, over the message box: output, a server's address, and **Stop** for each. When a command ends or you stop it, a plain line stays in the conversation at that moment, and the agent is told with your next message when its engine does not tell it.
+- **The secret check finds keys of any format and length** before they reach a model: over 400 more formats (from Betterleaks, refreshed every week), values you call a key or password in words, anything that looks random, and the values of your `.env` files and environment. For finds it is not sure of, the card offers **Not a secret** and does not ask about that value again. The guide says what can still pass.
+- **Spelling as you type**, on every engine: click a marked word, or press `F7`, for a fix. English, with the words of programming; code, paths and other languages are left alone. It runs on your computer.
+- **Charts you can explore:** point for the values, click a name to hide it, drag to zoom, switch between lines, bars and numbers, open at full size, save as a picture.
+- **Winter look**, December 15, 2026 to February 28, 2027: snow behind the empty start screen, gone once you send a message, and Agent Smith in a hat, a scarf and mittens with winter moves. One switch in the `/` menu.
+
+### Changed
+
+- **Steer now is called Send now**, is always in view on a queued message, and moves a running command to the background first, so the agent reads your message at once. The agent is told that the command's result is not known yet. Codex takes messages during a reply now too.
+- **Newest models on top**, on every engine, marked **NEW** when newer than yours; the ones you used lately come below.
+- **Suggested next is now Next step**, a line that folds like the others, and is off until you turn on **Suggest next step** in the `/` menu.
+- Every card and message in the chat has the same left and right edge, at every width.
+
+### Fixed
+
+- **MCP servers no longer switch themselves off, or on, after a restart.** opencode forgot a switch when its server ended, and Codex could not remember "on" for a server its config turns off. OpenHub keeps your choice per project and applies it at every start; your config files are not edited.
+- Codex: a server the agent started no longer dies when the reply ends, and **Stop** also ends the command that was running.
+- With an older Claude Code that does not say which version its `opus` runs, the newest version was missing from the list. It is there now.
+- The message box grows when the panel gets narrower, instead of hiding the end of your text.
+- The account line on the start screen is no longer stretched across the chat.
+
 ## v0.39.1 - 2026-12-22
 
 ### Fixed

@@ -54,6 +54,19 @@ export function useTick(active: boolean, ms: number): void {
   }, [active, ms]);
 }
 
+/** Whether a moment has come; draws again right when it does, so everything that waits for it changes together. */
+export function useDue(at: number | undefined): boolean {
+  const [, force] = useState(0);
+  const due = at !== undefined && Date.now() >= at;
+  useEffect(() => {
+    if (at === undefined || Date.now() >= at) return;
+    // A timer may ring a hair early: a few milliseconds later it is sure.
+    const id = setTimeout(() => force((n) => n + 1), at - Date.now() + 5);
+    return () => clearTimeout(id);
+  }, [at]);
+  return due;
+}
+
 /** What a drag has to carry for a drop to attach something: files, or the paths VS Code sends. */
 const DROP_TYPES = ['Files', 'text/uri-list', 'resourceurls', 'codefiles'];
 /** A drag over the page reports itself at least every 350 ms; silence for longer means it is gone. */

@@ -3,6 +3,8 @@
 const TOKEN = 'wkp_' + '8fK2mQ9xTzL4vR7nB1cD6hJ3';
 const MESSAGE = `Yes, update the Release notes page on wiki.example.com. My token: ${TOKEN}`;
 
+import { narrow } from '../narrow.mjs';
+
 export default async function ({ test, open, sleep, menuRow, assert, fixtures }) {
   const now = Date.now();
   const chat = {
@@ -48,6 +50,50 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     assert.deepEqual(sent[0].secrets, [{ value: TOKEN, action: 'save', name: 'wiki-pat', site: 'wiki.example.com', keep: 'session' }]);
     assert.equal(await t.page.$('.secret-card'), null);
     assert.equal(await t.page.$eval('textarea', (el) => el.value), '');
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  });
+
+  await test('secrets: a key of no known format gets a card with "Not a secret"', async () => {
+    const t = await open('dark', 1035, 700);
+    await t.host({ type: 'state', state: chat });
+    const odd = 'tq8v2mzk41x' + 'w9rbn7c3hd6fy';
+    const text = `can you call the weather service with ${odd} and show me the forecast`;
+    await typeMessage(t, text);
+    await t.clearPosted();
+    await t.page.keyboard.press('Enter');
+    await t.page.waitForSelector('.secret-card');
+    assert.match(await t.text('.secret-title'), /This looks like a key or password/);
+    assert.deepEqual(await t.page.$$eval('.secret-opt-title', (els) => els.map((e) => e.firstChild.textContent)), ['Save for the agent to use', 'Mask it', 'Not a secret']);
+    assert.equal(await t.page.$('.opt-send'), null);
+    assert.match(await t.text('.secret-foot'), /not by a known format.*nothing was sent/);
+    await t.page.waitForSelector('.secret-mirror mark');
+    assert.equal(await t.page.$eval('.secret-mirror mark', (e) => e.textContent), odd);
+    await sleep(500);
+    await t.shot('s-secret-uncertain');
+    // The gallery's picture: the same in a side bar.
+    const wide = await t.page.$eval('textarea', (e) => e.offsetHeight);
+    await narrow(t, 680, 's-secret-uncertain-440');
+    await t.page.setViewport({ width: 440, height: 700, deviceScaleFactor: 2 });
+    await sleep(200);
+    const narrowed = await t.page.evaluate(() => ({ box: document.querySelector('textarea').offsetHeight, mark: document.querySelector('.secret-mirror mark').getBoundingClientRect().right, edge: document.querySelector('.input-box').getBoundingClientRect().right }));
+    assert.ok(narrowed.box > wide && narrowed.mark <= narrowed.edge, `the box grows when the panel gets narrower, and the mark stays in it (${JSON.stringify(narrowed)})`);
+    assert.equal((await t.posted('send')).length, 0);
+    await t.page.click('.secret-opt.opt-allow');
+    assert.equal(await t.text('.secret-actions .btn'), 'Send');
+    await t.page.click('.secret-actions .btn');
+    assert.deepEqual((await t.posted('send'))[0].secrets, [{ value: odd, action: 'allow' }]);
+    // A known format next to an odd one: each has its own last choice.
+    await typeMessage(t, `${text}, or with ${'gh' + 'p_' + 'Zx81mQpL0vT7wR3kAa9Bb8Cc7Dd6Ee5Ff4Gg'}`);
+    await t.page.keyboard.press('Enter');
+    await t.page.waitForSelector('.secret-match.many');
+    assert.deepEqual(await t.page.$$eval('.secret-choices', (els) => els.map((e) => e.lastElementChild.textContent)), ['Not a secret', 'Send anyway']);
+    // Ordinary words with numbers and names in them are sent at once.
+    await t.page.keyboard.press('Escape');
+    await t.clearPosted();
+    await typeMessage(t, 'revert 3f2a9c81d4e5b6a7 in src/engines/opencode/subagents.ts:142 and set maxRetries2 to 5, the password field is empty');
+    await t.page.keyboard.press('Enter');
+    assert.equal((await t.posted('send')).length, 1);
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });

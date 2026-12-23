@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hostOfUrl, isLocalHost, looksRandom, maskSecrets, nearestHost, scanOutbound, scanSecrets, secretsTitle, siteOf, suggestName } from '../../src/shared/secretScan';
+import { hostOfUrl, isLocalHost, looksRandom, maskSecrets, nearestHost, scanSecrets, secretsTitle, siteOf, suggestName } from '../../src/shared/secretScan';
+import { scanOutbound } from '../../src/shared/secretCheck';
 
 // Fake values are put together at run time so no scanner of this repository flags the file.
 const r = (n: number, set = 'aB3xK9mQ2vL7pR4tZ8nW1cD6hJ5fG0sY') => Array.from({ length: n }, (_, i) => set[(i * 7 + n) % set.length]).join('');

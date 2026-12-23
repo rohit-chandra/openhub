@@ -47,6 +47,9 @@ function savedSpot(): number {
   return typeof state?.roamerX === 'number' && state.roamerX >= 0 && state.roamerX <= 1 ? state.roamerX : 1;
 }
 
+/** What he stands on: the card of what runs in the background while there is one, else the message box. */
+const standsOn = (app: Element | null | undefined): Element | null | undefined => app?.querySelector(':scope > .bg-tray') ?? app?.querySelector('.input-box');
+
 /**
  * Agent Smith, small, standing on the top edge of the message box. He strolls along the edge
  * when nothing has happened for a while, can be picked up and dropped anywhere in the chat
@@ -55,7 +58,7 @@ function savedSpot(): number {
  * Nothing runs while he stands: one timer waits for the next stroll, and an animation frame
  * loop exists only while he walks or falls. Moving him is a transform, never layout.
  */
-export function Roamer({ mood, work, style, accent, hidden, gaze, moves }: { mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
+export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter }: { /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
   const layer = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<RoamHandle | undefined>(undefined);
@@ -67,7 +70,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves }: { moo
   const idle = useRef(false);
   const press = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | undefined>(undefined);
   // His moves: what calls for one, the manners, copies and aura for sub-agents, singing (companionMoves.ts).
-  const act = useCompanionMoves(handle, { moves, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' });
+  const act = useCompanionMoves(handle, { moves, winter: !!winter, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' });
   /**
    * A move that draws beside him needs a wider canvas: it grows evenly on both sides, so he stays
    * where he is, and the hit area and his place on the edge stay those of the 60 px square.
@@ -84,7 +87,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves }: { moo
   /** The edge he stands on, in the layer's coordinates: how far left and right he may go, and where his feet touch. */
   const edge = () => {
     const frame = layer.current?.getBoundingClientRect();
-    const box = layer.current?.parentElement?.querySelector('.input-box')?.getBoundingClientRect();
+    const box = standsOn(layer.current?.parentElement)?.getBoundingClientRect();
     if (!frame || !box) return undefined;
     const min = box.left - frame.left;
     const max = Math.max(min, box.right - frame.left - SIZE - RIGHT_GAP);
@@ -278,7 +281,20 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves }: { moo
     const ro = new ResizeObserver(stand);
     ro.observe(app);
     ro.observe(box);
-    return () => ro.disconnect();
+    // The card of what runs in the background comes and goes, and opens: he stands on it while it is there.
+    let tray: Element | null = null;
+    const look = () => {
+      const now = app.querySelector(':scope > .bg-tray');
+      if (now === tray) return;
+      if (tray) ro.unobserve(tray);
+      if (now) ro.observe(now);
+      tray = now;
+      stand();
+    };
+    const seen = new MutationObserver(look);
+    seen.observe(app, { childList: true });
+    look();
+    return () => (ro.disconnect(), seen.disconnect());
   }, []);
   // Strolls only while nothing is going on: not while the user types, a reply runs or he sleeps.
   useEffect(() => {
@@ -302,6 +318,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves }: { moo
         <Avatar
           gaze={gaze}
           covered={hidden}
+          winter={winter}
           mood={mood}
           work={work}
           style={style}

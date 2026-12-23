@@ -968,7 +968,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.state.get('engine')).toBe('opencode');
   });
 
-  it('Steer now on Direct BYOK: the agent reads the message in the same turn, and it is labelled', async () => {
+  it('Send now on Direct BYOK: the agent reads the message in the same turn, and it is labelled', async () => {
     await controller.handleMessage({ type: 'setEngine', engine: 'direct' });
     await host.until((s) => s.engine === 'direct' && !s.loading && !!s.model, 20_000, 'direct engine');
     await controller.handleMessage({ type: 'newSession' });

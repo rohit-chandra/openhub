@@ -46,6 +46,7 @@ describe('Suggested next and more context (ChatController + Direct BYOK)', () =>
       settings: {
         defaultEngine: 'direct',
         approvals: 'auto',
+        suggestNext: true,
         'sessions.autoName': false,
         providers: [provider],
         'mcp.servers': { mockmcp: { command: process.execPath, args: [path.join(__dirname, '../fixtures/mock-mcp.mjs')] } } as Record<string, McpServerConfig>,
