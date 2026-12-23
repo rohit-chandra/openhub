@@ -462,6 +462,15 @@ describe.skipIf(!codexBin)('sessions: Codex keeps them, the extension shows the 
     expect(await titles(engine)).toEqual(['started in the extension']);
   });
 
+  it('what the terminal added is there once, however many ask for it at the same moment', async () => {
+    const session = await engine.createSession();
+    await ask(engine, session.id, 'asked by many', CODEX_MODEL);
+    const threadId = /rollout-.*?-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/.exec(rollouts().sort().at(-1)!)![1];
+    await terminal(['resume', threadId, 'added in the terminal']);
+    const all = await Promise.all([1, 2, 3, 4].map(() => engine.getMessages(session.id)));
+    for (const messages of [...all, await engine.getMessages(session.id)]) expect(said(messages, 'user')).toEqual(['asked by many', 'added in the terminal']);
+  });
+
   it('a conversation started in the terminal is listed here, opens with its messages, and continues', async () => {
     const threadId = await terminal(['started in the terminal']);
     expect(threadId).toBeTruthy();

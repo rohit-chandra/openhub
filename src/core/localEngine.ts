@@ -321,8 +321,23 @@ export abstract class LocalEngine implements Engine {
     return session;
   }
 
-  /** Append what the CLI has added to a conversation since we last looked. */
-  private async catchUp(session: StoredSession): Promise<StoredSession> {
+  private catching = new Map<string, Promise<StoredSession>>();
+
+  /**
+   * Append what the CLI has added to a conversation since we last looked. One look at a time: two
+   * that overlap would both start from the same place in the file and add the same messages twice.
+   */
+  private catchUp(session: StoredSession): Promise<StoredSession> {
+    const id = session.info.id;
+    let looking = this.catching.get(id);
+    if (!looking) {
+      looking = this.readAdded(session).finally(() => this.catching.delete(id));
+      this.catching.set(id, looking);
+    }
+    return looking;
+  }
+
+  private async readAdded(session: StoredSession): Promise<StoredSession> {
     const cliId = session.meta[this.cliRefKey!];
     if (typeof cliId !== 'string') return session;
     try {
