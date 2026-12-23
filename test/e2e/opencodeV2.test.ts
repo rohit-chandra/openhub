@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Engine } from '../../src/core/engine';
@@ -25,6 +25,13 @@ import { createMockLlm } from '../fixtures/mock-llm.mjs';
 const bin = await findBin('opencode2', 'OPENCODE2_BIN');
 const MODEL = { providerId: 'mock', modelId: 'mock-small' };
 
+/**
+ * A server that has just started may not have read the project's own providers yet. OpenHub lists
+ * them again when the server says they changed; a test that asks only once has to wait for them.
+ */
+const projectRead = (e: Engine) =>
+  vi.waitFor(async () => expect([await e.listProviders(), await e.listConnectableProviders!()].map((l) => l.some((p) => p.id === 'mock'))).toEqual([true, true]), { timeout: 30_000, interval: 100 });
+
 describe('OpenCode 2 for the tests', () => {
   it.skipIf(!process.env.OCHUB_REQUIRE_OPENCODE2)('is installed where OPENCODE2_BIN says (CI)', () => {
     expect(bin, `OPENCODE2_BIN=${process.env.OPENCODE2_BIN ?? ''} does not exist`).toBeTruthy();
@@ -47,6 +54,7 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     expect(status.detail ?? '').toBe('');
     expect(status.state).toBe('ready');
     expect(status.version).toMatch(/^2\.\d+/);
+    await projectRead(engine);
   });
 
   afterAll(async () => {
@@ -96,6 +104,7 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     const other = new OpencodeEngine(makeContext({ cwd: project.dir, env: project.env, settings: { 'opencode.path': bin } }));
     try {
       expect((await other.start()).state).toBe('ready');
+      await projectRead(other);
       expect((await other.listProviders()).find((p) => p.id === 'mock')?.models.length).toBe(2);
       expect((await other.listConnectableProviders()).find((p) => p.id === 'mock')).toMatchObject({ connected: true, account: 'Mock Provider' });
     } finally {
@@ -550,7 +559,7 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     const status = await engine.restart();
     expect(status.state).toBe('ready');
     expect((await engine.listSessions()).length).toBeGreaterThan(0);
-    expect((await engine.listProviders()).some((p) => p.id === 'mock')).toBe(true);
+    await projectRead(engine);
   });
 });
 
@@ -584,7 +593,8 @@ describe.skipIf(!bin)('the chat on OpenCode 2 (controller + real `opencode serve
   });
 
   it('opens with the models, agents and commands of the installed opencode, and no share button', async () => {
-    const v = await host.until((s) => !s.loading && s.providers.some((p) => p.id === 'mock'), 30_000, 'the catalog');
+    // The lists fill up on their own as the server reads the project.
+    const v = await host.until((s) => !s.loading && s.providers.some((p) => p.id === 'mock') && s.mcp.length > 0 && s.commands.some((c) => c.name === 'greet'), 30_000, 'the catalog, the MCP server and the command');
     expect(v.engines.find((e) => e.engine === 'opencode')).toMatchObject({ state: 'ready', version: expect.stringMatching(/^2\./) });
     expect(v.model).toEqual(MODEL);
     expect(v.agents.map((a) => a.name)).toEqual(expect.arrayContaining(['build', 'plan']));
