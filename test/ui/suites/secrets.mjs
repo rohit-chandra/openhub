@@ -67,6 +67,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     assert.deepEqual(await t.page.$$eval('.secret-opt-title', (els) => els.map((e) => e.firstChild.textContent)), ['Save for the agent to use', 'Mask it', 'Not a secret']);
     assert.equal(await t.page.$('.opt-send'), null);
     assert.match(await t.text('.secret-foot'), /not by a known format.*nothing was sent/);
+    await t.page.waitForSelector('.secret-mirror mark');
     assert.equal(await t.page.$eval('.secret-mirror mark', (e) => e.textContent), odd);
     await sleep(500);
     await t.shot('s-secret-uncertain');

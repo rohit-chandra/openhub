@@ -23,7 +23,7 @@ export interface HashedValues {
   salt: string;
   hashes: readonly string[];
   len?: readonly number[];
-  /** Twelve bits per value (its length, first and last letter, salted): most texts are ruled out without hashing. */
+  /** Twenty bits per value, made from its length, first and last letter only: nearly every text is ruled out without hashing. */
   tags?: readonly number[];
 }
 
@@ -36,7 +36,7 @@ export interface CheckOptions extends ScanOptions {
 
 export const hashValue = (salt: string, value: string): string => sha256(`${salt}\n${value}`).slice(0, 24);
 const saltBits = (salt: string) => parseInt(sha256(salt).slice(0, 7), 16);
-const tagOf = (bitsOfSalt: number, len: number, first: number, last: number) => (Math.imul(bitsOfSalt ^ Math.imul(len, 0x9e3779b1) ^ Math.imul(first, 0x85ebca6b) ^ Math.imul(last, 0xc2b2ae35), 0x27d4eb2f) >>> 20) & 0xfff;
+const tagOf = (bitsOfSalt: number, len: number, first: number, last: number) => Math.imul(bitsOfSalt ^ Math.imul(len, 0x9e3779b1) ^ Math.imul(first, 0x85ebca6b) ^ Math.imul(last, 0xc2b2ae35), 0x27d4eb2f) >>> 12;
 export const hashValues = (salt: string, values: readonly string[]): HashedValues => ({
   salt,
   hashes: values.map((v) => hashValue(salt, v)),
@@ -249,15 +249,26 @@ function* randomValues(text: string): Generator<Found> {
 
 function* knownValues(text: string, known: HashedValues | undefined): Generator<Found> {
   if (!known?.hashes.length) return;
+  const n = text.length;
   const starts: number[] = [];
-  const edge = (i: number) => i <= 0 || i >= text.length || !/[A-Za-z0-9]/.test(text[i - 1]) || !/[A-Za-z0-9]/.test(text[i]);
-  for (let i = 0; i < text.length; i++) if (edge(i) && !/\s/.test(text[i])) starts.push(i);
+  // Where a value may begin or end: not between two letters or digits.
+  const edge = new Uint8Array(n + 1);
+  let before = false;
+  for (let i = 0; i <= n; i++) {
+    const c = i < n ? text.charCodeAt(i) : 0;
+    const word = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+    if (!before || !word) {
+      edge[i] = 1;
+      if (i < n && c > 32) starts.push(i);
+    }
+    before = word;
+  }
   const salt = saltBits(known.salt);
   const tags = new Set(known.tags);
   for (const len of known.len ?? []) {
     for (const start of starts) {
       const end = start + len;
-      if (end > text.length || !tags.has(tagOf(salt, len, text.charCodeAt(start), text.charCodeAt(end - 1))) || !edge(end)) continue;
+      if (end > n || !edge[end] || !tags.has(tagOf(salt, len, text.charCodeAt(start), text.charCodeAt(end - 1)))) continue;
       const value = text.slice(start, end);
       if (value.includes('\n') || !holds(known, value)) continue;
       yield { start, end, value, kind: 'secret from your .env file or environment', short: 'key', saveable: true };
