@@ -98,11 +98,6 @@ const since = (at: number | undefined): string | undefined => (at ? formatDurati
 
 /* -------------------------------------------- the command the reply waits for */
 
-/** The command that holds the running reply, once it has for a while; undefined otherwise. */
-export function cardDue(part: ToolPart, seenAt: number, now = Date.now()): boolean {
-  return now - (part.startedAt ?? seenAt) >= CARD_AFTER_MS;
-}
-
 /** What happens to this command when nobody does anything, in the words of the engine's rules. */
 function frontNote(s: Pick<ViewState, 'engine' | 'capabilities' | 'backgroundAfter' | 'scheduled' | 'sessionId'>, command: string): string {
   const how = s.capabilities.background;

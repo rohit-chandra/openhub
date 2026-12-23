@@ -5,8 +5,8 @@ import type { ChatMessage, ModelRef, Part, SteerMessage, ToolImage } from '../..
 import { steeredLabel, steeredSteps } from '../../../src/shared/steer';
 import { commandInFront, marksByMessage } from '../../../src/shared/background';
 import type { BackgroundMark } from '../../../src/shared/background';
-import { useTick } from '../hooks';
-import { MarksAfter, MarksContext, RunningCommandCard, cardDue } from './Background';
+import { useDue } from '../hooks';
+import { MarksAfter, MarksContext, RunningCommandCard, CARD_AFTER_MS } from './Background';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { ShellCard } from './Shell';
 import { SelectionBar } from './Aside';
@@ -250,9 +250,9 @@ function ToolCard({ part, live, inGroup }: { part: ToolPartT; live: boolean; inG
 /** The step of a running command, and its card once it has run for ten seconds as the one the reply waits for. */
 function LongCommand({ part, step }: { part: ToolPartT; step: ComponentChildren }) {
   const [seenAt] = useState(() => Date.now());
-  useTick(!cardDue(part, seenAt), 500);
+  const due = useDue((part.startedAt ?? seenAt) + CARD_AFTER_MS);
   const command = stepCommand(part.input);
-  if (!command || !cardDue(part, seenAt) || commandInFront(store.state.messages, store.state.capabilities.background)?.callId !== part.callId) return <>{step}</>;
+  if (!command || !due || commandInFront(store.state.messages, store.state.capabilities.background)?.callId !== part.callId) return <>{step}</>;
   return <RunningCommandCard part={part} command={command} seenAt={seenAt} />;
 }
 

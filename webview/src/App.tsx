@@ -33,7 +33,7 @@ import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
 import { BudgetPopupHost, WorkflowCards } from './components/Workflow';
 import { shortAge } from './format';
-import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useStore, useTick } from './hooks';
+import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useDue, useStore, useTick } from './hooks';
 import { IconAgent, IconAwake, IconBranch, IconChevron, IconClock, IconClose, IconHistory, IconHourglass, IconKey, IconPlus, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef, SessionInfo } from '../../src/shared/types';
@@ -282,7 +282,7 @@ export function App() {
   const drag = useFileDrag(s.sessionId);
   // A command that has its own card says there how long it runs: no second line about it.
   const front = busy ? commandInFront(s.messages, s.capabilities.background) : undefined;
-  const frontCard = !!front?.startedAt && now - front.startedAt >= CARD_AFTER_MS;
+  const frontCard = useDue(front?.startedAt && front.startedAt + CARD_AFTER_MS);
   const winter = useWinter(s.winterLook);
   const agents = useAgents(s);
   // The message box shows how many there are and how many still run, not what each is doing.
