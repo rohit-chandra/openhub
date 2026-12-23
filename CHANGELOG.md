@@ -6,6 +6,7 @@
 
 - **Codex: a session that is also open in a terminal** no longer answers with a raw error ("thread already has an active writer") and loses your message. Codex lets only one side use a session at a time. OpenHub now says so in plain words, puts your message back in the box and offers **Send when free**, which sends it by itself once the terminal has let go, and **Use a copy**, which goes on in a session of its own that knows the whole conversation. After you quit Codex in the terminal it can keep the session for about a minute.
 - What was said in the terminal meanwhile shows in the chat as soon as the session is free.
+- Claude Code and Codex: messages added in a terminal could show twice in the chat when it was read twice at the same moment.
 
 ## v0.40.0 - 2026-12-23
 
