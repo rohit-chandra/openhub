@@ -97,6 +97,11 @@ describe('keys of any format', () => {
     expect(missed.length / n, missed.join(', ')).toBeLessThan(0.05);
   });
 
+  it('after a backslash that is not a path', () => {
+    const k = gen(ALL, 28);
+    expect(checkText(`the answer was {"text":"one\\\\n${k}"}`)).toHaveLength(1);
+  });
+
   it('says how sure it is, and which part of the text it means', () => {
     const k = gen(L + D, 24);
     const [m] = checkText(`can you call the weather service with ${k}, and show me the forecast`);
@@ -134,6 +139,7 @@ describe('ordinary text is left alone', () => {
       'session id: 6fa459ea-ee8a-3ca4-894e-db77e160355e', 'the build failed at 2026-12-22T18:37:12.123Z with exit code 137', 'use primary key id and foreign key user_id', 'key: value pairs in yaml, key = name', 'press the key Ctrl+Shift+P', 'the pass rate is 98%',
       'npm install @anthropic-ai/claude-agent-sdk@0.2.14 --save-dev', 'model claude-sonnet-5-20251101 or gpt-5.6-codex-max-2026-04-01', 'const token = await getToken(user.id)', 'password: string; confirmPassword?: string', 'tokens: usage.input_tokens + usage.output_tokens2',
       'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', 'integrity sha512-z4PhNX7vuL3xVChQ1m2AB9Yg5AULVxXcg/SpIdNs6c5H0NE8XYXysP+DGNKHfuwvY7kxvUdBeoGlODJ6+SfaPg==', 'the api returns 200 but the page shows ERR_CONNECTION_REFUSED', 'use pat as the variable name', 'the keys are sorted by last_modified_at_2',
+      'run node C:/Users/RUNNER~1/AppData/Local/Temp/ochub-test-Qx7Zp2/scripts-kV93bT/serve.js 54321', '{"command":"node D:/a/_temp/x9Kq2Lm8Rt4Vw7Zb/wait.js 7 3"}', 'open C:\\Users\\me\\AppData\\Local\\Temp\\x9Kq2Lm8Rt4Vw7Zb\\out.log', '{"path":"C:\\\\Users\\\\me\\\\x9Kq2Lm8Rt4Vw7ZbQ\\\\out.log"}', 'see \\\\server\\share\\x9Kq2Lm8Rt4Vw7ZbQ and /private/var/folders/x9/Kq2Lm8Rt4Vw7ZbQ1pY3/T/out',
       'can you ask codex, claude code and opencode2 the same question?', 'com.example.app.MainActivity$OnClickListener', 'aria-labelledby="radix-tabs-trigger-overview"', 'the password is wrong when I sign in with two factors', 'my credentials are in the vault, use the saved one', 'v0.40.0-beta.12+build.20261222',
     ];
     expect(fine.flatMap((t) => checkText(t).map((m) => `${m.value} ← ${t}`))).toEqual([]);

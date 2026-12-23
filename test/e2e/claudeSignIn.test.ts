@@ -122,12 +122,13 @@ describe('Claude Code: signing in with a subscription and the models that follow
     const dir = path.join(ctx.dir, 'claude-config');
     mkdirSync(dir, { recursive: true });
     ctx.env!.CLAUDE_CONFIG_DIR = dir;
-    const began = Date.now();
+    // The slow check is out of the way: only the file can tell.
+    controller.signInCheckMs = 120_000;
     await controller.signIn(false);
     set({ loggedIn: true, email: 'other@example.com', subscriptionType: 'max', models: MAX_PLAN });
     writeFileSync(path.join(dir, '.credentials.json'), '{}');
     await host.until((x) => !x.auth?.pending && !!x.auth?.label?.includes('other@example.com'), 20_000, 'the other account');
-    expect(Date.now() - began).toBeLessThan(2_300);
+    controller.signInCheckMs = 2500;
     delete ctx.env!.CLAUDE_CONFIG_DIR;
     set({ loggedIn: true, email: 'dev@example.com', subscriptionType: 'max', models: MAX_PLAN });
   });

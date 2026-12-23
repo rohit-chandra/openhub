@@ -79,11 +79,13 @@ export function surprise(s: string): number {
 /* ------------------------------------------------------------ the five checks */
 
 /** An address, a path or a package name. */
-const PATHLIKE = /^(?:[a-z][a-z0-9+.-]*:\/\/|\.{0,2}\/|~\/|[A-Za-z]:\\|@[\w-]+\/)/i;
+const PATHLIKE = /^(?:[a-z][a-z0-9+.-]*:\/\/|\.{0,2}\/|~\/|[A-Za-z]:[\\/]|@[\w-]+\/)/i;
+/** What stands before a piece of a Windows path (`C:\\Users\\me\\`, also with the backslashes doubled, as in JSON). */
+const IN_WINDOWS_PATH = /(?:[A-Za-z]:|\\\\[\w.-]+|%\w+%|\$env:\w+|\.{1,2}|~)\\{1,2}(?:[^\\\s"'`]+\\{1,2})*[^\\\s"'`]*$/;
 /** Code, not a value: a call, a type, a variable. */
 const CODE = /[(){}<>]|=>|\$\{|^\$|process\.|\.env|\[["']/;
 /** A path, not a key in base64 that happens to begin with a slash. */
-const isPath = (v: string) => PATHLIKE.test(v) && !(/^\/[A-Za-z0-9+/]{38,}={0,2}$/.test(v) && surprise(v) >= 4.6);
+const isPath = (v: string) => PATHLIKE.test(v) && !(/^\/[A-Za-z0-9+/]{38,}={0,2}$/.test(v) && surprise(v) >= 4.6 && !/\/[a-z]{3,}(?:\/|$)/.test(v));
 /** `this.getToken(`, `config.tokens[`, `auth?.status`: code after a label, not a value. */
 const EXPRESSION = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*(?:[([<]|$)/;
 /** Words near a value that say it is a secret. */
@@ -218,6 +220,7 @@ function* randomValues(text: string): Generator<Found> {
     }
     if (value.length < 12 || isPlaceholder(value)) continue;
     const before = lineBefore(text, start);
+    if (text[m.index - 1] === '\\' && IN_WINDOWS_PATH.test(text.slice(Math.max(0, m.index - 400), m.index))) continue;
     const near = NEAR_WORDS.test(before) || /\s(?:-H|--header|-u|--user)\s+\S*[^"']*$/.test(before);
     const alone = all.length < value.length + 4;
     if (UUID.test(value) || (looksHex(value) && value.length >= 16)) {

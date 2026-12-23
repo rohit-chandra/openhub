@@ -4392,6 +4392,9 @@ export class ChatController {
     this.notify('info', `${ENGINE_LABELS[engine.id]} now uses your API key.`);
   }
 
+  /** How often a sign-in under way is looked for, besides at once when the CLI writes it down (a test makes this long). */
+  signInCheckMs = 2500;
+
   private waitForSignIn(engineId: EngineId): void {
     this.stopSignInWait();
     this.signInPending = engineId;
@@ -4423,7 +4426,7 @@ export class ChatController {
         if (this.state.auth) this.set({ auth: { ...this.state.auth, pending: undefined } });
         return;
       }
-      this.signInTimer = setTimeout(() => void check(), 2500);
+      this.signInTimer = setTimeout(() => void check(), this.signInCheckMs);
     };
     /** One look at a time; one asked for meanwhile follows it. */
     const check = async (): Promise<void> => {
@@ -4435,7 +4438,7 @@ export class ChatController {
         await check();
       }
     };
-    this.signInTimer = setTimeout(() => void check(), 2500);
+    this.signInTimer = setTimeout(() => void check(), this.signInCheckMs);
     // The CLI has just written its sign-in: look now. The slow check stays, for sign-ins kept elsewhere (the macOS Keychain).
     const file = this.engines.get(engineId)?.account?.credentialsFile?.();
     if (file) this.signInWatch = watchFile(file, () => void check());
