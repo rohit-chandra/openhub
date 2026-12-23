@@ -20,7 +20,7 @@ describe('starting the saved-secrets tool server', () => {
     const merged = JSON.parse(withVaultServer(JSON.stringify({ model: 'x/y', mcp: { mine: { type: 'local', command: ['a'] } } }), launch)!);
     expect(merged.model).toBe('x/y');
     expect(Object.keys(merged.mcp)).toEqual(['mine', 'openhub_vault']);
-    expect(merged.mcp.openhub_vault).toEqual({ type: 'local', command: [launch.command, ...launch.args], environment: launch.env, enabled: true });
+    expect(merged.mcp.openhub_vault).toEqual({ type: 'local', command: [launch.command, ...launch.args], environment: launch.env, enabled: true, timeout: 3600_000 });
     expect(withVaultServer('not json', launch)).toBeUndefined();
     expect(JSON.parse(withVaultServer(undefined, launch)!).mcp.openhub_vault.enabled).toBe(true);
   });
