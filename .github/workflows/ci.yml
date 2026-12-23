@@ -72,13 +72,13 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install the CLIs under test
-        run: npm install -g opencode-ai @anthropic-ai/claude-code @openai/codex
+        run: node scripts/install-clis.mjs opencode-ai=opencode @anthropic-ai/claude-code=claude @openai/codex=codex
       # OpenCode 2 installs the same `opencode` command as OpenCode 1. Both major versions
       # are supported, so it goes into a folder of its own and the tests are told where.
       - name: Install OpenCode 2 next to OpenCode 1
         shell: bash
         run: |
-          npm install --prefix "$RUNNER_TEMP/opencode2" @opencode/cli
+          node scripts/install-clis.mjs --prefix "$RUNNER_TEMP/opencode2" @opencode/cli=opencode2
           node -e "const p=require('path');console.log('OPENCODE2_BIN='+p.join(process.env.RUNNER_TEMP,'opencode2','node_modules','.bin',process.platform==='win32'?'opencode2.cmd':'opencode2'))" >> "$GITHUB_ENV"
       - run: npm run test:e2e
         env:
@@ -128,7 +128,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - run: npm install -g opencode-ai
+      - run: node scripts/install-clis.mjs opencode-ai=opencode
       - run: npm run build
       - name: Run integration tests (Linux, with a virtual display)
         if: runner.os == 'Linux'
