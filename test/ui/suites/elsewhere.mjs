@@ -82,6 +82,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     const queued = { id: 'q1', engine: 'codex', sessionId: 's1', text: 'Also add a test', attachments: [], sendAt: now - 1000, createdAt: now - 1000, queued: true };
     const t = await show(chat('codex', { ...at('held'), scheduled: [queued] }));
     assert.match(await t.text('.elsewhere'), /Waiting for the terminal.*goes out by itself/s);
+    assert.match(await t.text('.queue-head'), /goes when the terminal is done/);
     await t.shot('el-codex-waiting-dark');
     await type(t, 'one more thing');
     await t.clearPosted();
