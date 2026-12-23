@@ -2,6 +2,8 @@
 export interface MessageBox {
   /** It holds something to send. */
   draft: boolean;
+  /** Send what is in it, like the Send button. */
+  send(): void;
   /** Queue what is in it. */
   later(): void;
   /** Empty it and return its text (the attachments stay with the host). */

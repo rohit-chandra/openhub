@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DESIGN_LANG, MAX_BOARDS, applyDesignUpdate, collectDesigns, designChangePrompt, designPage, designPrompt, designUpdate, drawable, slug, splitDesigns, wantsDesign, withDesignInstructions } from '../../src/shared/design';
+import { DESIGN_LANG, MAX_BOARDS, applyDesignUpdate, backToBox, collectDesigns, designBuildPrompt, designChangePrompt, designPage, designPrompt, designUpdate, drawable, slug, splitDesigns, wantsDesign, withDesignInstructions } from '../../src/shared/design';
 import type { DesignView } from '../../src/shared/design';
-import { DESIGN_MARKER, splitPreviewPrompt } from '../../src/shared/htmlPreview';
+import { DESIGN_MARKER, previewPrompt, splitPreviewPrompt } from '../../src/shared/htmlPreview';
 import { promptText } from '../../src/shared/rewind';
 import type { ChatMessage } from '../../src/shared/types';
 
@@ -106,6 +106,16 @@ describe('asking for designs', () => {
     expect(splitPreviewPrompt(sent)).toEqual({ text: 'Mock up a settings screen', preview: false });
     expect(promptText({ ...reply('u', sent), role: 'user' })).toBe('Mock up a settings screen');
     expect(designPrompt('  x ')).toMatch(/^x\n\n<!--/);
+  });
+
+  it('goes back into the message box as the user would type it', () => {
+    const doc = { title: 'Home' };
+    const board = { id: 'B', name: 'b', width: 390, height: 760 };
+    expect(backToBox(designPrompt('a home screen'))).toBe('/design a home screen');
+    expect(backToBox(previewPrompt('a chart'))).toBe('/preview a chart');
+    expect(backToBox(designChangePrompt(doc, board, 'bigger', 'button "Go"', '<button>'))).toBe('Design B, button "Go":\nbigger');
+    expect(backToBox(designBuildPrompt(doc, board, 'x.html'))).toBe('Build design B of "Home"');
+    expect(backToBox('plain')).toBe('plain');
   });
 
   it('a change keeps the title and the id, whatever the title holds', () => {

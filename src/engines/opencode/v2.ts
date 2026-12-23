@@ -4,6 +4,7 @@ import { EngineError } from '../../core/engine';
 import type { AsideAnswer, Logger, TitleSuggestion } from '../../core/engine';
 import { fileUrlFor, hostOs, inlineAttachment, osOfPath } from './fileRef';
 import type { ServerOs } from './fileRef';
+import type { SessionElsewhere } from '../../shared/elsewhere';
 import type { AgentInfo, Attachment, ChatMessage, EngineEvent, McpServerInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SessionActivity, SessionInfo, SignInAttempt, SlashCommand } from '../../shared/types';
 import { OpencodeClient } from './client';
 import type { OpencodeConnection } from './client';
@@ -40,6 +41,10 @@ const PAGE = 200;
 const MAX_SESSION_PAGES = 50;
 const MAX_MESSAGES = 5000;
 const SIGN_IN_POLL_MS = 1500;
+/** How often the first page of sessions is asked for ones another server works in. */
+const ELSEWHERE_PAGE_MS = 20_000;
+/** A reply nothing was heard of for this long is one whose server is gone. */
+const ABANDONED_MS = 30 * 60_000;
 const SETTLE_STEP_MS = 200;
 const SETTLE_MAX_MS = 6000;
 
@@ -400,6 +405,7 @@ export class OpencodeV2 {
 
   private endTurn(sessionId: string, at: number): void {
     for (const [id, step] of this.steps) if (step.sessionId === sessionId) this.forgetStep(id);
+    this.ownEnds.set(sessionId, Date.now());
     this.emit({ type: 'session.status', sessionId, activity: 'idle' });
     void this.touchSession(sessionId, { updatedAt: at });
   }
@@ -733,6 +739,37 @@ export class OpencodeV2 {
     // Stop means everything of the turn: the agents it left working in the background too.
     const agents = this.subagents.running(sessionId);
     await Promise.all([this.client.post(`api/session/${sessionId}/interrupt`), ...agents.map((id) => this.client.post(`api/session/${id}/interrupt`).catch(() => undefined))]);
+  }
+
+  /** When the latest reply of ours ended, by session: its `busy` time is not another program's. */
+  private ownEnds = new Map<string, number>();
+  private pageAsked = 0;
+  private pageBusy: SessionElsewhere[] = [];
+
+  /**
+   * Sessions a reply is being written in by another server: opencode's own screen has one (`serve
+   * --service`) that shares the database with ours. Whether a session is merely open there cannot
+   * be told. The list for the history is asked less often than the sessions named in `ids`.
+   */
+  async elsewhere(ids: string[], now = Date.now()): Promise<SessionElsewhere[]> {
+    const active = (await this.client.get<{ data?: Record<string, unknown> }>('api/session/active')).data ?? {};
+    const busy = (s: V2Session): SessionElsewhere[] => {
+      const since = s.time?.busy;
+      if (!since || since <= (s.time?.idle ?? 0) || active[s.id] || since <= (this.ownEnds.get(s.id) ?? 0)) return [];
+      // A server that was killed in the middle of a reply never says that it ended.
+      if (now - Math.max(since, s.time?.updated ?? 0) > ABANDONED_MS) return [];
+      return [{ sessionId: s.id, state: 'busy', since, by: 'terminal', shared: true }];
+    };
+    if (now - this.pageAsked > ELSEWHERE_PAGE_MS) {
+      this.pageAsked = now;
+      const page = await this.client.get<{ data?: V2Session[] }>('api/session', { limit: 50, parentID: 'null', directory: this.directory });
+      this.pageBusy = (page.data ?? []).flatMap(busy);
+    }
+    // Known busy ones are looked at each time as well, so their tag goes when they are done.
+    const ask = [...new Set([...ids, ...this.pageBusy.map((s) => s.sessionId)])];
+    const found = (await Promise.all(ask.map((id) => this.client.get<{ data?: V2Session }>(`api/session/${id}`).catch(() => undefined)))).flatMap((r) => (r?.data ? busy(r.data) : []));
+    this.pageBusy = found;
+    return found;
   }
 
   async sessionActivity(sessionId: string): Promise<SessionActivity> {

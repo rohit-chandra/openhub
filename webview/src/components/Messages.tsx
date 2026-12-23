@@ -11,6 +11,8 @@ import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usage
 import { ShellCard } from './Shell';
 import { SelectionBar } from './Aside';
 import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconSteer, IconTerminal, IconTool, IconWarn } from '../icons';
+import { copiedLine } from '../../../src/shared/elsewhere';
+import type { ElsewhereView } from '../../../src/shared/elsewhere';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { splitDesigns } from '../../../src/shared/design';
 import { DesignCard } from '../design/Card';
@@ -1108,8 +1110,7 @@ function switchLabel(to: ModelRef, from: ModelRef): string {
 }
 
 /** The last message a copy made with "Use a copy" took over from the original (`ViewState.elsewhere`). */
-const CopiedContext = createContext<string | undefined>(undefined);
-const COPIED = 'Copied here. The terminal keeps the original.';
+const CopiedContext = createContext<ElsewhereView['copied']>(undefined);
 
 /**
  * `before`: when the message ahead of this group was written, so its first row knows its day;
@@ -1118,7 +1119,7 @@ const COPIED = 'Copied here. The terminal keeps the original.';
 const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeModel }: { rows: ChatMessage[][]; liveId: string | undefined; before: number | undefined; beforeModel: ModelRef | undefined }) {
   const days = dayBreaks(rows, before);
   const switches = modelSwitches(rows, beforeModel);
-  const copiedUpTo = useContext(CopiedContext);
+  const copied = useContext(CopiedContext);
   const steered = useContext(SteeredContext);
   const isSteer = (m: ChatMessage | undefined) => !!m && m.role === 'user' && (steered.has(m.id) || !!m.steered);
   return (
@@ -1138,7 +1139,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
           <Fragment key={row[0].id}>
             <Message message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} />
             <MarksAfter ids={[row[0].id]} />
-            {copiedUpTo === row[0].id && <DayLine label={COPIED} />}
+            {copied?.upTo === row[0].id && <DayLine label={copiedLine(copied.by)} />}
           </Fragment>
         ) : (
           <Fragment key={row[0].id}>
@@ -1149,7 +1150,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
             {endOfTurn && !row.some((m) => m.id === liveId) && <SuggestedNextCard replyIds={row.map((m) => m.id)} />}
             {endOfTurn && start && <CompareCards userId={start.id} />}
             <MarksAfter ids={row.map((m) => m.id)} />
-            {copiedUpTo && row.some((m) => m.id === copiedUpTo) && <DayLine label={COPIED} />}
+            {copied && row.some((m) => m.id === copied.upTo) && <DayLine label={copiedLine(copied.by)} />}
           </Fragment>
         );
         return day || sw ? (
@@ -1338,7 +1339,7 @@ function useFollowEnd(sessionId: string | undefined) {
 
 const NO_MARKS: BackgroundMark[] = [];
 
-export function MessageList({ messages, busy, canRetry, steered = [], steering = [], marks = NO_MARKS, copiedUpTo }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[]; marks?: BackgroundMark[]; copiedUpTo?: string }) {
+export function MessageList({ messages, busy, canRetry, steered = [], steering = [], marks = NO_MARKS, copied }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[]; marks?: BackgroundMark[]; copied?: ElsewhereView['copied'] }) {
   const steeredMap = useSteered(messages, steered);
   const { scroller, content, follow, lastTop, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
@@ -1401,7 +1402,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
       <FindBar />
       <div class="messages" ref={scroller} onScroll={() => (onScroll(), older.onScroll())} onClick={onClick}>
         <MarksContext.Provider value={placed.byMessage}>
-        <CopiedContext.Provider value={copiedUpTo}>
+        <CopiedContext.Provider value={copied}>
         <SteeredContext.Provider value={steeredMap}>
           <div class="messages-list" ref={content}>
           {/* At the very beginning of the conversation, so not before that is drawn. */}

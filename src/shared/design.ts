@@ -8,7 +8,7 @@
  *
  * No `vscode`, no Node.
  */
-import { DESIGN_MARKER, addedInstructionsAt } from './htmlPreview';
+import { DESIGN_MARKER, PREVIEW_MARKER, addedInstructionsAt } from './htmlPreview';
 import type { ChatMessage, EngineId, Part } from './types';
 
 export const DESIGN_LANG = 'openhub-design';
@@ -358,6 +358,20 @@ export function designBuildPrompt(doc: Pick<DesignDoc, 'title'>, board: Pick<Des
         `Do not write an ${DESIGN_LANG} block.`,
       ];
   return `Build design ${board.id} of "${doc.title}"\n\n${DESIGN_MARKER}\n${lines.join('\n')}`;
+}
+
+/**
+ * A message on its way back into the message box (it was refused, or is to be changed): as the
+ * user would type it, without the instructions that were added, so that sending it adds them again.
+ */
+export function backToBox(text: string): string {
+  const at = addedInstructionsAt(text);
+  if (at === -1) return text;
+  const typed = text.slice(0, at).trimEnd();
+  if (text.startsWith(PREVIEW_MARKER, at)) return `/preview ${typed}`;
+  // A change to a design, or "Build design A": the conversation already tells the model how, and its words say which design.
+  if (text.startsWith(DESIGN_MARKER, at) && !/^(?:Design \w+(?:, [^\n]*)?:\n|Build design )/.test(typed)) return `/design ${typed}`;
+  return typed;
 }
 
 /** A design as a page of its own, for the file "Build this" saves and for Copy HTML. */

@@ -7,7 +7,7 @@ import { DESIGN_MARKER } from '../../src/shared/htmlPreview';
 import type { EngineId } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import type { Mock, Rig } from '../helpers/backgroundRigs';
-import { MemoryStore } from '../helpers/context';
+import { MemoryStore, sleep } from '../helpers/context';
 import { EVERY_ENGINE } from '../helpers/everyEngine';
 import { FakeHost } from '../helpers/fakeHost';
 // @ts-expect-error plain ESM fixture without types
@@ -86,6 +86,29 @@ for (const e of EVERY_ENGINE) {
       expect(mine.slice(0, mine.indexOf(DESIGN_MARKER)).trim()).toBe('Design B, heading "Heading B":\nShorter heading');
     }, 180_000);
 
+    it('a comment waits while a reply is being written to the session in a terminal, and goes out after it', async () => {
+      const id = host.view!.sessionId!;
+      const real = r.engine.elsewhere;
+      let there = [{ sessionId: id, state: 'busy' as const, since: Date.now(), by: 'terminal' as const }];
+      r.engine.elsewhere = async () => there;
+      chat.elsewhere.everyMs = 300;
+      try {
+        const n = replies();
+        await chat.handleMessage({ type: 'designAction', action: { kind: 'comment', key: 'hut-booking', id: 'C', text: 'Larger button' } });
+        await host.until((v) => v.scheduled.length === 1, 10_000, 'the comment in the queue');
+        await sleep(700);
+        // (An engine may still ask for a session name meanwhile.)
+        expect(lastAsked()).not.toContain('Larger button');
+        expect(host.designTab.view!.docs[0].boards[2].html).toContain('Heading C');
+        there = [];
+        await settled(n, 'the change');
+        expect(host.view!.scheduled).toEqual([]);
+        expect(host.designTab.view!.docs[0].boards.map((b) => /<h1[^>]*>(.*?)<\/h1>/.exec(b.html)![1])).toEqual(['Heading A', 'Changed B', 'Changed C']);
+      } finally {
+        r.engine.elsewhere = real;
+      }
+    }, 120_000);
+
     it('"Build this" hands the design to the agent', async () => {
       const n = replies();
       await chat.handleMessage({ type: 'designAction', action: { kind: 'build', key: 'hut-booking', id: 'B' } });
@@ -114,7 +137,7 @@ for (const e of EVERY_ENGINE) {
       await expect.poll(() => host.designTab.view?.away, { timeout: 20_000 }).toBeUndefined();
       expect(host.view!.sessionId).toBe(id);
       // Read back from the engine's own history.
-      await expect.poll(() => host.designTab.view!.docs[0]?.boards.map((b) => b.html.includes(`${b.id === 'B' ? 'Changed' : 'Heading'} ${b.id}`)), { timeout: 20_000 }).toEqual([true, true, true]);
+      await expect.poll(() => host.designTab.view!.docs[0]?.boards.map((b) => b.html.includes(`${b.id === 'A' ? 'Heading' : 'Changed'} ${b.id}`)), { timeout: 20_000 }).toEqual([true, true, true]);
     }, 120_000);
   });
 }

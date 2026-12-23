@@ -4,6 +4,8 @@ const usage = { input: 900, output: 120, reasoning: 0, cacheRead: 0, cacheWrite:
 const step = (id, tool, title) => ({ id, type: 'tool', tool, callId: id, status: 'completed', title, input: {}, output: 'ok', startedAt: now - 50_000, endedAt: now - 49_000 });
 const ENGINES = {
   codex: { ref: { providerId: 'codex', modelId: 'gpt-6.3' }, name: 'GPT-6.3', provider: 'Codex' },
+  'claude-code': { ref: { providerId: 'claude-code', modelId: 'claude-opus-5-6' }, name: 'Opus 5.6', provider: 'Claude Code' },
+  opencode: { ref: { providerId: 'anthropic', modelId: 'claude-sonnet-5-6' }, name: 'Claude Sonnet 5.6', provider: 'Anthropic' },
 };
 
 export default async function ({ test, open, sleep, assert, fixtures }) {
@@ -28,7 +30,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       ...extra,
     };
   };
-  const at = (state, more = {}) => ({ elsewhere: { sessions: [{ sessionId: 's1', state, ...more }], closed: [], copiedUpTo: undefined } });
+  const at = (state, more = {}) => ({ elsewhere: { sessions: [{ sessionId: 's1', state, ...more }], closed: [], copied: undefined } });
   const show = async (state, theme = 'dark', width = 400, height = 720) => {
     const t = await open(theme, width, height);
     await t.host({ type: 'state', state });
@@ -113,7 +115,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       { id: 'u2', sessionId: 's1', role: 'user', createdAt: now - 9000, parts: [{ id: 'up2', type: 'text', text: 'Also add a test for the 401 case' }] },
       { id: 'a2', sessionId: 's1', role: 'assistant', createdAt: now - 8500, completedAt: now - 1000, model: base.model, usage, parts: [{ id: 'x2', type: 'text', text: 'Added `auth.test.ts` with a request that has no token. It expects 401 and passes.' }] },
     ];
-    const state = { ...base, sessions: [{ ...base.sessions[0], title: 'Speed up the auth middleware (copy)' }], messages: [...base.messages, ...more], elsewhere: { sessions: [], closed: [], copiedUpTo: 'a1' } };
+    const state = { ...base, sessions: [{ ...base.sessions[0], title: 'Speed up the auth middleware (copy)' }], messages: [...base.messages, ...more], elsewhere: { sessions: [], closed: [], copied: { upTo: 'a1', by: 'terminal' } } };
     for (const [theme, width] of [['dark', 400], ['light', 400], ['dark', 270]]) {
       const t = await show(state, theme, width);
       const order = await t.page.$eval('.messages-list', (el) => {
@@ -126,11 +128,89 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     }
   });
 
+  for (const theme of ['dark', 'light']) {
+    await test(`elsewhere: Claude Code is open in a terminal, idle and then working, ${theme}`, async () => {
+      const t = await show(chat('claude-code', at('open', { by: 'terminal', since: Date.now() - 12 * 60_000 })), theme);
+      assert.match(await t.text('.elsewhere'), /Also open in a terminal.*idle for 12 min.*splits the conversation/s);
+      assert.deepEqual(await buttons(t), ['Use a copy', 'Continue here']);
+      assert.deepEqual(await clear(t), []);
+      await t.shot(`el-claude-idle-${theme}`);
+      await t.host({ type: 'patch', patch: at('busy', { by: 'terminal', since: Date.now() - 40_000 }) });
+      assert.deepEqual(await buttons(t), ['Use a copy'], 'nothing in the box to send');
+      await type(t, 'Also add a test for the 401 case');
+      assert.match(await t.text('.elsewhere'), /Working in a terminal right now.*for 4\d s/s);
+      assert.deepEqual(await buttons(t), ['Send when done', 'Use a copy', 'Send now']);
+      assert.deepEqual(await clear(t), []);
+      await t.shot(`el-claude-busy-${theme}`);
+      const time = () => t.text('.elsewhere').then((x) => /for (\d+) s/.exec(x)[1]);
+      const before = await time();
+      await sleep(1600);
+      assert.notEqual(await time(), before, 'the seconds count');
+      await t.clearPosted();
+      await press(t, 'Send now');
+      assert.deepEqual((await t.posted('elsewhere'))[0].action, { do: 'here' });
+      assert.equal((await t.posted('send'))[0].text, 'Also add a test for the 401 case');
+      assert.equal(await box(t), '');
+      await done(t);
+    });
+
+    await test(`elsewhere: OpenCode 2 says it in one quiet line, ${theme}`, async () => {
+      const t = await show(chat('opencode', at('busy', { by: 'terminal', shared: true, since: Date.now() - 40_000 })), theme);
+      assert.equal(await t.page.$('.elsewhere'), null);
+      assert.match(await t.text('.elsewhere-line'), /A terminal is working in this session.*4\d s/s);
+      await type(t, 'Also add a test for the 401 case');
+      await t.shot(`el-opencode-busy-${theme}`);
+      const queued = { id: 'q1', engine: 'opencode', sessionId: 's1', text: 'Also add a test', attachments: [], sendAt: now - 1000, createdAt: now - 1000, queued: true };
+      await t.host({ type: 'patch', patch: { scheduled: [queued] } });
+      assert.match(await t.text('.queue-head'), /goes when the terminal is done/);
+      await t.clearPosted();
+      await t.page.$$eval('.queue-steer', (b) => b.find((x) => x.textContent.includes('Send now')).click());
+      assert.equal((await t.posted('scheduledSendNow'))[0].id, 'q1');
+      await done(t);
+    });
+
+    await test(`elsewhere: the history says which sessions are open in a terminal, ${theme}`, async () => {
+      const titles = ['Speed up the auth middleware', 'Why is the CI job flaky?', 'Write tests for the usage ledger', 'Rename the billing module'];
+      const sessions = titles.map((title, i) => ({ id: `s${i + 1}`, engine: 'claude-code', title, createdAt: now - 9e6, updatedAt: now - [6e4, 72e4, 18e6, 936e5][i] }));
+      const elsewhere = { sessions: [{ sessionId: 's2', state: 'open', by: 'terminal' }, { sessionId: 's3', state: 'busy', by: 'terminal' }, { sessionId: 's4', state: 'open', by: 'desktop' }], closed: [], copied: undefined };
+      for (const width of [400, 270]) {
+        const t = await show(chat('claude-code', { sessions, elsewhere }), theme, width);
+        await t.page.click('.history-btn');
+        await t.page.waitForSelector('.row-sub');
+        await sleep(300);
+        const rows = await t.page.$$eval('.row-sub', (r) => r.map((x) => x.textContent));
+        assert.doesNotMatch(rows[0], /Open|Working/);
+        assert.match(rows[1], /Open in a terminal/);
+        assert.match(rows[2], /Working in a terminal/);
+        assert.match(rows[3], /Open in the Claude desktop app/);
+        if (width === 400) await t.shot(`el-history-${theme}`);
+        await done(t);
+      }
+    });
+  }
+
   await test('elsewhere: the card in a narrow side bar', async () => {
     const t = await show(chat('codex', at('held')), 'dark', 270);
     await type(t, 'x');
     assert.deepEqual(await buttons(t), ['Send when free', 'Use a copy']);
     await t.shot('el-codex-held-narrow');
+    await t.host({ type: 'patch', patch: at('busy', { since: Date.now() - 5000 }) });
+    assert.deepEqual(await buttons(t), ['Send when done', 'Use a copy', 'Send now']);
     await done(t);
   });
+
+  for (const width of [400, 760])
+    await test(`elsewhere: with another session waiting too, the card and its line both stay readable at ${width} px`, async () => {
+      const t = await show({ ...chat('claude-code', at('busy', { since: now - 20_000, by: 'terminal' })), attention: [{ engine: 'codex', sessionId: 'cx', title: 'Multiplication question', kind: 'needs', event: 'question', text: 'Asked a question', since: now - 60_000 }] }, 'dark', width);
+      await sleep(400);
+      assert.deepEqual(await clear(t), []);
+      const [card, line, box, smith] = await t.page.evaluate(() => ['.elsewhere', '.att-line-row', '.composer', '.roamer'].map((q) => document.querySelector(q)?.getBoundingClientRect().toJSON()));
+      assert.ok(card && line, 'both are there');
+      const apart = (a, b) => a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+      assert.ok(apart(card, line) && apart(line, box) && line.height <= 28, JSON.stringify({ card, line, box }));
+      const answer = await t.page.$eval('.att-line-row .att-btn.main', (b) => b.contains(document.elementFromPoint(b.getBoundingClientRect().x + b.offsetWidth / 2, b.getBoundingClientRect().y + b.offsetHeight / 2)));
+      assert.ok(answer, `the button is free of Agent Smith (${JSON.stringify(smith)})`);
+      await t.shot(`el-with-line-${width}`);
+      await done(t);
+    });
 }

@@ -126,7 +126,7 @@ export const base = {
   workspaceChanges: undefined,
   menuUse: {},
   advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
-  elsewhere: { sessions: [], closed: [], copiedUpTo: undefined },
+  elsewhere: { sessions: [], closed: [], copied: undefined },
   localModels: { state: 'idle', machine: undefined, runtimes: [], models: [], busy: undefined, error: undefined, remote: undefined },
 };
 

@@ -351,7 +351,7 @@ The **ⓘ** under a reply splits the time from Enter to the first words into Ope
 <td width="50%" valign="top">
 
 #### Design canvas
-<sub>Since v0.41 · <a href="GUIDE.md#design-canvas">In the guide</a></sub>
+<sub>Since v0.42 · <a href="GUIDE.md#design-canvas">In the guide</a></sub>
 
 Ask for a mock-up, or use `/design`, and watch the model draw it, usually three directions side by side. Click a part to say what should change. **Build this** hands the design to the agent. On every engine.
 
@@ -361,7 +361,7 @@ Ask for a mock-up, or use `/design`, and watch the model draw it, usually three 
 <td width="50%" valign="top">
 
 #### Designs in the chat
-<sub>Since v0.41 · <a href="GUIDE.md#design-canvas">In the guide</a></sub>
+<sub>Since v0.42 · <a href="GUIDE.md#design-canvas">In the guide</a></sub>
 
 In the reply the designs are one card with small pictures, never their code. They stay with the conversation.
 
@@ -1073,6 +1073,28 @@ A session whose turn only waits for a background command gets a grey hourglass i
 
 </td>
 <td></td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Also open in a terminal
+<sub>Since v0.41 · <a href="GUIDE.md#open-in-a-terminal-at-the-same-time">In the guide</a></sub>
+
+The same session is open in the engine's own terminal: the chat says so, holds your message back while the terminal is working, and offers to go on in a copy. Claude Code, Codex and OpenCode 2; OpenCode 1 gives no sign of it.
+
+<img src="images/features/open-in-terminal.png" alt="A card over the message box: Working in a terminal right now, with Send when done, Use a copy and Send now">
+
+</td>
+<td width="50%" valign="top">
+
+#### Seen in the history too
+<sub>Since v0.41 · <a href="GUIDE.md#open-in-a-terminal-at-the-same-time">In the guide</a></sub>
+
+A tag marks the sessions that are open or working in a terminal, before you open one.
+
+<img src="images/features/open-in-terminal-history.png" alt="The session history with the tags Open in a terminal and Working in a terminal">
+
+</td>
 </tr>
 </table>
 

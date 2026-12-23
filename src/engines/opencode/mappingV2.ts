@@ -26,7 +26,8 @@ export interface V2Session {
   title?: string;
   agent?: string;
   model?: V2ModelRef;
-  time?: { created?: number; updated?: number };
+  /** `busy` and `idle`: when the latest reply began and ended, whichever server writes it. */
+  time?: { created?: number; updated?: number; busy?: number; idle?: number };
   revert?: { messageID?: string };
   location?: { directory?: string };
 }

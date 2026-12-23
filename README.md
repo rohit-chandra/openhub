@@ -425,11 +425,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
-| **v0.41** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
+| **v0.42** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
+| **v0.41** | A session that is also open in a terminal: OpenHub says so, waits while the terminal is working, and offers to go on in a copy. Works with Claude Code, Codex and OpenCode 2. |
 | **v0.40** | Long commands run in the background while you go on in the same chat. The secret check finds keys of any format. Spelling as you type, charts you can explore, newest models on top. MCP switches that stay after a restart. Snow, and Agent Smith in winter clothes, until the end of February. |
 | **v0.39** | Helpers for your agents: the editor checks every edit, a reviewer for larger changes, find and rename like an editor, a look at your running app, noticing circles, a project card, and *Think hard, then work fast*. |
 | **v0.38** | Prompt caching on for every engine, and a card only when something switched it off, with one click to turn it on again. Local models: what fits your computer, and how much context to load. MCP tools that only read can run without asking. Right-to-left text. |
-| **v0.37** | Codex replies appear word by word. Second opinion, backup model, how far to go, what is slowing my replies. Live 3D visuals, charts and pictures in replies. Your last chat at once, and safer Undo. A calmer message box. 47 more skills. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 
