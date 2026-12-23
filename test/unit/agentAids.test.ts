@@ -321,6 +321,32 @@ describe("a look at the running app", () => {
       }
       await expect(lookAtApp({ chrome: chrome!, url: at, env: process.env })).rejects.toThrow(/Nothing answers/);
     },
-    90_000,
+    240_000,
+  );
+
+  // The real browser behind a shell script that starts it late, or never. Windows cannot start a script as a program.
+  it.skipIf(!chrome || process.platform === 'win32')(
+    'gives the browser time to start, and says so when it does not',
+    async () => {
+      const dir = mkdtempSync(path.join(os.tmpdir(), 'openhub-slow-chrome-'));
+      const script = (name: string, body: string) => {
+        writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+        return path.join(dir, name);
+      };
+      const s = http.createServer((_q, res) => void res.setHeader('content-type', 'text/html').end('<title>Late</title><h1>Hello</h1>'));
+      await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+      const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}/`;
+      try {
+        // Later than the 21 s that starting and loading had together before.
+        const late = await lookAtApp({ chrome: script('late', `sleep 23\nexec "${chrome}" "$@"`), url, env: process.env, loadMs: 1000 });
+        expect(late.title).toBe('Late');
+        await expect(lookAtApp({ chrome: script('never', 'exec sleep 60'), url, env: process.env, startMs: 1000 })).rejects.toThrow('The browser did not start within 1 seconds. The computer may be busy');
+      } finally {
+        s.closeAllConnections();
+        s.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    120_000,
   );
 });

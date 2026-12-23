@@ -71,7 +71,8 @@ async function vaultSide(ctx: TestContext) {
   const port = (site.address() as AddressInfo).port;
   const asks: VaultAsk[] = [];
   const looks: { caller: VaultCaller; args: Record<string, unknown> }[] = [];
-  const broker = new VaultBroker({ log: ctx.log, vault, sessionOf: () => undefined, ask: async (a) => (asks.push(a), 'once'), used: () => undefined });
+  const user = { thinksMs: 0 };
+  const broker = new VaultBroker({ log: ctx.log, vault, sessionOf: () => undefined, ask: async (a) => (asks.push(a), await sleep(user.thinksMs), 'once'), used: () => undefined });
   broker.fetchImpl = ((url: URL, init: RequestInit) => fetch(String(url).replace('https://wiki.example.com', `http://127.0.0.1:${port}`), init)) as typeof fetch;
   const bridge = new VaultBridge({ log: ctx.log, script: SCRIPT, execPath: process.execPath, tools: () => [...VAULT_TOOLS.map((t) => t.name), LOOK_TOOL], handler: async (caller, tool, args, signal) => (tool === LOOK_TOOL ? (looks.push({ caller, args }), { text: 'Opened http://localhost:5173/ ("Sign in").', isError: false, image: { mime: 'image/png', data: PNG } }) : broker.call(caller, tool as VaultTool, args, signal)) });
   await bridge.start();
@@ -80,6 +81,7 @@ async function vaultSide(ctx: TestContext) {
     got,
     asks,
     looks,
+    user,
     close: () => {
       bridge.dispose();
       site.close();
@@ -262,5 +264,15 @@ for (const [label, bin, make] of [
     });
 
     it('the agent looks at the running app', () => checkLook(ctx, engine, mock, side, 'openhub_vault_openhub_look_at_app', { providerId: 'mock', modelId: 'mock-small' }));
+
+    // OpenCode 1 gives a tool 60 s unless told otherwise; OpenCode 2 does not.
+    it.runIf(label === 'OpenCode 1')('waits for a user who takes more than a minute to approve', async () => {
+      side.user.thinksMs = 65_000;
+      const session = await engine.createSession();
+      const part = await useTool(engine, session.id, 'openhub_vault_openhub_request', { providerId: 'mock', modelId: 'mock-small' }, async (e, sid, id) => e.replyPermission?.(sid, id, 'once'));
+      side.user.thinksMs = 0;
+      expect(part?.output ?? part?.error).toContain('Release notes');
+      expect(part?.status).toBe('completed');
+    }, 150_000);
   });
 }

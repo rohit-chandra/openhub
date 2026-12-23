@@ -27,6 +27,12 @@ Long commands run in the background while you go on in the same chat, the secret
 - With an older Claude Code that does not say which version its `opus` runs, the newest version was missing from the list. It is there now.
 - The message box grows when the panel gets narrower, instead of hiding the end of your text.
 - The account line on the start screen is no longer stretched across the chat.
+## v0.39.1 - 2026-12-22
+
+### Fixed
+
+- **An agent's look at your running app** no longer fails with "The browser did not answer in time" when Chrome or Edge starts slowly, as its first start on Windows can. The browser now has up to a minute to start, apart from the time for the page, and a message of its own when that is not enough. Its temporary folder is also removed when the browser closes late.
+- **OpenCode 1**: a request with a saved secret failed when you took more than a minute to approve it. It now waits for you.
 
 ## v0.39.0 - 2026-12-22
 
