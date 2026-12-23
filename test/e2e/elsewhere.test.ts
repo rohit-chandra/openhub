@@ -12,7 +12,7 @@ import { makeOpencodeProject } from '../helpers/opencodeProject';
 import { runCapture } from '../../src/core/process';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { FakeHost } from '../helpers/fakeHost';
-import { Terminal, holdCodexThread, tmux, trustForClaude, trustForCodex } from '../helpers/otherSide';
+import { Terminal, holdCodexThread, otherClaude, tmux, trustForClaude, trustForCodex } from '../helpers/otherSide';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
 
@@ -241,6 +241,35 @@ describe.skipIf(!codexBin)('a Codex session that is open somewhere else (real CL
 const SLOW = `[[slow]] ${Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ')}`;
 
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
+
+describe.skipIf(!claudeBin)('a Claude Code session that a second Claude Code has open (real CLI + mock model, every system)', () => {
+  it('is seen while it works, and the message waits for it', async () => {
+    const c = await open('Claude Code');
+    let other: ReturnType<typeof otherClaude> | undefined;
+    const here = () => c.host.view!.elsewhere.sessions.find((s) => s.sessionId === c.host.view!.sessionId);
+    const answered = (text: string) => words(c.host).some((w) => w.startsWith('assistant:MOCK') && w.trimEnd().endsWith(text));
+    try {
+      await c.chat.handleMessage({ type: 'send', text: 'said here first' });
+      await c.host.until((v) => v.activity === 'idle' && answered('said here first'), 60_000, 'the reply');
+      const dir = path.join(c.r.ctx.env!.HOME!, '.claude', 'projects');
+      const file = (readdirSync(dir, { recursive: true }) as string[]).find((f) => f.endsWith('.jsonl'))!;
+      other = otherClaude(claudeBin!, c.r.ctx, /([0-9a-f-]{36})\.jsonl$/.exec(file)![1]);
+      other.say(`other side ${SLOW}`);
+      await c.host.until(() => here()?.state === 'busy', 60_000, `the other one to be seen working. It said: ${other.out().slice(-600)}`);
+      expect(here()!.by, 'one without a screen').toBe('other');
+      await c.chat.handleMessage({ type: 'send', text: 'said here second' });
+      await c.host.until((v) => v.scheduled.length === 1 || answered('said here second'), 30_000, 'the message to wait');
+      expect(answered('said here second')).toBe(false);
+      // One without a screen that does nothing is not worth a word, though it still runs.
+      await c.host.until(() => !here(), 60_000, 'the other one to be done');
+      await c.host.until(() => answered('said here second'), 60_000, 'the message to go out by itself');
+      expect(JSON.stringify(asked(c.mock, 'said here second').at(-1)!.body)).toContain('word59');
+    } finally {
+      await other?.close();
+      await c.close();
+    }
+  }, 240_000);
+});
 
 describe.skipIf(!claudeBin || !tmux)("a Claude Code session that is open in Claude Code's own screen (real CLI in a real terminal + mock model)", () => {
   let c: Chat;

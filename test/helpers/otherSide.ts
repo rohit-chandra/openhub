@@ -93,6 +93,24 @@ export async function holdCodexThread(bin: string, ctx: TestContext, threadId: s
   };
 }
 
+/** Another Claude Code that has the conversation open, without a screen. Works on every system. */
+export function otherClaude(bin: string, ctx: TestContext, cliId: string): { say(text: string): void; out(): string; close(): Promise<void> } {
+  const child = spawnCli(bin, ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--resume', cliId], { cwd: ctx.cwd()!, env: ctx.env! });
+  let out = '';
+  child.stdout.on('data', (d: Buffer) => (out += d.toString()));
+  child.stderr.on('data', (d: Buffer) => (out += d.toString()));
+  return {
+    say: (text) => void child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`),
+    out: () => out,
+    close: async () => {
+      const gone = new Promise<void>((r) => child.once('exit', () => r()));
+      child.stdin.end();
+      setTimeout(() => killTree(child), 5000).unref();
+      await gone;
+    },
+  };
+}
+
 /** Let Codex's screen start in this folder without asking whether it is trusted. */
 export function trustForCodex(ctx: TestContext): void {
   const config = path.join(ctx.env!.CODEX_HOME!, 'config.toml');
