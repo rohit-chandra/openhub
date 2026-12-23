@@ -27,6 +27,7 @@ Long commands run in the background while you go on in the same chat, the secret
 - With an older Claude Code that does not say which version its `opus` runs, the newest version was missing from the list. It is there now.
 - The message box grows when the panel gets narrower, instead of hiding the end of your text.
 - The account line on the start screen is no longer stretched across the chat.
+
 ## v0.39.1 - 2026-12-22
 
 ### Fixed
