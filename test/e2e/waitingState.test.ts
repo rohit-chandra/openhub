@@ -238,4 +238,33 @@ describe('a turn that waits for background work (ChatController, engine events)'
     expect(shown(host.view!)).toBeUndefined();
     for (const id of ['wa_user', 'wa_reply']) inject({ type: 'message.removed', sessionId, messageId: id });
   });
+
+  it('"Open large" keeps an editor tab with the agents up to date, and the tab sends the user back to the chat', async () => {
+    const { host, controller, sessionId, inject } = await start();
+    const agent = (id: string, description: string, status: 'running' | 'completed', parentCallId?: string): ToolPart => ({ id, type: 'tool', tool: 'task', callId: `c_${id}`, status, ...(parentCallId ? { parentCallId } : {}), sub: { status, description, prompt: `${description}, please.` } });
+    const at = Date.now();
+    inject({ type: 'message.updated', message: { id: 'ol_u', sessionId, role: 'user', createdAt: at, parts: [{ id: 'ol_up', type: 'text', text: 'review it' }] } });
+    inject({ type: 'session.status', sessionId, activity: 'busy' });
+    inject({ type: 'message.updated', message: { id: 'ol_r', sessionId, role: 'assistant', createdAt: at + 1, parts: [agent('l1', 'Check the refund rules', 'running'), agent('l2', 'Test the payments', 'running')] } });
+    // Nothing is sent to a tab nobody opened.
+    await sleep(300);
+    expect(host.agentTabs).toEqual([]);
+    await controller.handleMessage({ type: 'agentsLarge', id: 'l1' });
+    expect(host.agentTabs.at(-1)).toMatchObject({ reveal: true, view: { picked: 'l1', busy: true, agents: [{ name: 'Ledger', state: 'running' }, { name: 'Litmus', state: 'running', prompt: 'Test the payments, please.' }] } });
+    inject({ type: 'part.updated', sessionId, messageId: 'ol_r', part: agent('l3', 'Test card payments', 'running', 'c_l2') });
+    inject({ type: 'part.updated', sessionId, messageId: 'ol_r', part: agent('l1', 'Check the refund rules', 'completed') });
+    await sleep(300);
+    expect(host.agentTabs.at(-1)).toMatchObject({ reveal: false, view: { agents: [{ id: 'l1', state: 'completed' }, { id: 'l2', children: 1 }, { id: 'l3', name: 'Swipe', parentId: 'l2' }] } });
+    host.posted = [];
+    await controller.handleMessage({ type: 'agentInChat', id: 'l3', what: 'transcript' });
+    expect(host.posted).toContainEqual({ type: 'openAgent', id: 'l3', what: 'transcript' });
+    // Closed by the user: no more news for it.
+    host.agentsTabOpen = false;
+    const n = host.agentTabs.length;
+    inject({ type: 'part.updated', sessionId, messageId: 'ol_r', part: agent('l2', 'Test the payments', 'completed') });
+    await sleep(300);
+    expect(host.agentTabs.length).toBe(n);
+    inject({ type: 'session.status', sessionId, activity: 'idle' });
+    for (const id of ['ol_u', 'ol_r']) inject({ type: 'message.removed', sessionId, messageId: id });
+  });
 });

@@ -45,6 +45,12 @@ jobs:
           note="$(node scripts/prices-diff.mjs "$RUNNER_TEMP/before.json" src/core/prices.json)"
           # Only the date in the file moved: keep it as it was.
           if [ -z "$note" ]; then git checkout -- src/core/prices.json; fi
+          # The days models came out, by which the model picker sorts (from the same checkout).
+          if node -e "const m=(s)=>JSON.stringify(JSON.parse(s).dates);process.exit(m(require('child_process').execSync('git show HEAD:src/core/modelDates.json'))===m(require('fs').readFileSync('src/core/modelDates.json'))?0:1)"; then
+            git checkout -- src/core/modelDates.json
+          else
+            note="${note:+$note }The model lists know the newest models' release dates."
+          fi
           # GitHub Copilot's prices, from the table GitHub publishes in its docs repository.
           git clone --quiet --depth 1 --filter=blob:none --sparse https://github.com/github/docs "$RUNNER_TEMP/github-docs"
           git -C "$RUNNER_TEMP/github-docs" sparse-checkout set data/tables/copilot content/copilot/reference/copilot-billing
@@ -94,7 +100,7 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/core/prices.json src/core/copilotPrices.json src/shared/secretFormats.json package.json package-lock.json CHANGELOG.md
+          git add src/core/prices.json src/core/modelDates.json src/core/copilotPrices.json src/shared/secretFormats.json package.json package-lock.json CHANGELOG.md
           git commit -m "v$version: model prices and key formats refreshed"
           git push origin HEAD:main
           # CI on main, then the Release workflow, turn this commit into the release.

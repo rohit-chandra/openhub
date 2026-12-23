@@ -228,6 +228,37 @@ export async function run(): Promise<void> {
       await api.ledger.flush();
     });
 
+    it('draws designs in an editor tab while they are written, and keeps the keyboard in the chat', async () => {
+      // What the real webviews say, on its way to the controller.
+      const heard: string[] = [];
+      const handle = api.controller.handleMessage.bind(api.controller);
+      api.controller.handleMessage = (m) => {
+        if (m.type === 'log') heard.push(`${m.level} ${m.message}`);
+        return handle(m);
+      };
+      const tab = (type: string) => vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith(type));
+      try {
+        assert.equal(tab('opencodeHub.design'), undefined);
+        await api.controller.handleMessage({ type: 'send', text: '/design a booking confirmation [[designs]]' });
+        const open = await until('the canvas to open by itself', () => tab('opencodeHub.design'), 30_000);
+        assert.equal(state().activity !== 'idle', true, 'while the model still writes');
+        await until('its title', () => tab('opencodeHub.design')?.label === 'Design · Hut booking', 10_000);
+        assert.ok(open);
+        await until('the designs', () => state().activity === 'idle' && state().messages.at(-1)?.completedAt);
+        // Each one was drawn by the script in its sealed frame, under VS Code's own content policy.
+        for (const id of ['A', 'B', 'C']) await until(`design ${id} on screen`, () => heard.some((h) => h.startsWith(`info Design ${id} drawn, 390 x `)), 20_000);
+        assert.deepEqual(heard.filter((h) => h.startsWith('error')), []);
+        await vscode.window.tabGroups.close(tab('opencodeHub.design')!);
+        await until('the canvas closed', () => !tab('opencodeHub.design'), 10_000);
+        // Asked for from the card, it opens again.
+        await api.controller.handleMessage({ type: 'designAction', action: { kind: 'open' } });
+        await until('the canvas again', () => tab('opencodeHub.design'), 10_000);
+        await vscode.window.tabGroups.close(tab('opencodeHub.design')!);
+      } finally {
+        api.controller.handleMessage = handle;
+      }
+    });
+
     it("finds, renames and checks code through VS Code's own language server", async () => {
       const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
       const tools = api.controller.aids.tools;

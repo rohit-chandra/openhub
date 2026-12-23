@@ -1,3 +1,5 @@
+import type { AgentNode } from './subagents';
+import type { DesignAction, DesignUpdate } from './design';
 import type { BackgroundMark } from './background';
 import type { AgentSetupAction, AgentSetupView } from './agentSetup';
 import type { MenuUse } from './menuUse';
@@ -230,6 +232,12 @@ export type HostToWebview =
   | { type: 'chime' }
   /** The side-by-side tab of a comparison (only that tab gets it). */
   | { type: 'compareTab'; run: CompareRun }
+  /** The agents of a turn, for their own editor tab (only that tab gets it). */
+  | { type: 'agentsTab'; view: AgentsView }
+  /** Show one agent in the chat: its details, its transcript, or the place where it was started. */
+  | { type: 'openAgent'; id: string; what: 'details' | 'transcript' | 'chat' }
+  /** The design canvas (only its tab gets these): everything it shows, or a few more characters of the design being drawn. */
+  | DesignUpdate
   /** What the OpenHub Voice add-on heard of the recording in progress: levels, partial and final text, how it stopped. */
   | { type: 'voice'; event: VoiceEvent }
   /** The bytes of a tool's picture, in answer to `toolImage`; without `dataUrl` when it is not kept any more. */
@@ -257,6 +265,11 @@ export type WebviewToHost =
   /** "Compare with…" in the model popup: pick the second model for the next message. */
   | { type: 'compareWith' }
   | { type: 'compareClear' }
+  /** Open the agents of a turn in an editor tab; from that tab, show one of them in the chat. */
+  | { type: 'agentsLarge'; id: string }
+  | { type: 'agentInChat'; id: string; what: 'transcript' | 'chat' }
+  /** A button of the design canvas, or of a design's card in the chat. */
+  | { type: 'designAction'; action: DesignAction }
   | { type: 'compareAction'; runId: string; action: CompareAction; side?: 'a' | 'b' | 'c' }
   /** Open a changed file as a diff and review from there: of a turn, or of the whole session without `turnId`. */
   | { type: 'reviewChanges'; turnId?: string; path?: string }
@@ -462,4 +475,18 @@ export function clearedAsNull<T extends object>(patch: T): T {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(patch)) out[k] = v === undefined ? null : v;
   return out as T;
+}
+
+/** What the editor tab of a turn's agents shows. */
+export interface AgentsView {
+  title: string;
+  agents: AgentNode[];
+  /** The agent picked when it was opened. */
+  picked?: string;
+  /** A new number each time it is opened, so the pick counts again. */
+  n: number;
+  model?: string;
+  busy: boolean;
+  /** The colour of the model's maker, as in the chat. */
+  accent?: string;
 }

@@ -1,3 +1,6 @@
+import type { AgentsView } from '../../src/shared/protocol';
+import { applyDesignUpdate, designUpdate } from '../../src/shared/design';
+import type { DesignUpdate, DesignView } from '../../src/shared/design';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Attachment, EngineId } from '../../src/shared/types';
@@ -258,6 +261,28 @@ export class FakeHost implements ControllerHost {
     this.changeSets.push({ title, files });
   }
   /** What the side-by-side tab of a comparison was given, newest last. */
+  agentTabs: { view: AgentsView; reveal: boolean }[] = [];
+  agentsTabOpen = false;
+  showAgents(view: AgentsView, reveal = false) {
+    if (!this.agentsTabOpen && !reveal) return false;
+    this.agentsTabOpen = true;
+    this.agentTabs.push({ view, reveal });
+    return true;
+  }
+  /** The design canvas as its tab would hold it: every update applied in order. */
+  designTab: { open: boolean; view?: DesignView; updates: DesignUpdate[]; reveals: string[] } = { open: false, updates: [], reveals: [] };
+  showDesigns(view: DesignView, reveal?: 'open' | 'focus') {
+    const tab = this.designTab;
+    if (reveal) tab.reveals.push(reveal);
+    if (!tab.open && !reveal) return false;
+    const u = designUpdate(tab.open ? tab.view : undefined, view);
+    tab.open = true;
+    if (u) {
+      tab.updates.push(u);
+      tab.view = applyDesignUpdate(tab.view, u);
+    }
+    return true;
+  }
   compareTabs: { run: CompareRun; reveal: boolean }[] = [];
   showCompare(run: CompareRun, reveal: boolean) {
     this.compareTabs.push({ run, reveal });

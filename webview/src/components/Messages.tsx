@@ -14,8 +14,12 @@ import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, Ic
 import { copiedLine } from '../../../src/shared/elsewhere';
 import type { ElsewhereView } from '../../../src/shared/elsewhere';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
+import { splitDesigns } from '../../../src/shared/design';
+import { DesignCard } from '../design/Card';
 import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
-import { agentTurn } from '../../../src/shared/subagents';
+import { agentTurn, agentsOf } from '../../../src/shared/subagents';
+import type { AgentTurn } from '../../../src/shared/subagents';
+import { AgentTeamCard } from '../agents/TeamCard';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
 import { readNote } from '../../../src/shared/agentNote';
@@ -27,7 +31,7 @@ import { PromptOffer } from './PromptSize';
 import { GitTurnNotes } from './GitAttribution';
 import { SuggestedNextCard } from './FollowUp';
 import { WorkflowCards } from './Workflow';
-import { BlockedStep, EnvHintCard, EnvNoticeCard, GuardStopCards, blockedOf } from './Guard';
+import { BlockedStep, EnvHintCard, EnvNoticeLine, GuardStopCards, blockedOf } from './Guard';
 import { CompareCards, OpenWorktreeCard } from './Compare';
 import { FoundView, foundIn } from './Found';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnFailed, turnReply, workSummary } from '../../../src/shared/turns';
@@ -448,6 +452,19 @@ function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
   );
 }
 
+/** A reply's words. Designs in them are drawn on the canvas; here they are one card. */
+function TextPart({ text, streaming, live }: { text: string; streaming: boolean; live: boolean }) {
+  const t = splitDesigns(text, streaming);
+  if (!t.blocks.length) return <Markdown text={t.before} streaming={streaming} />;
+  return (
+    <>
+      {t.before.trim() && <Markdown text={t.before} streaming={false} />}
+      <DesignCard blocks={t.blocks} live={live} />
+      {t.after && <Markdown key="after" text={t.after} streaming={streaming} />}
+    </>
+  );
+}
+
 /**
  * Memoized: an update to one part of a reply (a tool finishing, a sub-agent reporting
  * progress) leaves the other parts' objects as they were, so only that one is drawn again.
@@ -456,7 +473,7 @@ const PartView = memo(function PartView({ part, live, last }: { part: Part; live
   switch (part.type) {
     case 'text':
       // Only the text a reply is writing right now is paced; everything else is shown as it is.
-      return part.text ? <Markdown text={part.text} streaming={live && last} /> : null;
+      return part.text ? <TextPart text={part.text} streaming={live && last} live={live} /> : null;
     case 'reasoning':
       // Thinking is under way only while it is the latest thing in a reply that is still being written.
       return <Reasoning part={part} live={live && last} />;
@@ -521,8 +538,45 @@ function foldSteps(run: Part[]): (Part | ToolPartT[])[] {
   return out;
 }
 
+/** The agents of a turn that has several: drawn as one card where the first was started, with what they did behind it. */
+interface Team {
+  turn: AgentTurn;
+  live: boolean;
+  calls: ReadonlySet<string>;
+}
+const TeamContext = createContext<Team | undefined>(undefined);
+
+/** Without the agents of the card and the steps they took. A protected file one was refused stays: the user can allow it there. */
+function withoutTeam(parts: Part[], team: Team): Part[] {
+  const first = team.turn.agents[0].id;
+  return parts.filter((p) => p.type !== 'tool' || p.id === first || (p.sub ? !team.calls.has(p.callId) : !p.parentCallId || !team.calls.has(p.parentCallId) || !!blockedOf(p)));
+}
+
 /** The parts of a reply in order: prose, and between it the timelines of steps. `lastId`: the part being written. */
-function Parts({ parts, live, lastId }: { parts: Part[]; live: boolean; lastId?: string }) {
+function Parts({ parts: all, live, lastId }: { parts: Part[]; live: boolean; lastId?: string }) {
+  const team = useContext(TeamContext);
+  const parts = team ? withoutTeam(all, team) : all;
+  if (team) {
+    const at = parts.findIndex((p) => p.id === team.turn.agents[0].id);
+    if (at >= 0)
+      return (
+        <>
+          <PlainParts parts={parts.slice(0, at)} live={live} lastId={lastId} />
+          <TeamSlot team={team} />
+          <PlainParts parts={parts.slice(at + 1)} live={live} lastId={lastId} />
+        </>
+      );
+  }
+  return <PlainParts parts={parts} live={live} lastId={lastId} />;
+}
+
+const TeamSlot = ({ team }: { team: Team }) => (
+  <div data-team={team.turn.agents.map((a) => a.id).join(' ')}>
+    <AgentTeamCard turn={team.turn} live={team.live} />
+  </div>
+);
+
+function PlainParts({ parts, live, lastId }: { parts: Part[]; live: boolean; lastId?: string }) {
   return (
     <>
       {groupSteps(parts).map((g) =>
@@ -543,7 +597,7 @@ function Parts({ parts, live, lastId }: { parts: Part[]; live: boolean; lastId?:
  * Nothing here is paced: the text is already written.
  */
 export function PartList({ parts, live }: { parts: Part[]; live: boolean }) {
-  return <Parts parts={parts} live={live} />;
+  return <PlainParts parts={parts} live={live} />;
 }
 
 /** The reply as Markdown: its text parts, without thinking or tool calls. */
@@ -981,7 +1035,7 @@ function WorkLine({ replies, work, startOpen }: { replies: ChatMessage[]; work: 
         </button>
         {open && (
           <div class="step-body work-body">
-            <Parts parts={work} live={false} />
+            <PlainParts parts={work} live={false} />
           </div>
         )}
       </div>
@@ -1007,21 +1061,28 @@ const Turn = memo(function Turn({ replies, liveId }: { replies: ChatMessage[]; l
   const split = useMemo(() => (live ? undefined : splitTurn(replies)), [replies, live]);
   const foot = useMemo(() => (live ? undefined : turnReply(replies, split?.fold ? split.answer : undefined)), [replies, live, split]);
   const pictures = usePictures(replies);
+  const team = useMemo((): Team | undefined => {
+    const turn = agentsOf(replies, live);
+    return turn.agents.length > 1 ? { turn, live, calls: new Set(turn.agents.map((a) => a.callId)) } : undefined;
+  }, [replies, live]);
   const last = replies[replies.length - 1];
   const ids = replies.length > 1 ? replies.map((m) => m.id).join(' ') : undefined;
   // One shape in every state, keyed by reply: when the turn ends and its work folds, the answer
   // keeps its elements, so the text being read does not blink.
   return (
-    <div class={`turn ${live ? 'live' : ''} ${split?.fold ? 'folded' : ''}`} data-turn={ids}>
-      {split?.fold ? (
-        <div class="steps" key="work">
-          <WorkLine replies={replies} work={split.work} />
-        </div>
-      ) : (
-        replies.slice(0, -1).map((m) => <Message key={m.id} message={m} live={m.id === liveId} />)
-      )}
-      <Message key={last.id} message={last} live={last.id === liveId} parts={split?.fold ? split.answer : undefined} foot={foot} pictures={pictures} />
-    </div>
+    <TeamContext.Provider value={team}>
+      <div class={`turn ${live ? 'live' : ''} ${split?.fold ? 'folded' : ''}`} data-turn={ids}>
+        {split?.fold ? (
+          <div class="steps" key="work">
+            <WorkLine replies={replies} work={split.work} />
+            {team && <TeamSlot team={team} />}
+          </div>
+        ) : (
+          replies.slice(0, -1).map((m) => <Message key={m.id} message={m} live={m.id === liveId} />)
+        )}
+        <Message key={last.id} message={last} live={last.id === liveId} parts={split?.fold ? split.answer : undefined} foot={foot} pictures={pictures} />
+      </div>
+    </TeamContext.Provider>
   );
 });
 
@@ -1345,7 +1406,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
         <SteeredContext.Provider value={steeredMap}>
           <div class="messages-list" ref={content}>
           {/* At the very beginning of the conversation, so not before that is drawn. */}
-          {older.whole && <EnvNoticeCard />}
+          {older.whole && <EnvNoticeLine />}
           <MarksAfter ids={START} />
           {groups.map(({ key, rows }, i) => {
             const beforeModel = model;

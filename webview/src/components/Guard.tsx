@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { RULES_LINE } from '../../../src/shared/commandGuard';
 import type { CommandDanger } from '../../../src/shared/commandGuard';
 import { blockedFile, blockedVerb } from '../../../src/shared/guard';
@@ -30,67 +30,76 @@ function Emphasized({ text, emphasis }: { text: string; emphasis?: string }) {
 
 /* ------------------------------------------------------------- environment */
 
-/** "Started Claude Code without 3 secrets": at the top of the chat once per engine start. */
-export function EnvNoticeCard() {
+/**
+ * "3 secrets kept from Claude Code": one quiet line on the start screen and at the top of a chat,
+ * once per engine start. A click opens the names, with Allow for each.
+ */
+export function EnvNoticeLine() {
   const s = useStore();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const notice = s.guard.notices[s.engine];
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !e.composedPath().includes(root.current as EventTarget) && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+      root.current?.querySelector<HTMLElement>('.env-line-btn')?.focus();
+    };
+    window.addEventListener('click', away);
+    window.addEventListener('keydown', esc, true);
+    return () => (window.removeEventListener('click', away), window.removeEventListener('keydown', esc, true));
+  }, [open]);
   if (!notice) return null;
   const engine = ENGINE_LABELS[notice.engine];
-  const close = (
-    <button type="button" class="icon-btn guard-close" aria-label="Dismiss" title="Dismiss (Options › Environment… shows it again)" onClick={() => act({ action: 'dismissNotice', engine: notice.engine })}>
-      <IconClose size={11} />
-    </button>
-  );
-  if (notice.external) {
-    return (
-      <section class="guard-card env-notice warn" aria-label="Environment">
-        <div class="guard-head">
-          <IconWarn size={14} />
-          <span class="guard-title">{engine}'s environment was not cleaned</span>
-          {close}
-        </div>
-        <p class="guard-text">OpenHub didn't start this opencode server, so it can't remove variables from it. Start it without tokens you don't want the agent to read, or clear "opencodeHub.opencode.serverUrl" to let OpenHub start one.</p>
-      </section>
-    );
-  }
   const n = notice.removed.length;
   return (
-    <section class="guard-card env-notice ok" aria-label="Environment">
-      <div class="guard-head">
-        <IconShield size={14} />
-        <span class="guard-title">
-          Started {engine} without {n} {n === 1 ? 'secret' : 'secrets'}
-        </span>
-        {close}
-      </div>
-      <p class="guard-text">These variables were in your environment. The agent can't read them unless you allow them.</p>
-      <ul class="env-list">
-        {notice.removed.map((v) => (
-          <li key={v.name}>
-            <code>{v.name}</code>
-            <span class="env-kind">{v.kind}</span>
-            <button type="button" class="link-btn env-allow" title={`Start ${engine} with ${v.name} in this project`} onClick={() => act({ action: 'allowEnv', name: v.name })}>
-              Allow
+    <div class={`env-line ${notice.external ? 'warn' : 'ok'}`} ref={root}>
+      <button type="button" class="env-line-btn" aria-expanded={open} title={open ? undefined : 'Show details'} onClick={() => setOpen(!open)}>
+        {notice.external ? <IconWarn size={12} /> : <IconShield size={12} />}
+        <span>{notice.external ? `${engine}'s environment was not cleaned` : `${n} ${n === 1 ? 'secret' : 'secrets'} kept from ${engine}`}</span>
+      </button>
+      {open && (
+        <section class="env-pop" aria-label="Environment">
+          {notice.external ? (
+            <p class="guard-text">OpenHub didn't start this opencode server, so it can't remove variables from it. Start it without tokens you don't want the agent to read, or clear "opencodeHub.opencode.serverUrl" to let OpenHub start one.</p>
+          ) : (
+            <ul class="env-list">
+              {notice.removed.map((v) => (
+                <li key={v.name}>
+                  <code title={`${v.name} (${v.kind})`}>{v.name}</code>
+                  <button type="button" class="link-btn env-allow" title={`Start ${engine} with ${v.name} in this project`} onClick={() => act({ action: 'allowEnv', name: v.name })}>
+                    Allow
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div class="env-pop-foot">
+            <span>
+              {notice.kept.length > 0 && (
+                <>
+                  Kept:{' '}
+                  {notice.kept.map((k, i) => (
+                    <span key={k.name}>
+                      {i > 0 && ', '}
+                      <code>{k.name}</code> ({k.reason})
+                    </span>
+                  ))}
+                  .{' '}
+                </>
+              )}
+              {!notice.external && 'Allow applies to this project.'}
+            </span>
+            <button type="button" class="link-btn env-hide" title="Hide this line (Options › Environment… shows it again)" onClick={() => act({ action: 'dismissNotice', engine: notice.engine })}>
+              Hide
             </button>
-          </li>
-        ))}
-      </ul>
-      <p class="guard-foot">
-        {notice.kept.length > 0 && (
-          <>
-            Kept:{' '}
-            {notice.kept.map((k, i) => (
-              <span key={k.name}>
-                {i > 0 && ', '}
-                <code>{k.name}</code> ({k.reason})
-              </span>
-            ))}
-            .{' '}
-          </>
-        )}
-        Allowing applies to this project.
-      </p>
-    </section>
+          </div>
+        </section>
+      )}
+    </div>
   );
 }
 

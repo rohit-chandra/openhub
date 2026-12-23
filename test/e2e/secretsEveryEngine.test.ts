@@ -1,22 +1,16 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { UsageLedger } from '../../src/core/usageLedger';
-import { DirectEngine } from '../../src/engines/direct/engine';
-import { secretKeyFor } from '../../src/engines/direct/presets';
-import { OpencodeEngine } from '../../src/engines/opencode/engine';
-import { McpManager } from '../../src/mcp/manager';
 import { checkText } from '../../src/shared/secretCheck';
 import type { EngineId } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
-import { RIGS } from '../helpers/backgroundRigs';
 import type { Mock, Rig } from '../helpers/backgroundRigs';
-import { MemoryStore, findBin, makeContext, sleep } from '../helpers/context';
+import { MemoryStore } from '../helpers/context';
+import { EVERY_ENGINE } from '../helpers/everyEngine';
 import { FakeHost } from '../helpers/fakeHost';
-import { makeOpencodeProject } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
 
@@ -24,34 +18,7 @@ import { createMockLlm } from '../fixtures/mock-llm.mjs';
  * Keys nobody has a pattern for, sent through the whole chat with each engine's real CLI: what
  * counts is every byte the model's server received, from whichever request it came.
  */
-const opencodeBin = await findBin('opencode', 'OPENCODE_BIN');
-const ENGINES: { name: string; id: EngineId; bin: string | undefined; make(mock: Mock, port: number): Promise<Omit<Rig, 'shell'>> }[] = [
-  ...RIGS.map((r) => ({ name: r.name, bin: r.bin, id: (r.name === 'Claude Code' ? 'claude-code' : r.name === 'Codex' ? 'codex' : 'opencode') as EngineId, make: r.make })),
-  {
-    name: 'OpenCode 1',
-    id: 'opencode',
-    bin: opencodeBin,
-    async make(_mock, port) {
-      const project = makeOpencodeProject(port);
-      const ctx = makeContext({ cwd: project.dir, env: project.env, settings: { 'opencode.path': opencodeBin, approvals: 'auto' } });
-      const engine = new OpencodeEngine(ctx);
-      await engine.start();
-      return { engine, ctx, model: { providerId: 'mock', modelId: 'mock-small' }, close: async () => (await engine.dispose(), await sleep(300), project.cleanup(), ctx.cleanup()) };
-    },
-  },
-  {
-    name: 'Direct BYOK',
-    id: 'direct',
-    bin: 'built in',
-    async make(_mock, port) {
-      const ctx = makeContext({ cwd: mkdtempSync(path.join(os.tmpdir(), 'oh-keys-')), settings: { approvals: 'auto', providers: [{ id: 'mockoai', name: 'Mock', type: 'openai-compatible', baseUrl: `http://127.0.0.1:${port}/v1` }] } });
-      await ctx.secrets.set(secretKeyFor('mockoai'), 'k');
-      const mcp = new McpManager({ log: ctx.log, cwd: ctx.cwd, readConfig: () => ({}), writeEnabled: async () => undefined });
-      const engine = new DirectEngine(ctx, mcp);
-      return { engine, ctx, model: { providerId: 'mockoai', modelId: 'mock-small' }, close: async () => (await engine.dispose(), await mcp.dispose(), ctx.cleanup()) };
-    },
-  },
-];
+const ENGINES = EVERY_ENGINE;
 
 const plain = (n: number) => randomBytes(200).toString('base64').replace(/[^a-z0-9]/g, '').slice(0, n);
 /** A key made now that is not one of the rare ones the check may miss (its rate is measured in the unit test). */

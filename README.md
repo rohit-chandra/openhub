@@ -128,6 +128,24 @@ Click the mic and your words appear as you speak. Speech becomes text on your co
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+### Watch a design being drawn
+Ask for a mock-up, or use `/design`. The model draws it on a canvas while you watch, on any engine. Click a part to change it, and **Build this** hands your pick to the agent.
+
+<img src="docs/images/features/design-canvas.png" alt="Three designs of a booking screen side by side on the design canvas, each with Change and Build this">
+
+</td>
+<td valign="top">
+
+### See your agents at work
+When a reply uses several agents, you see who started whom. Each has a name that hints at its job. Click one for its instructions, its steps and its report.
+
+<img src="docs/images/features/agent-large.png" alt="Six agents as a diagram in an editor tab: Agent Smith on top, the agents he started under him, and the details of one beside them">
+
+</td>
+</tr>
 </table>
 
 ## Engines and plans
@@ -159,9 +177,9 @@ One quiet line for each read, edit and command. Click it for the full output.
 <td width="33%" valign="top">
 
 **A map of sub-agents**<br>
-Who started whom, how long each has run, and each one's full transcript.
+Who started whom, each with a name and a look of its own. Click one for its instructions, its steps and its report.
 
-<img src="docs/images/readme/agent-map.png" alt="The agent map with nested sub-agents, opened from the agents pill in the message box">
+<img src="docs/images/readme/agent-map.png" alt="Six agents of a reply as a diagram: Agent Smith on top, lines to Ledger, Litmus, Cipher and Footnote, and two more under Litmus">
 
 </td>
 <td width="33%" valign="top">
@@ -395,7 +413,7 @@ A power-up when a big job starts, a copy of himself for each running sub-agent, 
 - **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*. Agents can look at your running web app on this computer; other hosts are refused unless you allow them.
 - **Engines start without your secret variables.**
 - **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that. Pointing at the mic only gets the speech model ready; it does not record.
-- **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote. Live visuals run in a sealed frame with no network, files or access to the chat; `opencodeHub.chat.liveVisuals` turns them off.
+- **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote. Live visuals and designs run in sealed frames with no network, files or access to the chat, and designs have no scripts at all; `opencodeHub.chat.liveVisuals` turns live visuals off.
 - **Untrusted folders start no engine.**
 - **AI co-author lines** are off by default (`opencodeHub.git.aiAttribution`); switch them on per workspace from **/ → AI co-author**. Commits you make yourself are never touched.
 
@@ -407,11 +425,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.42** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
 | **v0.41** | A session that is also open in a terminal: OpenHub says so, waits while the terminal is working, and offers to go on in a copy. Works with Claude Code, Codex and OpenCode 2. |
 | **v0.40** | Long commands run in the background while you go on in the same chat. The secret check finds keys of any format. Spelling as you type, charts you can explore, newest models on top. MCP switches that stay after a restart. Snow, and Agent Smith in winter clothes, until the end of February. |
 | **v0.39** | Helpers for your agents: the editor checks every edit, a reviewer for larger changes, find and rename like an editor, a look at your running app, noticing circles, a project card, and *Think hard, then work fast*. |
 | **v0.38** | Prompt caching on for every engine, and a card only when something switched it off, with one click to turn it on again. Local models: what fits your computer, and how much context to load. MCP tools that only read can run without asking. Right-to-left text. |
-| **v0.37** | Codex replies appear word by word. Second opinion, backup model, how far to go, what is slowing my replies. Live 3D visuals, charts and pictures in replies. Your last chat at once, and safer Undo. A calmer message box. 47 more skills. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

@@ -1,9 +1,10 @@
 import type { ModelInfo } from './types';
 
 /**
- * Newest models first. People nearly always want a provider's latest model, so within one
- * provider the list starts with the newest version of every model line (Claude, GPT, Gemini, …),
- * followed by the version before it of each line, and so on down to the oldest.
+ * Newest models first. People nearly always want a provider's latest model, so a list is sorted by
+ * the day each model came out (`ModelInfo.releasedAt`). A model without a known day takes its place
+ * by its version: right above the newest dated one of its line that it is newer than. Names alone
+ * mislead: `grok-4.20` is older than Grok 4.7, and a preview without a number is not the latest.
  *
  * Nothing here knows any model by name: the version is read from the model's id, so a model
  * released tomorrow sorts itself.
@@ -26,8 +27,11 @@ const TIERS: [RegExp, number][] = [
   [/(^|[^a-z])(opus|ultra|max|pro|large|heavy|plus|fable|mythos|xl)([^a-z]|$)/, 0],
 ];
 
-/** Aliases that stand for "whatever is current": always on top. */
-const CURRENT = new Set(['default', 'auto', 'latest']);
+type Named = Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name' | 'releasedAt'>;
+
+/** "Default", "Auto", "Opus Plan Mode": ways to let the engine choose, not models. They stand after the models. */
+const MODES = new Set(['default', 'auto', 'latest', 'opusplan']);
+export const isMode = (m: Pick<ModelInfo, 'modelId'>): boolean => MODES.has(m.modelId.toLowerCase());
 
 export function modelVersion(model: Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name'>): ModelVersion {
   let id = (model.resolvedId ?? model.modelId).toLowerCase();
@@ -73,9 +77,19 @@ function compareVersions(a: number[], b: number[]): number {
 }
 
 /** The models of one provider, newest first. Returns a new array; equal models keep the order they came in. */
-export function newestFirst<T extends Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name'>>(models: readonly T[]): T[] {
-  const parsed = models.map((model, index) => ({ model, index, v: modelVersion(model), current: CURRENT.has(model.modelId.toLowerCase()) }));
-  // How many newer versions each model's line has: 0 for the newest version of its line.
+export function newestFirst<T extends Named>(models: readonly T[]): T[] {
+  const parsed = models.map((model, index) => ({ model, index, v: modelVersion(model), mode: isMode(model) }));
+  const dated = parsed.filter((p) => !p.mode && p.model.releasedAt && p.v.version.length > 0);
+  const day = (p: (typeof parsed)[number]): string => {
+    if (p.mode) return '';
+    if (p.model.releasedAt) return p.model.releasedAt;
+    if (p.v.version.length === 0) return '';
+    // No day known: the day of the newest model of its line that is not newer than it.
+    let best = '';
+    for (const o of dated) if (o.v.line === p.v.line && compareVersions(o.v.version, p.v.version) <= 0 && o.model.releasedAt! > best) best = o.model.releasedAt!;
+    return best;
+  };
+  // Without any day to go by: how many newer versions each model's line has, so that every line's newest come first.
   const versions = new Map<string, number[][]>();
   for (const p of parsed) {
     if (p.v.version.length === 0) continue;
@@ -84,22 +98,27 @@ export function newestFirst<T extends Pick<ModelInfo, 'modelId' | 'resolvedId' |
     versions.set(p.v.line, list);
   }
   for (const list of versions.values()) list.sort((a, b) => compareVersions(b, a));
-  const age = (p: (typeof parsed)[number]) => (p.v.version.length === 0 ? 0 : versions.get(p.v.line)!.findIndex((x) => compareVersions(x, p.v.version) === 0));
-  const ages = new Map(parsed.map((p) => [p, age(p)]));
+  const age = (p: (typeof parsed)[number]) => (p.v.version.length === 0 ? Infinity : versions.get(p.v.line)!.findIndex((x) => compareVersions(x, p.v.version) === 0));
+  const keys = new Map(parsed.map((p) => [p, { day: day(p), age: age(p) }]));
   return parsed
-    .sort(
-      (a, b) =>
-        Number(b.current) - Number(a.current) ||
-        ages.get(a)! - ages.get(b)! ||
+    .sort((a, b) => {
+      const ka = keys.get(a)!;
+      const kb = keys.get(b)!;
+      return (
+        Number(a.mode) - Number(b.mode) ||
+        (a.mode ? a.index - b.index : 0) ||
+        (ka.day < kb.day ? 1 : ka.day > kb.day ? -1 : 0) ||
+        // Of one day (or of no known day).
+        (a.v.line === b.v.line ? compareVersions(b.v.version, a.v.version) : 0) ||
+        (ka.age === kb.age ? 0 : ka.age - kb.age) ||
         a.v.line.localeCompare(b.v.line) ||
-        // An alias of a line (no version of its own) before the line's numbered models.
-        Number(a.v.version.length > 0) - Number(b.v.version.length > 0) ||
         a.v.tier - b.v.tier ||
         // The undated name is the current one; dated snapshots follow, newest first.
         (b.v.date || 99_999_999) - (a.v.date || 99_999_999) ||
         a.model.name.localeCompare(b.model.name, undefined, { numeric: true }) ||
-        a.index - b.index,
-    )
+        a.index - b.index
+      );
+    })
     .map((p) => p.model);
 }
 
@@ -107,7 +126,7 @@ type Ref = { providerId: string; modelId: string };
 const refKey = (m: Ref) => `${m.providerId}\n${m.modelId}`;
 
 /** A model line and its size: `claude-opus` for every Opus, whatever its version, date or provider's prefix. */
-function family(model: Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name'>): string {
+function family(model: Named): string {
   const id = (model.resolvedId ?? model.modelId).toLowerCase();
   return (
     id
@@ -120,13 +139,26 @@ function family(model: Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name'>): stri
   );
 }
 
+const plain = (m: Named): string => {
+  const id = (m.resolvedId ?? m.modelId).toLowerCase();
+  return id.slice(id.lastIndexOf('/') + 1).replace(/:.*$/, '').replace(/\./g, '-');
+};
+/** What a provider adds to a model's name for another speed, price or audience. A size (`-mini`, `-pro`) is a model of its own. */
+const EDITION = /^(?:fast|ultrafast|highspeed|turbo|flex|priority|spot|batch|free|latest|preview|beta|exp|experimental|healthcare|thinking|reasoning|non-reasoning|extended|online)(?:-|$)/;
+/** A variant of a model that is in the list itself: it stays under "More models". */
+export function isEdition(m: Named, all: readonly Named[]): boolean {
+  const id = plain(m);
+  return all.some((o) => o !== m && !isMode(o) && id.startsWith(`${plain(o)}-`) && EDITION.test(id.slice(plain(o).length + 1)));
+}
+
 /**
  * The few models the picker shows before "More models". `newest`: the newest model of every
  * family of one provider (Opus, Sonnet, Haiku), or with several providers the newest of each in
- * turn; every provider's list is newest first already. `recent`: the one in use and the ones
+ * turn; every provider's list is newest first already. Modes ("Default") and editions (`-fast`)
+ * are left to "More models". `recent`: the one in use and the ones
  * picked lately, where they are not among those.
  */
-export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'name'>>(providers: readonly { models: readonly T[] }[], current: Ref | undefined, recent: readonly Ref[] = [], max = { newest: 4, recent: 2 }): { newest: T[]; recent: T[] } {
+export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'name' | 'releasedAt'>>(providers: readonly { models: readonly T[] }[], current: Ref | undefined, recent: readonly Ref[] = [], max = { newest: 4, recent: 2 }): { newest: T[]; recent: T[] } {
   const lists = providers.filter((p) => p.models.length > 0);
   const all = lists.flatMap((p) => p.models);
   const newest: T[] = [];
@@ -136,6 +168,7 @@ export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | '
   const queues = lists.map((p) => {
     const mine = new Set<string>();
     return p.models.filter((m) => {
+      if (isMode(m) || isEdition(m, p.models)) return false;
       const f = family(m);
       if (mine.has(f)) return false;
       mine.add(f);
@@ -162,9 +195,18 @@ export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | '
   return { newest, recent: used };
 }
 
-/** Whether a model is newer than every model of its line the user has used, and was not used yet: it gets a NEW tag. */
-export function isNewer<T extends Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'name'>>(model: T, used: readonly T[]): boolean {
-  if (used.some((u) => refKey(u) === refKey(model))) return false;
+const NEW_DAYS = 30;
+
+/**
+ * Whether a model gets a NEW tag: it came out in the last 30 days and was not picked yet. One
+ * whose day is not known gets it when it is newer than every model of its line the user has used.
+ */
+export function isNew<T extends Pick<ModelInfo, 'providerId'> & Named>(model: T, used: readonly T[], now = Date.now()): boolean {
+  if (isMode(model) || used.some((u) => refKey(u) === refKey(model))) return false;
+  if (model.releasedAt) {
+    const age = now - Date.parse(`${model.releasedAt}T00:00:00Z`);
+    return age < NEW_DAYS * 86_400_000;
+  }
   const v = modelVersion(model);
   const mine = used.map((u) => modelVersion(u)).filter((u) => u.line === v.line && u.version.length > 0);
   return v.version.length > 0 && mine.length > 0 && mine.every((u) => compareVersions(v.version, u.version) > 0);

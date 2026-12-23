@@ -345,8 +345,8 @@ kbd {
   margin-inline: auto;
   box-sizing: border-box;
 }
-.app > :is(.att-banner, .queue, .bg-tray, .scheduled),
-.body > :is(.att-banner, .status-line, .waiting-strip, .callout, .wf-empty-cards) {
+.app > :is(.queue, .bg-tray, .scheduled),
+.body > :is(.status-line, .waiting-strip, .callout, .wf-empty-cards) {
   width: calc(100% - 20px);
   max-width: 880px;
   margin-inline: auto;
@@ -2687,49 +2687,20 @@ body.vscode-light .when-custom input {
   }
 }
 
-/* The map: the conversation on the left, one branch per sub-agent on the right. */
-.agent-summary {
-  margin-bottom: 12px;
-}
-.agent-map {
-  --agent-line: color-mix(in srgb, var(--oh-muted) 55%, transparent);
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  margin-bottom: 14px;
-}
-.agent-node {
+/* The map: who started whom (styles/agentFlow.css). */
+.agent-summary-row {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  width: 100%;
-  min-width: 0;
-  padding: 7px 10px;
-  border: 1px solid var(--oh-border);
-  border-radius: var(--oh-radius);
-  background: var(--oh-surface);
-  text-align: left;
+  gap: 8px;
 }
-.agent-node .agent-dot {
-  margin-top: 5px;
+.agent-summary {
+  flex: 1;
 }
-button.agent-node:hover {
-  border-color: var(--oh-muted);
+.agent-large {
+  flex: none;
 }
-button.agent-node.selected {
-  border-color: var(--oh-accent);
-  box-shadow: inset 0 0 0 1px var(--oh-accent);
-}
-.agent-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.agent-name {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.agent-map {
+  margin-bottom: 14px;
 }
 .agent-meta {
   color: var(--oh-muted);
@@ -2738,99 +2709,6 @@ button.agent-node.selected {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.agent-root {
-  position: relative;
-  flex: 0 1 42%;
-}
-.agent-branches {
-  flex: 1 1 0;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.agent-branches > li {
-  --agent-step: 22px;
-  position: relative;
-  padding: 4px 0 4px calc(var(--depth, 0) * var(--agent-step));
-}
-/* An agent started by another agent hangs under it, one step in. With those, the
-   conversation sits beside the first branch instead of the middle of the list. */
-.agent-map.nested {
-  align-items: flex-start;
-}
-.agent-map.nested .agent-root {
-  margin-top: 4px;
-}
-/* Connectors are drawn by the rows themselves, so they need no measuring: a stub from the
-   conversation, a trunk segment beside every branch, a stub into every branch. */
-.agent-root::after,
-.agent-branches > li::before,
-.agent-branches > li::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-}
-/* The line of a level further out, passing this row on its way to a later sibling there. */
-.agent-rail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--level, 0) * var(--agent-step) - 14px);
-  border-left: 1px solid var(--agent-line);
-  pointer-events: none;
-}
-.agent-root::after {
-  left: 100%;
-  top: 50%;
-  width: 14px;
-  border-top: 1px solid var(--agent-line);
-}
-.agent-branches > li::before {
-  left: calc(var(--depth, 0) * var(--agent-step) - 14px);
-  top: 0;
-  bottom: 0;
-  border-left: 1px solid var(--agent-line);
-}
-.agent-branches > li.first:not(.child)::before {
-  top: 50%;
-}
-/* Up to the agent that started it. */
-.agent-branches > li.child.first::before {
-  top: -4px;
-}
-.agent-branches > li.last::before {
-  bottom: 50%;
-}
-.agent-branches > li::after {
-  left: calc(var(--depth, 0) * var(--agent-step) - 14px);
-  top: 50%;
-  width: 14px;
-  border-top: 1px solid var(--agent-line);
-}
-/* A side bar is too narrow for two columns: the branches hang below the conversation. */
-@media (max-width: 520px) {
-  .agent-map {
-    display: block;
-  }
-  .agent-root::after {
-    left: 14px;
-    top: 100%;
-    width: 0;
-    height: 6px;
-    border-top: 0;
-    border-left: 1px solid var(--agent-line);
-  }
-  .agent-branches {
-    margin: 6px 0 0 28px;
-  }
-  .agent-branches > li.first:not(.child)::before {
-    top: 0;
-  }
-  .agent-map.nested .agent-root {
-    margin-top: 0;
-  }
 }
 
 /* What one agent was asked, did and reported. */
@@ -2846,9 +2724,6 @@ button.agent-node.selected {
   align-items: flex-start;
   gap: 8px;
   min-width: 0;
-}
-.agent-detail-head > .agent-dot {
-  margin-top: 5px;
 }
 .agent-detail-head h3 {
   flex: 0 1 auto;
@@ -4107,7 +3982,7 @@ button.agent-node.selected {
 /* The model picker. */
 .model-pop {
   width: 296px;
-  max-height: min(70vh, 540px, var(--pop-room, 540px));
+  max-height: min(82vh, 540px, var(--pop-room, 540px));
   padding: 2px 0 5px;
 }
 .model-pop-head {
@@ -4178,7 +4053,8 @@ button.agent-node.selected {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 10px;
   padding: 4px 8px;
   border-radius: 5px;
   text-align: left;
@@ -4187,12 +4063,19 @@ button.agent-node.selected {
   outline-offset: -1px;
 }
 .model-name,
-.model-sub {
+.model-side {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.model-sub {
+.model-name {
+  flex: 1;
+  min-width: 0;
+}
+/* The provider (when there are several) or the day a model came out, at the right end of its line. */
+.model-side {
+  flex: 0 1 auto;
+  max-width: 45%;
   color: var(--oh-muted);
   font-size: 0.88em;
 }
@@ -4245,7 +4128,8 @@ button.agent-node.selected {
 
 /* ---- welcome: the mark, and the way back into recent work ---- */
 .welcome {
-  justify-content: center;
+  /* `safe`: what is taller than the view starts at its top. Plain centring pushes the start out of reach of the scroll bar. */
+  justify-content: safe center;
   gap: 18px;
   padding: 18px 18px 60px;
 }
@@ -4565,8 +4449,8 @@ button.agent-node.selected {
   margin-right: 0;
 }
 .att-mark.needs {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--oh-warn);
   animation: att-pulse 1.6s ease-out infinite;
@@ -4600,6 +4484,16 @@ button.agent-node.selected {
 }
 .recent-row .att-mark.none {
   display: none;
+}
+/* On the start screen the row is the notice: a still dot, and what the session waits for where its age was. */
+.recent-row .att-mark.needs {
+  animation: none;
+}
+.recent-time.needs {
+  color: var(--oh-warn);
+}
+.recent-waiting .recent-title {
+  color: var(--oh-muted);
 }
 .att-text {
   white-space: normal;
@@ -4652,102 +4546,6 @@ button.agent-node.selected {
   line-height: 14px;
   text-align: center;
   pointer-events: none;
-}
-
-/* Other sessions that wait for you, over the message box. */
-.att-banner {
-  flex: none;
-  margin: 0 10px 6px;
-  border: 1px solid color-mix(in srgb, var(--oh-warn) 55%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--oh-warn) 10%, var(--oh-surface));
-  overflow: hidden;
-  max-height: 40vh;
-  overflow-y: auto;
-}
-/* Agent Smith stands on the message box: leave him room under whatever sits on it (the banner,
-   the Scheduled or Queued list), as under the replies. */
-.with-avatar :is(.att-banner, .scheduled, .queue):has(+ .composer) {
-  margin-bottom: 46px;
-}
-.att-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--oh-warn) 30%, transparent);
-}
-.att-head-title {
-  font-weight: 600;
-  font-size: 0.92em;
-}
-.att-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--vscode-textLink-foreground, var(--oh-accent));
-  font-size: 0.9em;
-}
-.att-link .icon.up {
-  transform: rotate(180deg);
-}
-.att-item {
-  padding: 8px 10px;
-}
-.att-item + .att-item {
-  border-top: 1px solid color-mix(in srgb, var(--oh-warn) 30%, transparent);
-}
-.att-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-}
-.att-line .att-mark {
-  margin-top: 5px;
-}
-.att-words {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.4;
-}
-.att-title {
-  font-weight: 600;
-}
-.att-engine {
-  color: var(--oh-muted);
-}
-.att-words code {
-  padding: 0 4px;
-  border-radius: 3px;
-  background: var(--oh-code-bg);
-  overflow-wrap: anywhere;
-}
-.att-close {
-  margin: -3px -4px 0 0;
-}
-.att-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 7px;
-  /* In a short panel the banner scrolls: its head and each session's buttons stay in view. */
-  position: sticky;
-  bottom: 0;
-  margin-inline: -10px;
-  margin-bottom: -8px;
-  padding: 0 10px 8px;
-  background: color-mix(in srgb, var(--oh-warn) 10%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
-}
-.att-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: color-mix(in srgb, var(--oh-warn) 10%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
-}
-.att-more {
-  display: block;
-  padding: 0 10px 8px 26px;
 }
 
 /* Notifications sheet */

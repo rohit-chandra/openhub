@@ -198,4 +198,19 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     assert.deepEqual(await buttons(t), ['Send when done', 'Use a copy', 'Send now']);
     await done(t);
   });
+
+  for (const width of [400, 760])
+    await test(`elsewhere: with another session waiting too, the card and its line both stay readable at ${width} px`, async () => {
+      const t = await show({ ...chat('claude-code', at('busy', { since: now - 20_000, by: 'terminal' })), attention: [{ engine: 'codex', sessionId: 'cx', title: 'Multiplication question', kind: 'needs', event: 'question', text: 'Asked a question', since: now - 60_000 }] }, 'dark', width);
+      await sleep(400);
+      assert.deepEqual(await clear(t), []);
+      const [card, line, box, smith] = await t.page.evaluate(() => ['.elsewhere', '.att-line-row', '.composer', '.roamer'].map((q) => document.querySelector(q)?.getBoundingClientRect().toJSON()));
+      assert.ok(card && line, 'both are there');
+      const apart = (a, b) => a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+      assert.ok(apart(card, line) && apart(line, box) && line.height <= 28, JSON.stringify({ card, line, box }));
+      const answer = await t.page.$eval('.att-line-row .att-btn.main', (b) => b.contains(document.elementFromPoint(b.getBoundingClientRect().x + b.offsetWidth / 2, b.getBoundingClientRect().y + b.offsetHeight / 2)));
+      assert.ok(answer, `the button is free of Agent Smith (${JSON.stringify(smith)})`);
+      await t.shot(`el-with-line-${width}`);
+      await done(t);
+    });
 }

@@ -1,4 +1,9 @@
 declare module '*.css';
+/** A picture as a data: URL. */
+declare module '*.webp' {
+  const url: string;
+  export default url;
+}
 /** The dictionary's two files, as text (the loader is in `scripts/build.mjs`). */
 declare module '*.aff' {
   const text: string;

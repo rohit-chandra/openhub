@@ -74,12 +74,12 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
 
 /**
  * What a turn's work was, in a few words: "4 agents, 3 commands, 1 search". Calls a sub-agent
- * made are the agent's, not counted again.
+ * made are the agent's, not counted again; the agents it started are counted.
  */
 export function workSummary(work: readonly Part[]): string {
   const n = { agent: 0, run: 0, edit: 0, read: 0, search: 0, web: 0, tool: 0, failed: 0 };
   for (const p of work) {
-    if (p.type !== 'tool' || p.parentCallId) continue;
+    if (p.type !== 'tool' || (p.parentCallId && !p.sub)) continue;
     const t = p as ToolPart;
     if (t.status === 'error' || t.sub?.status === 'error') n.failed++;
     const kind = stepKind(t.tool, !!t.sub);

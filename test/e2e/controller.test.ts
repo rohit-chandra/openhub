@@ -1234,7 +1234,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     try {
       await controller.handleMessage({ type: 'modelsShown' });
       const v = await host.until((s) => s.providers.some((p) => p.id === 'zoo'), 10_000, 'the new provider');
-      expect(v.providers.find((p) => p.id === 'zoo')!.models.map((m) => m.modelId)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-5.5', 'gpt-5.5-mini', 'claude-sonnet-4-5', 'gpt-5', 'claude-3-5-haiku-20241022', 'gpt-4.1']);
+      expect(v.providers.find((p) => p.id === 'zoo')!.models.map((m) => m.modelId)).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-5.5', 'gpt-5.5-mini', 'claude-sonnet-4-5', 'gpt-5', 'gpt-4.1', 'claude-3-5-haiku-20241022']);
       // Sorting the list does not change which model is selected.
       expect(v.model).toEqual(selected);
     } finally {

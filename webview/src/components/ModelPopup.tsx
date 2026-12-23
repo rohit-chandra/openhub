@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { modelListNote } from '../../../src/shared/modelList';
-import { isNewer, shortList } from '../../../src/shared/modelOrder';
+import { isMode, isNew, shortList } from '../../../src/shared/modelOrder';
 import type { ViewState } from '../../../src/shared/protocol';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, ModelRef } from '../../../src/shared/types';
@@ -27,6 +27,12 @@ function ModelsNote({ s }: { s: ViewState }) {
       )}
     </div>
   );
+}
+
+/** "Dec 21", with the year when it is not this one. */
+function releaseDay(iso: string): string {
+  const d = new Date(`${iso}T12:00:00`);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 /** Some engines offer thousands of models; draw a bounded list and let search narrow it down. */
@@ -78,18 +84,18 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
         })
         .filter((p) => p.models.length > 0);
 
-  const modelRow = (m: ModelInfo, sub: string, title?: string) => (
+  const modelRow = (m: ModelInfo, side: string, title?: string) => (
     <li key={`${m.providerId}/${m.modelId}`} class={`model-row ${isActive(m) ? 'active' : ''}`}>
       <button type="button" role="option" aria-selected={isActive(m)} class="model-pick" data-nav title={title} onClick={() => pick(m)}>
         <span class="model-name">
           {m.name}
-          {isNewer(m, used) && (
-            <span class="new-tag" title="Newer than the models of this line you have used">
+          {isNew(m, used) && (
+            <span class="new-tag" title={m.releasedAt ? `Came out ${releaseDay(m.releasedAt)}` : 'Newer than the models of this line you have used'}>
               NEW
             </span>
           )}
         </span>
-        {sub && <span class="model-sub">{sub}</span>}
+        {side && <span class="model-side">{side}</span>}
       </button>
       {isActive(m) && <IconCheck size={14} class="row-check" />}
       <button type="button" class="icon-btn row-more" data-nav aria-label={`Details of ${m.name}`} title="Effort, context size and pricing" onClick={() => (onClose(), onDetails({ providerId: m.providerId, modelId: m.modelId }))}>
@@ -164,7 +170,7 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
                     <section key={title} class="model-group">
                       <h3>{title}</h3>
                       <ul class="model-list" role="listbox" aria-label={title}>
-                        {models.map((m) => modelRow(m, [providerName.get(m.providerId), context(m)].filter(Boolean).join(' · '), `${m.providerId}/${m.resolvedId ?? m.modelId}`))}
+                        {models.map((m) => modelRow(m, several ? (providerName.get(m.providerId) ?? '') : '', [`${m.providerId}/${m.resolvedId ?? m.modelId}`, m.releasedAt ? `came out ${releaseDay(m.releasedAt)}` : '', context(m)].filter(Boolean).join(' · ')))}
                       </ul>
                     </section>
                   ),
@@ -174,7 +180,7 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
               <section key={p.id} class="model-group">
                 <h3>{p.name}</h3>
                 <ul class="model-list" role="listbox" aria-label={p.name}>
-                  {p.models.map((m) => modelRow(m, [m.modelId !== m.name ? m.modelId : '', context(m), m.description ?? ''].filter(Boolean).join(' · '), [m.resolvedId ?? m.modelId, m.description].filter(Boolean).join(' · ')))}
+                  {p.models.map((m) => modelRow(m, m.releasedAt && !isMode(m) ? releaseDay(m.releasedAt) : '', [m.resolvedId ?? m.modelId, context(m), m.description].filter(Boolean).join(' · ')))}
                 </ul>
               </section>
             ))}
@@ -201,9 +207,10 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
               <IconChevron size={11} class={more ? 'chev-up' : ''} />
             </button>
           )}
-          {(model?.efforts?.length || s.agents.length > 0) && <div class="menu-sep" />}
-          <EffortSlider s={s} model={model} />
-          {s.agents.length > 0 && (
+          {/* The whole list gets the room of what is below it. */}
+          {!more && (model?.efforts?.length || s.agents.length > 0) && <div class="menu-sep" />}
+          {!more && <EffortSlider s={s} model={model} />}
+          {!more && s.agents.length > 0 && (
             <button type="button" class="cmd-row" data-nav aria-haspopup="menu" onClick={() => setView('agent')}>
               <span class="cmd-label">Agent</span>
               <span class="cmd-value">
@@ -212,7 +219,7 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
               </span>
             </button>
           )}
-          {any && (
+          {any && !more && (
             <button type="button" class="cmd-row compare-row" data-nav title="Send the next message to a second model too, of any engine, and compare the answers. Applies to one message." onClick={() => (send({ type: s.compare.next ? 'compareClear' : 'compareWith' }), onClose())}>
               <span class="cmd-label">{s.compare.next ? 'Stop comparing' : 'Compare with…'}</span>
               <span class="cmd-value">

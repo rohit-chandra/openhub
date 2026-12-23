@@ -55,7 +55,8 @@ const targets = [
     target: 'es2022',
     jsx: 'automatic',
     jsxImportSource: 'preact',
-    loader: { '.css': 'css' },
+    // The agents' portraits are a few KB each and go into the bundle.
+    loader: { '.css': 'css', '.webp': 'dataurl' },
   },
   {
     ...common,

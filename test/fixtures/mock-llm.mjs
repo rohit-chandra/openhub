@@ -12,6 +12,7 @@
 //     "TOOL_RESULT: <result text>". `[[tool!:NAME {json}]]` skips the "was offered" check.
 //   - If the last user text contains `[[think]]` it emits reasoning first.
 //   - If the last user text contains `[[error]]` it responds with HTTP 500 (400 on /responses: Codex tries a 500 again).
+//   - If the last user text contains `[[designs]]` and the design canvas's instructions, it draws three designs.
 //   - If the last user text contains `[[slow]]` all three streams pause 150 ms per text chunk.
 //   - A model whose name contains `-notools` rejects requests that carry tools, and one whose name
 //     contains `-noeffort` rejects a reasoning effort, both with HTTP 400.
@@ -95,6 +96,15 @@ function toolMarkers(text) {
 /** Tool call ids are unique, as a provider's are: a sub-agent's call must not collide with the call that started it. */
 let callSeq = 0;
 
+const designBlock = (attributes, heading) => `\`\`\`openhub-design ${attributes}
+<div style="min-height:760px;padding:24px;background:#f3efe4;color:#22301f">
+  <h1 style="font-size:28px">${heading}</h1>
+  <p>Two beds &amp; breakfast, from Friday to Sunday.</p>
+  <ul>${Array.from({ length: 24 }, (_, i) => `<li style="padding:6px 0;border-bottom:1px solid #d9d2c0">Step ${i + 1} of the way to the hut</li>`).join('')}</ul>
+  <button style="padding:12px;background:#b4542d;color:#fff">Show my ticket</button>
+</div>
+\`\`\``;
+
 function plan(body, messages, toolNames) {
   const toolResult = lastToolResult(messages);
   if (toolResult !== undefined) return { kind: 'text', text: `TOOL_RESULT: ${toolResult}` };
@@ -110,6 +120,10 @@ function plan(body, messages, toolNames) {
   const ownTitle = /^\s*You name conversations\. Write a title for the conversation below/.test(text);
   const isTitle = ownTitle || (/title/i.test(JSON.stringify(body.messages?.[0] ?? body.system ?? '').slice(0, 400)) && text.length < 2000 && /generate a (brief |short )?title|title generator|You name conversations/i.test(JSON.stringify(body).slice(0, 3000)));
   if (isTitle) return { kind: 'text', text: 'Mock session title', title: ownTitle ? 'own' : 'engine' };
+  // The design canvas (`src/shared/design.ts`): `[[designs]]` with its instructions draws three; a change to one draws it again.
+  const change = /opening line: (title="[^"]*" id="(\w+)"[^\n]*?height="\d+")/.exec(text);
+  if (change) return { kind: 'text', text: `The heading is shorter now.\n\n${designBlock(change[1], `Changed ${change[2]}`)}` };
+  if (text.includes('[[designs]]') && text.includes('openhub-design')) return { kind: 'text', text: `Three directions: calm, night and ticket first.\n\n${['A', 'B', 'C'].map((id) => designBlock(`title="Hut booking" id="${id}" of="3" name="option ${id}" width="390" height="760"`, `Heading ${id}`)).join('\n\n')}\n\nWhich one do you like?`, pace: 8 };
   return { kind: 'text', text: `MOCK[${body.model}]: ${text.replace(/\[\[\w+\]\]/g, '').trim()}`, think: text.includes('[[think]]') };
 }
 
@@ -230,7 +244,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
         send({}, 'tool_calls');
       } else {
         if (pl.think) for (const c of chunks('Thinking about it...')) { send({ reasoning_content: c }); await sleep(slow ? 150 : delayMs); }
-        for (const c of chunks(pl.text)) { send({ content: c }); await sleep(slow ? 150 : delayMs); }
+        for (const c of chunks(pl.text)) { send({ content: c }); await sleep(slow ? 150 : (pl.pace ?? delayMs)); }
         send({}, 'stop');
       }
       res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', model: body.model, choices: [], usage })}\n\n`);
@@ -276,7 +290,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
           idx++;
         }
         ev('content_block_start', { index: idx, content_block: { type: 'text', text: '' } });
-        for (const c of chunks(pl.text)) { ev('content_block_delta', { index: idx, delta: { type: 'text_delta', text: c } }); await sleep(slowly ? 150 : delayMs); }
+        for (const c of chunks(pl.text)) { ev('content_block_delta', { index: idx, delta: { type: 'text_delta', text: c } }); await sleep(slowly ? 150 : (pl.pace ?? delayMs)); }
         ev('content_block_stop', { index: idx });
         ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: usage.output_tokens } });
       }
@@ -322,7 +336,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
         item = { type: 'message', id: 'msg_mock1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: pl.text, annotations: [] }] };
         ev('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } });
         ev('response.content_part.added', { item_id: item.id, output_index: 0, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } });
-        for (const c of chunks(pl.text)) { ev('response.output_text.delta', { item_id: item.id, output_index: 0, content_index: 0, delta: c }); await sleep(slowly ? 150 : delayMs); }
+        for (const c of chunks(pl.text)) { ev('response.output_text.delta', { item_id: item.id, output_index: 0, content_index: 0, delta: c }); await sleep(slowly ? 150 : (pl.pace ?? delayMs)); }
         ev('response.output_text.done', { item_id: item.id, output_index: 0, content_index: 0, text: pl.text });
         ev('response.content_part.done', { item_id: item.id, output_index: 0, content_index: 0, part: item.content[0] });
         ev('response.output_item.done', { output_index: 0, item });

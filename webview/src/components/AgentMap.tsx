@@ -1,25 +1,25 @@
-import { useEffect, useState } from 'preact/hooks';
-import { OPEN_AGENTS, takeWantedAgent } from '../agentOpen';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { AgentFlow, Portrait, STATE_WORD } from '../agents/Flow';
+import { OPEN_AGENTS, showAgentInChat, takeWantedAgent } from '../agentOpen';
 import type { ViewState } from '../../../src/shared/protocol';
-import { agentElapsed, agentRows, agentStepsInReply, agentTranscript, formatDuration } from '../../../src/shared/subagents';
+import { agentElapsed, agentStepsInReply, agentTranscript, agentTurnWith, formatDuration } from '../../../src/shared/subagents';
 import type { ChatMessage } from '../../../src/shared/types';
-import type { AgentNode, AgentState, AgentTurn } from '../../../src/shared/subagents';
+import type { AgentNode, AgentTurn } from '../../../src/shared/subagents';
 import { compact, contextAfter } from '../format';
 import { useTick } from '../hooks';
 import { IconCheck, IconClose, IconCopy } from '../icons';
-import { drawMessage } from '../olderMessages';
 import { send, store } from '../store';
 import { PartList } from './Messages';
 import { Sheet } from './Panels';
 
-const STATE_WORD: Record<AgentState, string> = { running: 'Running', completed: 'Done', error: 'Failed', stopped: 'Stopped' };
-
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** `3m 31s · 90.8k tokens`: what is known of an agent's time and size, or its state when nothing is. */
-function agentMeta(a: AgentNode, now: number): string {
+export function agentMeta(a: AgentNode, now: number, short = false): string {
   const elapsed = agentElapsed(a, now);
   const bits = [elapsed !== undefined ? formatDuration(elapsed) : '', a.tokens ? `${compact(a.tokens)} tokens` : a.toolCount ? plural(a.toolCount, 'tool call') : ''].filter(Boolean);
+  // Room for one of them only.
+  if (short) bits.length = Math.min(bits.length, 1);
   if (a.state === 'error' || a.state === 'stopped') bits.unshift(STATE_WORD[a.state]);
   return bits.join(' · ') || STATE_WORD[a.state];
 }
@@ -54,27 +54,35 @@ function mainContext(s: ViewState): number | undefined {
 }
 
 /**
- * Who is working on the reply: the conversation on the left, each sub-agent it started on
- * the right, with what the agent is for, how long it has run and how large its context is.
- * An agent that another agent started hangs under that agent. Clicking an agent shows the
- * prompt it was given, its tool calls and its report.
+ * Who is working on the reply: the main agent, the agents it started and the ones those
+ * started, each with a name and a face of its own, what it is for, how long it has run and how
+ * large its context is. Clicking an agent shows the prompt it was given, its tool calls and its
+ * report.
  */
-
-/** Deeper levels are not indented further: a side bar has no room for it. */
-const MAX_INDENT = 4;
-export function AgentMapPanel({ s, turn, onClose }: { s: ViewState; turn: AgentTurn; onClose: () => void }) {
-  const [picked, setPicked] = useState<string>();
+export function AgentMapPanel({ s, turn: latest, onClose }: { s: ViewState; turn: AgentTurn; onClose: () => void }) {
+  const [asked] = useState(takeWantedAgent);
+  const [picked, setPicked] = useState<string | undefined>(asked?.id);
+  /** Opened on an agent of an earlier turn, from its card in the conversation. A map of the latest turn closes when the next one begins. */
+  const [earlier, setEarlier] = useState(!!asked && !latest.agents.some((a) => a.id === asked.id));
+  const latestRef = useRef(latest);
+  latestRef.current = latest;
   /** The agent whose transcript is open in place of the map. */
-  const [reading, setReading] = useState<string | undefined>(takeWantedAgent);
+  const [reading, setReading] = useState<string | undefined>(asked?.what === 'transcript' ? asked.id : undefined);
   // Asked for again while the map is already open.
   useEffect(() => {
     const on = () => {
-      const id = takeWantedAgent();
-      if (id) setReading(id);
+      const w = takeWantedAgent();
+      if (!w) return;
+      setPicked(w.id);
+      setEarlier(!latestRef.current.agents.some((a) => a.id === w.id));
+      setReading(w.what === 'transcript' ? w.id : undefined);
     };
     window.addEventListener(OPEN_AGENTS, on);
     return () => window.removeEventListener(OPEN_AGENTS, on);
   }, []);
+  // The agents of the latest turn, or of an earlier one when one of those was clicked in the conversation.
+  const wanted = reading ?? picked;
+  const turn = wanted && earlier ? agentTurnWith(s.messages, wanted, s.activity !== 'idle') : latest;
   // Elapsed times count up while something runs; nothing ticks once all agents are done.
   useTick(turn.running > 0, 1000);
   // The conversation moved on (new message, another session): there is nothing left to show.
@@ -104,42 +112,23 @@ export function AgentMapPanel({ s, turn, onClose }: { s: ViewState; turn: AgentT
       />
     );
   }
-  const rows = agentRows(turn.agents);
-  const nested = rows.some((r) => r.depth > 0);
   return (
     <Sheet title="Agent map" onClose={onClose}>
-      <p class="sheet-lede agent-summary">
-        {plural(turn.agents.length, 'agent')}
-        {turn.running > 0 && done > 0 ? ` · ${turn.running} running, ${done} finished` : turn.running > 0 ? ' · all running' : ''}
-        {turn.agents.length > 1 ? ' · click an agent for details' : ''}
-      </p>
-      <div class={`agent-map ${nested ? 'nested' : ''}`}>
-        <div class={`agent-node agent-root ${busy ? 'running' : 'completed'}`}>
-          <span class={`agent-dot ${busy ? 'running' : 'completed'}`} role="img" aria-label={busy ? 'Working' : 'Idle'} />
-          <span class="agent-text">
-            <span class="agent-name">{title}</span>
-            <span class="agent-meta">{[s.model?.modelId, context ? `${compact(context)} tokens in context` : ''].filter(Boolean).join(' · ') || 'Main conversation'}</span>
-          </span>
-        </div>
-        <ul class="agent-branches" aria-label="Sub-agents">
-          {rows.map(({ agent: a, depth, first, last, rails }) => (
-            <li key={a.id} class={`${first ? 'first' : ''} ${last ? 'last' : ''} ${depth ? 'child' : ''}`} style={{ '--depth': Math.min(depth, MAX_INDENT) }} data-depth={depth}>
-              {rails.filter((level) => level < MAX_INDENT).map((level) => (
-                <span key={level} class="agent-rail" style={{ '--level': level }} aria-hidden="true" />
-              ))}
-              <button type="button" class={`agent-node ${a.state} ${selected?.id === a.id ? 'selected' : ''}`} aria-pressed={selected?.id === a.id} title={a.activity ?? a.label} onClick={() => setPicked(a.id)}>
-                <span class={`agent-dot ${a.state}`} role="img" aria-label={STATE_WORD[a.state]} />
-                <span class="agent-text">
-                  <span class="agent-name">{a.label}</span>
-                  <span class="agent-meta">{agentMeta(a, now)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      <div class="agent-summary-row">
+        <p class="sheet-lede agent-summary">
+          {plural(turn.agents.length, 'agent')}
+          {turn.running > 0 && done > 0 ? ` · ${turn.running} running, ${done} finished` : turn.running > 0 ? ' · all running' : ''}
+          {turn.agents.length > 1 ? ' · click an agent for details' : ''}
+        </p>
+        <button type="button" class="btn small quiet agent-large" title="Open the agents in an editor tab" onClick={() => send({ type: 'agentsLarge', id: selected?.id ?? turn.agents[0].id })}>
+          Open large
+        </button>
+      </div>
+      <div class="agent-map">
+        <AgentFlow agents={turn.agents} main={{ busy, sub: [s.model?.modelId, context ? `${compact(context)} tokens` : ''].filter(Boolean).join(' · ') || title }} meta={(a, short) => agentMeta(a, now, short)} picked={selected?.id ?? ''} onPick={setPicked} />
       </div>
       {selected ? (
-        <AgentDetails key={selected.id} agent={selected} parent={turn.agents.find((a) => a.id === selected.parentId)} now={now} onPick={setPicked} onRead={() => setReading(selected.id)} onClose={onClose} />
+        <AgentDetails key={selected.id} agent={selected} parent={turn.agents.find((a) => a.id === selected.parentId)} now={now} onPick={setPicked} onRead={() => setReading(selected.id)} onShow={() => (onClose(), showAgentInChat(selected.id, selected.messageId))} />
       ) : (
         <p class="empty-note agent-hint">Click an agent to see its prompt, its tool calls and what it reported.</p>
       )}
@@ -217,13 +206,13 @@ function AgentTranscriptView({ s, agent, parent, now, onBack, onClose }: { s: Vi
   const size = [elapsed !== undefined ? formatDuration(elapsed) : '', agent.tokens ? `${compact(agent.tokens)} tokens` : '', agent.toolCount ? plural(agent.toolCount, 'tool call') : ''].filter(Boolean).join(' · ');
   const long = (agent.prompt?.length ?? 0) > 400 || (agent.prompt?.split('\n').length ?? 0) > 6;
   return (
-    <Sheet title={agent.label} onBack={onBack} onClose={onClose}>
+    <Sheet title={`${agent.name}: ${agent.label}`} onBack={onBack} onClose={onClose}>
       <div class={`agent-read ${agent.state}`}>
         <p class="agent-read-meta">
           <span class={`agent-dot ${agent.state}`} aria-hidden="true" />
           <span>{line}</span>
         </p>
-        <p class="agent-read-meta">{parent ? `Spawned by ${parent.label}` : 'Spawned by the main agent'}</p>
+        <p class="agent-read-meta">{parent ? `Spawned by ${parent.name}` : 'Spawned by the main agent'}</p>
         {size && <p class="agent-read-meta">{size}</p>}
         {agent.prompt && (
           <div class="msg user agent-read-prompt">
@@ -262,26 +251,8 @@ function AgentTranscriptView({ s, agent, parent, now, onBack, onClose }: { s: Vi
   );
 }
 
-function AgentDetails({ agent, parent, now, onPick, onRead, onClose }: { agent: AgentNode; parent?: AgentNode; now: number; onPick: (id: string) => void; onRead: () => void; onClose: () => void }) {
+export function AgentDetails({ agent, parent, now, onPick, onRead, onShow }: { agent: AgentNode; parent?: AgentNode; now: number; onPick: (id: string) => void; onRead: () => void; onShow: () => void }) {
   const elapsed = agentElapsed(agent, now);
-  const showInChat = () => {
-    onClose();
-    drawMessage(agent.messageId);
-    // After the sheet is gone: find the call that started the agent in the conversation.
-    requestAnimationFrame(() => {
-      const find = () => [...document.querySelectorAll<HTMLElement>('[data-part]')].find((el) => el.dataset.part === agent.id);
-      const show = (card: HTMLElement | undefined) => {
-        card?.scrollIntoView({ block: 'center' });
-        card?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
-      };
-      const card = find();
-      if (card) return show(card);
-      // A finished turn has folded its steps into one line: open that line, then go to the call.
-      const line = [...document.querySelectorAll<HTMLElement>('.work-line[data-parts]:not(.open)')].find((el) => (el.dataset.parts ?? '').split(' ').includes(agent.id));
-      line?.querySelector<HTMLElement>('.step-head')?.click();
-      requestAnimationFrame(() => show(find()));
-    });
-  };
   const facts: [string, string][] = [];
   if (elapsed !== undefined) facts.push([agent.state === 'running' ? 'Running for' : 'Ran for', formatDuration(elapsed)]);
   if (agent.tokens) facts.push(['Context', `${agent.tokens.toLocaleString()} tokens`]);
@@ -289,12 +260,13 @@ function AgentDetails({ agent, parent, now, onPick, onRead, onClose }: { agent: 
   if (agent.model) facts.push(['Model', agent.model]);
   if (agent.children) facts.push(['Agents started', String(agent.children)]);
   return (
-    <section class={`agent-detail ${agent.state}`} aria-label={`Agent: ${agent.label}`}>
+    <section class={`agent-detail ${agent.state}`} aria-label={`${agent.name}: ${agent.label}`}>
       <div class="agent-detail-head">
-        <span class={`agent-dot ${agent.state}`} aria-hidden="true" />
-        <h3>{agent.label}</h3>
-        {agent.type && <span class="agent-type">{agent.type}</span>}
-        {agent.background && <span class="agent-type agent-bg">background</span>}
+        <Portrait look={agent.look} size={44} />
+        <div class="agent-who">
+          <h3>{agent.name}</h3>
+          <div class="agent-does">{agent.label}</div>
+        </div>
         <span class={`agent-state ${agent.state}`}>{STATE_WORD[agent.state]}</span>
       </div>
       <p class="agent-origin">
@@ -302,13 +274,19 @@ function AgentDetails({ agent, parent, now, onPick, onRead, onClose }: { agent: 
           <>
             Spawned by{' '}
             <button type="button" class="link agent-parent" onClick={() => onPick(parent.id)}>
-              {parent.label}
+              {parent.name}
             </button>
           </>
         ) : (
           'Spawned by the main agent'
         )}
       </p>
+      {(agent.type || agent.background) && (
+        <div class="agent-tags">
+          {agent.type && <span class="agent-type">{agent.type}</span>}
+          {agent.background && <span class="agent-type agent-bg">background</span>}
+        </div>
+      )}
       {facts.length > 0 && (
         <dl class="agent-facts">
           {facts.map(([k, v]) => (
@@ -358,7 +336,7 @@ function AgentDetails({ agent, parent, now, onPick, onRead, onClose }: { agent: 
         <button type="button" class="btn small agent-open" title="Every step this agent took, with its output" onClick={onRead}>
           Open transcript
         </button>
-        <button type="button" class="btn small agent-show" onClick={showInChat}>
+        <button type="button" class="btn small agent-show" onClick={onShow}>
           Show in chat
         </button>
       </div>

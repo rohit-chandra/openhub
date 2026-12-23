@@ -38,6 +38,8 @@ import type { EngineId } from './shared/types';
 import { ChatViewProvider } from './ui/chatView';
 import { AttentionSurfaces } from './ui/attentionSurfaces';
 import { CompareTab } from './ui/compareTab';
+import { AgentsTab } from './ui/agentsTab';
+import { DesignTab } from './ui/designTab';
 import { ReviewSurfaces } from './ui/reviewSurfaces';
 import { ChatController } from './ui/controller';
 import type { ControllerHost, PickItem } from './ui/controller';
@@ -448,6 +450,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     openChanges: (title, files) => review.openChanges(title, files),
     showCompare: (run, reveal) => compareTab.show(run, reveal),
+    showAgents: (v, reveal) => agentsTab.show(v, reveal),
+    showDesigns: (v, reveal) => designTab.show(v, reveal),
     openPlan: async (title) => view.openPlan(title),
     debugSnapshot: async () => {
       const session = vscode.debug.activeDebugSession;
@@ -513,6 +517,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   // The side-by-side tab of a comparison; its buttons go to the controller like the chat's.
   const compareTab = new CompareTab(context.extensionUri, (msg) => void controller.handleMessage(msg).catch((err) => log.error(`Failed to handle ${msg?.type}: ${String(err)}`)));
   context.subscriptions.push(compareTab);
+  // The design canvas, beside the chat when that is an editor tab itself.
+  const designTab = new DesignTab(context.extensionUri, (msg) => void controller.handleMessage(msg).catch((err) => log.error(`Failed to handle ${msg?.type}: ${String(err)}`)), () => view.inEditor);
+  const agentsTab = new AgentsTab(context.extensionUri, (msg) => void controller.handleMessage(msg).catch((err) => log.error(`Failed to handle ${msg?.type}: ${String(err)}`)), () => view.inEditor);
+  context.subscriptions.push(designTab, agentsTab);
   const surfaces = new AttentionSurfaces(view, log, async (engine, sessionId) => {
     await host.focusView();
     await controller.openAnySession(sessionId, engine);

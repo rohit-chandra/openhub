@@ -84,15 +84,21 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     if (el.current) el.current.dataset.reach = String(aspect);
   };
 
-  /** The edge he stands on, in the layer's coordinates: how far left and right he may go, and where his feet touch. */
+  /**
+   * The edge he stands on, in the layer's coordinates: how far left and right he may go, and where
+   * his feet touch. While a line says that another session waits (`beside`), he keeps to its right,
+   * and goes back to his own spot when it is gone.
+   */
   const edge = () => {
     const frame = layer.current?.getBoundingClientRect();
     const box = standsOn(layer.current?.parentElement)?.getBoundingClientRect();
     if (!frame || !box) return undefined;
-    const min = box.left - frame.left;
-    const max = Math.max(min, box.right - frame.left - SIZE - RIGHT_GAP);
+    const left = box.left - frame.left;
+    const max = Math.max(left, box.right - frame.left - SIZE - RIGHT_GAP);
+    const words = layer.current?.parentElement?.querySelector(':scope > .att-line-row > .att-hide')?.getBoundingClientRect();
+    const min = words ? Math.min(max, Math.max(left, words.right - frame.left)) : left;
     const ground = box.top - frame.top - (info().layout?.footline ?? FOOTLINE) * SIZE;
-    return { min, max, ground, width: frame.width, height: frame.height };
+    return { min, max, left, beside: !!words, ground, width: frame.width, height: frame.height };
   };
   const draw = () => {
     const node = el.current;
@@ -105,7 +111,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     const e = edge();
     const a = at.current;
     if (!e || a.mode === 'carried' || a.mode === 'fall') return;
-    if (a.mode === 'stand') a.x = e.min + a.spot * (e.max - e.min);
+    if (a.mode === 'stand') a.x = e.beside ? Math.max(e.min, e.left + a.spot * (e.max - e.left)) : e.min + a.spot * (e.max - e.min);
     a.x = Math.min(e.max, Math.max(e.min, a.x));
     a.y = e.ground;
     draw();
@@ -113,7 +119,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
   const remember = () => {
     const e = edge();
     const a = at.current;
-    if (!e) return;
+    if (!e || e.beside) return;
     a.spot = e.max > e.min ? Math.min(1, Math.max(0, (a.x - e.min) / (e.max - e.min))) : 1;
     vscode.setState({ ...((vscode.getState() as object | undefined) ?? {}), roamerX: Number(a.spot.toFixed(3)) });
   };
@@ -187,7 +193,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     const wait = strollAfter();
     timer.current = setTimeout(() => {
       const a = at.current;
-      if (!idle.current || a.mode !== 'stand' || document.hidden) return stroll();
+      if (!idle.current || a.mode !== 'stand' || document.hidden || edge()?.beside) return stroll();
       const home = a.spot;
       // Somewhere else: at least a quarter of the edge away.
       const far = home > 0.5 ? Math.random() * (home - 0.25) : home + 0.25 + Math.random() * (0.75 - home);
@@ -282,19 +288,30 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     ro.observe(app);
     ro.observe(box);
     // The card of what runs in the background comes and goes, and opens: he stands on it while it is there.
+    // So does the line about a session that waits, and its words change its length.
     let tray: Element | null = null;
+    let line: Element | null = null;
     const look = () => {
       const now = app.querySelector(':scope > .bg-tray');
+      const words = app.querySelector(':scope > .att-line-row');
+      if (words !== line) {
+        if (line) inLine.disconnect();
+        if (words) inLine.observe(words, { childList: true, subtree: true, characterData: true });
+        line = words;
+        halt();
+        stand();
+      }
       if (now === tray) return;
       if (tray) ro.unobserve(tray);
       if (now) ro.observe(now);
       tray = now;
       stand();
     };
+    const inLine = new MutationObserver(stand);
     const seen = new MutationObserver(look);
     seen.observe(app, { childList: true });
     look();
-    return () => (ro.disconnect(), seen.disconnect());
+    return () => (ro.disconnect(), seen.disconnect(), inLine.disconnect());
   }, []);
   // Strolls only while nothing is going on: not while the user types, a reply runs or he sleeps.
   useEffect(() => {
