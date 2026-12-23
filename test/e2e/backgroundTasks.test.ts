@@ -111,8 +111,8 @@ for (const rig of RIGS) {
       await say(s.id, 'meanwhile');
       await answered(s.id, 'meanwhile');
       await until(() => ended(s.id).length === 1, 60_000, 'the end of the task');
-      // OpenCode 2 runs commands in PowerShell on Windows, which says 1 for every failure.
-      expect(ended(s.id)[0]).toMatchObject({ exitCode: process.platform === 'win32' && rig.name === 'OpenCode 2' ? 1 : 3, failed: true });
+      // OpenCode 2 and Codex run commands in PowerShell on Windows, which says 1 for every failure.
+      expect(ended(s.id)[0]).toMatchObject({ exitCode: process.platform === 'win32' && rig.name !== 'Claude Code' ? 1 : 3, failed: true });
       expect(ended(s.id)[0].stoppedBy).toBeUndefined();
       expect(ended(s.id)[0].output).toContain('all done');
       if (r.engine.capabilities.background === 'move') {
