@@ -2000,8 +2000,9 @@ await test('roamer: stands on the edge of the message box, can be carried and dr
   await q.page.mouse.down();
   await q.page.mouse.move(200, 200, { steps: 4 });
   await q.page.mouse.up();
-  // (With reduced motion the stylesheet turns every transition into a 1 ms one; let that pass.)
-  await sleep(60);
+  // No fall: he stands from the first moment. His picture follows with the next paint, which a busy machine takes its time for.
+  assert.equal(await q.page.$eval('.roamer', (el) => el.dataset.state), 'stand');
+  await q.page.waitForFunction(() => { const r = document.querySelector('.roamer').getBoundingClientRect(); return Math.abs(r.top + (window.OkiAvatar?.layout?.footline ?? 0.827) * r.height - document.querySelector('.input-box').getBoundingClientRect().top) <= 1.5; }, { timeout: 3000 }).catch(() => undefined);
   const put = await q.page.evaluate(() => { const r = document.querySelector('.roamer').getBoundingClientRect(); const b = document.querySelector('.input-box').getBoundingClientRect(); return { state: document.querySelector('.roamer').dataset.state, feet: r.top + (window.OkiAvatar?.layout?.footline ?? 0.827) * r.height, boxTop: b.top }; });
   assert.equal(put.state, 'stand');
   assert.ok(Math.abs(put.feet - put.boxTop) <= 1.5, `put down at once: ${JSON.stringify(put)}`);

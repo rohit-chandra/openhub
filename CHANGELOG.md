@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.40.0 - 2026-12-22
+## v0.40.0 - 2026-12-23
 
 Long commands run in the background while you go on in the same chat, the secret check finds keys of any format, and your MCP switches stay after a restart.
 
