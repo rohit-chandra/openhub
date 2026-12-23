@@ -459,7 +459,7 @@ export function App() {
             )}
           </div>
         ) : (
-          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} marks={s.backgroundMarks} copiedUpTo={s.elsewhere.copiedUpTo} />
+          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} marks={s.backgroundMarks} copied={s.elsewhere.copied} />
         )}
 
         {empty && (s.workflow.testCard || s.workflow.budgetCard) && (

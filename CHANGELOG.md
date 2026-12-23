@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.41.0 - 2026-12-23
+
+OpenHub notices when a session is also open in a terminal, before two agents get in each other's way.
+
+### Added
+
+- **Claude Code: a card when the session is also open** in a terminal, the Claude desktop app or Anthropic's own extension. The two do not see each other's new messages, and going on in both splits the conversation. **Use a copy** goes on in a session of its own, with the original left where it is; **Continue here** goes on all the same.
+- **A message waits while a reply is being written there**, with Claude Code and OpenCode 2, and goes out by itself when that reply is done. **Send now** does not wait. With OpenCode 2 one quiet line over the message box says it, because both sides share one conversation and nothing gets lost.
+- **What was said there shows here** as soon as the reply in the terminal is done, without opening the session again.
+- **In the history** a tag says which sessions are open or working in a terminal: open and working for Claude Code, working for OpenCode 2.
+
+OpenCode 1 gives no sign of what its terminal has open, so nothing is shown for it. Codex cannot be asked beforehand: its card comes with the first message it does not take (v0.40.1).
+
 ## v0.40.1 - 2026-12-23
 
 ### Fixed

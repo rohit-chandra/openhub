@@ -2,6 +2,7 @@ import type { SecretDecision } from '../../../src/shared/vault';
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ViewState } from "../../../src/shared/protocol";
 import { ENGINE_LABELS } from "../../../src/shared/types";
+import { elsewhereWait } from "../../../src/shared/elsewhere";
 import type { ScheduledMessage } from "../../../src/shared/types";
 import {
   IconChevron,
@@ -118,7 +119,7 @@ export function Queue({ s }: { s: ViewState }) {
     send({ type: "scheduledMove", id, index });
 
   // The session is open in a terminal: the message waits for that (`Elsewhere.tsx`).
-  const waitsForOther = s.elsewhere.sessions.some((x) => x.sessionId === s.sessionId);
+  const other = s.elsewhere.sessions.find((x) => x.sessionId === s.sessionId && x.state !== 'open');
   if (list.length === 0 && !removed && !ask) return null;
   // "OpenCode 1" rather than "opencode": OpenCode 2 can take a message mid-reply.
   const version = s.engines.find((e) => e.engine === s.engine)?.version;
@@ -182,8 +183,8 @@ export function Queue({ s }: { s: ViewState }) {
                 ? `· after this reply${canSteer ? " · Ctrl+Enter sends now" : ""}`
                 : s.loading
                   ? `· goes when ${ENGINE_LABELS[s.engine]} is ready`
-                  : waitsForOther
-                    ? "· goes when the terminal is done"
+                  : other
+                    ? `· ${elsewhereWait(other)}`
                     : "· sending"}
             </span>
             <IconChevron size={11} class={open ? "down" : ""} />
@@ -314,7 +315,7 @@ export function Queue({ s }: { s: ViewState }) {
                       {canSteer ? "Send now" : "Stop and send"}
                     </button>
                   )}
-                  {!busy && stuck && (
+                  {!busy && (stuck || other?.state === 'busy') && (
                     <button
                       type="button"
                       class="queue-steer"

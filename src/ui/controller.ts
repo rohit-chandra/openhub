@@ -2698,6 +2698,8 @@ export class ChatController {
     // A message sent while a reply is being written (or while another one is on its way to the
     // engine) is not refused: it waits its turn and goes out when the chat is free.
     const slash = parseSlash(rawText.trim());
+    // A reply is being written in a terminal: the message waits for that one like it waits for ours.
+    if (this.state.activity === 'idle' && !this.handing && !this.starting && (rawText.trim() || this.state.attachments.length) && !(slash && isBuiltin(slash.name)) && (await this.elsewhere.holdsNow())) return this.schedule(rawText, Date.now(), decisions);
     // While the engine starts (the last chat may be on screen already) it waits in the same way, once.
     if (this.starting && !(slash && isBuiltin(slash.name)) && this.host.workspaceTrusted()) {
       // Without a copy to show, it still belongs to the conversation that is about to open.
@@ -3062,6 +3064,7 @@ export class ChatController {
       // A message that asks for something to look at carries what the chat can draw; no other does.
       else await engine.sendPrompt(sessionId, { ...sent, text: withNote(withVisualInstructions(sent.text, this.state.liveVisuals), this.tasks.takeNote(engine.id, sessionId)) });
       this.workflow.noteSend(engine.id, sessionId);
+      this.elsewhere.sent(sessionId);
       return undefined;
     } catch (err) {
       this.tasks.restoreNote(engine.id, sessionId, untold);
@@ -3356,7 +3359,10 @@ export class ChatController {
 
   /** Send a scheduled message without waiting for its time (it still waits for a reply in progress). */
   async sendScheduledNow(id: string): Promise<void> {
-    if (!this.state.scheduled.some((m) => m.id === id)) return;
+    const item = this.state.scheduled.find((m) => m.id === id);
+    if (!item) return;
+    // The user does not wait for the terminal any more.
+    if (item.sessionId) this.elsewhere.allow(item.sessionId);
     this.saveScheduled(this.state.scheduled.map((m) => (m.id === id ? { ...m, sendAt: Date.now(), held: undefined, problem: undefined, queued: true } : m)));
     await this.deliverDue();
   }
@@ -3598,6 +3604,7 @@ export class ChatController {
     if (item.agent && item.agent !== this.state.agent && this.state.agents.some((a) => a.name === item.agent)) await this.setAgent(item.agent);
     // Queued before the models were known (while the engine started): it goes with what is chosen now.
     if (item.model && item.effort !== this.state.effort && (!item.effort || this.currentModel()?.efforts?.some((e) => e.id === item.effort))) await this.setEffort(item.effort);
+    if (await this.elsewhere.holdsNow()) return 'wait';
     // Off the list before it is sent, so nothing can send it twice.
     this.saveScheduled(this.state.scheduled.filter((m) => m.id !== item.id));
     // "Send anyway" values come back from Secret Storage only now.

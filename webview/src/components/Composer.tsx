@@ -334,6 +334,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
   useEffect(() => {
     messageBox.set({
       draft: !!text.trim() || s.attachments.length > 0,
+      send: () => submit(),
       later: () => later(Date.now()),
       take: () => {
         const value = text.trim() ? withQuote(text) : '';

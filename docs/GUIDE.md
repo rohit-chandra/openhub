@@ -583,15 +583,31 @@ The History button in the header (or `/sessions`) lists your saved sessions, new
 
 #### Open in a terminal at the same time
 
-You can have the same session open here and in the engine's own terminal.
+You can have the same session open here and in the engine's own terminal. What that means, and what OpenHub can know, depends on the engine:
 
-**Codex** lets only one side use a session at a time. When a terminal has it, a message from the chat is not taken: it goes back into the message box, and a card says why.
+| Engine | What OpenHub sees | When both write |
+|---|---|---|
+| Claude Code | Open, and working | The two do not see each other's new messages. Going on in both splits the conversation |
+| Codex | Only that it refused a message | Codex lets one side use a session at a time |
+| OpenCode 2 | Working | Both share one conversation, nothing gets lost |
+| OpenCode 1 | Nothing | Both share one conversation, nothing gets lost. Nothing is shown |
+| Direct BYOK, Copilot | Their sessions exist only in OpenHub | |
 
-- **Send when free** puts the message under Queued. It goes out by itself once the session is free, and what was said in the terminal shows here first. After you quit Codex in the terminal, it can keep the session for about a minute.
-- **Use a copy** opens a copy with the whole conversation so far, with your message in the box. The terminal keeps the original, and a line in the copy marks where it began. Codex makes the copy when you send the first message in it, which needs a Codex CLI with `codex app-server`.
-- **✕** hides the card until the next message that is not taken.
+![The card over the message box while Claude Code works in a terminal: Send when done, Use a copy, Send now](images/features/open-in-terminal.png)
 
-Codex cannot be asked beforehand, so the card appears after the first message that is not taken.
+**Claude Code.** A card over the message box says that the session is also open, and since when it is idle. It also knows the Claude desktop app and Anthropic's own VS Code extension.
+
+- **Use a copy** opens a copy with the whole conversation so far, and what is in your message box. The original stays in the terminal, and a line in the copy marks where it began. The engine makes the copy when you send the first message in it.
+- **Continue here** goes on in this session. The terminal does not get to see it, and when both sides go on, one side's messages can be missing from what the agent knows later.
+- While a reply is being written there, a message you send waits under Queued and goes out by itself when that is done. **Send now** does not wait: two agents then work in the same files.
+
+**OpenCode 2.** One line over the message box, *A terminal is working in this session*, and your message waits in the same way. A session that is open there without working is not reported.
+
+**Codex.** When a terminal has the session, a message from the chat is not taken: it goes back into the message box, and a card says why. **Send when free** puts it under Queued, and it goes out by itself once the session is free. After you quit Codex in the terminal, it can keep the session for about a minute. **Use a copy** works as above and needs a Codex CLI with `codex app-server`. The card appears after the first message that is not taken, because Codex cannot be asked beforehand.
+
+In each case what was said in the terminal shows here when that side is done. **✕** hides the card for this session until the terminal has let go of it. The [history](#sessions) marks these sessions of the engine you are using with **Open in a terminal** or **Working in a terminal**.
+
+OpenHub looks every few seconds while the chat is on screen, on your computer only: in the small files Claude Code keeps about itself in `~/.claude/sessions`, and in opencode's own session list. A Claude Code that runs on Windows is not seen from a WSL window, and the other way round, because each has a home of its own.
 
 #### States and priority
 

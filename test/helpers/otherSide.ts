@@ -98,3 +98,17 @@ export function trustForCodex(ctx: TestContext): void {
   const config = path.join(ctx.env!.CODEX_HOME!, 'config.toml');
   if (!readFileSync(config, 'utf8').includes('trust_level')) appendFileSync(config, `\n[projects.${JSON.stringify(realpathSync(ctx.cwd()!))}]\ntrust_level = "trusted"\n`);
 }
+
+/** Let Claude Code's screen start in this folder without its first-start questions. */
+export function trustForClaude(ctx: TestContext): void {
+  const file = path.join(ctx.env!.HOME!, '.claude.json');
+  let known: Record<string, unknown> = {};
+  try {
+    known = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  } catch {
+    /* it has not run yet */
+  }
+  const projects = { ...(known.projects as Record<string, unknown> | undefined) };
+  for (const dir of new Set([ctx.cwd()!, realpathSync(ctx.cwd()!)])) projects[dir] = { ...(projects[dir] as object | undefined), hasTrustDialogAccepted: true };
+  writeFileSync(file, JSON.stringify({ ...known, hasCompletedOnboarding: true, theme: 'dark', customApiKeyResponses: { approved: ['sk-mock'], rejected: [] }, projects }));
+}
