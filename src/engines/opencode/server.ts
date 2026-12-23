@@ -337,6 +337,9 @@ function majorOf(version: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** OpenCode 1 gives a tool 60 s, but OpenHub's may wait for the user's approval or for a browser that starts slowly. */
+const TOOL_WAIT_MS = 3600_000;
+
 /** `OPENCODE_CONFIG_CONTENT` with the saved-secrets tool server added; undefined when the user's own content is not JSON. */
 export function withVaultServer(content: string | undefined, vault: { command: string; args: string[]; env: Record<string, string> }): string | undefined {
   let config: Record<string, unknown> = {};
@@ -350,5 +353,5 @@ export function withVaultServer(content: string | undefined, vault: { command: s
     }
   }
   const mcp = config.mcp && typeof config.mcp === 'object' ? (config.mcp as Record<string, unknown>) : {};
-  return JSON.stringify({ ...config, mcp: { ...mcp, [VAULT_SERVER]: { type: 'local', command: [vault.command, ...vault.args], environment: vault.env, enabled: true } } });
+  return JSON.stringify({ ...config, mcp: { ...mcp, [VAULT_SERVER]: { type: 'local', command: [vault.command, ...vault.args], environment: vault.env, enabled: true, timeout: TOOL_WAIT_MS } } });
 }

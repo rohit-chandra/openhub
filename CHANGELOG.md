@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.39.1 - 2026-12-22
+
+### Fixed
+
+- **An agent's look at your running app** no longer fails with "The browser did not answer in time" when Chrome or Edge starts slowly, as its first start on Windows can. The browser now has up to a minute to start, apart from the time for the page, and a message of its own when that is not enough. Its temporary folder is also removed when the browser closes late.
+- **OpenCode 1**: a request with a saved secret failed when you took more than a minute to approve it. It now waits for you.
+
 ## v0.39.0 - 2026-12-22
 
 Seven helpers for your agents, on every engine: the editor checks their edits, a fresh agent reviews larger changes, and more. Their switches are in the `/` menu under **Agent helpers**.

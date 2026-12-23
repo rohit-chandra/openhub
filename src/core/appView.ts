@@ -30,7 +30,8 @@ export interface LookOptions {
   /** Hosts besides this computer that may be opened. */
   hosts?: readonly string[];
   signal?: AbortSignal;
-  /** The tests shorten these. */
+  /** The tests shorten these. `startMs`: a browser's first start can take 20 s and more, on Windows above all. */
+  startMs?: number;
   loadMs?: number;
   quietMs?: number;
 }
@@ -150,10 +151,14 @@ export async function lookAtApp(o: LookOptions): Promise<AppLook> {
   child.once('exit', () => cdp.fail(new Error('The browser closed before the page was read.')));
   const stop = () => cdp.fail(new Error('Stopped.'));
   o.signal?.addEventListener('abort', stop, { once: true });
-  const limit = setTimeout(() => cdp.fail(new Error('The browser did not answer in time.')), (o.loadMs ?? 15_000) + 20_000);
+  // Starting has a limit of its own, so that a slow start leaves the page its full time.
+  const startMs = o.startMs ?? 60_000;
+  let limit = setTimeout(() => cdp.fail(new Error(`The browser did not start within ${Math.round(startMs / 1000)} seconds. The computer may be busy: try again in a moment.`)), startMs);
   try {
     if (o.signal?.aborted) throw new Error('Stopped.');
     const { targetId } = (await cdp.ask('Target.createTarget', { url: 'about:blank' })) as { targetId: string };
+    clearTimeout(limit);
+    limit = setTimeout(() => cdp.fail(new Error('The browser did not answer in time.')), (o.loadMs ?? 15_000) + 20_000);
     const { sessionId } = (await cdp.ask('Target.attachToTarget', { targetId, flatten: true })) as { sessionId: string };
     const errors: string[] = [];
     const note = (t: string) => errors.length < 20 && !errors.includes(t) && errors.push(clip(t));
@@ -213,7 +218,10 @@ export async function lookAtApp(o: LookOptions): Promise<AppLook> {
     const kill = setTimeout(() => child.kill('SIGKILL'), 2000);
     await Promise.race([gone, new Promise((r) => setTimeout(r, 4000))]);
     clearTimeout(kill);
-    await fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+    const clean = () => fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+    await clean();
+    // A browser that is still closing on a busy computer writes there again, or holds files Windows will not delete.
+    if (child.exitCode === null && child.signalCode === null) void gone.then(clean);
   }
 }
 

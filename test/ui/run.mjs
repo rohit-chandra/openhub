@@ -156,7 +156,10 @@ const statusText = (t) => t.page.evaluate(() => document.querySelector('.status-
 
 await test('empty state: the mark, recent sessions and a live 3D companion on the message box', async () => {
   const t = await open();
-  await t.host({ type: 'state', state: base });
+  // Aged from this moment: on a slow machine the browser starts so late that the fixtures' "2m" has become "3m".
+  const [now, MIN] = [Date.now(), 60_000];
+  const ages = [2 * MIN, 5 * 60 * MIN, 2 * 24 * 60 * MIN];
+  await t.host({ type: 'state', state: { ...base, sessions: base.sessions.map((x, i) => ({ ...x, updatedAt: now - ages[i] })) } });
   await t.page.waitForSelector('.welcome .recent');
   assert.equal(await t.text('.brand-mark h1'), 'OpenHub');
   assert.equal(await t.text('.session-title'), 'New session');
