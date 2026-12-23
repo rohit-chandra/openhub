@@ -27,6 +27,7 @@ export const BUILTIN_COMMANDS: SlashCommand[] = [
   { name: 'login', description: 'Sign in with your Claude / ChatGPT account, or use an API key', source: 'builtin' },
   { name: 'stop', description: 'Stop the current response', source: 'builtin' },
   { name: 'preview', description: 'Ask for a visual answer (report, chart, diagram, mock-up) drawn in the chat', source: 'builtin', argumentHint: '<request>' },
+  { name: 'design', description: 'Draw designs or mock-ups on a canvas while you watch, then change or build one', source: 'builtin', argumentHint: '<what to design>' },
   { name: 'later', description: 'Send a message later: at a time, after a delay, or when this reply is done', source: 'builtin', argumentHint: '<30m|14:30|tomorrow 9am|next> <message>' },
   { name: 'goal', description: 'Work toward a goal: OpenHub reruns a check command after each reply until it passes', source: 'builtin', argumentHint: '<what should be done>' },
   { name: 'avatar', description: 'Show, hide or restyle the 3D companion', source: 'builtin', argumentHint: '[on|off|buddy|dots]' },

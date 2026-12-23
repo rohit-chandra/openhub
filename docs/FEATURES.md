@@ -350,6 +350,28 @@ The **ⓘ** under a reply splits the time from Enter to the first words into Ope
 <tr>
 <td width="50%" valign="top">
 
+#### Design canvas
+<sub>Since v0.41 · <a href="GUIDE.md#design-canvas">In the guide</a></sub>
+
+Ask for a mock-up, or use `/design`, and watch the model draw it, usually three directions side by side. Click a part to say what should change. **Build this** hands the design to the agent. On every engine.
+
+<img src="images/features/design-canvas.png" alt="Three designs of a booking screen side by side on the canvas, each with Change and Build this">
+
+</td>
+<td width="50%" valign="top">
+
+#### Designs in the chat
+<sub>Since v0.41 · <a href="GUIDE.md#design-canvas">In the guide</a></sub>
+
+In the reply the designs are one card with small pictures, never their code. They stay with the conversation.
+
+<img src="images/features/design-card.png" alt="A card in a reply: Booking confirmation, 3 designs, with three small pictures and Open canvas">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 #### Live visuals
 <sub>Since v0.37 · <a href="GUIDE.md#live-visuals-charts-and-pictures">In the guide</a></sub>
 
@@ -696,9 +718,11 @@ What you typed but did not send comes back after the view reloads or VS Code res
 #### A live count of agents
 <sub>Since v0.9 · <a href="GUIDE.md#sub-agents">In the guide</a></sub>
 
-When the model hands work to sub-agents, each is named by its task, and a pill in the message box says how many are running.
+A reply that uses several agents shows them as a diagram: who started whom, each with a name that hints at its job and a look of its own. It scrolls sideways when the chat is narrow, and **Open large** puts it in an editor tab. The pill in the message box says how many are running.
 
-<img src="images/features/agents-pill.png" alt="A reply with three agents named by their task and a pill showing 2 running">
+<img src="images/features/agent-team.png" alt="Six agents of a reply: Agent Smith on top, lines to Ledger, Litmus, Cipher and Footnote, and two more under Litmus">
+
+<img src="images/features/agent-large.png" alt="The same agents in an editor tab, with the details of Litmus beside them">
 
 </td>
 <td width="50%" valign="top">
@@ -706,7 +730,7 @@ When the model hands work to sub-agents, each is named by its task, and a pill i
 #### The agent map
 <sub>Since v0.13 · <a href="GUIDE.md#sub-agents">In the guide</a></sub>
 
-Who started whom (Claude Code nests agents started by agents), how long each has run and how big its context is.
+The pill in the message box opens the diagram with the picked agent under it: how long each has run and how big its context is. Claude Code also reports agents started by agents.
 
 <img src="images/features/agent-map.png" alt="The agent map: seven agents, some nested under the agent that started them">
 
@@ -797,7 +821,7 @@ The agent calls `openhub_request` and OpenHub adds the token itself: HTTPS only,
 
 Engines and their MCP servers start without `GITHUB_TOKEN`, AWS keys and other secret-looking variables. **Allow** one per project, and when a tool fails for want of one, a card says which.
 
-<img src="images/features/clean-env.png" alt="Started Claude Code without 3 secrets: GITHUB_TOKEN, AWS_SECRET_ACCESS_KEY and NPM_TOKEN, each with Allow, and later a card saying gh needs GITHUB_TOKEN with Allow for this project and Not now">
+<img src="images/features/clean-env.png" alt="One line, 3 secrets kept from Claude Code, opened to a list with Allow for each, and a card saying gh needs GITHUB_TOKEN with Allow for this project and Not now">
 
 </td>
 <td width="50%" valign="top">
@@ -983,9 +1007,9 @@ A new session is named once after what the chat is about. A name you gave it is 
 #### Know when a session needs you
 <sub>Since v0.24 · <a href="GUIDE.md#when-a-session-needs-you">In the guide</a></sub>
 
-Run several sessions at once. A banner over the message box names the ones waiting for you, and lets you allow a short, ordinary command once. History lists **Needs you** first, and since v0.28 has [tabs](#carry-on) for each state.
+Run several sessions at once. A thin line over the message box names the one waiting for you, and lets you allow a short, ordinary command once. On the start screen they are the first rows. History lists **Needs you** first, and since v0.28 has [tabs](#carry-on) for each state.
 
-<img src="images/features/attention-banner.png" alt="A banner: 2 sessions need you, Why is the CI job flaky wants to run npm test, with Deny, Allow once and View">
+<img src="images/features/attention-line.png" alt="A thin line over the message box: Why is the CI job flaky? asked a question, with Answer">
 
 <img src="images/features/attention-history.png" alt="History with Needs you, Working and Recent sections">
 
@@ -1043,7 +1067,7 @@ Bookmark a reply to keep it within reach; **Bookmarks** in the `/` menu takes yo
 #### Waiting is not "needs you"
 <sub>Since v0.29 · <a href="GUIDE.md#when-a-session-needs-you">In the guide</a></sub>
 
-A session whose turn only waits for a background command gets a grey hourglass in History, under **Working** after the busy ones. No badge, no banner, no notification: there is nothing for you to do.
+A session whose turn only waits for a background command gets a grey hourglass in History, under **Working** after the busy ones. No badge, no line, no notification: there is nothing for you to do.
 
 <img src="images/features/waiting-history.png" alt="History: Rename the ledger columns is working, Ship the VAT fix has an hourglass and Waiting for 1 background task, gh run watch">
 

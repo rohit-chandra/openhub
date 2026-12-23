@@ -5,9 +5,10 @@ import type { AttentionEvent, AttentionItem, NotifyLevel } from '../../../src/sh
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import { notHeld } from '../../../src/shared/sessionStates';
 import { relativeTime } from '../format';
-import { IconChevron, IconClose, IconHourglass } from '../icons';
+import { IconClose, IconHourglass } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
+import '../styles/attention.css';
 
 export const attentionKey = (i: { engine: string; sessionId: string }) => `${i.engine}|${i.sessionId}`;
 
@@ -71,79 +72,65 @@ export function AttentionRow({ item, onDone }: { item: AttentionItem; onDone: ()
 }
 
 /**
- * Other sessions that wait for the user, over the message box. A short, ordinary command can be
- * denied or allowed once from here; anything else (edits, long or risky commands, questions,
- * plans) only opens the session, where the full card shows what is asked.
+ * Another session that waits for the user, while a chat is open: one line over the message box,
+ * beside Agent Smith. Its name glows for a few seconds when it starts to wait and stays amber.
+ * A short, ordinary command can be denied or allowed once from here; anything else (edits, long or
+ * risky commands, questions, plans) only opens the session. In a narrow view there is no room to
+ * show the command, so it cannot be allowed there either (`styles/attention.css`).
+ *
+ * The start screen has no line: the session's own row says that it waits (`Recent` in App.tsx).
  */
-export function AttentionBanner({ s }: { s: ViewState }) {
+export function AttentionLine({ s, onShowAll }: { s: ViewState; onShowAll: () => void }) {
   const items = waitingElsewhere(s);
   const signature = items.map(attentionKey).join(',');
   const [dismissed, setDismissed] = useState('');
-  const [expanded, setExpanded] = useState(false);
-  // A new session that needs you brings the banner back.
+  // A new session that needs you brings the line back.
   useEffect(() => {
     if (dismissed && !signature.split(',').every((k) => dismissed.split(',').includes(k))) setDismissed('');
   }, [signature]);
-  if (!items.length || dismissed === signature) return null;
-  const shown = expanded ? items : items.slice(0, 1);
-  const more = items.length - shown.length;
+  if (!s.messages.length || !items.length || dismissed === signature) return null;
+  const i = items[0];
+  const more = items.length - 1;
+  const view = i.event === 'question' ? 'Answer' : 'Review';
   return (
-    <section class="att-banner" aria-label="Sessions that need you" aria-live="polite">
-      {(expanded || items.length > 1) && (
-        <div class="att-head">
-          <span class="att-head-title">{items.length === 1 ? '1 session needs you' : `${items.length} sessions need you`}</span>
-          <span class="spacer" />
-          {items.length > 1 && (
-            <button type="button" class="att-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-              {expanded ? 'Collapse' : 'Show all'}
-              <IconChevron size={11} class={expanded ? 'up' : 'down'} />
-            </button>
-          )}
-          <button type="button" class="icon-btn" title="Hide until another session needs you" aria-label="Hide until another session needs you" onClick={() => setDismissed(signature)}>
-            <IconClose size={12} />
+    <section class="att-line-row" aria-label="Sessions that need you" aria-live="polite">
+      <span class="att-dot" key={`dot ${signature}`} />
+      <button type="button" class="att-name" key={signature} title={`Open ${i.title} (${ENGINE_LABELS[i.engine]})`} onClick={() => open(i)}>
+        {i.title}
+      </button>
+      {more > 0 ? (
+        <>
+          <span class="att-what">and {more} more need you</span>
+          <button type="button" class="att-btn main" onClick={onShowAll}>
+            Show all
           </button>
-        </div>
-      )}
-      {shown.map((i) => (
-        <div class="att-item" key={attentionKey(i)}>
-          <div class="att-line">
-            <AttentionMark item={i} />
-            <div class="att-words">
-              <span class="att-title">{i.title}</span>
-              <span class="att-engine"> · {ENGINE_LABELS[i.engine]}</span>
-              <div class="att-text">{i.quick ? <>Wants to run <code>{i.quick.command}</code></> : i.text}</div>
-            </div>
-            {items.length === 1 && !expanded && (
-              <button type="button" class="icon-btn att-close" title="Hide until another session needs you" aria-label="Hide until another session needs you" onClick={() => setDismissed(signature)}>
-                <IconClose size={12} />
+        </>
+      ) : (
+        <>
+          <span class="att-what">{i.quick ? <>wants to run <code>{i.quick.command}</code></> : lowerFirst(i.text)}</span>
+          {i.quick && (
+            <span class="att-quick">
+              <button type="button" class="att-btn" onClick={() => send({ type: 'attentionReply', requestId: i.quick!.requestId, reply: 'reject' })}>
+                Deny
               </button>
-            )}
-          </div>
-          <div class="att-actions">
-            {i.quick && (
-              <>
-                <button type="button" class="btn quiet" onClick={() => send({ type: 'attentionReply', requestId: i.quick!.requestId, reply: 'reject' })}>
-                  Deny
-                </button>
-                <button type="button" class="btn" onClick={() => send({ type: 'attentionReply', requestId: i.quick!.requestId, reply: 'once' })}>
-                  Allow once
-                </button>
-              </>
-            )}
-            <button type="button" class="btn primary" onClick={() => open(i)}>
-              {i.event === 'question' ? 'View and answer' : 'View'}
-            </button>
-          </div>
-        </div>
-      ))}
-      {!expanded && more > 0 && (
-        <button type="button" class="att-link att-more" onClick={() => setExpanded(true)}>
-          and {more === 1 ? '1 more session needs you' : `${more} more sessions need you`}
-        </button>
+              <button type="button" class="att-btn main" onClick={() => send({ type: 'attentionReply', requestId: i.quick!.requestId, reply: 'once' })}>
+                Allow once
+              </button>
+            </span>
+          )}
+          <button type="button" class={`att-btn main ${i.quick ? 'narrow-only' : ''}`} onClick={() => open(i)}>
+            {view}
+          </button>
+        </>
       )}
+      <button type="button" class="icon-btn att-hide" title="Hide until another session needs you" aria-label="Hide until another session needs you" onClick={() => setDismissed(signature)}>
+        <IconClose size={10} />
+      </button>
     </section>
   );
 }
+/** "Asked you a question" after a name reads "asked you a question"; "OpenAI is down" stays. */
+const lowerFirst = (t: string) => (/^[A-Z][a-z]+ /.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 
 const EVENT_ROWS: Record<AttentionEvent, { name: string; hint: string }> = {
   approval: { name: 'Needs your approval', hint: 'A command, an edit, a tool' },
@@ -154,7 +141,7 @@ const EVENT_ROWS: Record<AttentionEvent, { name: string; hint: string }> = {
 const LEVEL_LABELS: Record<NotifyLevel, string> = { off: 'Off', openhub: 'In OpenHub', vscode: '+ VS Code', desktop: '+ Desktop' };
 const LEVEL_TITLES: Record<NotifyLevel, string> = {
   off: 'Not shown anywhere',
-  openhub: 'History, the banner over the message box and the badges',
+  openhub: 'The session list, the line over the message box and the badges',
   vscode: 'Also a VS Code notification when the session is not on screen',
   desktop: 'Also a desktop notification while VS Code is in the background',
 };

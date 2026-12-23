@@ -1103,7 +1103,7 @@ await test('sessions panel: search, switch, rename, delete, new', async () => {
   await t.page.close();
 });
 
-await test('sessions that need you: banner, History count and sections, notification settings', async () => {
+await test('sessions that need you: the line, History count and sections, notification settings', async () => {
   const t = await open();
   const at = Date.now();
   const attention = [
@@ -1113,31 +1113,44 @@ await test('sessions that need you: banner, History count and sections, notifica
     { engine: 'opencode', sessionId: 'ses_9', title: 'Add retry to webhooks', kind: 'done', event: 'finished', text: 'Finished, not opened yet', since: at - 30_000 },
   ];
   await t.host({ type: 'state', state: { ...conversation, attention } });
-  await t.page.waitForSelector('.att-banner');
-  // The History button counts what to look at: two waiting, one finished unseen (working ones do not count).
-  assert.equal(await t.text('.history-btn .count-badge'), '3');
-  // The banner: the oldest waiting session first, with Deny / Allow once for its short command.
-  assert.match(await t.text('.att-banner .att-item'), /Why is the CI job flaky\?.*Wants to run npm test/);
-  assert.match(await t.text('.att-banner .att-more'), /1 more session needs you/);
-  await t.shot('70-attention-banner-dark');
+  await t.page.waitForSelector('.att-line-row');
+  // The count on History stays while it says more than the line: here a session that finished unseen.
+  const badge = () => t.page.$eval('.history-btn .count-badge', (el) => (getComputedStyle(el).display === 'none' ? '' : el.textContent));
+  assert.equal(await badge(), '3');
+  await t.host({ type: 'patch', patch: { attention: attention.slice(0, 3) } });
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.history-btn .count-badge')).display === 'none');
+  await t.host({ type: 'patch', patch: { attention } });
+  assert.equal(await t.text('.att-line-row .att-name'), 'Why is the CI job flaky?');
+  assert.equal(await t.text('.att-line-row .att-what'), 'and 1 more need you');
+  assert.deepEqual(await t.page.$$eval('.att-line-row .att-btn', (els) => els.map((b) => b.textContent)), ['Show all']);
+  await t.shot('70-attention-line-dark');
+  // One short command: shown, and denied or allowed once from here.
+  await t.page.setViewport({ width: 760, height: 760 });
+  await t.host({ type: 'patch', patch: { attention: [attention[0], ...attention.slice(2)] } });
+  await t.page.waitForSelector('.att-line-row .att-quick');
+  assert.equal(await t.text('.att-line-row .att-what'), 'wants to run npm test');
+  // The marked button has the colour of the engine, as the send button has.
+  const [marked, sendColour] = await t.page.evaluate(() => [getComputedStyle(document.querySelector('.att-quick .att-btn.main')).backgroundColor, getComputedStyle(document.querySelector('.app')).getPropertyValue('--oh-accent')]);
+  assert.equal(marked, await t.page.evaluate((c) => { const d = document.createElement('div'); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, sendColour));
+  await t.shot('71-attention-line-command-dark');
   await t.clearPosted();
-  await t.page.click('.att-banner .att-actions .btn:not(.primary):not(.quiet)');
-  assert.deepEqual(await t.posted('attentionReply'), [{ type: 'attentionReply', requestId: 'perm_1', reply: 'once' }]);
-  // Expanded: a question has no approve buttons, only View and answer, which opens it in its engine.
-  await t.page.click('.att-banner .att-more');
-  await t.page.waitForFunction(() => document.querySelectorAll('.att-banner .att-item').length === 2);
-  const second = '.att-banner .att-item:nth-of-type(3)';
-  assert.deepEqual(await t.page.$$eval('.att-banner .att-item:last-child .att-actions button', (els) => els.map((b) => b.textContent)), ['View and answer']);
-  await t.shot('71-attention-banner-expanded-dark');
+  await t.page.click('.att-quick .att-btn.main');
+  await t.page.click('.att-quick .att-btn:not(.main)');
+  assert.deepEqual(await t.posted('attentionReply'), [{ type: 'attentionReply', requestId: 'perm_1', reply: 'once' }, { type: 'attentionReply', requestId: 'perm_1', reply: 'reject' }]);
+  // A question is only opened, in its engine.
+  await t.host({ type: 'patch', patch: { attention: [attention[1]] } });
+  await t.page.waitForFunction(() => document.querySelector('.att-btn.main')?.textContent === 'Answer');
+  await t.shot('71b-attention-line-question-dark');
   await t.clearPosted();
-  await t.page.click('.att-banner .att-item:last-child .btn.primary');
+  await t.page.click('.att-btn.main');
   assert.deepEqual(await t.posted('switchSession'), [{ type: 'switchSession', sessionId: 'cx_1', engine: 'codex' }]);
-  void second;
-  // Hidden until another session needs you.
-  await t.page.click('.att-banner .att-head .icon-btn');
-  await t.page.waitForFunction(() => !document.querySelector('.att-banner'));
+  // Hidden until another session needs you; then the History button counts again.
+  await t.host({ type: 'patch', patch: { attention } });
+  await t.page.click('.att-hide');
+  await t.page.waitForFunction(() => !document.querySelector('.att-line-row'));
+  assert.equal(await t.page.$eval('.history-btn .count-badge', (el) => [el.textContent, getComputedStyle(el).display !== 'none'].join()), '3,true');
   await t.host({ type: 'patch', patch: { attention: [...attention, { engine: 'opencode', sessionId: 'ses_8', title: 'New one', kind: 'needs', event: 'approval', text: 'Wants to: edit src/a.ts', since: at }] } });
-  await t.page.waitForSelector('.att-banner');
+  await t.page.waitForSelector('.att-line-row');
 
   // History: tabs, with Needs you and Working first under All, then the rest with their marks.
   await t.page.click('.history-btn');
@@ -1170,15 +1183,15 @@ await test('sessions that need you: banner, History count and sections, notifica
   await t.page.close();
 });
 
-await test('sessions that need you: banner in light theme and a narrow view', async () => {
+await test('sessions that need you: the line in light theme and a narrow view', async () => {
   const t = await open('light', 300, 700);
   const at = Date.now();
   await t.host({ type: 'state', state: { ...conversation, attention: [{ engine: 'claude-code', sessionId: 'cc_1', title: 'Fix the login redirect on Safari', kind: 'needs', event: 'approval', text: 'Wants to run npm run test:e2e -- --grep login', since: at, quick: { requestId: 'p', command: 'npm run test:e2e -- --grep login' } }] } });
-  await t.page.waitForSelector('.att-banner');
-  // Nothing spills sideways at 300 px.
-  const fits = await t.page.$eval('.att-banner', (el) => el.scrollWidth <= el.clientWidth + 1);
-  assert.ok(fits);
-  await t.shot('74-attention-banner-light-narrow');
+  await t.page.waitForSelector('.att-line-row');
+  // Nothing spills sideways at 300 px, and a command that cannot be shown cannot be allowed: only Review.
+  assert.ok(await t.page.$eval('.att-line-row', (el) => el.scrollWidth <= el.clientWidth + 1));
+  assert.deepEqual(await t.page.$$eval('.att-line-row .att-btn', (els) => els.filter((b) => b.offsetParent).map((b) => b.textContent)), ['Review']);
+  await t.shot('74-attention-line-light-narrow');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });
@@ -1621,10 +1634,10 @@ await test('model popup: the newest, More models with search, the engine switche
   assert.equal((await t.posted('modelsShown')).length, 1);
   assert.equal(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-expanded')), 'true');
   // The newest of every provider in turn, the one in use with a check. Each says its maker and context size.
-  assert.deepEqual(await t.page.$$eval('.model-pop .model-row', (els) => els.map((e) => [e.querySelector('.model-name').textContent, e.querySelector('.model-sub').textContent, e.classList.contains('active')])), [
-    ['Claude Sonnet 5.5', 'Anthropic · 1.0M context', true],
-    ['GPT-6.3 Astra', 'OpenAI · 400k context', false],
-    ['Qwen3 Coder', 'OpenRouter · 262k context', false],
+  assert.deepEqual(await t.page.$$eval('.model-pop .model-row', (els) => els.map((e) => [e.querySelector('.model-name').textContent, e.querySelector('.model-side')?.textContent ?? '', e.classList.contains('active')])), [
+    ['Claude Sonnet 5.5', 'Anthropic', true],
+    ['GPT-6.3 Astra', 'OpenAI', false],
+    ['Qwen3 Coder', 'OpenRouter', false],
     ['llama3.3:70b', 'Ollama (local)', false],
   ]);
   assert.deepEqual(await t.page.$$eval('.model-pop .model-group h3', (els) => els.map((e) => e.textContent)), ['Newest of each provider']);
@@ -3263,7 +3276,7 @@ await test('tokens: model calls, context after a reply, and why a first request 
 });
 
 await test('sub-agents: a pill while they work, and a map of who is doing what', async () => {
-  const t = await open('dark', 400, 900);
+  const t = await open('dark', 470, 900);
   const withAgents = agentsState();
   await t.host({ type: 'state', state: withAgents });
   // The pill counts the agents still running.
@@ -3278,10 +3291,14 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await t.page.waitForSelector('.sheet .agent-map');
   assert.equal(await t.text('.sheet-head h2'), 'Agent map');
   assert.equal(await t.text('.agent-summary'), '3 agents · 2 running, 1 finished · click an agent for details');
-  assert.equal(await t.text('.agent-root .agent-name'), 'Refactor the auth middleware');
-  assert.equal(await t.text('.agent-root .agent-meta'), 'claude-opus-5-5 · 99k tokens in context');
-  assert.ok(await t.page.$('.agent-root .agent-dot.running'));
-  const nodes = () => t.page.$$eval('.agent-branches .agent-node', (els) => els.map((e) => [e.querySelector('.agent-name').textContent, e.querySelector('.agent-meta').textContent, e.querySelector('.agent-dot').className.replace('agent-dot ', '')]));
+  assert.equal((await t.text('.sheet .agent-root .agent-name')).trim(), 'Agent Smith');
+  assert.equal(await t.text('.sheet .agent-root .agent-task'), 'claude-opus-5-5 · 99k tokens');
+  assert.ok(await t.page.$('.sheet .agent-root .agent-mark.running'));
+  const nodes = () => t.page.$$eval('.sheet .agent-branches .agent-node', (els) => els.map((e) => [e.querySelector('.agent-task').textContent, e.querySelector('.agent-meta').textContent, e.querySelector('.agent-mark').className.replace('agent-mark ', '')]));
+  // Each has a name and a face of its own.
+  assert.deepEqual(await t.page.$$eval('.sheet .agent-branches .agent-name-text', (els) => els.map((e) => e.textContent)), ['Footnote', 'Compass', 'Almanac']);
+  assert.equal(new Set(await t.page.$$eval('.sheet .agent-portrait', (els) => els.map((e) => e.src))).size, 4);
+  assert.ok(await t.page.$$eval('.sheet .agent-portrait', (els) => els.every((e) => e.complete && e.naturalWidth === 176)));
   const first = await nodes();
   assert.deepEqual(first[0], ['Read WalkingLabs lectures 1-7', '3m 31s · 91k tokens', 'completed']);
   assert.equal(first[1][0], 'Read WalkingLabs lectures 8-14 and extras');
@@ -3289,9 +3306,8 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.equal(first[1][2], 'running');
   assert.match(first[2][1], /^3m 4\ds · 93k tokens$/);
   assert.equal(await t.text('.agent-hint'), 'Click an agent to see its prompt, its tool calls and what it reported.');
-  // Every branch is joined to the conversation: the connectors are drawn.
-  const lines = await t.page.$$eval('.agent-branches > li', (els) => els.map((li) => [getComputedStyle(li, '::before').borderLeftWidth, getComputedStyle(li, '::after').borderTopWidth]));
-  assert.deepEqual(lines, [['1px', '1px'], ['1px', '1px'], ['1px', '1px']]);
+  // Every agent is joined to the one that started it; the line of one at work moves.
+  assert.deepEqual(await t.page.$$eval('.sheet .agent-line', (els) => els.map((e) => [e.getAttribute('class').replace('agent-line ', ''), getComputedStyle(e.querySelector('path:not(.agent-line-glow)')).animationName !== 'none'])), [['completed', false], ['running', true], ['running', true]]);
   await sleep(250); // the sheet's entrance has finished
   await t.shot('30-agent-map-dark');
   // A running agent's time counts up; a finished one's stays.
@@ -3301,10 +3317,11 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.equal(later[0][1], first[0][1]);
 
   // Details of a running agent: its task, what it is doing now, its tool calls (kept in the reply).
-  await t.page.click('.agent-branches li:nth-child(2) .agent-node');
+  await t.page.click('.sheet .agent-branches li:nth-child(2) .agent-node');
   await t.page.waitForSelector('.agent-detail');
-  assert.equal(await t.page.$eval('.agent-branches li:nth-child(2) .agent-node', (el) => el.getAttribute('aria-pressed')), 'true');
-  assert.equal(await t.text('.agent-detail h3'), 'Read WalkingLabs lectures 8-14 and extras');
+  assert.equal(await t.page.$eval('.sheet .agent-branches li:nth-child(2) .agent-node', (el) => el.getAttribute('aria-pressed')), 'true');
+  assert.equal(await t.text('.agent-detail h3'), 'Compass');
+  assert.equal(await t.text('.agent-does'), 'Read WalkingLabs lectures 8-14 and extras');
   assert.equal(await t.text('.agent-type'), 'general-purpose');
   assert.equal(await t.text('.agent-state'), 'Running');
   const facts = () => t.page.$$eval('.agent-facts > div', (els) => els.map((e) => `${e.querySelector('dt').textContent}=${e.querySelector('dd').textContent}`));
@@ -3326,7 +3343,7 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await t.shot('31-agent-details-running-dark');
 
   // Details of a finished one: its report, and its latest tool calls out of all it made (kept on its own part).
-  await t.page.click('.agent-branches li:nth-child(1) .agent-node');
+  await t.page.click('.sheet .agent-branches li:nth-child(1) .agent-node');
   await t.page.waitForFunction(() => document.querySelector('.agent-state')?.textContent === 'Done');
   assert.deepEqual(await facts(), ['Ran for=3m 31s', 'Context=90,800 tokens', 'Tool calls=41']);
   assert.match(await t.text('.agent-detail'), /Tool calls \(latest 3 of 41\)/);
@@ -3342,9 +3359,9 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   // One that fails says so.
   const ag2 = withAgents.messages[2].parts.find((p) => p.id === 'ag2');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { ...ag2, status: 'error', endedAt: ag2.startedAt + 250_000, error: 'The agent ran out of turns.', sub: { ...ag2.sub, status: 'error' } } } });
-  await t.page.waitForFunction(() => document.querySelector('.agent-branches li:nth-child(2) .agent-dot.error'));
+  await t.page.waitForFunction(() => document.querySelector('.sheet .agent-branches li:nth-child(2) .agent-mark.error'));
   assert.equal((await nodes())[1][1], 'Failed · 4m 10s · 120k tokens');
-  await t.page.click('.agent-branches li:nth-child(2) .agent-node');
+  await t.page.click('.sheet .agent-branches li:nth-child(2) .agent-node');
   await t.page.waitForFunction(() => document.querySelector('.agent-state')?.textContent === 'Failed');
   assert.match(await t.text('.agent-detail'), /Error.*The agent ran out of turns\./s);
   // With the reply finished, the pill stays so the map can be opened again; nothing counts as running.
@@ -3353,12 +3370,12 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.equal(await t.page.$('.agents-pill.running'), null);
   assert.match(await t.page.$eval('.agents-pill', (el) => el.title), /^3 sub-agents worked on this reply\./);
   assert.equal(await t.text('.agent-summary'), '3 agents · click an agent for details');
-  assert.ok(await t.page.$('.agent-root .agent-dot.completed'));
+  assert.ok(await t.page.$('.agent-root .agent-mark.completed'));
 
   // "Show in chat" closes the map and goes to the call that started the agent.
   await t.page.click('.agent-actions .agent-show');
   await t.page.waitForFunction(() => !document.querySelector('.sheet'));
-  await t.page.waitForFunction(() => document.activeElement?.closest('[data-part]')?.dataset.part === 'ag2');
+  await t.page.waitForFunction(() => document.activeElement?.dataset.agent === 'ag2');
   // The pill opens the map and closes it again; so does Escape.
   await t.page.click('.agents-pill');
   await t.page.waitForSelector('.sheet .agent-map');
@@ -3376,9 +3393,9 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await t.host({ type: 'state', state: { ...withAgents, activity: 'idle' } });
   await t.page.waitForFunction(() => document.querySelector('.agents-pill')?.textContent === '3 agents');
   await t.page.click('.agents-pill');
-  await t.page.waitForSelector('.agent-branches .agent-dot.stopped');
+  await t.page.waitForSelector('.sheet .agent-branches .agent-mark.stopped');
   assert.match((await nodes())[1][1], /^Stopped · 120k tokens$/);
-  await t.page.click('.agent-branches li:nth-child(2) .agent-node');
+  await t.page.click('.sheet .agent-branches li:nth-child(2) .agent-node');
   await t.page.waitForSelector('.agent-note');
   assert.equal(await t.text('.agent-note'), 'The reply ended while this agent was still running.');
   // The next message starts a new turn: the map has nothing to show and goes away with the pill.
@@ -3391,19 +3408,12 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 
-  // An editor tab has room for the two columns of the picture; a side bar stacks them.
   const wide = await open('dark', 900, 700);
   await wide.host({ type: 'state', state: agentsState() });
   await wide.page.waitForSelector('.agents-pill');
   await wide.page.click('.agents-pill');
   await wide.page.waitForSelector('.sheet .agent-map');
-  const side = await wide.page.evaluate(() => {
-    const root = document.querySelector('.agent-root').getBoundingClientRect();
-    const rows = [...document.querySelectorAll('.agent-branches .agent-node')].map((e) => e.getBoundingClientRect());
-    return { beside: rows.every((r) => r.left > root.right), centred: Math.abs((rows[0].top + rows.at(-1).bottom) / 2 - (root.top + root.bottom) / 2) < 2 };
-  });
-  assert.deepEqual(side, { beside: true, centred: true });
-  await wide.page.click('.agent-branches li:nth-child(1) .agent-node');
+  await wide.page.click('.sheet .agent-branches li:nth-child(1) .agent-node');
   await wide.page.waitForSelector('.agent-detail');
   await sleep(250);
   await wide.shot('32-agent-map-wide-dark');
@@ -3415,7 +3425,6 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await narrow.page.waitForSelector('.agents-pill');
   // In a narrow side bar the pill is the dot and the number; nothing in the row is cut off or pushed out.
   assert.equal(await narrow.page.$eval('.agents-word', (el) => getComputedStyle(el).display), 'none');
-  assert.equal(await narrow.page.$eval('.step.by-agent', (el) => getComputedStyle(el).marginLeft), '18px');
   const row = await narrow.page.evaluate(() => {
     const controls = document.querySelector('.input-row').getBoundingClientRect();
     return document.querySelector('.input-row').scrollWidth <= document.querySelector('.input-row').clientWidth && [...document.querySelectorAll('.input-row > *')].every((el) => el.getBoundingClientRect().right <= controls.right + 0.5);
@@ -3423,13 +3432,8 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.ok(row, 'the control row fits');
   await narrow.page.click('.agents-pill');
   await narrow.page.waitForSelector('.sheet .agent-map');
-  const stacked = await narrow.page.evaluate(() => {
-    const root = document.querySelector('.agent-root').getBoundingClientRect();
-    const rows = [...document.querySelectorAll('.agent-branches .agent-node')].map((e) => e.getBoundingClientRect());
-    return rows.every((r) => r.top >= root.bottom && r.right <= document.documentElement.clientWidth);
-  });
-  assert.ok(stacked, 'branches hang below the conversation and stay inside the view');
-  await narrow.page.click('.agent-branches li:nth-child(2) .agent-node');
+  assert.ok(await narrow.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'only the flow scrolls sideways, not the view');
+  await narrow.page.click('.sheet .agent-branches li:nth-child(2) .agent-node');
   await narrow.page.waitForSelector('.agent-detail');
   assert.equal(await narrow.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   await sleep(250);
@@ -3447,7 +3451,7 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   await t.page.waitForSelector('.sheet .agent-map');
   const steps = () => t.page.$$eval('.agent-read-steps > *', (els) => els.flatMap((el) => (el.classList.contains('steps') ? [...el.querySelectorAll(':scope > .step')].map((s) => `${s.querySelector('.step-label').textContent} ${s.querySelector('.step-title')?.textContent ?? ''}`.trim()) : [el.textContent.trim()])));
   const openTranscript = async (n) => {
-    await t.page.click(`.agent-branches li:nth-child(${n}) .agent-node`);
+    await t.page.click(`.sheet .agent-branches li:nth-child(${n}) .agent-node`);
     await t.page.waitForSelector('.agent-detail .agent-open');
     assert.equal(await t.text('.agent-open'), 'Open transcript');
     await t.page.click('.agent-open');
@@ -3457,7 +3461,7 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   // An agent whose steps are in the reply (Claude Code): nothing is asked of the engine.
   await t.clearPosted();
   await openTranscript(2);
-  assert.equal(await t.text('.sheet-head h2'), 'Read WalkingLabs lectures 8-14 and extras');
+  assert.equal(await t.text('.sheet-head h2'), 'Compass: Read WalkingLabs lectures 8-14 and extras');
   assert.ok(await t.page.$('.sheet-back'));
   assert.deepEqual(await t.page.$$eval('.agent-read-meta', (els) => els.map((e) => e.textContent.replace(/3m \d\ds/, '3m NNs'))), ['Running · general-purpose · claude-sonnet-5-5', 'Spawned by the main agent', '3m NNs · 120k tokens · 2 tool calls']);
   assert.equal(await t.text('.agent-read-prompt .bubble'), 'Read lectures 8 to 14 and the extra material, and take notes on every concept.');
@@ -3487,7 +3491,7 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   // Back goes to the map, with that agent still chosen.
   await t.page.click('.sheet-back');
   await t.page.waitForSelector('.agent-map');
-  assert.equal(await t.text('.agent-detail h3'), 'Read WalkingLabs lectures 8-14 and extras');
+  assert.equal(await t.text('.agent-detail h3'), 'Compass');
 
   // An agent that ran in a session of its own (opencode): the session is read when the transcript opens.
   await openTranscript(1);
@@ -3570,40 +3574,39 @@ await test('sub-agents started by sub-agents hang under the agent that started t
     await t.page.waitForSelector('.agents-pill');
     assert.equal(await t.text('.agents-pill'), '4 agents');
     await t.page.click('.agents-pill');
-    await t.page.waitForSelector('.sheet .agent-map.nested');
+    await t.page.waitForSelector('.sheet .agent-map');
     assert.equal(await t.text('.agent-summary'), '7 agents · 4 running, 3 finished · click an agent for details');
-    // Each agent is followed by the ones it started, one step further in per level.
-    const rows = await t.page.$$eval('.agent-branches > li', (els) => els.map((li) => [li.querySelector('.agent-name').textContent, Number(li.dataset.depth), Math.round(li.querySelector('.agent-node').getBoundingClientRect().left - els[0].querySelector('.agent-node').getBoundingClientRect().left), li.querySelectorAll('.agent-rail').length]));
-    assert.deepEqual(rows, [
-      ['Read WalkingLabs lectures 1-7', 0, 0, 0],
-      ['Read WalkingLabs lectures 8-14 and extras', 0, 0, 0],
-      ['Research engines serving options', 1, 22, 1],
-      ['Research quantization formats', 1, 22, 1],
-      ['Read the GGUF spec', 2, 44, 2],
-      ['Research sampling and API settings', 1, 22, 1],
-      ['Research external harness engineering sources', 0, 0, 0],
-    ]);
-    // Every row is joined to the tree, and nothing is pushed out of the view.
-    const drawn = await t.page.$$eval('.agent-branches > li', (els) => els.every((li) => getComputedStyle(li, '::before').borderLeftWidth === '1px' && getComputedStyle(li, '::after').borderTopWidth === '1px' && li.querySelector('.agent-node').getBoundingClientRect().right <= document.documentElement.clientWidth));
-    assert.ok(drawn);
+    // Each agent stands under the one that started it, joined by a line.
+    const flow = await t.page.evaluate(() => {
+      const box = document.querySelector('.sheet .agent-flow');
+      const at = Object.fromEntries([...box.querySelectorAll('button.agent-node')].map((e) => [e.dataset.agent, { task: e.querySelector('.agent-task').textContent, ...e.getBoundingClientRect().toJSON() }]));
+      return { at, lines: box.querySelectorAll('.agent-line').length, root: box.querySelector('.agent-root').getBoundingClientRect().bottom, width: document.documentElement.clientWidth };
+    });
+    const byTask = Object.fromEntries(Object.values(flow.at).map((e) => [e.task, e]));
+    assert.equal(flow.lines, 7);
+    const under = (child, parent) => assert.ok(byTask[child].top >= byTask[parent].bottom, `${child} is under ${parent}`);
+    for (const kid of ['Research engines serving options', 'Research quantization formats', 'Research sampling and API settings']) under(kid, 'Read WalkingLabs lectures 8-14 and extras');
+    under('Read the GGUF spec', 'Research quantization formats');
+    assert.ok(Object.values(flow.at).every((e) => e.top >= flow.root));
     assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
 
     // An agent started by an agent: who started it, and the whole prompt it was given.
-    await t.page.click('.agent-branches li:nth-child(3) .agent-node');
+    const pick = (task) => t.page.evaluate((x) => [...document.querySelectorAll('.sheet button.agent-node')].find((e) => e.querySelector('.agent-task').textContent === x).click(), task);
+    await pick('Research engines serving options');
     await t.page.waitForSelector('.agent-detail');
-    assert.equal(await t.text('.agent-detail h3'), 'Research engines serving options');
-    assert.equal(await t.text('.agent-origin'), 'Spawned by Read WalkingLabs lectures 8-14 and extras');
+    assert.equal(await t.text('.agent-does'), 'Research engines serving options');
+    assert.equal(await t.text('.agent-origin'), 'Spawned by Compass');
     assert.match(await t.text('.agent-prompt pre'), /^Compare vLLM, TGI, llama\.cpp and Ollama as serving engines\.\n\nFor each one: .*Do not edit any source code\.$/s);
     assert.equal(await t.page.$('.agent-bg'), null);
     await sleep(250);
     await t.shot(name);
     // Its parent is one click away: it runs in the background and says how many agents it started.
     await t.page.click('.agent-parent');
-    await t.page.waitForFunction(() => document.querySelector('.agent-detail h3')?.textContent === 'Read WalkingLabs lectures 8-14 and extras');
+    await t.page.waitForFunction(() => document.querySelector('.agent-detail h3')?.textContent === 'Compass');
     assert.equal(await t.text('.agent-origin'), 'Spawned by the main agent');
     assert.equal(await t.text('.agent-bg'), 'background');
     assert.ok((await t.page.$$eval('.agent-facts > div', (els) => els.map((e) => e.textContent))).includes('Agents started3'));
-    assert.equal(await t.page.$eval('.agent-branches li:nth-child(2) .agent-node', (el) => el.getAttribute('aria-pressed')), 'true');
+    assert.equal(await t.page.$eval('.sheet .agent-node[aria-pressed="true"] .agent-name-text', (el) => el.textContent), 'Compass');
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   }
@@ -4154,7 +4157,9 @@ await test('turns: one footer per turn, the work of a finished turn in one line,
   await t.page.waitForSelector('[data-message-id="t6"] .md');
   assert.equal(await t.page.$$eval('.msg-foot', (els) => els.length), 0, 'no footer while the turn runs');
   assert.equal(await t.page.$('.work-line'), null);
-  assert.deepEqual(await t.page.$$eval('.agent-step', (els) => els.map((e) => `${e.querySelector('.step-label').textContent}: ${e.querySelector('.step-title').textContent}`)), ['Agent: Market adoption and sales', 'Agent: Hydrogen driving costs', 'Agent: Lifecycle emissions', 'Agent: Compile the report']);
+  // The agents of the whole turn are one card, where the first was started, whichever reply started the others.
+  assert.equal((await t.page.$$('.team-card')).length, 1);
+  assert.deepEqual(await t.page.$$eval('.team-card button.agent-node .agent-task', (els) => els.map((e) => e.textContent)), ['Market adoption and sales', 'Hydrogen driving costs', 'Lifecycle emissions', 'Compile the report']);
   assert.equal(await t.page.$$eval('.step-label', (els) => els.filter((e) => /subagent|^task$/i.test(e.textContent)).length), 0, 'no line is called after the tool that started the agent');
   // The replies of the turn stand together, without the gap that separates messages.
   const gaps = await t.page.$$eval('.turn > .msg', (els) => els.slice(1).map((e, i) => Math.round(e.getBoundingClientRect().top - els[i].getBoundingClientRect().bottom)));
@@ -4446,7 +4451,9 @@ await test('review changes: the card under a turn, folded to one line, Keep / Un
     { path: 'src/refunds/refund.ts', status: 'M', added: 6, removed: 3 },
     { path: 'test/refunds/rounding.test.ts', status: 'A', added: 18, removed: 0 },
   ];
+  // Without its agents, whose card has a title of its own.
   const state = turnState(now);
+  state.messages = state.messages.map((m) => ({ ...m, parts: m.parts.map((p) => ({ ...p, sub: undefined })) }));
   const changes = { turns: [{ turnId: 't0', files, review: {}, at: now }], session: files.map((f) => ({ ...f, turns: ['t0'] })) };
   await t.host({ type: 'state', state: { ...state, changes } });
   await t.page.waitForSelector('.change-card');

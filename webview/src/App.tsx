@@ -3,7 +3,7 @@ import type { FunctionComponent } from 'preact';
 import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
 import { AgentMapPanel } from './components/AgentMap';
-import { OPEN_AGENTS } from './agentOpen';
+import { OPEN_AGENTS, openAgent, showAgentInChat } from './agentOpen';
 import { Composer, droppedPaths, fileToAttachment } from './components/Composer';
 import { CacheOffNotice, SignInEndsSoon } from './components/Advice';
 import { OpenElsewhere } from './components/Elsewhere';
@@ -16,10 +16,10 @@ import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import { AgentHelpersSheet } from './components/AgentHelpers';
 import type { PanelName } from './components/Panels';
-import { AttentionBanner, AttentionMark, NotificationsPanel, historyCount, useChime } from './components/Attention';
+import { AttentionLine, AttentionMark, NotificationsPanel, historyCount, useChime, waitingElsewhere } from './components/Attention';
 import { Requests } from './components/Requests';
 import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
-import { EnvNoticeCard, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
+import { EnvNoticeLine, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
 import { Roamer } from './components/Roamer';
 import { DictationOffer, DictationSheet } from './components/Dictation';
 import { GitSheet } from './components/GitAttribution';
@@ -36,6 +36,7 @@ import { BudgetPopupHost, WorkflowCards } from './components/Workflow';
 import { shortAge } from './format';
 import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useDue, useStore, useTick } from './hooks';
 import { IconAgent, IconAwake, IconBranch, IconChevron, IconClock, IconClose, IconHistory, IconHourglass, IconKey, IconPlus, IconUser, IconWarn } from './icons';
+import type { AttentionItem } from '../../src/shared/attention';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef, SessionInfo } from '../../src/shared/types';
 import { setLiveVisuals, setPreviews } from './markdown';
@@ -50,7 +51,7 @@ const Slice = {
   Composer: sliced(Composer, () => [store.quote]),
   Aside: sliced(AsideSheet, () => [store.asides, store.asideQuote]),
   VaultAsks: sliced(VaultAsks),
-  AttentionBanner: sliced(AttentionBanner as FunctionComponent<{ s: ViewState; minute: number }>),
+  AttentionLine: sliced(AttentionLine),
   Scheduled: sliced(Scheduled),
   Queue: sliced(Queue),
   BackgroundTray: sliced(BackgroundTray),
@@ -67,31 +68,48 @@ const Slice = {
 
 /** How many sessions the welcome screen lists. */
 const RECENT_SESSIONS = 5;
+/** Of those, how many that wait for the user are listed before "and 2 more need you". */
+const MAX_WAITING_ROWS = 3;
+const needWord = (i: AttentionItem) => (i.event === 'approval' ? 'Approval' : i.event === 'failed' ? 'Stopped' : 'Question');
 
 /** What "Review 4 changed files" puts in the message box, for the user to send. */
 const REVIEW_CHANGES = 'Review the uncommitted changes in this folder, new files included. Look for bugs, cases that were missed and leftovers, and list what you find with file and line. Do not change anything yet.';
 
 /** The welcome screen's way back in: the latest session of this project, whichever engine it ran on, the changes that wait for a review, and the sessions before it. */
-function Recent({ s }: { s: ViewState }) {
-  const recent = [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_SESSIONS);
+function Recent({ s, onShowAll }: { s: ViewState; onShowAll: () => void }) {
   const marks = new Map(s.attention.map((i) => [`${i.engine}|${i.sessionId}`, i]));
+  const all = [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt);
+  // Sessions that wait for the user come first, however old they are: on this screen their row is the notice.
+  const needs = new Map(waitingElsewhere(s).map((i) => [`${i.engine}|${i.sessionId}`, i]));
+  const waiting = all.filter((x) => needs.has(`${x.engine}|${x.id}`));
+  const top = waiting.length ? waiting.slice(0, MAX_WAITING_ROWS) : all.slice(0, 1);
+  /** Waiting ones without a row here: more than fit, or of an engine whose history is not read yet. */
+  const unlisted = needs.size - Math.min(waiting.length, MAX_WAITING_ROWS);
+  const rest = all.filter((x) => !top.includes(x) && !waiting.includes(x)).slice(0, Math.max(0, RECENT_SESSIONS - top.length));
   const row = (x: SessionInfo) => (
     <li key={`${x.engine}|${x.id}`}>
       <button type="button" class="recent-row" title={x.engine === s.engine ? x.title : `${x.title} (opens in ${ENGINE_LABELS[x.engine]})`} onClick={() => send(x.engine === s.engine ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine })}>
         <AttentionMark item={marks.get(`${x.engine}|${x.id}`)} />
         <span class="recent-title" dir="auto">{x.title}</span>
-        <span class="recent-time">{shortAge(x.updatedAt)}</span>
+        {needs.has(`${x.engine}|${x.id}`) ? <span class="recent-time needs">{needWord(needs.get(`${x.engine}|${x.id}`)!)}</span> : <span class="recent-time">{shortAge(x.updatedAt)}</span>}
       </button>
     </li>
   );
   const changed = s.workspaceChanges;
   return (
     <>
-      {recent.length > 0 ? (
+      {top.length > 0 ? (
         <nav class="recent" aria-label="Continue, and recent sessions">
           <h2>Continue</h2>
           <ul>
-            {row(recent[0])}
+            {top.map(row)}
+            {unlisted > 0 && (
+              <li key="waiting">
+                <button type="button" class="recent-row recent-waiting" onClick={onShowAll}>
+                  <span class="recent-title">{waiting.length ? `and ${unlisted} more need you` : unlisted === 1 ? '1 session needs you' : `${unlisted} sessions need you`}</span>
+                </button>
+              </li>
+            )}
             {changed && (
               <li key="changes">
                 <button type="button" class="recent-row recent-changes" title="Changes in this folder that are not committed. Puts a request to review them in the message box; nothing is sent." onClick={() => store.receive({ type: 'insertText', text: REVIEW_CHANGES, once: true })}>
@@ -107,10 +125,10 @@ function Recent({ s }: { s: ViewState }) {
               </li>
             )}
           </ul>
-          {recent.length > 1 && (
+          {rest.length > 0 && (
             <>
               <h2>Recent sessions</h2>
-              <ul>{recent.slice(1).map(row)}</ul>
+              <ul>{rest.map(row)}</ul>
             </>
           )}
         </nav>
@@ -262,6 +280,18 @@ export function App() {
     window.addEventListener(OPEN_PROTECTED, on);
     return () => window.removeEventListener(OPEN_PROTECTED, on);
   }, []);
+  // From the agents' own editor tab.
+  useEffect(
+    () =>
+      store.onHostMessage((m) => {
+        if (m.type !== 'openAgent') return;
+        if (m.what !== 'chat') return openAgent(m.id, m.what);
+        setPanel('none');
+        const at = store.state.messages.find((x) => x.parts.some((p) => p.id === m.id));
+        if (at) showAgentInChat(m.id, at.id);
+      }),
+    [],
+  );
   // An agent's line in a reply asks for its transcript: the map opens on it.
   useEffect(() => {
     const on = () => (setDetail(undefined), setPanel('agents'));
@@ -290,8 +320,11 @@ export function App() {
   const pill = useMemo(() => agents, [agents.running, agents.agents.length]);
   // Lists that say "5m ago" are drawn again when that can have changed.
   const minute = Math.floor(now / 60_000);
-  const waiting = historyCount(s);
+  const showSessions = () => (setDetail(undefined), setPanel('sessions'));
   useChime();
+  const waiting = historyCount(s);
+  // One place says that a session waits: its row on the start screen, or the line in a chat. The button counts the rest.
+  const said = panel === 'none' && !detail && waiting > 0 && waiting === waitingElsewhere(s).length;
   const toggle = (name: PanelName) => setPanel((p) => (p === name ? 'none' : name));
 
   const onDrop = (e: DragEvent) => {
@@ -365,7 +398,7 @@ export function App() {
             <span>{s.keepAwake.holding ? 'Awake' : 'May sleep'}</span>
           </span>
         )}
-        <button type="button" class={`icon-btn history-btn ${panel === 'sessions' ? 'on' : ''} ${waiting ? 'has-count' : ''}`} title={waiting ? `History: ${waiting === 1 ? '1 session' : `${waiting} sessions`} to look at` : 'History'} aria-label={waiting ? `History, ${waiting} to look at` : 'History'} onClick={() => toggle('sessions')}>
+        <button type="button" class={`icon-btn history-btn ${panel === 'sessions' ? 'on' : ''} ${waiting ? 'has-count' : ''} ${said ? 'said' : ''}`} title={waiting ? `History: ${waiting === 1 ? '1 session' : `${waiting} sessions`} to look at` : 'History'} aria-label={waiting ? `History, ${waiting} to look at` : 'History'} onClick={() => toggle('sessions')}>
           <IconHistory />
           {waiting > 0 && <span class="count-badge">{waiting}</span>}
         </button>
@@ -450,9 +483,9 @@ export function App() {
               <AccountPrompt s={s} />
             ) : (
               <>
-                <EnvNoticeCard />
+                <EnvNoticeLine />
                 <CacheOffNotice />
-                <Recent s={s} />
+                <Recent s={s} onShowAll={showSessions} />
                 <DictationOffer s={s} />
                 <AgentSetupOffer s={s} />
               </>
@@ -543,7 +576,7 @@ export function App() {
       {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       <Slice.VaultAsks s={s} />
-      {panel === 'none' && !detail && <Slice.AttentionBanner s={s} minute={minute} />}
+      {panel === 'none' && !detail && <Slice.AttentionLine s={s} onShowAll={showSessions} />}
       <Slice.Scheduled s={s} />
       <Slice.Queue s={s} />
       <Slice.BackgroundTray s={s} />

@@ -1,5 +1,5 @@
 import { withoutNote } from './htmlPreview';
-import { VISUAL_MARKER } from './htmlPreview';
+import { DESIGN_MARKER, VISUAL_MARKER } from './htmlPreview';
 import type { ChatMessage, EngineCapabilities } from './types';
 
 /** Tools that write files, as the engines name them (Claude Code, opencode, Codex, Direct BYOK). */
@@ -53,6 +53,6 @@ export function promptText(message: ChatMessage): string {
     .filter((p): p is Extract<ChatMessage['parts'][number], { type: 'text' }> => p.type === 'text')
     .map((p) => withoutNote(p.text))
     .join('\n\n')
-    // What the chat added about live visuals is not the user's: it is added again when needed.
-    .replace(new RegExp(`\\s*${VISUAL_MARKER}[\\s\\S]*$`), '');
+    // What the chat added about live visuals and designs is not the user's: it is added again when needed.
+    .replace(new RegExp(`\\s*(?:${VISUAL_MARKER}|${DESIGN_MARKER})[\\s\\S]*$`), '');
 }

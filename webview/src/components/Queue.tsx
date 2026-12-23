@@ -1,3 +1,4 @@
+import { asTyped } from '../../../src/shared/htmlPreview';
 import type { SecretDecision } from '../../../src/shared/vault';
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ViewState } from "../../../src/shared/protocol";
@@ -281,9 +282,9 @@ export function Queue({ s }: { s: ViewState }) {
                   move(m.id, i + (e.key === "ArrowUp" ? -1 : 1));
                 }}
               >
-                <div class="queue-main" title={m.text}>
+                <div class="queue-main" title={asTyped(m.text)}>
                   <span class="queue-text">
-                    {m.text || "(attachments only)"}
+                    {asTyped(m.text) || "(attachments only)"}
                     {m.attachments.length > 0 && (
                       <span class="queue-files">
                         {" "}

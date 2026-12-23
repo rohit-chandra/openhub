@@ -14,6 +14,17 @@
     "from": 0,
     "to": 0.85
   },
+  "agent-helpers": {
+    "screenshot": "hp-03-sheet-dark-440",
+    "from": 0.042,
+    "to": 0.84
+  },
+  "agent-large": {
+    "screenshot": "a-large",
+    "from": 0,
+    "to": 1,
+    "width": 1600
+  },
   "agent-map": {
     "screenshot": "34-agent-map-nested-dark",
     "from": 0,
@@ -34,10 +45,10 @@
     "from": 0.033,
     "to": 0.7
   },
-  "agents-pill": {
-    "screenshot": "29-agents-pill-dark",
-    "from": 0,
-    "to": 1
+  "agent-team": {
+    "screenshot": "a-team",
+    "from": 0.2,
+    "to": 0.77
   },
   "ai-coauthor-pr-card": {
     "screenshot": "ga-04-chat-card-400-dark",
@@ -74,15 +85,20 @@
     "from": 0.62,
     "to": 1
   },
-  "attention-banner": {
-    "screenshot": "70-attention-banner-dark",
-    "from": 0.5,
-    "to": 1
-  },
   "attention-history": {
     "screenshot": "72-attention-history-dark",
     "from": 0,
     "to": 0.55
+  },
+  "attention-line": {
+    "screenshot": "71b-attention-line-question-dark",
+    "from": 0.5,
+    "to": 1
+  },
+  "auto-review": {
+    "screenshot": "hp-05-review-dark-440",
+    "from": 0.45,
+    "to": 0.79
   },
   "avatar-moves": {
     "screenshot": "18c-moves-buddy",
@@ -98,6 +114,16 @@
     "screenshot": "84-awake-chip",
     "from": 0,
     "to": 0.3
+  },
+  "background-card": {
+    "screenshot": "bg-03-two-tasks-dark-440",
+    "from": 0,
+    "to": 1
+  },
+  "background-stopped": {
+    "screenshot": "bg-04-stopped-dark-440",
+    "from": 0,
+    "to": 1
   },
   "backup-model": {
     "screenshot": "rt-06-backup-dark-460",
@@ -148,6 +174,11 @@
     "screenshot": "97-charts-dark-440",
     "from": 0.03,
     "to": 0.66
+  },
+  "circles": {
+    "screenshot": "hp-02-circle-dark-440",
+    "from": 0.45,
+    "to": 0.75
   },
   "claude-models": {
     "screenshot": "18-claude-models",
@@ -219,6 +250,17 @@
     "from": 0.8,
     "to": 1
   },
+  "design-canvas": {
+    "screenshot": "d-canvas",
+    "from": 0,
+    "to": 1,
+    "width": 1600
+  },
+  "design-card": {
+    "screenshot": "d-card",
+    "from": 0,
+    "to": 0.5
+  },
   "diagram": {
     "screenshot": "46-diagram",
     "from": 0,
@@ -259,6 +301,11 @@
     "from": 0.6,
     "to": 1
   },
+  "editor-checks": {
+    "screenshot": "hp-01-note-dark-440",
+    "from": 0.1,
+    "to": 0.65
+  },
   "editor-tab": {
     "screenshot": "20-wide-editor-tab",
     "from": 0,
@@ -268,6 +315,11 @@
     "screenshot": "25-effort-slider-dark",
     "from": 0.4,
     "to": 1
+  },
+  "effort-mix": {
+    "screenshot": "hp-04-mix-dark-440",
+    "from": 0.36,
+    "to": 0.9
   },
   "engine-menu": {
     "screenshot": "10-engine-menu-dark",
@@ -549,6 +601,11 @@
     "from": 0.05,
     "to": 0.56
   },
+  "run-in-background": {
+    "screenshot": "bg-01-running-dark-440",
+    "from": 0,
+    "to": 1
+  },
   "run-options": {
     "screenshot": "rt-01-run-dark-460",
     "from": 0.395,
@@ -588,6 +645,11 @@
     "screenshot": "rt-05-opinion-dark-460",
     "from": 0.1,
     "to": 0.69
+  },
+  "secret-any-format": {
+    "screenshot": "s-secret-uncertain-440",
+    "from": 0,
+    "to": 1
   },
   "secret-card": {
     "screenshot": "s-secret-card",
@@ -642,6 +704,11 @@
   "slash-menu": {
     "screenshot": "60-slash-menu-dark",
     "from": 0.27,
+    "to": 1
+  },
+  "spelling": {
+    "screenshot": "sp-02-fixes-dark",
+    "from": 0.62,
     "to": 1
   },
   "status-states": {
@@ -724,6 +791,16 @@
     "from": 0.18,
     "to": 1
   },
+  "winter-smith": {
+    "screenshot": "win-02-cocoa-dark-440",
+    "from": 0,
+    "to": 1
+  },
+  "winter-start": {
+    "screenshot": "win-01-start-dark-440",
+    "from": 0,
+    "to": 1
+  },
   "worktree-done": {
     "screenshot": "91-worktree-done",
     "from": 0,
@@ -733,65 +810,5 @@
     "screenshot": "90-worktree-menu",
     "from": 0,
     "to": 0.38
-  },
-  "agent-helpers": {
-    "screenshot": "hp-03-sheet-dark-440",
-    "from": 0.042,
-    "to": 0.84
-  },
-  "editor-checks": {
-    "screenshot": "hp-01-note-dark-440",
-    "from": 0.1,
-    "to": 0.65
-  },
-  "auto-review": {
-    "screenshot": "hp-05-review-dark-440",
-    "from": 0.45,
-    "to": 0.79
-  },
-  "circles": {
-    "screenshot": "hp-02-circle-dark-440",
-    "from": 0.45,
-    "to": 0.75
-  },
-  "effort-mix": {
-    "screenshot": "hp-04-mix-dark-440",
-    "from": 0.36,
-    "to": 0.9
-  },
-  "run-in-background": {
-    "screenshot": "bg-01-running-dark-440",
-    "from": 0,
-    "to": 1
-  },
-  "background-card": {
-    "screenshot": "bg-03-two-tasks-dark-440",
-    "from": 0,
-    "to": 1
-  },
-  "background-stopped": {
-    "screenshot": "bg-04-stopped-dark-440",
-    "from": 0,
-    "to": 1
-  },
-  "spelling": {
-    "screenshot": "sp-02-fixes-dark",
-    "from": 0.62,
-    "to": 1
-  },
-  "secret-any-format": {
-    "screenshot": "s-secret-uncertain-440",
-    "from": 0,
-    "to": 1
-  },
-  "winter-start": {
-    "screenshot": "win-01-start-dark-440",
-    "from": 0,
-    "to": 1
-  },
-  "winter-smith": {
-    "screenshot": "win-02-cocoa-dark-440",
-    "from": 0,
-    "to": 1
   }
 }

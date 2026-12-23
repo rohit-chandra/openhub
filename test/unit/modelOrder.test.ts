@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isNewer, modelVersion, newestFirst, shortList } from '../../src/shared/modelOrder';
+import { releaseDate, withReleaseDates } from '../../src/core/modelDates';
+import prices from '../../src/core/prices.json';
+import { isEdition, isNew, modelVersion, newestFirst, shortList } from '../../src/shared/modelOrder';
 
 const models = (...ids: string[]) => ids.map((modelId) => ({ modelId, name: modelId }));
 const order = (...ids: string[]) => newestFirst(models(...ids)).map((m) => m.modelId);
@@ -79,12 +81,12 @@ describe('newestFirst', () => {
     ]);
   });
 
-  it('a newer snapshot of the same version comes first, and names without a version count as current', () => {
+  it('a newer snapshot of the same version comes first, and names without a version or a day come last, modes after them', () => {
     expect(order('gpt-4o-2024-05-13', 'gpt-4o-2024-08-06', 'gpt-4o')).toEqual(['gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-05-13']);
-    expect(order('claude-opus-4-1', 'big-pickle', 'claude-opus-5-5', 'default')).toEqual(['default', 'big-pickle', 'claude-opus-5-5', 'claude-opus-4-1']);
+    expect(order('claude-opus-4-1', 'big-pickle', 'claude-opus-5-5', 'default')).toEqual(['claude-opus-5-5', 'claude-opus-4-1', 'big-pickle', 'default']);
   });
 
-  it('Claude Code aliases sort by the model they stand for; the default stays on top', () => {
+  it('Claude Code aliases sort by the model they stand for; the default is a way to choose, and stands last', () => {
     const list = [
       { modelId: 'claude-opus-5', name: 'Opus 5' },
       { modelId: 'haiku', resolvedId: 'claude-haiku-5-5', name: 'Haiku' },
@@ -93,7 +95,7 @@ describe('newestFirst', () => {
       { modelId: 'opus', resolvedId: 'claude-opus-5-5', name: 'Opus' },
       { modelId: 'sonnet', resolvedId: 'claude-sonnet-5-5', name: 'Sonnet' },
     ];
-    expect(newestFirst(list).map((m) => m.modelId)).toEqual(['default', 'opus', 'sonnet', 'haiku', 'claude-opus-5', 'claude-sonnet-4-5']);
+    expect(newestFirst(list).map((m) => m.modelId)).toEqual(['opus', 'sonnet', 'haiku', 'claude-opus-5', 'claude-sonnet-4-5', 'default']);
   });
 
   it('does not change the list it was given, keeps every model, and is stable', () => {
@@ -131,12 +133,68 @@ describe('shortList', () => {
   });
 });
 
-describe('isNewer', () => {
-  const m = (modelId: string) => ({ providerId: 'p', modelId, name: modelId });
+describe('isNew', () => {
+  const now = Date.parse('2026-12-23T15:00:00Z');
+  const m = (modelId: string, releasedAt?: string) => ({ providerId: 'p', modelId, name: modelId, releasedAt });
   const used = [m('claude-opus-5-5'), m('gpt-6.2')];
-  it('marks what is newer than anything used of its line, until it is used', () => {
-    expect(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-4-8', 'gpt-6.3-astra', 'grok-9', 'default'].filter((x) => isNewer(m(x), used))).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.3-astra']);
-    expect(isNewer(m('claude-opus-5-6'), [...used, m('claude-opus-5-6')])).toBe(false);
-    expect(isNewer(m('claude-opus-5-6'), [])).toBe(false);
+  it('tags what came out in the last 30 days, until it was picked, whatever the user used before', () => {
+    const list = [m('claude-opus-5-6', '2026-12-21'), m('gemini-helium', '2026-12-18'), m('claude-fable-5-2', '2026-11-09'), m('gpt-6.3-astra', '2026-12-11'), m('edge', '2026-11-24'), m('old', '2026-11-23')];
+    expect(list.filter((x) => isNew(x, used, now)).map((x) => x.modelId)).toEqual(['claude-opus-5-6', 'gemini-helium', 'gpt-6.3-astra', 'edge']);
+    expect(isNew(list[0], [...used, list[0]], now)).toBe(false);
+    expect(isNew(list[0], [], now)).toBe(true);
+  });
+  it('without a known day, goes by what the user used of its line; a mode is never new', () => {
+    expect(['claude-opus-5-6', 'claude-haiku-5-5', 'claude-opus-4-8', 'gpt-6.3-astra', 'grok-9', 'default'].filter((x) => isNew(m(x), used, now))).toEqual(['claude-opus-5-6', 'gpt-6.3-astra']);
+    expect(isNew(m('default', '2026-12-21'), [], now)).toBe(false);
+  });
+});
+
+describe('real model lists', () => {
+  const top = (list: { providerId: string; modelId: string; name: string; resolvedId?: string }[]) => shortList([{ models: newestFirst(withReleaseDates(list)) }], undefined).newest.map((x) => x.modelId);
+  const of = (providerId: string, ids: string[]) => ids.map((modelId) => ({ providerId, modelId, name: modelId }));
+
+  it('Claude Code: "Default" runs the newest Opus and does not take its place (what Claude Code 2.1.357 reports)', () => {
+    const cc = [
+      { modelId: 'default', resolvedId: 'claude-opus-5-6', name: 'Default (Opus 5.6)' },
+      { modelId: 'opus', resolvedId: 'claude-opus-5-6', name: 'Opus 5.6' },
+      { modelId: 'fable', resolvedId: 'claude-fable-5-2', name: 'Fable 5.2' },
+      { modelId: 'sonnet', resolvedId: 'claude-sonnet-5-6', name: 'Sonnet 5.6' },
+      { modelId: 'haiku', resolvedId: 'claude-haiku-5-5', name: 'Haiku 5.5' },
+      { modelId: 'opusplan', name: 'Opus Plan Mode' },
+      { modelId: 'claude-opus-5-5', name: 'Opus 5.5' },
+      { modelId: 'claude-opus-5', name: 'Opus 5' },
+    ].map((x) => ({ providerId: 'claude-code', ...x }));
+    expect(top(cc)).toEqual(['opus', 'sonnet', 'fable', 'haiku']);
+    expect(newestFirst(withReleaseDates(cc)).slice(-2).map((x) => x.modelId)).toEqual(['default', 'opusplan']);
+    // The one in use shows even when it is a mode.
+    expect(shortList([{ models: newestFirst(withReleaseDates(cc)) }], { providerId: 'claude-code', modelId: 'default' }).recent.map((x) => x.modelId)).toEqual(['default']);
+  });
+  it('Codex, as its app-server lists them', () => {
+    expect(top(of('codex', ['gpt-6.1-sol', 'gpt-5.5', 'gpt-6-astra', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna']))[0]).toBe('gpt-6.3-astra');
+  });
+  it('Copilot names its models with dots; opencode and routers with a prefix', () => {
+    expect(top(of('copilot', ['gpt-6.3-astra', 'claude-opus-5.5', 'claude-sonnet-5.6', 'claude-opus-5.6'])).slice(0, 2)).toEqual(['claude-opus-5.6', 'claude-sonnet-5.6']);
+    expect(releaseDate('anthropic/claude-opus-5.6')).toBe(releaseDate('claude-opus-5-6'));
+    expect(releaseDate('us.anthropic.claude-haiku-4-5-20251001-v1:0')).toBe(releaseDate('claude-haiku-4-5'));
+    expect(releaseDate('no-such-model')).toBeUndefined();
+  });
+  it('every provider of the price table: the first model is the one that came out last, and none without a day stands above a dated one', () => {
+    for (const [provider, models] of Object.entries((prices as { prices: Record<string, object> }).prices)) {
+      const sorted = newestFirst(withReleaseDates(of(provider, Object.keys(models))));
+      const days = sorted.map((x) => (x as { releasedAt?: string }).releasedAt ?? '');
+      const known = days.filter(Boolean);
+      expect(known, provider).toEqual([...known].sort().reverse());
+      expect(days[0], provider).toBe([...known].sort().at(-1));
+    }
+  });
+  it('a model nobody knows yet stands right above the version before it', () => {
+    const list = withReleaseDates(of('p', ['claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5-9', 'claude-opus-7', 'claude-sonnet-5-5']));
+    expect(newestFirst(list).map((x) => x.modelId).slice(0, 3)).toEqual(['claude-opus-7', 'claude-opus-5-9', 'claude-opus-5-6']);
+    // Read as text, 4.20 is above 4.7; by the day it came out it is not.
+    expect(newestFirst(withReleaseDates(of('xai', ['grok-4.20-0309-reasoning', 'grok-4.7', 'grok-4.6'])))[0].modelId).toBe('grok-4.7');
+  });
+  it('editions of a listed model stay under More models; a new version or another size is not an edition', () => {
+    const all = of('p', ['claude-opus-5', 'claude-opus-5-6', 'claude-opus-5-fast', 'gpt-6.3-astra', 'gpt-6.3-astra-healthcare', 'gpt-5.5', 'gpt-5.5-mini', 'gpt-5.5-pro']);
+    expect(all.filter((x) => isEdition(x, all)).map((x) => x.modelId)).toEqual(['claude-opus-5-fast', 'gpt-6.3-astra-healthcare']);
   });
 });

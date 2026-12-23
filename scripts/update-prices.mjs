@@ -75,6 +75,17 @@ function* tomlFiles(dir) {
   }
 }
 
+/** The base model a provider's file builds on, or undefined. */
+function baseOf(model) {
+  const base = typeof model.base_model === 'string' ? path.join(root, 'models', ...model.base_model.split('/')) + '.toml' : undefined;
+  if (!base || !existsSync(base)) return undefined;
+  try {
+    return parse(readFileSync(base, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * What kind of model a file describes: its own `type`, else its base model's. Without one it is
  * a chat model. Speech, image, embedding and the other special kinds are left out, as models.dev
@@ -82,13 +93,34 @@ function* tomlFiles(dir) {
  */
 function typeOf(model) {
   if (typeof model.type === 'string') return model.type;
-  const base = typeof model.base_model === 'string' ? path.join(root, 'models', ...model.base_model.split('/')) + '.toml' : undefined;
-  if (!base || !existsSync(base)) return 'chat';
-  try {
-    const t = parse(readFileSync(base, 'utf8')).type;
-    return typeof t === 'string' ? t : 'chat';
-  } catch {
-    return 'chat';
+  const t = baseOf(model)?.type;
+  return typeof t === 'string' ? t : 'chat';
+}
+
+// The days models came out, by which the model picker sorts them (src/core/modelDates.ts), also
+// for the providers whose prices come from elsewhere. The key is the model's own name, so one
+// entry serves every provider that offers it; the earliest day counts.
+const DATED = [...PROVIDERS, 'github-copilot', 'opencode'];
+const dateKey = (id) => id.toLowerCase().split('/').pop().replace(/\./g, '-');
+const dates = {};
+for (const provider of DATED) {
+  const dir = path.join(root, 'providers', provider, 'models');
+  if (!existsSync(dir)) continue;
+  for (const file of tomlFiles(dir)) {
+    let model;
+    try {
+      model = parse(readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (typeOf(model) !== 'chat') continue;
+    const raw = model.release_date ?? baseOf(model)?.release_date;
+    const day = raw instanceof Date ? raw.toISOString().slice(0, 10) : String(raw ?? '');
+    const m = /^(20\d\d)-(\d\d)(?:-(\d\d))?$/.exec(day);
+    if (!m) continue;
+    const date = `${m[1]}-${m[2]}-${m[3] ?? '01'}`;
+    const key = dateKey(path.relative(dir, file).split(path.sep).join('/').replace(/\.toml$/, ''));
+    if (!dates[key] || date < dates[key]) dates[key] = date;
   }
 }
 
@@ -116,6 +148,7 @@ for (const provider of PROVIDERS) {
 const count = Object.values(prices).reduce((n, p) => n + Object.keys(p).length, 0);
 // A half-empty or renamed catalogue must not wipe the table.
 if (count < 50 || Object.keys(prices).length < PROVIDERS.length - 2) throw new Error(`Only ${count} prices from ${Object.keys(prices).length} providers found in ${root}; refusing to overwrite the table.`);
+if (Object.keys(dates).length < 100) throw new Error(`Only ${Object.keys(dates).length} release dates found in ${root}; refusing to overwrite the list.`);
 const sorted = Object.fromEntries(Object.keys(prices).sort().map((p) => [p, Object.fromEntries(Object.entries(prices[p]).sort(([a], [b]) => a.localeCompare(b)))]));
 let commit = '';
 try {
@@ -125,4 +158,6 @@ try {
 }
 const out = { updated: today, source: `models.dev${commit ? ` (${commit})` : ''}`, unit: 'USD per million tokens: [input, output, cache read, cache write]', prices: sorted };
 writeFileSync('src/core/prices.json', JSON.stringify(out) + '\n');
+writeFileSync('src/core/modelDates.json', JSON.stringify({ updated: today, source: out.source, dates: Object.fromEntries(Object.entries(dates).sort(([a], [b]) => a.localeCompare(b))) }) + '\n');
+console.log(`src/core/modelDates.json: ${Object.keys(dates).length} models`);
 console.log(`src/core/prices.json: ${count} models from ${Object.keys(sorted).length} providers (${out.source})${unreadable ? `; ${unreadable} files could not be read` : ''}`);

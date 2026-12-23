@@ -180,6 +180,7 @@ interface OcModel {
   reasoning?: boolean;
   tool_call?: boolean;
   status?: string;
+  release_date?: string;
   variants?: unknown;
   /** The AI SDK package that talks to the provider. */
   api?: { npm?: string };
@@ -244,6 +245,12 @@ export function savedLoginKinds(json: string): Record<string, string> {
   }
 }
 
+/** A model's release day as opencode gives it (`2026-12-21`, now and then only `2026-12`). */
+function isoDay(v: unknown): string | undefined {
+  const m = typeof v === 'string' ? /^(20\d\d)-(\d\d)(?:-(\d\d))?/.exec(v) : null;
+  return m ? `${m[1]}-${m[2]}-${m[3] ?? '01'}` : undefined;
+}
+
 export function mapProvider(p: OcProvider, connected: boolean, authMethods?: { type: 'api' | 'oauth'; label: string }[]): ProviderInfo {
   const models: ModelInfo[] = Object.values(p.models ?? {})
     .filter((m) => m.status !== 'deprecated')
@@ -252,6 +259,7 @@ export function mapProvider(p: OcProvider, connected: boolean, authMethods?: { t
       modelId: m.id,
       name: m.name || m.id,
       contextWindow: m.limit?.context || undefined,
+      releasedAt: isoDay(m.release_date),
       supportsImages: m.capabilities?.input?.image ?? m.capabilities?.attachment ?? m.attachment,
       supportsTools: m.capabilities?.toolcall ?? m.tool_call,
       supportsReasoning: m.capabilities?.reasoning ?? m.reasoning,

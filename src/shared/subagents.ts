@@ -1,3 +1,4 @@
+import { nameAgents } from './agentNames';
 import type { ChatMessage, Part, SubAgentNote, SubAgentTool, ToolPart } from './types';
 
 /**
@@ -18,7 +19,11 @@ export interface AgentNode {
   id: string;
   messageId: string;
   callId: string;
-  /** What to call it: the task's short description, else the start of its prompt, else its type. */
+  /** A name of its own, different from every other agent of the turn (`agentNames.ts`). */
+  name: string;
+  /** Which of Agent Smith's looks it has. */
+  look: number;
+  /** What it was sent to do: the task's short description, else the start of its prompt, else its type. */
   label: string;
   /** Kind of agent, as the engine names it. */
   type?: string;
@@ -80,8 +85,27 @@ const isLocal = (m: ChatMessage): boolean => m.id.startsWith('local_');
 export function agentTurn(messages: ChatMessage[], busy: boolean): AgentTurn {
   let start = messages.length;
   while (start > 0 && (messages[start - 1].role !== 'user' || isLocal(messages[start - 1]))) start--;
-  const agents = collect(messages, start, messages.length, busy);
+  return turnOf(messages, start, messages.length, busy);
+}
+
+function turnOf(messages: ChatMessage[], start: number, end: number, busy: boolean): AgentTurn {
+  const agents = collect(messages, start, end, busy);
   return agents.length ? { agents, running: agents.filter((a) => a.state === 'running').length } : NONE;
+}
+
+/** The agents of these replies of one turn. */
+export const agentsOf = (replies: ChatMessage[], busy: boolean): AgentTurn => turnOf(replies, 0, replies.length, busy);
+
+/** The turn an agent worked in, also an earlier one: its card stays in the conversation. */
+export function agentTurnWith(messages: ChatMessage[], id: string, busy: boolean): AgentTurn {
+  const at = messages.findIndex((m) => m.role === 'assistant' && m.parts.some((p) => p.id === id));
+  if (at < 0) return NONE;
+  const ends = (m: ChatMessage) => m.role === 'user' && !isLocal(m);
+  let start = at;
+  while (start > 0 && !ends(messages[start - 1])) start--;
+  let end = at + 1;
+  while (end < messages.length && !ends(messages[end])) end++;
+  return turnOf(messages, start, end, busy && end === messages.length);
 }
 
 /**
@@ -130,6 +154,7 @@ function collect(messages: ChatMessage[], from: number, to: number, busy: boolea
       if (p.parentCallId) startedBy.push([n, p.parentCallId]);
     }
   }
+  nameAgents(out.map((a) => a.label)).forEach((who, i) => Object.assign(out[i], who));
   for (const [n, call] of startedBy) {
     const parent = byCall.get(call);
     // Its own parent, or a loop of two: bad data, shown as started by the conversation.
@@ -179,6 +204,8 @@ function node(message: ChatMessage, part: ToolPart, busy: boolean): AgentNode {
     id: part.id,
     messageId: message.id,
     callId: part.callId,
+    name: '',
+    look: 0,
     label: agentLabel(sub.description, sub.prompt, sub.type),
     type: sub.type,
     state,

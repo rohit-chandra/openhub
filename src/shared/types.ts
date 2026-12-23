@@ -79,6 +79,8 @@ export interface ModelInfo extends ModelRef {
   description?: string;
   /** Full model id behind an alias (e.g. `claude-opus-5-5` for `opus`), when known. */
   resolvedId?: string;
+  /** When it came out, as `yyyy-mm-dd`, when known: said by the engine, or from the catalogue that ships with OpenHub. */
+  releasedAt?: string;
   contextWindow?: number;
   supportsImages?: boolean;
   supportsTools?: boolean;

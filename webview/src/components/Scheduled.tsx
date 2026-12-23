@@ -1,3 +1,4 @@
+import { asTyped } from '../../../src/shared/htmlPreview';
 import { useEffect, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import { clockTime, fromLocalInput, toLocalInput, untilLabel, whenLabel, whenPresets, HOUR } from '../../../src/shared/sendLater';
@@ -79,7 +80,7 @@ function Item({ m, s, now }: { m: ScheduledMessage; s: ViewState; now: number })
   return (
     <li class={`scheduled-item ${m.problem || m.held ? 'stuck' : ''}`}>
       <span class="scheduled-icon">{m.problem || m.held ? <IconWarn size={13} /> : <IconClock size={13} />}</span>
-      <div class="scheduled-main" title={m.text}>
+      <div class="scheduled-main" title={asTyped(m.text)}>
         <div class="scheduled-when">
           {when}
           {where && <span class="scheduled-where"> {where}</span>}

@@ -14,12 +14,14 @@ export const PREVIEW_LANG = 'html-preview';
 export const PREVIEW_MARKER = '<!-- opencode-hub: html-preview -->';
 /** The same for the instructions on live visuals and charts (see `visuals.ts`). */
 export const VISUAL_MARKER = '<!-- opencode-hub: visual -->';
+/** The same for the instructions on the design canvas (see `design.ts`). */
+export const DESIGN_MARKER = '<!-- opencode-hub: design -->';
 /** The same for what the agent is told about commands that still run, or have ended, in the background. */
 export const NOTE_MARKER = '<!-- opencode-hub: note -->';
 
 /** Where the instructions the chat added to a message start; -1 when it added none. */
 export function addedInstructionsAt(text: string): number {
-  const at = [text.indexOf(PREVIEW_MARKER), text.indexOf(VISUAL_MARKER), text.indexOf(NOTE_MARKER)].filter((i) => i !== -1);
+  const at = [text.indexOf(PREVIEW_MARKER), text.indexOf(VISUAL_MARKER), text.indexOf(DESIGN_MARKER), text.indexOf(NOTE_MARKER)].filter((i) => i !== -1);
   return at.length ? Math.min(...at) : -1;
 }
 
@@ -52,6 +54,9 @@ export function splitPreviewPrompt(text: string): { text: string; preview: boole
   const i = addedInstructionsAt(text);
   return i === -1 ? { text, preview: false } : { text: text.slice(0, i).trimEnd(), preview: text.startsWith(PREVIEW_MARKER, i) };
 }
+
+/** A message as the user typed it, for a list or a label. */
+export const asTyped = (text: string): string => splitPreviewPrompt(text).text;
 
 /** Whether a fenced block's language asks for a rendered preview straight away. */
 export function isPreviewLang(lang: string | undefined): boolean {

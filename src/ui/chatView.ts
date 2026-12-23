@@ -26,6 +26,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
   /** Sessions that need the user, for the badge and the editor tab's title (see `setAttention`). */
   private attention = { count: 0, needs: 0, tooltip: undefined as string | undefined, waiting: 0 };
   controller: ChatController | undefined;
+  /** Called when the chat comes on screen or leaves it (the status bar item goes and comes with it). */
+  onVisibility: (() => void) | undefined;
 
   constructor(private readonly extensionUri: vscode.Uri, private readonly log: vscode.LogOutputChannel) {}
 
@@ -39,10 +41,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
       if (this.view === view) void webview.postMessage({ type: 'visible', visible: view.visible } satisfies HostToWebview);
       if (this.view === view && view.visible) this.controller?.onShown();
       if (this.view === view) this.controller?.presenceChanged();
+      if (this.view === view) this.visibilityChanged();
     });
     view.onDidDispose(() => {
       if (this.view === view) this.view = undefined;
       this.detach(webview);
+      this.visibilityChanged();
     });
   }
 
@@ -70,10 +74,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
       if (this.panel === panel) void webview.postMessage({ type: 'visible', visible: panel.visible } satisfies HostToWebview);
       if (this.panel === panel && panel.visible) this.controller?.onShown();
       if (this.panel === panel) this.controller?.presenceChanged();
+      if (this.panel === panel) this.visibilityChanged();
     });
     panel.onDidDispose(() => {
       if (this.panel === panel) this.panel = undefined;
       this.detach(webview);
+      this.visibilityChanged();
     });
   }
 
@@ -151,18 +157,30 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     this.applyAttention();
   }
 
+  private visibilityChanged(): void {
+    this.applyAttention();
+    this.onVisibility?.();
+  }
+
   private applyAttention(): void {
     const { count, needs, tooltip, waiting } = this.attention;
-    if (this.view) this.view.badge = count ? { value: count, tooltip: tooltip ?? `${count} sessions to look at` } : undefined;
+    // While the chat is on screen it says so itself, once: no number on its icon too.
+    if (this.view) this.view.badge = count && !this.visible ? { value: count, tooltip: tooltip ?? `${count} sessions to look at` } : undefined;
     if (this.panel) {
       // "waiting" is not "needs you": no badge and no attention icon, only the word in the tab's title.
-      this.panel.title = panelTitle(needs, waiting);
-      this.panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', needs ? 'icon-attention.png' : 'icon.png');
+      const calls = this.panel.visible ? 0 : needs;
+      this.panel.title = panelTitle(calls, waiting);
+      this.panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', calls ? 'icon-attention.png' : 'icon.png');
     }
   }
 
   get visible(): boolean {
     return !!this.view?.visible || !!this.panel?.visible;
+  }
+
+  /** The chat is open as an editor tab and on screen there. */
+  get inEditor(): boolean {
+    return this.panel?.visible === true;
   }
 
   /** True when the chat is only open as an editor tab (so "focus" should reveal that tab). */

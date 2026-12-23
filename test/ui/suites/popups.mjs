@@ -178,7 +178,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.page.close();
   });
 
-  await test('popups: the "sessions that need you" banner keeps its buttons in view in a short panel', async () => {
+  await test('popups: sessions that need you take one line, however many and however long their questions', async () => {
     const t = await open('dark', 400, SHORT);
     const at = Date.now();
     const long = 'Asked: The old vite.config.js sets a custom alias for every package in the monorepo and a dev proxy for the API. Keep it as it is, move the aliases to tsconfig paths, or drop the proxy now that the API serves CORS headers? '.repeat(2);
@@ -188,19 +188,13 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       { engine: 'codex', sessionId: 'cx_2', title: 'Split the billing module', kind: 'needs', event: 'question', text: long, since: at - 50_000 },
     ];
     await t.host({ type: 'state', state: { ...fixtures.conversation, attention } });
-    await t.page.waitForSelector('.att-banner');
-    const more = await t.page.$('.att-banner .att-link');
-    if (more) await more.click();
+    await t.page.waitForSelector('.att-line-row');
     await sleep(300);
-    await scrollInside(t, '.att-banner', true);
-    assert.ok(await inView(t, '.att-banner .att-head .icon-btn'), 'Hide stays in view');
-    const lastActions = await t.page.$$('.att-banner .att-item .att-actions .btn');
-    assert.ok(lastActions.length > 0);
-    assert.ok(await t.page.$$eval('.att-banner .att-item:last-child .att-actions .btn', (els) => els.every((b) => {
-      const r = b.getBoundingClientRect();
-      const p = b.closest('.att-banner').getBoundingClientRect();
-      return r.top >= p.top - 1 && r.bottom <= p.bottom + 1;
-    })), 'the last session\'s View and answer is in view');
+    assert.ok((await t.page.$eval('.att-line-row', (e) => e.offsetHeight)) <= 28);
+    for (const sel of ['.att-hide', '.att-btn.main', '.att-name']) assert.ok(await inView(t, `.att-line-row ${sel}`), `${sel} is in view`);
+    // Agent Smith stands beside the line, not on it.
+    const [button, smith] = await t.page.evaluate(() => [document.querySelector('.att-hide'), document.querySelector('.roamer')].map((e) => e?.getBoundingClientRect().toJSON()));
+    if (smith) assert.ok(button.right <= smith.left + smith.width * 0.35, `${button.right} ${smith.left}`);
     await t.shot('p-attention-short');
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();

@@ -13,15 +13,15 @@
     ]
   },
   "agent-map": {
-    "screenshot": "34-agent-map-nested-dark",
+    "screenshot": "a-team",
     "keep": [
       [
         0,
-        480
+        38
       ],
       [
-        920,
-        1000
+        130,
+        652
       ]
     ]
   },
@@ -113,7 +113,7 @@
     "keep": [
       [
         0,
-        230
+        277
       ],
       [
         730,
@@ -204,10 +204,6 @@
   },
   "editor-tab": {
     "screenshot": "20-wide-editor-tab",
-    "width": 1600
-  },
-  "agent-map-wide": {
-    "screenshot": "32-agent-map-wide-dark",
     "width": 1600
   },
   "keep-awake": {

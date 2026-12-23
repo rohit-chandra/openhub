@@ -40,19 +40,27 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
         },
       },
     });
-    await t.page.waitForSelector('.env-notice');
+    // One quiet line; what it is about opens when it is clicked.
+    await t.page.waitForSelector('.env-line');
     await sleep(550);
-    assert.equal(await t.text('.env-notice .guard-title'), 'Started Claude Code without 3 secrets');
+    assert.equal((await t.text('.env-line-btn')).trim(), '3 secrets kept from Claude Code');
+    assert.ok((await t.page.$eval('.env-line', (e) => e.offsetHeight)) <= 30);
+    assert.equal(await t.page.$('.env-pop'), null);
+    await t.shot('g-env-line');
+    await t.page.click('.env-line-btn');
     assert.deepEqual(await t.page.$$eval('.env-list code', (els) => els.map((e) => e.textContent)), ['GITHUB_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'NPM_TOKEN']);
-    assert.match(await t.text('.env-notice .guard-foot'), /Kept: ANTHROPIC_API_KEY \(Claude Code signs in with it\)\. Allowing applies to this project\./);
+    assert.match(await t.text('.env-pop-foot'), /Kept: ANTHROPIC_API_KEY \(Claude Code signs in with it\)\. Allow applies to this project\./);
     assert.match(await t.text('.env-hint'), /gh needs GITHUB_TOKEN, which OpenHub kept from the agent\./);
     await t.shot('g-env-notice');
     // Allow from the notice, and from the hint; dismissing goes back to the host.
     await t.clearPosted();
     await t.page.click('.env-list li:nth-child(2) .env-allow');
+    await t.page.click('.env-hide');
+    // Escape and a click elsewhere close it.
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForFunction(() => !document.querySelector('.env-pop'));
     await t.page.click('.env-hint .btn.primary');
-    await t.page.click('.env-notice .guard-close');
-    assert.deepEqual((await t.posted('guard')).map((m) => m.guard), [{ action: 'allowEnv', name: 'AWS_SECRET_ACCESS_KEY' }, { action: 'allowEnv', name: 'GITHUB_TOKEN' }, { action: 'dismissNotice', engine: 'claude-code' }]);
+    assert.deepEqual((await t.posted('guard')).map((m) => m.guard), [{ action: 'allowEnv', name: 'AWS_SECRET_ACCESS_KEY' }, { action: 'dismissNotice', engine: 'claude-code' }, { action: 'allowEnv', name: 'GITHUB_TOKEN' }]);
     // A hint of another session is not shown here.
     await t.host({ type: 'patch', patch: { guard: { ...state.guard, hint: { engine: 'claude-code', sessionId: 'ses_other', cli: 'gh', name: 'GITHUB_TOKEN' } } } });
     assert.equal(await t.page.$('.env-hint'), null);
@@ -69,8 +77,10 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
   await test('guard: an opencode server OpenHub did not start says it cannot be cleaned', async () => {
     const t = await open('dark', 380, 760);
     await t.host({ type: 'state', state: { ...fixtures.base, guard: { ...fixtures.base.guard, notices: { opencode: { engine: 'opencode', removed: [], kept: [], external: true } } } } });
-    await t.page.waitForSelector('.env-notice.warn');
-    assert.match(await t.text('.env-notice'), /OpenHub didn't start this opencode server, so it can't remove variables from it\./);
+    await t.page.waitForSelector('.env-line.warn');
+    assert.match(await t.text('.env-line'), /environment was not cleaned/);
+    await t.page.click('.env-line-btn');
+    assert.match(await t.text('.env-pop'), /OpenHub didn't start this opencode server, so it can't remove variables from it\./);
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });

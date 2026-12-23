@@ -1,0 +1,313 @@
+/* The design canvas (its own editor tab) and the card of a reply's designs in the chat. */
+.design-canvas {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+}
+.design-canvas.empty {
+  align-items: center;
+  justify-content: center;
+  color: var(--oh-muted);
+}
+.design-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--oh-border);
+}
+.design-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.design-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--oh-muted);
+}
+.design-zoom {
+  min-width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.design-away {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--oh-border);
+  color: var(--oh-muted);
+}
+.design-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+}
+.design-stage:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+.design-stage.dragging {
+  cursor: grabbing;
+}
+/* While dragging, the pointer must not fall into a design. */
+.design-stage.dragging .design-frame {
+  pointer-events: none;
+}
+.design-plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.design-plane.glide {
+  transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.design-row {
+  position: absolute;
+  left: 0;
+}
+.design-title {
+  position: absolute;
+  left: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.1em;
+  font-weight: 600;
+  line-height: 1.4;
+  transform-origin: 0 100%;
+}
+.design-board {
+  position: absolute;
+  top: 40px;
+}
+.design-board-head {
+  position: absolute;
+  left: 0;
+  /* It grows upwards from the frame, whatever the zoom. */
+  bottom: calc(100% - 38px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  transform-origin: 0 100%;
+  cursor: default;
+}
+.design-board-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.design-board-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--oh-muted);
+}
+.design-board-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.design-board-head.tight .design-board-actions .quiet,
+.design-board-head.tight .design-board-actions .icon-btn {
+  display: none;
+}
+.design-board-body {
+  margin-top: 44px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--oh-border);
+}
+.design-board.waiting .design-board-body {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed var(--oh-border);
+}
+.design-frame {
+  display: block;
+  border: 0;
+  background: #fff;
+}
+.design-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--oh-muted);
+}
+.design-comment {
+  position: absolute;
+  z-index: 2;
+  width: min(300px, calc(100% - 16px));
+  box-sizing: border-box;
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--vscode-widget-border, var(--oh-border));
+  border-radius: var(--oh-radius);
+  background: var(--vscode-editorWidget-background);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  cursor: default;
+}
+.design-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.design-comment-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.design-comment textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: none;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+}
+.design-comment textarea:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+.design-comment-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---- the card in the chat */
+.design-card-title {
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.design-card-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--oh-muted);
+  font-variant-numeric: tabular-nums;
+}
+.design-card .change-head .btn {
+  flex: none;
+}
+.design-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+}
+.design-thumb {
+  display: grid;
+  gap: 5px;
+  width: 84px;
+  text-align: left;
+}
+.design-thumb-pic {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+  outline: 1px solid var(--oh-border);
+}
+.design-thumb:hover .design-thumb-pic,
+.design-thumb:focus-visible .design-thumb-pic {
+  outline-color: var(--vscode-focusBorder);
+}
+.design-thumb-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.design-thumb-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.design-thumb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88em;
+  color: var(--oh-muted);
+}
+.design-card-note {
+  padding: 0 10px 10px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+@media (max-width: 340px) {
+  .design-card-status {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .design-plane.glide {
+    transition: none;
+  }
+}
+.vscode-reduce-motion .design-plane.glide {
+  transition: none;
+}
+
+/* The engine's colour, as in the chat: the marked buttons, the spinner, the focus. */
+.design-canvas.branded {
+  --oh-accent: var(--oh-provider);
+  --oh-accent-ink: #15171a;
+  --vscode-focusBorder: var(--oh-accent);
+}
+body.vscode-light .design-canvas.branded,
+body.vscode-high-contrast-light .design-canvas.branded {
+  --oh-accent: color-mix(in srgb, var(--oh-provider) 55%, #000);
+  --oh-accent-ink: #ffffff;
+}
+.design-canvas.branded .btn.primary {
+  background: var(--oh-accent);
+  color: var(--oh-accent-ink);
+}
+.design-canvas.branded .btn.primary:hover {
+  background: color-mix(in srgb, var(--oh-accent) 85%, var(--vscode-foreground));
+}
+
+.design-canvas .spinner,
+.design-card .spinner {
+  border-color: var(--oh-accent);
+  border-top-color: transparent;
+}

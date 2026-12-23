@@ -13,6 +13,8 @@ import type { ChatViewProvider } from './chatView';
 export class AttentionSurfaces implements vscode.Disposable {
   private readonly status = vscode.window.createStatusBarItem('opencodeHub.attention', vscode.StatusBarAlignment.Right, 91);
 
+  private needs: AttentionItem[] = [];
+
   constructor(
     private readonly view: ChatViewProvider,
     private readonly log: vscode.LogOutputChannel,
@@ -21,6 +23,7 @@ export class AttentionSurfaces implements vscode.Disposable {
     this.status.name = 'OpenHub: sessions that need you';
     this.status.command = 'opencodeHub.nextAttention';
     this.status.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+    view.onVisibility = () => this.showStatus();
   }
 
   private get where(): DesktopWhere {
@@ -36,7 +39,14 @@ export class AttentionSurfaces implements vscode.Disposable {
     const needs = items.filter((i) => i.kind === 'needs');
     const tooltip = items.length ? items.map((i) => `${i.title}: ${i.text}`).join('\n') : undefined;
     this.view.setAttention(items.length, needs.length, tooltip, waiting.length);
-    if (!needs.length) return this.status.hide();
+    this.needs = needs;
+    this.showStatus();
+  }
+
+  /** The status bar item is for when the chat is not on screen; the chat itself says it otherwise. */
+  private showStatus(): void {
+    const needs = this.needs;
+    if (!needs.length || this.view.visible) return this.status.hide();
     this.status.text = `$(bell-dot) ${needs.length === 1 ? '1 needs you' : `${needs.length} need you`}`;
     const md = new vscode.MarkdownString(`**OpenHub**\n\n${needs.map((i) => `- **${escapeMd(i.title)}**: ${escapeMd(i.text)}`).join('\n')}\n\nClick to open the next one.`);
     this.status.tooltip = md;

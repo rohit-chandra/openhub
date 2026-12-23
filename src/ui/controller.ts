@@ -18,6 +18,7 @@ import type { Disposable } from '../core/emitter';
 import { watchFile } from '../core/watchFile';
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage, withoutStack } from '../core/engine';
+import { withReleaseDates } from '../core/modelDates';
 import { newestFirst } from '../shared/modelOrder';
 import { newId } from '../core/ids';
 import { sessionDigest } from '../core/sessionDigest';
@@ -54,13 +55,17 @@ import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../sh
 import { effortKey, effortLabel, isCostlyEffort, matchEffort, resolveEffort, savedEffort } from '../shared/effort';
 import type { SavedEfforts } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
-import type { AvatarStyle, FileLinkMode, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
+import type { AgentsView, AvatarStyle, FileLinkMode, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
 import { FILE_LINK_MODES } from '../shared/protocol';
 import { onlyChanged, slimPatch } from '../shared/patch';
 import { CONTINUE_TEXT, endsWithQuestion, finalAnswer, keepsPartialTurn, notHeld, withMarks } from '../shared/sessionStates';
 import { SessionMarks } from './sessionMarks';
 import { previewPrompt, splitPreviewPrompt } from '../shared/htmlPreview';
 import { withVisualInstructions } from '../shared/visuals';
+import { designPrompt } from '../shared/design';
+import type { DesignView } from '../shared/design';
+import { Designs } from './designs';
+import { providerBrand } from '../shared/providerColors';
 import { chartFileName } from '../shared/chartSvg';
 import { withNote, withoutNote } from '../shared/htmlPreview';
 import { BackgroundTasks } from './backgroundTasks';
@@ -68,7 +73,7 @@ import { toolImages } from '../core/toolImages';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
 import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
-import { agentsAtWork, agentsRunning } from '../shared/subagents';
+import { agentTurnWith, agentsAtWork, agentsRunning } from '../shared/subagents';
 import { NO_BACKGROUND } from '../shared/turnStatus';
 import type { BackgroundState } from '../shared/turnStatus';
 import { runShell } from '../core/shell';
@@ -218,6 +223,10 @@ export interface ControllerHost {
   openChanges(title: string, files: { left: DiffSide; right: DiffSide; label: string }[]): Promise<void>;
   /** Open, or update when it is open, the editor tab that shows a comparison side by side. */
   showCompare(run: CompareRun, reveal: boolean): void;
+  /** The same for the editor tab of a turn's agents. */
+  showAgents(view: AgentsView, reveal?: boolean): boolean;
+  /** Bring the design canvas up to date; `reveal` opens it or brings it forward. Returns whether it is open. */
+  showDesigns(view: DesignView, reveal?: 'open' | 'focus'): boolean;
   /** An explicit git and gh for the tests (`null`: act as if gh is not installed). */
   gitPaths?(): { git?: string; gh?: string | null };
   /** Open (or bring forward) the editor tab that shows the open session's plan ("plan.md · <session>"). */
@@ -874,6 +883,43 @@ export class ChatController {
     });
   }
 
+  /** The editor tab that shows a turn's agents, while it is open: one of the agents, and the conversation. */
+  private agentsTab: { id: string; n: number; sessionId: string | undefined; closed?: boolean } | undefined;
+
+  private pushAgents(reveal = false): void {
+    const tab = this.agentsTab;
+    // Another conversation in the chat: the tab keeps what it shows.
+    if (!tab || (tab.closed && !reveal) || tab.sessionId !== this.state.sessionId) return;
+    const turn = agentTurnWith(this.state.messages, tab.id, this.state.activity !== 'idle');
+    if (!turn.agents.length) return;
+    tab.closed = !this.host.showAgents(
+      {
+        title: (this.state.sessionId ? this.titleOf(this.state.engine, this.state.sessionId) : undefined) ?? '',
+        agents: turn.agents,
+        picked: tab.id,
+        n: tab.n,
+        model: this.state.model?.modelId,
+        busy: this.state.activity !== 'idle',
+        ...(this.state.providerColors ? { accent: providerBrand(this.state.engine, this.state.model).color } : {}),
+      },
+      reveal,
+    );
+  }
+
+  /** The designs of the open conversation and their canvas. */
+  private readonly designs: Designs = new Designs({
+    state: () => this.state,
+    title: () => (this.state.sessionId ? this.titleOf(this.state.engine, this.state.sessionId) : undefined) ?? '',
+    folder: () => this.workFolder(this.state.engine, this.state.sessionId),
+    auto: () => this.host.config<boolean>('design.auto', true) !== false,
+    show: (view, reveal) => this.host.showDesigns(view, reveal),
+    send: (text) => this.send(text),
+    stop: () => this.abort(),
+    goto: (engine, sessionId) => this.openAnySession(sessionId, engine),
+    copy: (text) => this.host.copy(text),
+    notify: (level, text) => this.notify(level, text),
+  });
+
   /** The folder a session works in: its worktree, or the project's. */
   private workFolder(engine: EngineId, sessionId: string | undefined): string | undefined {
     return (sessionId ? this.worktrees.dirOf(engine, sessionId) : undefined) ?? this.host.cwd();
@@ -1282,6 +1328,10 @@ export class ChatController {
       this.state = { ...this.state, compare };
       patch = { ...patch, compare };
     }
+    // A session that waits may have got its name only now ("Untitled session" until its list was read).
+    if (('sessions' in patch || 'otherSessions' in patch || 'allSessions' in patch) && this.state.attention.length) this.debounce('attentionNames', 0, () => this.attentionChanged());
+    if (this.designs && (otherSession || 'messages' in patch || 'activity' in patch)) this.designs.changed();
+    if (this.agentsTab && !this.agentsTab.closed && ('messages' in patch || 'activity' in patch)) this.debounce('agentsTab', 200, () => this.pushAgents());
     if (otherSession && this.changeTracker) this.refreshChanges();
     if (otherSession && this.workflow) this.workflow.viewChanged();
     if (this.elsewhere && otherSession) this.elsewhere.viewChanged();
@@ -1563,7 +1613,7 @@ export class ChatController {
     const recentModels = (this.host.state.get<ModelRef[]>(`recentModels.${engineId}`) ?? []).filter(exists).slice(0, MAX_RECENT_MODELS);
     // Lists are shown newest model first (the model picked by default above does not depend on this order).
     // Claude Code's too: an older CLI names the models it knew as current, and newer ones would come after them.
-    providers = providers.map((p) => ({ ...p, models: newestFirst(p.models) }));
+    providers = providers.map((p) => ({ ...p, models: newestFirst(withReleaseDates(p.models)) }));
     this.set({ providers, agents, commands: mergeCommands(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });
   }
 
@@ -2314,6 +2364,8 @@ export class ChatController {
         // Streaming updates go to the webview as events (cheap); it runs the same reducer.
         this.state = { ...this.state, messages: next };
         if (this.webviewReady) this.queueEvent(event);
+        this.designs.changed();
+        if (this.agentsTab && !this.agentsTab.closed) this.debounce('agentsTab', 200, () => this.pushAgents());
         if (event.type === 'message.updated' || event.type === 'part.updated') {
           const id = event.type === 'message.updated' ? event.message.id : event.messageId;
           const message = (event.type === 'message.updated' && event.message.steered) || this.state.steering.length || this.ownNotes.size ? next.find((m) => m.id === id) : undefined;
@@ -3060,7 +3112,7 @@ export class ChatController {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
       if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, sent);
       // A message that asks for something to look at carries what the chat can draw; no other does.
-      else await engine.sendPrompt(sessionId, { ...sent, text: withNote(withVisualInstructions(sent.text, this.state.liveVisuals), this.tasks.takeNote(engine.id, sessionId)) });
+      else await engine.sendPrompt(sessionId, { ...sent, text: withNote(withVisualInstructions(this.designs.instruct(sent.text), this.state.liveVisuals), this.tasks.takeNote(engine.id, sessionId)) });
       this.workflow.noteSend(engine.id, sessionId);
       return undefined;
     } catch (err) {
@@ -3453,7 +3505,7 @@ export class ChatController {
       const back = await this.gate.restore(item.id, item.text, item.attachments, true);
       // Sent past a command that still runs: the agent is told that it has no result yet, and the command makes way.
       const note = this.tasks.runningNote();
-      const input = { id: item.id, text: withNote(withVisualInstructions(back.text, this.state.liveVisuals), note), attachments: back.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
+      const input = { id: item.id, text: withNote(withVisualInstructions(this.designs.instruct(back.text), this.state.liveVisuals), note), attachments: back.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
       this.saveScheduled(others);
       this.steerItems.set(item.id, item);
       this.set({ steering: [...this.state.steering, { id: item.id, sessionId: sid, text: item.text }] });
@@ -3916,6 +3968,9 @@ export class ChatController {
       case 'preview':
         if (!args) return this.notify('info', 'Ask for a visual answer with /preview <request>, for example: /preview a chart of the test durations in this repo. The reply is drawn in the chat: HTML, CSS, tables and inline SVG, without scripts or anything from the network.');
         return this.send(previewPrompt(args));
+      case 'design':
+        if (!args) return this.notify('info', 'Ask for designs with /design <request>, for example: /design a settings screen for this app, three options. They are drawn on a canvas while the model writes them.');
+        return this.send(designPrompt(args));
       case 'attach':
         return this.pickFiles();
       case 'context':
@@ -4736,6 +4791,15 @@ export class ChatController {
         return this.comparer.arm();
       case 'compareClear':
         return this.comparer.clear();
+      case 'agentsLarge':
+        this.agentsTab = { id: msg.id, n: (this.agentsTab?.n ?? 0) + 1, sessionId: this.state.sessionId };
+        return this.pushAgents(true);
+      case 'agentInChat':
+        if (this.agentsTab?.sessionId !== this.state.sessionId) return this.notify('info', 'That agent belongs to another conversation. Open it first.');
+        await this.host.focusView();
+        return this.host.post({ type: 'openAgent', id: msg.id, what: msg.what });
+      case 'designAction':
+        return this.designs.act(msg.action);
       case 'compareAction':
         return this.comparer.act(msg.runId, msg.action, msg.side);
       case 'ready':
@@ -5109,7 +5173,8 @@ function avatarStyle(value: string): AvatarStyle {
   return value === 'dots' || value === 'orb' ? 'dots' : 'buddy';
 }
 
-const MAX_RECENT_MODELS = 5;
+/** More than the picker lists: a model that was picked once does not get its NEW tag back after a few others. */
+const MAX_RECENT_MODELS = 20;
 
 const NO_EFFORT = 'This model has no effort setting. For a model that has one, an effort button appears next to the model name.';
 

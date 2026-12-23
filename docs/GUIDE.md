@@ -290,6 +290,7 @@ Type `/` to see every command, filtered as you type. Commands defined by the eng
 | `/stop` | Stop the current response (`Esc` also works) |
 | `/later <when> <message>` | Send a message later (see [Send later](#send-later)) |
 | `/preview <request>` | Ask for a visual answer drawn in the chat (see [Visual answers](#visual-answers-html-previews)) |
+| `/design <what to design>` | Draw designs or mock-ups on a canvas while you watch (see [Design canvas](#design-canvas)) |
 | `/move [left\|right\|editor]` | Put the chat on the left, on the right, or in an editor tab |
 | `/zoom [in\|out\|reset\|125%]` | Change the chat's text size |
 | `/avatar [on\|off\|buddy\|dots]` | Show, hide or restyle Agent Smith, the companion |
@@ -308,7 +309,7 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 ### Retry and recent models
 
 - When a reply fails, or you stop it, a **Retry** button appears under it. It sends your last message again (attachments are not re-sent).
-- The model picker is a small popup over the model's name. The newest models come first (marked **NEW** when they are newer than the one you use), then the ones you picked lately under **Recently used**. **More models** shows the full list by provider, newest version first on every engine, with a search box.
+- The model picker is a small popup over the model's name. The newest models come first, by the day they were released, on every engine, then the ones you picked lately under **Recently used**. **NEW** marks a model for its first 30 days, until you pick it. **More models** shows the full list by provider in the same order, with each model's release day and a search box. The days come from [models.dev](https://github.com/anomalyco/models.dev) and ship with the extension; a model it does not know yet is placed by its version number.
 - New models appear by themselves. The lists are not built into the extension: they come from the engine each time (the CLI's list for your account, opencode's catalogue, a BYOK provider's `/models`, VS Code's model API). The chat asks again when you open the picker, when it comes back into view after a while and after a reply, so a window left open for days still gets a model released today. With Codex the CLI decides what it lists, and an old CLI may not list the newest models: update the CLI when one is missing.
 - **Claude Code lists every Claude version by name.** First come the models the CLI reports for your account ("Opus 5.5", "Sonnet 5.5"…). After them comes every other Claude model, newest first, each with its real name and full id (`claude-opus-5-5`), from the catalogue that ships with the extension and is refreshed every week. Nothing is called "latest": picking "Opus 5.5" runs Opus 5.5, also when an older CLI still takes a bare `opus` to mean an earlier version. A model your plan does not include answers with Anthropic's own message.
 - **Which model answered.** Point at the **ⓘ** under the answer to see the id of the model that produced it, as the provider reports it (`claude-opus-5-5`). That is the one to trust: a model asked "which model are you?" answers from its training data and often names an older version.
@@ -469,7 +470,7 @@ What is kept:
 - **Never taken out:** `PATH`, `HOME`, `PWD`, proxies (`HTTP(S)_PROXY`, `NO_PROXY`), certificates (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`), `SSH_AUTH_SOCK`, `XAUTHORITY` and other sockets, `TOKENIZERS_PARALLELISM`.
 - **Anything you allowed for the project.**
 
-The first time an engine starts with variables removed, a green card at the top of the chat says "Started Claude Code without 3 secrets", lists them with **Allow** next to each, and names what was kept. Allow adds the name to this project's list (kept in VS Code's workspace storage, not in settings, so it is never committed) and restarts the engine so the agent gets it (if a reply is running, from the next start). The card can be closed; `/` → Options → **Environment…** shows it again.
+The first time an engine starts with variables removed, a small line at the top of the chat says "3 secrets kept from Claude Code". Click it for the list, with **Allow** next to each, and for what was kept. Allow adds the name to this project's list (kept in VS Code's workspace storage, not in settings, so it is never committed) and restarts the engine so the agent gets it (if a reply is running, from the next start). **Hide** in the list closes the line; `/` → Options → **Environment…** shows it again.
 
 When a command fails and its output names a removed variable, or a known tool that signs in with one says it could not sign in (`gh`/`hub` → `GITHUB_TOKEN`, `GH_TOKEN`; `npm`/`yarn`/`pnpm` → `NPM_TOKEN`, `NODE_AUTH_TOKEN`; `aws`, `terraform`, `cdk` → `AWS_*`; `huggingface-cli`/`hf` → `HF_TOKEN`; `docker` → `DOCKER_*`; `az`, `vercel`, `netlify`, `heroku`, `cargo`, `twine`, `psql`, `mysql`, `sentry-cli`, `stripe`, `gcloud`…), a blue card says "gh needs GITHUB_TOKEN, which OpenHub kept from the agent." with **Allow for this project** and **Not now**. Allowing lets the agent read the token too.
 
@@ -599,7 +600,7 @@ The History panel has tabs: **All · Needs you · Working · On hold · Done**, 
 
 - **Needs you**: sessions waiting for an approval or an answer, replies that ended by asking you something, and replies a reload cut off. Each row says why in colour: amber "Waiting for approval", blue "Asked you a question" or "Stopped when VS Code reloaded".
 - **Working**: a reply is running (spinner), or its turn is open only for its agents (grey hourglass). The waiting ones come after the busy ones. See [Commands in the background](#commands-in-the-background).
-- **On hold**: sessions you put aside. They stay out of Needs you, the badges and the banner until you take them back (the card in the chat still shows when you open one).
+- **On hold**: sessions you put aside. They stay out of Needs you, the badges and the line over the message box until you take them back (the card in the chat still shows when you open one).
 - **Done**: sessions you marked done. Sending a new message in one brings it back.
 - **All**: everything, with sessions that need you and those at work first.
 
@@ -655,13 +656,14 @@ Several sessions can run at once, in any engine. OpenHub follows all of them, so
 | Blue "?" flag | The last reply asked you something |
 
 - **History** lists *Needs you* first (oldest first, with what each one waits for), then *Working*, then the rest with their marks; the tabs narrow it down (see [States and priority](#states-and-priority)). The recent sessions on the start screen carry the marks too. A finished session counts as seen after it has been on screen for about a second and a half.
-- **The banner over the message box** names the other sessions that need you. **View** opens one. For a short, ordinary command it also offers **Deny** and **Allow once**: one line, at most 80 characters, and nothing that deletes, moves, downloads, changes permissions, force-pushes, resets or redirects output. Everything else (edits, longer or risky commands, questions, plans, a session with several requests) only opens the session, where the full card shows what is asked. **Always allow** is never offered outside the session. The ✕ hides the banner until another session needs you.
-- **Outside the chat:** the number on the History button and on the chat's icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you" (or "OpenHub · waiting" while none needs you and a turn only waits for background work); a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one.
+- **On the start screen** the sessions that need you are the first rows of **Continue**, marked **Question**, **Approval** or **Stopped**; more than three are counted under them.
+- **In a chat** a thin line over the message box names the other session that needs you. Its name glows for a few seconds and then stays amber. **Answer** or **Review** opens the session; with several, **Show all** opens History. For a short, ordinary command the line shows the command with **Deny** and **Allow once**: one line, at most 80 characters, and nothing that deletes, moves, downloads, changes permissions, force-pushes, resets or redirects output. Everything else (edits, longer or risky commands, questions, plans, a session with several requests) only opens the session, where the full card shows what is asked. In a narrow side bar there is no room to show the command, so there it can only be opened. **Always allow** is never offered outside the session. The ✕ hides the line until another session needs you.
+- **Outside the chat:** while the chat is out of sight, the number on its icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you" (or "OpenHub · waiting" while none needs you and a turn only waits for background work); a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one. The History button counts them too, unless the line or the rows of the start screen already say it.
 - **Notifications.** A VS Code notification when VS Code is in front but the session is not on screen; a desktop notification while you are in another app. Notifications only have **Show**: approving needs the chat. Several within about a second become one notification. A session you are looking at never sends one.
 
 Two more reasons put a session under Needs you:
 
-- **Asked you a question.** When a reply ends by asking you something, it gets a small blue **Asked you a question** tag next to its footer icons, and the session joins Needs you: the dot in History, the badge, the banner and a notification, under the same setting as questions (**Asks a question or shows a plan**). OpenHub spots it on your computer from the reply's last paragraph (code left out): it ends with a question mark, or its last sentence says "which do you prefer", "should I", "do you want me to", "want me to", "let me know if/which"… A question in the middle of a reply does not count. There is no extra model call and no cost. Sending a message in that session, or marking it done, clears it.
+- **Asked you a question.** When a reply ends by asking you something, it gets a small blue **Asked you a question** tag next to its footer icons, and the session joins Needs you: the dot in History, the badge, the line over the message box and a notification, under the same setting as questions (**Asks a question or shows a plan**). OpenHub spots it on your computer from the reply's last paragraph (code left out): it ends with a question mark, or its last sentence says "which do you prefer", "should I", "do you want me to", "want me to", "let me know if/which"… A question in the middle of a reply does not count. There is no extra model call and no cost. Sending a message in that session, or marking it done, clears it.
 - **Stopped when VS Code reloaded.** See [Pick up after a reload](#pick-up-after-a-reload).
 
 #### Notification settings
@@ -670,8 +672,8 @@ Two more reasons put a session under Needs you:
 
 | Level | What you get |
 |---|---|
-| Off | Nothing: no badge, no banner, no notification (History still shows the mark) |
-| In OpenHub | History, the banner and the badges |
+| Off | Nothing: no badge, no line, no notification (History still shows the mark) |
+| In OpenHub | History, the line over the message box, the start screen and the badges |
 | + VS Code | Also a VS Code notification when the session is not on screen |
 | + Desktop | Also a desktop notification while VS Code is in the background |
 
@@ -1032,6 +1034,21 @@ Only what you type in the form goes to that server, and nothing of it is saved. 
 - Any ` ```html ` or ` ```svg ` code block in a reply gets a **Preview** button, and a model can produce a preview on its own by writing a ` ```html-preview ` block.
 - `opencodeHub.chat.htmlPreview` turns all of this off; the blocks are then shown as code.
 
+### Design canvas
+
+Ask for a mock-up, a wireframe or a design ("mock up a settings screen", "show me three designs for the start page"), or use `/design <what to design>`. The canvas opens as an editor tab and you see the designs being drawn. Unless you ask for another number, the model draws three directions that differ in idea and layout.
+
+![The design canvas with three designs of a booking screen, each with Change and Build this](images/features/design-canvas.png)
+
+- **It works on every engine.** The model writes each design into its reply, and OpenHub draws it from there, so what you see is what the model has written so far. Some engines hand over their text in large pieces (OpenCode 1 about twice a second); the canvas spreads each piece out, so it keeps moving evenly.
+- **Change a part.** Point at anything in a finished design and click it, then say what should change. **Change** above a design is for all of it. The message goes to the chat like any other (while a reply is running it waits its turn), and the design changes in place.
+- **Build this** gives the design to the agent, which builds it in your project with the project's own components and styles. The design is saved in `.openhub/designs/`, which git ignores, so the agent can read it. Copilot and Direct BYOK cannot change files: there the button is **Get the code**, and the finished code comes in the chat.
+- **Moving around.** Scroll or drag to move, `Ctrl` (`Cmd`) and the wheel or `+` and `-` to zoom, `0` or **Fit** to see everything, the arrow keys to move. The copy button above a design copies it as an HTML page.
+- **In the chat** a design is a card with small pictures and **Open canvas**; its code is not shown. Designs belong to the conversation: open it again later and they are there. If you open another conversation meanwhile, the canvas keeps what it shows and says so.
+- **It is sealed off.** A design is HTML, CSS and SVG only. Scripts, links, forms, web fonts and remote pictures are taken out, and the frame it is drawn in can neither run code of the model nor use the network.
+- `opencodeHub.design.auto` off: only `/design` draws on the canvas, and you open the canvas yourself.
+- Designs are part of the conversation, so they count toward its context like any other reply.
+
 ### Live visuals, charts and pictures
 
 Ask for something to look at ("show how a hash ring spreads keys", "chart these numbers", "show me a planetary gear in 3D") and the reply can hold a drawing that moves, or a chart. It works with every engine. OpenHub tells the model what the chat can draw only with such a message, so other messages cost nothing extra; the bubble shows only what you typed.
@@ -1310,7 +1327,7 @@ What the agent does on the way to its answer is shown as small, dim lines betwee
 - **A command** keeps the look of a terminal: a box with what went **IN** and what came **OUT**.
 - **A long output** shows its first 10 lines and says how many more there are ("141 more lines"); click that to see all of it in place, or **Open in editor** to read it in an editor tab. Up to 500,000 characters of one output are kept (about 7,000 lines); if a command prints more, the step says how much was left out.
 - **Running** steps show their icon in a ring and say what they are doing ("Reading", "Fetching"). A **failed** step is red, whatever the accent, and always on a line of its own. The other icons take the colour of the model's maker.
-- **A sub-agent's line carries its task**: "Agent  Hydrogen driving costs", not the name of the tool that started it. Opened, it shows what the agent reported back as text, the first 8 lines of it; **Show prompt** shows what it was asked, **Open transcript** opens everything it did in the [agent map](#sub-agents) (for the agents of the latest turn).
+- **A sub-agent's line carries its task**: "Agent  Hydrogen driving costs", not the name of the tool that started it. Opened, it shows what the agent reported back as text, the first 8 lines of it; **Show prompt** shows what it was asked, **Open transcript** opens everything it did in the [agent map](#sub-agents). Two or more agents in one reply are drawn as a [diagram](#sub-agents).
 
 #### Your messages, days and model switches
 
@@ -1330,21 +1347,24 @@ Everything the agent does between two of your messages is one turn, however the 
 
 ### Sub-agents
 
-A model can hand parts of a job to sub-agents that work on their own, often several at once. While a reply has any, the message box shows a pill such as **● 2 agents** (in a narrow side bar only the number): how many are still running, or how many the reply used once they are all done. Click it to open the **agent map**.
+A model can hand parts of a job to sub-agents that work on their own, often several at once. A reply with two or more shows them as a diagram, where the first one was started.
 
-![The agent map: the conversation on the left, three sub-agents on the right with their running time and context size, and the details of the selected one below](images/readme/agent-map-wide.png)
+![Six agents of a reply: Agent Smith on top, lines to Ledger, Litmus, Cipher and Footnote, and two more agents under Litmus](images/features/agent-team.png)
 
-- **Who is doing what.** The conversation is on the left with its model and the size of its context. Every sub-agent is a branch: what it is for, how long it has run and how many tokens are in its context. A green dot is running, grey is finished, red has failed.
-- **Click an agent** for the full prompt it was given (with a copy button), who started it, what it is doing right now, its tool calls and what it reported back. **Show in chat** goes to the call that started it.
+- **Who started whom.** The main agent is on top, the agents it started under it, and the ones those started under them. A moving line and a light around a card mean the agent is at work, a green line and a check that it has finished, red that it failed.
+- **Each agent has a name and a look.** The name hints at the job (*Ledger* checks the refunds, *Litmus* runs the tests), and no two agents of a reply share one. OpenHub gives the names; the model does not know them. Under the name is the task as the model worded it.
+- **Click an agent** for everything about it: the full instructions it was given (with a copy button), who started it, how long it has run, the tokens in its context, its model, its tool calls and what it reported back. **Show in chat** goes back to its place in the reply.
 - **Open transcript** shows everything one agent did: its prompt, then each step in order with its complete output, like a reply in the chat. Claude Code and opencode report every step; Codex reports only the prompt and the report.
-- **Agents that start agents.** With Claude Code, an agent started by another agent hangs under it, one step in per level. opencode and Codex do not report these, so their maps are one level deep. Copilot and Direct BYOK have no sub-agents.
-- **It is live.** Times count up while agents run, and an agent that finishes changes on the map and in the pill at once. A conversation opened again later shows the same map.
-- **In a side bar** the branches hang below the conversation instead of beside it.
+- **Open large** puts the diagram in an editor tab, with the agent you pick beside it. It stays up to date while the agents work.
+- **Any width.** The diagram never changes its shape. In a narrow chat the cards get smaller, and what does not fit is scrolled sideways: with a trackpad, with Shift and the wheel, by dragging, or with `Tab`.
+- **When the reply has finished** the diagram folds into one line with the agents' faces. Click it to open it again, also in earlier replies. The agents' own steps are in the line of the finished turn ("Worked for 2m 05s").
+- **The pill in the message box** (**● 2 agents**, in a narrow side bar only the number) says how many still run. It opens the **agent map**: the same diagram with the details under it.
+- A single agent is shown as a line, not as a diagram.
 
 | Engine | What you see |
 |---|---|
 | opencode | Agents started with the `task` tool (OpenCode 1) or the `subagent` tool (OpenCode 2). Each runs in a session of its own, which is where its tool calls, tokens and report are read from |
-| Claude Code | Agents started with the `Agent` tool (`Task` in older versions), also the ones Claude Code runs in the background. Their tool calls are also listed in the reply, indented under the call that started them |
+| Claude Code | Agents started with the `Agent` tool (`Task` in older versions), also the ones Claude Code runs in the background. Agents started by an agent are shown too; the other engines do not report those |
 | Codex | Agents started with `spawn_agent`: what each was asked, and how it ended once Codex waits for it. Codex reports neither their tokens nor their tool calls |
 | Direct BYOK, Copilot | These engines have no sub-agents |
 
@@ -1634,6 +1654,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
+| `opencodeHub.design.auto` | `true` | Draw on the [design canvas](#design-canvas) when you ask for a mock-up or a design in plain words, and open the canvas when the drawing starts. Off: only with `/design` |
 | `opencodeHub.chat.liveVisuals` | `true` | Run live visuals (3D, animations, drawings with controls) of a reply in a sealed frame. Off: shown as code (see [Live visuals, charts and pictures](#live-visuals-charts-and-pictures)) |
 | `opencodeHub.chat.backgroundAfter` | `2` | Minutes after which a running command moves to the background by itself (Claude Code, OpenCode 2); servers and watchers move within seconds. `0`: only by hand (see [Commands in the background](#commands-in-the-background)) |
 | `opencodeHub.chat.sendLater.sendMissed` | `true` | Send a scheduled message whose time passed while VS Code was closed as soon as the chat runs again |

@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.41.0 - 2026-12-23
+
+A design canvas that you watch being drawn, on every engine. The agents of a reply as a picture you can click. And a quieter start screen.
+
+### Added
+
+- **Design canvas.** Ask for a mock-up, a wireframe or a design, or use `/design <what to design>`, and the model draws it on a canvas while you watch, usually three directions side by side. Click any part to say what should change, and press **Build this** on the one you like: the agent builds it in your project. It works on every engine; Copilot and Direct BYOK cannot change files, so there the button is **Get the code**. Designs run no scripts and load nothing from the network. They are kept in the conversation. `opencodeHub.design.auto` turns off drawing for plain requests and opening by itself.
+- **The agents of a reply as a diagram.** When a model starts several agents, the reply shows who started whom. Each agent is Agent Smith in a look of his own, with a name that hints at its job (Ledger, Litmus, Cipher). Click one for its instructions, its tool calls and its report. **Open large** puts the diagram in an editor tab. It keeps its shape at any width and scrolls sideways when the chat is narrow. A finished reply folds it into one line.
+
+### Changed
+
+- **A quieter start screen.** What was kept from the engine is one small line; click it for the list. Sessions that wait for you are the first rows of **Continue**, marked **Question** or **Approval**, instead of a banner that said it again.
+- **Inside a chat, a session that needs you is one thin line** beside Agent Smith: its name glows for a few seconds, and the button has the colour of your engine.
+- The number on the chat's icon, its tab and the status bar show only while the chat is out of sight.
+- **Models are ordered by the day they were released**, on every engine, in the short list and under **More models**. **NEW** marks a model for its first 30 days, until you pick it. Each model takes one line.
+- The agent map is the same diagram, and also opens for agents of earlier replies.
+
+### Fixed
+
+- **The newest model could be missing from the top of the list**: with Claude Code, Opus 5.6 stood far down, because "Default" and "Opus Plan Mode" took its place.
+- On a short panel the top of the start screen was cut off and could not be scrolled to.
+- A waiting session was sometimes called "Untitled session" although it had a name.
+
 ## v0.40.1 - 2026-12-23
 
 ### Fixed

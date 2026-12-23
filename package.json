@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.40.1",
+  "version": "0.41.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1164,6 +1164,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Run live visuals in the chat: 3D models, animations and drawings with sliders that a reply holds as an `openhub-visual` code block. They run in a sealed frame without network, files, storage or access to the chat, at most two at once, and pause when they are out of view. Off: the block is shown as code. Charts (`openhub-chart`) are drawn by OpenHub itself and stay on."
+        },
+        "opencodeHub.design.auto": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Design canvas: when you ask for a mock-up, a wireframe or a design in plain words, the model draws it on the canvas, and the canvas opens by itself when the drawing starts. Off: only `/design <request>` draws there, and you open the canvas from the card in the chat."
         },
         "opencodeHub.changes.cardStartsOpen": {
           "type": "boolean",

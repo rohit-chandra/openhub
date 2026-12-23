@@ -1,0 +1,394 @@
+/* The agents of a turn as a flow: in the chat, on the agent map and in their editor tab. */
+.agent-portrait {
+  flex: none;
+  display: block;
+  object-fit: contain;
+}
+/* The ring of a card at work turns by this angle. */
+@property --agent-turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.agent-flow {
+  position: relative;
+  width: 100%;
+}
+.agent-scroll {
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  /* A fine grid, brightest under the main agent. */
+  background:
+    radial-gradient(60% 55% at 50% 0, color-mix(in srgb, var(--oh-accent) 13%, transparent), transparent),
+    radial-gradient(circle, color-mix(in srgb, var(--vscode-foreground) 11%, transparent) 0.7px, transparent 1px) 0 0 / 14px 14px;
+}
+.agent-scroll.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+.agent-scroll.dragging .agent-node {
+  pointer-events: none;
+}
+/* There is more on that side. */
+.agent-flow::before,
+.agent-flow::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.agent-flow::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--flow-bg, var(--vscode-sideBar-background)), transparent);
+}
+.agent-flow::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--flow-bg, var(--vscode-sideBar-background)), transparent);
+}
+.agent-flow.more-left::before,
+.agent-flow.more-right::after {
+  opacity: 1;
+}
+.agent-plane {
+  position: relative;
+}
+.agent-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.agent-line {
+  --line: var(--look);
+}
+.agent-line path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--line) 80%, transparent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.agent-line .agent-line-glow {
+  stroke: color-mix(in srgb, var(--line) 18%, transparent);
+  stroke-width: 6;
+}
+.agent-line circle {
+  fill: var(--line);
+}
+.agent-line.completed {
+  --line: var(--oh-ok);
+}
+.agent-line.error {
+  --line: var(--oh-bad);
+}
+.agent-line.stopped {
+  --line: var(--oh-muted);
+}
+.agent-line.running path:not(.agent-line-glow) {
+  stroke-dasharray: 5 6;
+  animation: agent-run 0.9s linear infinite;
+}
+/* A spark on its way to the agent that works. */
+.agent-spark {
+  animation: agent-spark 1.8s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+@keyframes agent-run {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+@keyframes agent-spark {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+.agent-flow .agent-branches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-flow .agent-node {
+  --look: var(--oh-accent);
+  --card: color-mix(in srgb, var(--look) 9%, var(--vscode-editorWidget-background, var(--vscode-editor-background)));
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 5px 5px 0;
+  border: 1px solid color-mix(in srgb, var(--look) 38%, transparent);
+  border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--look) 20%, var(--card)), var(--card) 62%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  text-align: center;
+  line-height: 1.25;
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease;
+}
+/* At work: a light runs around the card. */
+.agent-flow .agent-node.running {
+  border-color: transparent;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--look) 20%, var(--card)), var(--card) 62%) padding-box,
+    conic-gradient(from var(--agent-turn), color-mix(in srgb, var(--look) 30%, transparent) 0 62%, var(--look) 86%, #fff 92%, color-mix(in srgb, var(--look) 30%, transparent) 100%) border-box;
+  animation: agent-turn 2.6s linear infinite;
+}
+@keyframes agent-turn {
+  to {
+    --agent-turn: 360deg;
+  }
+}
+.agent-flow .agent-node.error {
+  --look: var(--oh-bad) !important;
+}
+.agent-flow .agent-node.stopped {
+  border-style: dashed;
+}
+.agent-flow button.agent-node:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--look) 30%, rgba(0, 0, 0, 0.3));
+}
+.agent-flow button.agent-node.selected {
+  box-shadow:
+    0 0 0 2px var(--look),
+    0 6px 18px color-mix(in srgb, var(--look) 35%, transparent);
+}
+.agent-flow button.agent-node:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+.agent-face {
+  flex: none;
+  display: block;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--look) 34%, transparent), transparent);
+}
+.agent-flow .agent-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.agent-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-mark {
+  flex: none;
+  display: inline-flex;
+  color: var(--oh-ok);
+}
+/* In the corner, so a name has the whole width. */
+.agent-flow button.agent-node .agent-mark {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+}
+.agent-mark.error {
+  color: var(--oh-bad);
+}
+.agent-mark .spinner {
+  width: 9px;
+  height: 9px;
+  border-color: var(--look, var(--oh-accent)) !important;
+  border-top-color: transparent !important;
+}
+.agent-task {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+.agent-root .agent-task {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-flow .agent-meta {
+  max-width: 100%;
+  margin-top: 2px;
+  font-size: 0.82em;
+}
+
+/* ---- the card in the chat */
+.team-faces {
+  flex: none;
+  display: flex;
+  margin: -2px 0;
+}
+.team-faces .agent-portrait + .agent-portrait {
+  margin-left: -3px;
+}
+.team-side {
+  flex: none;
+  color: var(--oh-muted);
+  font-variant-numeric: tabular-nums;
+}
+.team-card .change-head .btn {
+  flex: none;
+}
+.team-flow {
+  --flow-bg: var(--vscode-textCodeBlock-background, var(--oh-surface));
+  max-height: 500px;
+  overflow: hidden auto;
+}
+@container (max-width: 330px) {
+  .team-card.open .team-rest,
+  .team-side {
+    display: none;
+  }
+}
+
+/* ---- the picked agent */
+.agent-detail-head > .agent-portrait {
+  margin: -4px 2px 0 0;
+}
+.agent-tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.agent-who {
+  flex: 1;
+  min-width: 0;
+}
+.agent-who h3 {
+  margin: 0;
+}
+.agent-detail .agent-who .agent-does {
+  color: var(--oh-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---- their editor tab */
+.agents-large {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+}
+.agents-large.empty {
+  align-items: center;
+  justify-content: center;
+  color: var(--oh-muted);
+}
+.agents-large.branded {
+  --oh-accent: var(--oh-provider);
+  --vscode-focusBorder: var(--oh-accent);
+}
+body.vscode-light .agents-large.branded,
+body.vscode-high-contrast-light .agents-large.branded {
+  --oh-accent: color-mix(in srgb, var(--oh-provider) 55%, #000);
+}
+.agents-large-flow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.agents-large-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--oh-border);
+  white-space: nowrap;
+}
+.agents-large-side {
+  color: var(--oh-muted);
+}
+.agents-large-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  color: var(--oh-muted);
+}
+.agents-large-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  --flow-bg: var(--vscode-editor-background);
+}
+.agents-large-scroll,
+.agents-large-scroll .agent-flow {
+  display: flex;
+}
+.agents-large-scroll .agent-scroll {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-top: 14px;
+}
+.agents-large-detail {
+  flex: none;
+  width: min(380px, 42%);
+  box-sizing: border-box;
+  overflow: hidden auto;
+  padding: 4px 16px 20px;
+  border-left: 1px solid var(--oh-border);
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+.agents-large-detail .agent-detail {
+  border-top: 0;
+}
+@media (max-width: 620px) {
+  .agents-large {
+    flex-direction: column;
+  }
+  .agents-large-detail {
+    width: 100%;
+    max-height: 50%;
+    border-left: 0;
+    border-top: 1px solid var(--oh-border);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-line.running path:not(.agent-line-glow),
+  .agent-flow .agent-node.running {
+    animation: none;
+  }
+  .agent-spark {
+    display: none;
+  }
+}
+.vscode-reduce-motion .agent-line.running path:not(.agent-line-glow),
+.vscode-reduce-motion .agent-flow .agent-node.running {
+  animation: none;
+}
+.vscode-reduce-motion .agent-spark {
+  display: none;
+}
+/* High contrast: plain lines and boxes. */
+.vscode-high-contrast .agent-flow .agent-node,
+.vscode-high-contrast-light .agent-flow .agent-node {
+  border: 1px solid var(--vscode-contrastBorder, var(--vscode-foreground));
+  background: var(--vscode-editor-background);
+  animation: none;
+}

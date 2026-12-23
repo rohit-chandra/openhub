@@ -69,19 +69,21 @@ describe('Claude Code: signing in with a subscription and the models that follow
     ctx?.cleanup();
   });
 
-  /** After Default, no version stands below an older one: a model released today is at the top whatever the CLI's own order. */
+  /** By release day, newest first, whatever the CLI's own order; "Default" and "Opus Plan Mode" are no models of their own and come last. */
   const newestFirst = () => {
     expect(names().length, 'each once').toBe(new Set(names()).size);
-    const versions = names().slice(1).flatMap((n) => /^(?:Opus|Sonnet|Haiku|Fable|Mythos) (\d+(?:\.\d+)?)$/.exec(n)?.[1] ?? []).map(Number);
-    expect(versions.length).toBeGreaterThan(4);
-    expect(versions, names().join(', ')).toEqual([...versions].sort((a, b) => b - a));
-    expect(names()[1], 'above what the account names as current').toMatch(/^Opus /);
+    const models = host.view!.providers.flatMap((p) => p.models);
+    const days = models.flatMap((m) => m.releasedAt ?? []);
+    expect(days.length).toBeGreaterThan(4);
+    expect(days, models.map((m) => `${m.name} ${m.releasedAt}`).join(', ')).toEqual([...days].sort().reverse());
+    expect(names()[0]).toMatch(/^(Opus|Sonnet|Haiku|Fable|Mythos) \d/);
+    expect(ids().slice(-2).sort()).toEqual(['default', 'opusplan']);
   };
 
   it('before sign-in: what the CLI reports, plus the Claude models it leaves out', async () => {
     const v = await host.until((x) => x.engine === 'claude-code' && x.providers.length > 0 && x.auth?.signedIn === false, 20_000, 'signed-out state');
     expect(v.auth).toMatchObject({ signedIn: false, mode: 'subscription' });
-    expect(names()[0]).toBe('Default (Sonnet 5.5)');
+    expect(names()).toContain('Default (Sonnet 5.5)');
     expect(names()).toEqual(expect.arrayContaining(['Sonnet 5.5', 'Haiku 5.5']));
     newestFirst();
     // Every family can be picked even when the CLI's list leaves it out, and Opus Plan Mode too:
@@ -109,7 +111,7 @@ describe('Claude Code: signing in with a subscription and the models that follow
     // Only then does the CLI know the plan. The list must still catch up by itself.
     set({ loggedIn: true, email: 'dev@example.com', subscriptionType: 'max', models: MAX_PLAN });
     await host.until((x) => x.providers.flatMap((p) => p.models).some((m) => m.modelId === 'fable'), 20_000, 'the plan\'s models');
-    expect(names()[0]).toBe('Default (Opus 5.5)');
+    expect(names()).toContain('Default (Opus 5.5)');
     // Everything the CLI reported is there, nothing twice, and all of it newest first.
     expect(names()).toEqual(expect.arrayContaining(['Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5', 'Opus 5']));
     expect(ids()).toEqual(expect.arrayContaining(['default', 'opus', 'fable', 'sonnet', 'haiku', 'claude-opus-5', 'opusplan']));
@@ -138,7 +140,7 @@ describe('Claude Code: signing in with a subscription and the models that follow
     set({ loggedIn: false, models: GENERIC });
     controller.onShown();
     await host.until((x) => x.auth?.signedIn === false, 20_000, 'sign-out noticed');
-    await host.until(() => ids()[0] === 'default' && ids().includes('sonnet') && ids().includes('haiku') && !ids().includes('opus') && ids().includes('opusplan'), 20_000, 'signed-out list');
+    await host.until(() => ids().includes('default') && ids().includes('sonnet') && ids().includes('haiku') && !ids().includes('opus') && ids().includes('opusplan'), 20_000, 'signed-out list');
 
     set({ loggedIn: true, email: 'other@example.com', subscriptionType: 'pro', models: MAX_PLAN.slice(0, 4) });
     // Asked again too soon: checks are spaced out, so a burst of focus events costs nothing.

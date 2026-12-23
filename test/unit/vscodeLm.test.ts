@@ -1,5 +1,6 @@
 import { ATTRIBUTION_INSTRUCTION } from '../../src/shared/gitAttribution';
 import { describe, expect, it } from 'vitest';
+import { collectDesigns, designPrompt } from '../../src/shared/design';
 import { copilotListPrice, copilotPriceRows } from '../../src/core/copilotPrices';
 import { VscodeLmEngine } from '../../src/engines/vscodeLm/engine';
 import type { LmApi } from '../../src/engines/vscodeLm/engine';
@@ -97,6 +98,23 @@ describe('VS Code LM engine (Copilot path) with a fake vscode.lm', () => {
     const status = await engine.start();
     expect(status.state).toBe('unavailable');
     expect(status.detail).toMatch(/GitHub Copilot Chat/);
+    ctx.cleanup();
+  });
+
+  it('a design reaches the canvas while Copilot still writes it', async () => {
+    const text = ['Here it is.\n\n```openhub-', 'design title="Hut" id="A" of="1" width="390" height="760"\n<div><h1>You are', ' booked</h1>', '<p>Two beds</p>', '</div>\n```'];
+    const { engine, ctx } = makeEngine([fakeModel(() => text.map((t) => new TextPart(t)))]);
+    await engine.start();
+    const session = await engine.createSession();
+    const rec = record(engine);
+    const seen: string[] = [];
+    engine.onEvent(() => {
+      const board = collectDesigns(rec.messages(session.id), true)[0]?.boards[0];
+      if (board && board.html !== seen.at(-1)) seen.push(board.html);
+    });
+    await engine.sendPrompt(session.id, { text: designPrompt('a booking screen'), attachments: [], model: { providerId: 'copilot', modelId: 'gpt-x' } });
+    await rec.waitIdle(session.id);
+    expect(seen).toEqual(['<div><h1>You are', '<div><h1>You are booked</h1>', '<div><h1>You are booked</h1><p>Two beds</p>', '<div><h1>You are booked</h1><p>Two beds</p></div>\n']);
     ctx.cleanup();
   });
 

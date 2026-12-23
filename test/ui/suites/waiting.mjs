@@ -331,9 +331,9 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     ];
     await t.host({ type: 'state', state: { ...fixtures.base, sessions, attention, notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'desktop', failed: 'desktop' }, sound: true, badgeUnseen: true } } });
     await t.page.waitForSelector('.history-btn');
-    // Nothing calls for the user: no count on History, no banner over the message box.
+    // Nothing calls for the user: no count on History, no line over the message box.
     assert.equal(await t.page.$('.history-btn .count-badge'), null);
-    assert.equal(await t.page.$('.att-banner'), null);
+    assert.equal(await t.page.$('.att-line-row'), null);
     assert.equal(await t.page.$eval('.history-btn', (el) => el.getAttribute('aria-label')), 'History');
     // The welcome list marks it with the hourglass too.
     assert.equal(await t.page.$$eval('.recent-row .att-mark.waiting', (els) => els.length), 1);
