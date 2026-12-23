@@ -527,6 +527,12 @@ export type EngineEvent =
   /** Messages handed over with `steer` that the turn ended before reading: the chat sends them next instead. */
   | { type: 'steer.returned'; sessionId: string; ids: string[] }
   /**
+   * The engine did not take the message because another program has the session open (Codex lets one
+   * side write). Nothing was sent, the message is gone from the conversation again, and
+   * `session.status` idle follows. The chat gives the text back and says why.
+   */
+  | { type: 'turn.refused'; sessionId: string }
+  /**
    * What the session's turn has left running in the background (the whole list each time), and
    * when the model's reply ended with it still running. Only from engines whose backend reports
    * this (Claude Code); an empty list when the last of it has finished.

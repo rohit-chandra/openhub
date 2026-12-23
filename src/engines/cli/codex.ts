@@ -11,7 +11,7 @@ import { codexMcpConfigs } from '../../core/promptSources';
 import type { McpServerConfig } from '../../mcp/manager';
 import type { ProjectSwitches } from '../../shared/promptSize';
 import type { EngineAccount, EngineContext, TitleSuggestion } from '../../core/engine';
-import { EngineError } from '../../core/engine';
+import { EngineError, SessionHeldError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
 import { listPrice, listPriceInfo } from '../../core/listPrices';
@@ -19,6 +19,7 @@ import type { Pricing } from '../../core/listPrices';
 import { estimateCost } from '../../core/usageLedger';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
+import type { SessionElsewhere } from '../../shared/elsewhere';
 import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
 import { codexEfforts, codexModels } from './modelDiscovery';
 import { apiKeySecret, authMode, codexEnv, parseCodexLoginStatus, shellExe } from './auth';
@@ -466,6 +467,8 @@ export class CodexEngine extends LocalEngine {
   protected async runTurn(turn: Turn): Promise<void> {
     if (!this.exe) throw new EngineError('Codex CLI not found.');
     const { input } = turn;
+    // A look at whether the session is free opens it for a moment (`probe`).
+    await this.probing;
     const config = await this.overrides();
     const env = await this.runEnv();
     const { text, files, temp } = await this.messageFiles(input);
@@ -480,8 +483,12 @@ export class CodexEngine extends LocalEngine {
     };
     const startedAt = Date.now();
     try {
-      const streamed = this.ctx.config<boolean>('codex.stream', true) !== false && (await this.runOnServer(turn, launch));
+      // A copy is made by the app-server, whatever the setting says: `codex exec` cannot make one.
+      const copy = typeof turn.session.meta.codexForkOf === 'string';
+      const streamed = (copy || this.ctx.config<boolean>('codex.stream', true) !== false) && (await this.runOnServer(turn, launch));
+      if (!streamed && typeof turn.session.meta.codexForkOf === 'string') throw new EngineError('Codex could not make a copy of this session. Update the Codex CLI (npm i -g @openai/codex@latest) and send the message again.');
       if (!streamed) await this.runExec(turn, launch);
+      this.refused.delete(turn.session.info.id);
       if (turn.signal.aborted) return;
       const made = codexGeneratedImages(codexHome(launch.env), turn.session.meta.codexThreadId as string | undefined, startedAt);
       if (made.length) turn.assistant.tool(`images_${startedAt}`, { tool: 'image_generation', title: made.length === 1 ? '1 picture' : `${made.length} pictures`, status: 'completed', images: made });
@@ -551,7 +558,63 @@ export class CodexEngine extends LocalEngine {
     }
   }
 
+  /* ----------------------------------------- open in a terminal at the same time */
+
+  /** Sessions Codex refused a message for, because another Codex has them open. Codex cannot be asked before. */
+  private readonly refused = new Set<string>();
+  private probing: Promise<void> | undefined;
+
+  private heldBy(sessionId: string, why: string): SessionHeldError {
+    this.refused.add(sessionId);
+    return new SessionHeldError(why);
+  }
+
+  /** Of the sessions that were refused, the ones that still are: each is opened for a moment and let go of again. */
+  async elsewhere(ids: string[]): Promise<SessionElsewhere[]> {
+    const ask = ids.filter((id) => this.refused.has(id) && !this.isRunning(id));
+    if (ask.length) await (this.probing ??= this.probe(ask).finally(() => (this.probing = undefined)));
+    return ids.filter((id) => this.refused.has(id)).map((sessionId) => ({ sessionId, state: 'held' }));
+  }
+
+  private async probe(ids: string[]): Promise<void> {
+    if (!this.exe) return;
+    const { spec } = await this.serverSpec(await this.overrides(), await this.runEnv());
+    const kept = this.server?.usable && this.server.key === serverKey(spec) ? this.server : undefined;
+    const server = kept ?? this.startServer(spec);
+    server.hold();
+    try {
+      await server.ready;
+      for (const id of ids) {
+        if (this.isRunning(id)) continue;
+        const threadId = (await this.store.get(id))?.meta.codexThreadId;
+        if (typeof threadId !== 'string') {
+          this.refused.delete(id);
+          continue;
+        }
+        try {
+          await server.request('thread/resume', { threadId, excludeTurns: true, cwd: this.ctx.cwd() ?? this.ctx.storageDir }, OPEN_MS);
+          this.refused.delete(id);
+          await server.closeThread(threadId);
+        } catch (err) {
+          // Another answer than "held" says nothing about the terminal: the next message shows what it is.
+          if (!(err instanceof CodexRpcError && HELD.test(err.message))) this.refused.delete(id);
+        }
+      }
+    } catch (err) {
+      this.ctx.log.debug(`[codex] could not ask whether a session is free: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      server.release();
+      if (!kept) await server.end();
+    }
+  }
+
+  /** A copy is a conversation of its own: Codex makes it (`thread/fork`) when the first message is sent in it. */
+  protected override forkMeta(meta: Record<string, unknown>): Record<string, unknown> {
+    return typeof meta.codexThreadId === 'string' ? { ...meta, codexThreadId: undefined, codexForkOf: meta.codexThreadId, cliSize: undefined } : meta;
+  }
+
   override async deleteSession(sessionId: string): Promise<void> {
+    this.refused.delete(sessionId);
     await super.deleteSession(sessionId);
     await this.terminals.release(sessionId);
   }
@@ -591,7 +654,8 @@ export class CodexEngine extends LocalEngine {
     const { spec } = await this.serverSpec(launch.config, launch.env);
     if (signal.aborted) return true;
     const key = serverKey(spec);
-    if (this.serverOff?.key === key && Date.now() < this.serverOff.until) return false;
+    const forkOf = threadId ? undefined : (session.meta.codexForkOf as string | undefined);
+    if (!forkOf && this.serverOff?.key === key && Date.now() < this.serverOff.until) return false;
 
     if (!this.server?.usable || this.server.key !== key) {
       this.server?.retire();
@@ -641,7 +705,7 @@ export class CodexEngine extends LocalEngine {
     try {
       try {
         if ((await Promise.race([server.ready, aborted])) === 'aborted') return true;
-        const open = held ? Promise.resolve(held.threadId) : this.openThread(server, threadId, launch, cwd);
+        const open = held ? Promise.resolve(held.threadId) : this.openThread(server, threadId, launch, cwd, forkOf);
         const opened = await Promise.race([open.then((v) => ({ id: v })), aborted]);
         if (opened === 'aborted') {
           // Half loaded: the next message starts from a clean process.
@@ -650,7 +714,13 @@ export class CodexEngine extends LocalEngine {
           return true;
         }
         id = opened.id;
+        if (forkOf) {
+          session.meta.codexThreadId = id;
+          delete session.meta.codexForkOf;
+        }
       } catch (err) {
+        // Codex in a terminal has this conversation open: `codex exec` would be refused the same way.
+        if (err instanceof CodexRpcError && HELD.test(err.message)) throw this.heldBy(sid, err.message);
         // A refused request says nothing about the process, unless it does not know the request at all.
         if (!(err instanceof CodexRpcError) || err.code === -32601 || /unknown variant|method not found/i.test(err.message)) {
           this.serverOff = { key, until: Date.now() + SERVER_RETRY_MS };
@@ -662,7 +732,7 @@ export class CodexEngine extends LocalEngine {
       if (signal.aborted) return true;
 
       // What the thread had reached is reported when it is loaded; the kept figure is for a Codex that does not say.
-      translator = new CodexAppTranslator(assistant, id, threadId ? this.usageSoFar(session) : undefined, this.unknownStep);
+      translator = new CodexAppTranslator(assistant, id, threadId || forkOf ? this.usageSoFar(session) : undefined, this.unknownStep);
       translator.onSteered = () => void this.landSteering(turn, 1);
       this.active.set(sid, { server, threadId: id, translator });
       for (const [method, params] of early) translator.handle(method, params);
@@ -734,11 +804,13 @@ export class CodexEngine extends LocalEngine {
    * effort go with it, and mean the same as for `codex exec resume`: with neither, the
    * conversation keeps what it had.
    */
-  private async openThread(server: CodexServer, threadId: string | undefined, launch: TurnLaunch, cwd: string | undefined): Promise<string> {
+  private async openThread(server: CodexServer, threadId: string | undefined, launch: TurnLaunch, cwd: string | undefined, forkOf?: string): Promise<string> {
     const common = { cwd: cwd ?? this.ctx.storageDir, ...(launch.model ? { model: launch.model } : {}), ...(launch.effort ? { config: { model_reasoning_effort: launch.effort } } : {}) };
     const { thread } = threadId
       ? await server.request<{ thread?: { id?: string; path?: string | null } }>('thread/resume', { threadId, excludeTurns: true, ...common }, OPEN_MS)
-      : await server.request<{ thread?: { id?: string; path?: string | null } }>('thread/start', { threadSource: 'user', ...common }, OPEN_MS);
+      : forkOf
+        ? await server.request<{ thread?: { id?: string; path?: string | null } }>('thread/fork', { threadId: forkOf, excludeTurns: true, ...common }, OPEN_MS)
+        : await server.request<{ thread?: { id?: string; path?: string | null } }>('thread/start', { threadSource: 'user', ...common }, OPEN_MS);
     if (!thread?.id) throw new CodexRpcError('Codex did not say which conversation it opened.', undefined);
     if (thread.path) this.files.note(thread.id, thread.path);
     return thread.id;
@@ -780,6 +852,7 @@ export class CodexEngine extends LocalEngine {
     }
     // Codex has just talked to OpenAI and knows the account's plan now: check the model list again.
     this.modelList.refresh(this.account.mode(), 20_000);
+    if (!translator.finished && HELD.test(stderr)) throw this.heldBy(session.info.id, 'thread already has an active writer');
     if (translator.error) throw new Error(translator.error);
     if (!translator.finished) {
       throw new Error(`Codex exited (code ${code ?? '?'}) before finishing.${stderr.trim() ? ' ' + stderr.trim().slice(-500) : ''}${LOGIN_HINT.test(stderr) ? ` ${LOGIN_TEXT}` : ''}`);
@@ -787,6 +860,8 @@ export class CodexEngine extends LocalEngine {
   }
 }
 
+/** What Codex says when another Codex has the conversation open for writing (seen with codex-cli 0.180). */
+const HELD = /already has an active writer/i;
 const LOGIN_HINT = /login|auth|401/i;
 const LOGIN_TEXT = 'Use /login to sign in with your ChatGPT account.';
 

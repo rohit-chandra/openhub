@@ -2,6 +2,7 @@ import { compareKind, compareLabel } from '../../../src/shared/compare';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { shellCommand } from '../../../src/shared/shell';
 import { filterCommands } from '../../../src/core/slashCommands';
+import { messageBox } from '../messageBox';
 import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
 import { mixLevels } from '../../../src/shared/effortMix';
 import { modelSource, shortModelName } from '../../../src/shared/modelSource';
@@ -329,6 +330,19 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
       input.current?.focus();
     });
   };
+  // The card about a terminal (`Elsewhere.tsx`) acts on what is in the box.
+  useEffect(() => {
+    messageBox.set({
+      draft: !!text.trim() || s.attachments.length > 0,
+      later: () => later(Date.now()),
+      take: () => {
+        const value = text.trim() ? withQuote(text) : '';
+        empty();
+        return value;
+      },
+    });
+    return () => messageBox.set(undefined);
+  });
   // Dictation: what the add-on hears goes into the box at the cursor; "Send it" sends through `submit`, like Send.
   const autoSend = useRef<((t: string) => void) | undefined>(undefined);
   autoSend.current = (t: string) => submit(t);

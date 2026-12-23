@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { Emitter } from './emitter';
 import type { Disposable } from './emitter';
 import type { Engine, EngineContext } from './engine';
-import { EngineError, errorMessage } from './engine';
+import { EngineError, SessionHeldError, errorMessage } from './engine';
 import { newId } from './ids';
 import type { Pricing } from './listPrices';
 import { LocalSessionStore } from './localSessions';
@@ -321,8 +321,23 @@ export abstract class LocalEngine implements Engine {
     return session;
   }
 
-  /** Append what the CLI has added to a conversation since we last looked. */
-  private async catchUp(session: StoredSession): Promise<StoredSession> {
+  private catching = new Map<string, Promise<StoredSession>>();
+
+  /**
+   * Append what the CLI has added to a conversation since we last looked. One look at a time: two
+   * that overlap would both start from the same place in the file and add the same messages twice.
+   */
+  private catchUp(session: StoredSession): Promise<StoredSession> {
+    const id = session.info.id;
+    let looking = this.catching.get(id);
+    if (!looking) {
+      looking = this.readAdded(session).finally(() => this.catching.delete(id));
+      this.catching.set(id, looking);
+    }
+    return looking;
+  }
+
+  private async readAdded(session: StoredSession): Promise<StoredSession> {
     const cliId = session.meta[this.cliRefKey!];
     if (typeof cliId !== 'string') return session;
     try {
@@ -561,6 +576,7 @@ export abstract class LocalEngine implements Engine {
     };
     const assistantMessage: ChatMessage = { id: newId('msg'), sessionId, role: 'assistant', createdAt: now + 1, parts: [], model: input.model, agent: input.agent };
     const before = session.messages.length;
+    const infoBefore = session.info;
     this.store.beginTurn(sessionId);
     session.messages.push(user, assistantMessage);
     if (!session.meta.titled && session.messages.length <= 2 && input.text) {
@@ -574,7 +590,7 @@ export abstract class LocalEngine implements Engine {
     this.emit({ type: 'message.updated', message: structuredClone(user) });
     this.emit({ type: 'message.updated', message: structuredClone(assistantMessage) });
     this.emit({ type: 'session.status', sessionId, activity: 'busy' });
-    void this.follow(session, controller, { input, user, assistantMessage, before }, (turn) => this.runTurn(turn));
+    void this.follow(session, controller, { input, user, assistantMessage, before, infoBefore }, (turn) => this.runTurn(turn));
   }
 
   /** Replies nobody sent a message for that are being written, by session. */
@@ -612,7 +628,7 @@ export abstract class LocalEngine implements Engine {
   }
 
   /** Write a reply into `assistantMessage` as `run` produces it, keep it saved, and close it. Resolves when it is over. */
-  private follow(session: StoredSession, controller: AbortController, at: { input: PromptInput; user: ChatMessage; assistantMessage: ChatMessage; before: number; own?: boolean }, run: (turn: Turn) => Promise<void>): Promise<void> {
+  private follow(session: StoredSession, controller: AbortController, at: { input: PromptInput; user: ChatMessage; assistantMessage: ChatMessage; before: number; infoBefore?: SessionInfo; own?: boolean }, run: (turn: Turn) => Promise<void>): Promise<void> {
     const { input, user, assistantMessage, before } = at;
     const sessionId = session.info.id;
     // Save right away, and every few seconds while the reply streams, so closing VS Code
@@ -631,58 +647,74 @@ export abstract class LocalEngine implements Engine {
 
     const writer = new AssistantWriter(assistantMessage, this.emit);
     // Run detached: callers get control back as soon as the turn has started.
+    let refused = false;
     const turn = (async () => {
       try {
         await run({ session, input, user, assistant: writer, signal: controller.signal, model: input.model });
       } catch (err) {
-        if (!controller.signal.aborted) {
+        if (err instanceof SessionHeldError && !at.own) {
+          refused = true;
+          this.ctx.log.info(`[${this.id}] the message was not taken: ${err.message}`);
+        } else if (!controller.signal.aborted) {
           writer.message.error = errorMessage(err);
           this.ctx.log.error(`[${this.id}] turn failed: ${errorMessage(err)}`);
         }
-      } finally {
-        clearInterval(autosave);
-        // Messages handed over too late for this turn go back to the chat, which sends them next.
-        const unread = this.inbox.get(sessionId) ?? [];
-        this.inbox.delete(sessionId);
-        this.running.delete(sessionId);
-        this.cancelPermissions(sessionId);
-        const last = writer.message;
-        // The backend had nothing to say after all.
-        const nothing = !!at.own && last === assistantMessage && last.parts.length === 0 && !last.error;
-        if (nothing) session.messages = session.messages.filter((m) => m !== last);
-        else if (controller.signal.aborted) {
-          writer.finishOpenTools('Stopped');
-          writer.notice('info', 'Stopped');
-        }
-        last.completedAt = Date.now();
-        if (writer.usageKnown) {
-          let usage = writer.usage;
-          // The engine counted tokens but gave no cost: estimate one from list prices.
-          if (!usage.cost && input.model && this.ctx.config<boolean>('usage.estimateCost', true)) {
-            const cost = estimateCost(usage, await Promise.resolve(this.listPricing(input.model)).catch(() => undefined));
-            if (cost > 0) usage = { ...usage, cost };
-          }
-          last.usage = usage;
-        }
-        if (writer.context && writer.context.tokens > 0) {
-          last.contextTokens = writer.context.tokens;
-          last.calls = writer.context.calls;
-          if (writer.context.calls > 1) last.firstCallTokens = writer.firstCall;
-        }
-        session.info = { ...session.info, updatedAt: last.completedAt };
-        await this.markCliRead(session).catch(() => undefined);
+      }
+      clearInterval(autosave);
+      // Messages handed over too late for this turn go back to the chat, which sends them next.
+      const unread = this.inbox.get(sessionId) ?? [];
+      this.inbox.delete(sessionId);
+      this.running.delete(sessionId);
+      this.cancelPermissions(sessionId);
+      const last = writer.message;
+      if (refused) {
+        // Nothing was sent: the conversation is as it was, and the CLI's file is not marked as read (the other side may be adding to it).
+        session.messages = session.messages.filter((m) => m !== user && m !== assistantMessage);
+        if (at.infoBefore) session.info = at.infoBefore;
         this.store.endTurn(sessionId);
         await save();
         this.store.unpin(sessionId);
-        if (nothing) this.emit({ type: 'message.removed', sessionId, messageId: last.id });
-        else this.emit({ type: 'message.updated', message: structuredClone(last) });
-        if (last.usage && last.model) {
-          this.emit({ type: 'usage', sessionId, messageId: last.id, model: last.model, usage: last.usage });
-        }
+        for (const m of [assistantMessage, user]) this.emit({ type: 'message.removed', sessionId, messageId: m.id });
         this.emit({ type: 'session.updated', session: session.info });
-        if (unread.length) this.emit({ type: 'steer.returned', sessionId, ids: unread.map((m) => m.id) });
+        this.emit({ type: 'turn.refused', sessionId });
         this.emit({ type: 'session.status', sessionId, activity: 'idle' });
+        return;
       }
+      // The backend had nothing to say after all.
+      const nothing = !!at.own && last === assistantMessage && last.parts.length === 0 && !last.error;
+      if (nothing) session.messages = session.messages.filter((m) => m !== last);
+      else if (controller.signal.aborted) {
+        writer.finishOpenTools('Stopped');
+        writer.notice('info', 'Stopped');
+      }
+      last.completedAt = Date.now();
+      if (writer.usageKnown) {
+        let usage = writer.usage;
+        // The engine counted tokens but gave no cost: estimate one from list prices.
+        if (!usage.cost && input.model && this.ctx.config<boolean>('usage.estimateCost', true)) {
+          const cost = estimateCost(usage, await Promise.resolve(this.listPricing(input.model)).catch(() => undefined));
+          if (cost > 0) usage = { ...usage, cost };
+        }
+        last.usage = usage;
+      }
+      if (writer.context && writer.context.tokens > 0) {
+        last.contextTokens = writer.context.tokens;
+        last.calls = writer.context.calls;
+        if (writer.context.calls > 1) last.firstCallTokens = writer.firstCall;
+      }
+      session.info = { ...session.info, updatedAt: last.completedAt };
+      await this.markCliRead(session).catch(() => undefined);
+      this.store.endTurn(sessionId);
+      await save();
+      this.store.unpin(sessionId);
+      if (nothing) this.emit({ type: 'message.removed', sessionId, messageId: last.id });
+      else this.emit({ type: 'message.updated', message: structuredClone(last) });
+      if (last.usage && last.model) {
+        this.emit({ type: 'usage', sessionId, messageId: last.id, model: last.model, usage: last.usage });
+      }
+      this.emit({ type: 'session.updated', session: session.info });
+      if (unread.length) this.emit({ type: 'steer.returned', sessionId, ids: unread.map((m) => m.id) });
+      this.emit({ type: 'session.status', sessionId, activity: 'idle' });
     })();
     this.turns.add(turn);
     void turn.finally(() => this.turns.delete(turn));

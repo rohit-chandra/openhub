@@ -581,6 +581,18 @@ The History button in the header (or `/sessions`) lists your saved sessions, new
 - **This project / All projects.** The history opens on the sessions of the open folder. **All projects** lists every session in your store, grouped by folder with the open one first, and search covers all of them. A session of another project opens to read: **Open <folder>** switches VS Code to that folder and continues it there, and **Use as context here** attaches a condensed copy to your next message.
 - **The terminal's history is the same history.** A conversation started with `claude`, `codex` or `opencode` in a terminal in this project is listed here, opens with its messages and tool calls, and continues from here; one started here and continued in a terminal shows the turns made there. Everything is read from the CLI's own files on your computer. In a WSL or SSH window that is the store of the CLI installed there.
 
+#### Open in a terminal at the same time
+
+You can have the same session open here and in the engine's own terminal.
+
+**Codex** lets only one side use a session at a time. When a terminal has it, a message from the chat is not taken: it goes back into the message box, and a card says why.
+
+- **Send when free** puts the message under Queued. It goes out by itself once the session is free, and what was said in the terminal shows here first. After you quit Codex in the terminal, it can keep the session for about a minute.
+- **Use a copy** opens a copy with the whole conversation so far, with your message in the box. The terminal keeps the original, and a line in the copy marks where it began. Codex makes the copy when you send the first message in it, which needs a Codex CLI with `codex app-server`.
+- **✕** hides the card until the next message that is not taken.
+
+Codex cannot be asked beforehand, so the card appears after the first message that is not taken.
+
 #### States and priority
 
 The History panel has tabs: **All · Needs you · Working · On hold · Done**, each with its count.

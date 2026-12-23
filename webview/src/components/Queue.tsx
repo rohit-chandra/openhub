@@ -117,6 +117,8 @@ export function Queue({ s }: { s: ViewState }) {
   const move = (id: string, index: number) =>
     send({ type: "scheduledMove", id, index });
 
+  // The session is open in a terminal: the message waits for that (`Elsewhere.tsx`).
+  const waitsForOther = s.elsewhere.sessions.some((x) => x.sessionId === s.sessionId);
   if (list.length === 0 && !removed && !ask) return null;
   // "OpenCode 1" rather than "opencode": OpenCode 2 can take a message mid-reply.
   const version = s.engines.find((e) => e.engine === s.engine)?.version;
@@ -180,7 +182,9 @@ export function Queue({ s }: { s: ViewState }) {
                 ? `· after this reply${canSteer ? " · Ctrl+Enter sends now" : ""}`
                 : s.loading
                   ? `· goes when ${ENGINE_LABELS[s.engine]} is ready`
-                  : "· sending"}
+                  : waitsForOther
+                    ? "· goes when the terminal is done"
+                    : "· sending"}
             </span>
             <IconChevron size={11} class={open ? "down" : ""} />
           </button>
