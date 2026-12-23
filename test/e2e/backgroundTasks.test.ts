@@ -100,15 +100,17 @@ for (const rig of RIGS) {
     }, 180_000);
 
     it('a command that ends by itself says how, with its output', async () => {
+      // On Windows Codex lets a command go later than the model asks (a 7 s one ended first), at the latest after 30 s.
+      const seconds = process.platform === 'win32' && rig.name === 'Codex' ? 38 : 7;
       const s = await r.engine.createSession();
-      await say(s.id, `run ${r.shell(node('wait.js', 7, 3), { background: true })}`);
+      await say(s.id, `run ${r.shell(node('wait.js', seconds, 3), { background: true })}`);
       if (rig.name === 'OpenCode 2') {
         await until(async () => r.engine.moveToBackground!(s.id), 20_000, 'the command to move');
       }
       await idle(s.id);
       await say(s.id, 'meanwhile');
       await answered(s.id, 'meanwhile');
-      await until(() => ended(s.id).length === 1, 25_000, 'the end of the task');
+      await until(() => ended(s.id).length === 1, 60_000, 'the end of the task');
       // OpenCode 2 runs commands in PowerShell on Windows, which says 1 for every failure.
       expect(ended(s.id)[0]).toMatchObject({ exitCode: process.platform === 'win32' && rig.name === 'OpenCode 2' ? 1 : 3, failed: true });
       expect(ended(s.id)[0].stoppedBy).toBeUndefined();
@@ -122,7 +124,7 @@ for (const rig of RIGS) {
       await say(s.id, 'and now');
       await answered(s.id, 'and now');
       await idle(s.id);
-    }, 120_000);
+    }, 180_000);
 
     it('a message sent while a command runs is read before the command ends, and the command runs on', async () => {
       const s = await r.engine.createSession();
