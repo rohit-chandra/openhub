@@ -92,19 +92,20 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
   await test('w: debug session in the + menu and its chip (board 5)', async () => {
     const t = await open();
     const state = { ...fixtures.base, sessionId: 'ses_w', messages: [userMsg('u1', 'Refunds crash for orders with a coupon.'), reply('a1', "Can you reproduce it in the debugger? I'll read the paused state.")] };
-    // Not paused: greyed, with what to do.
+    // Not paused, and no test has failed: neither row is there.
     await t.host({ type: 'state', state });
     await t.page.click('.plus-btn');
     await t.page.waitForSelector('.plus-menu');
     const idle = await t.page.$$eval('.plus-menu .menu-item', (els) => els.map((e) => e.textContent));
-    assert.ok(idle.includes('Debug sessionStart debugging and pause first'));
+    assert.deepEqual(idle, ['Attach file', 'Terminal output', 'GitHub issue or PR']);
     await t.page.keyboard.press('Escape');
     await t.host({ type: 'patch', patch: { workflow: wf({ debug: { file: 'refund.ts', line: 42 }, lastTests: { label: '2 failed · refund.test.ts · vitest', at: now } }) } });
     await t.page.click('.plus-btn');
     await t.page.waitForSelector('.plus-menu');
     await sleep(550);
     const labels = await t.page.$$eval('.plus-menu .menu-item', (els) => els.map((e) => e.textContent));
-    assert.ok(labels.includes('Debug sessionPaused at refund.ts:42 · call stack, variables, exception'));
+    assert.deepEqual(labels.slice(3), ['Debug session', 'Failed tests']);
+    assert.match(await t.page.$eval('.wf-debug-item', (e) => e.title), /Paused at refund\.ts:42/);
     await t.shot('w-5-debug-menu');
     await t.page.$$eval('.plus-menu .menu-item', (els) => els.find((e) => e.textContent.startsWith('Debug session')).click());
     assert.ok((await t.posted('workflow')).some((m) => m.action.kind === 'addDebug'));

@@ -165,19 +165,18 @@ describe('Suggested next and more context (ChatController + Direct BYOK)', () =>
     const { mock, host, controller, say } = await setup();
     // No terminal command yet: a plain note, no chip.
     host.terminalProblem = 'No terminal is open. Run the command in VS Code\'s terminal, then add its output.';
-    await controller.handleMessage({ type: 'addContext', kind: 'terminalOutput' });
+    await controller.handleMessage({ type: 'addContext', kind: 'terminal' });
     expect(host.view!.notice?.text).toContain('No terminal is open');
     expect(host.view!.attachments).toHaveLength(0);
 
     host.terminalRun = { terminal: 'zsh', command: 'npm run build', cwd: '/w', exitCode: 2, output: 'compiling\r\n\x1b[31merror TS2304: Cannot find name foo\x1b[0m\r\n', startedAt: 0, endedAt: 1200 };
-    await controller.handleMessage({ type: 'addContext', kind: 'terminalOutput' });
-    host.terminalSelected = { text: 'selected line', terminal: 'bash' };
-    await controller.handleMessage({ type: 'addContext', kind: 'terminalSelection' });
-    host.filesToPick = [FIXTURE_PDF];
-    await controller.handleMessage({ type: 'addContext', kind: 'pdf' });
-    expect(host.pickOptions).toMatchObject({ filters: { PDF: ['pdf'] }, many: false });
+    await controller.handleMessage({ type: 'addContext', kind: 'terminal' });
     // The same output twice is one chip.
-    await controller.handleMessage({ type: 'addContext', kind: 'terminalOutput' });
+    await controller.handleMessage({ type: 'addContext', kind: 'terminal' });
+    // With words selected in the terminal, those are meant.
+    host.terminalSelected = { text: 'selected line', terminal: 'bash' };
+    await controller.handleMessage({ type: 'addContext', kind: 'terminal' });
+    await controller.handleMessage({ type: 'addPaths', paths: [FIXTURE_PDF] });
 
     const chips = host.view!.attachments;
     expect(chips.map((a) => [a.context, a.label])).toEqual([
@@ -196,9 +195,8 @@ describe('Suggested next and more context (ChatController + Direct BYOK)', () =>
   });
 
   it('sends a PDF whole to an Anthropic model', async () => {
-    const { mock, host, controller, say } = await setup({}, 'anthropic');
-    host.filesToPick = [FIXTURE_PDF];
-    await controller.handleMessage({ type: 'addContext', kind: 'pdf' });
+    const { mock, controller, say } = await setup({}, 'anthropic');
+    await controller.handleMessage({ type: 'addPaths', paths: [FIXTURE_PDF] });
     await say('What do the VAT rules say?');
     const req = mock.log.filter((r) => r.path.includes('/messages')).at(-1)!.body.messages!;
     const content = req.find((m) => m.role === 'user')!.content as { type: string; source?: { media_type: string; data: string }; text?: string }[];

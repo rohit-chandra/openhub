@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { attachmentsAsText, mimeForPath, resolveAttachment } from '../../src/core/attachments';
+import { attachmentsAsText, resolveAttachment } from '../../src/core/attachments';
 import { newId } from '../../src/core/ids';
 import { listPrice, listedModels, catalogProviderFor } from '../../src/core/listPrices';
 import { LocalSessionStore } from '../../src/core/localSessions';
@@ -13,13 +13,6 @@ import { envWithExeDir, findExecutable, quoteWindowsArg, runCapture, searchOrder
 
 describe('attachments', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ochub-att-'));
-  it('detects mime types by extension', () => {
-    expect(mimeForPath('a/B.PNG')).toBe('image/png');
-    expect(mimeForPath('x.jpeg')).toBe('image/jpeg');
-    expect(mimeForPath('doc.pdf')).toBe('application/pdf');
-    expect(mimeForPath('main.rs')).toBe('text/plain');
-  });
-
   it('reads text files, line ranges, images, directories and skips binaries', async () => {
     const txt = path.join(dir, 'a.txt');
     writeFileSync(txt, 'one\ntwo\nthree\nfour\n');

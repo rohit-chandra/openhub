@@ -8,6 +8,7 @@ import type { CommandDanger } from './commandGuard';
  * This file must stay free of `vscode` and Node imports.
  */
 
+import type { FileType } from './fileTypes';
 import type { Pricing } from './pricing';
 import type { ShellRun } from './shell';
 import type { FormRequest } from './elicitation';
@@ -326,6 +327,11 @@ export interface Attachment {
   text?: string;
   range?: { startLine: number; endLine: number };
   size?: number;
+  /**
+   * A file that cannot be sent as it is: `text` is what OpenHub read in it (a Word file, a sheet,
+   * a PDF, text in another encoding). Without `text`, the model gets its name and place only.
+   */
+  fileType?: FileType;
   /** Terminal output, a GitHub issue or pull request, a PDF: the chip's icon (see `context.ts`). */
   context?: 'terminal' | 'github' | 'pdf' | 'debug' | 'tests';
   /** What the chip says, when it is not `name` ("npm run build · exit 2 · 38 lines"). */

@@ -4,11 +4,11 @@ import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
 import { AgentMapPanel } from './components/AgentMap';
 import { OPEN_AGENTS, openAgent, showAgentInChat } from './agentOpen';
-import { Composer, droppedPaths, fileToAttachment } from './components/Composer';
+import { attachDrop, chooseFiles } from './attach';
+import { Composer } from './components/Composer';
 import { CacheOffNotice, SignInEndsSoon } from './components/Advice';
 import { OpenElsewhere } from './components/Elsewhere';
 import { LocalModelsSheet } from './components/LocalModels';
-import type { Attachment } from '../../src/shared/types';
 import { MessageList } from './components/Messages';
 import { AsideSheet } from './components/Aside';
 import { ChangesPanel } from './components/Changes';
@@ -235,6 +235,8 @@ export function App() {
     window.addEventListener(OPEN_AGENTS, on);
     return () => window.removeEventListener(OPEN_AGENTS, on);
   }, []);
+  // `/attach` and the command of VS Code open the same file window as the + menu.
+  useEffect(() => store.onHostMessage((m) => m.type === 'openFileWindow' && chooseFiles()), []);
   useEffect(() => {
     if (!s.notice) return;
     setToast(s.notice);
@@ -269,16 +271,7 @@ export function App() {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     drag.end();
-    const dt = e.dataTransfer;
-    if (!dt) return;
-    const paths = droppedPaths(dt);
-    // A drop from outside VS Code carries the files themselves. Their content goes along: the
-    // extension may run on another machine (WSL, SSH, a container) that cannot read their paths.
-    void Promise.all([...dt.files].map(fileToAttachment)).then((read) => {
-      const files = read.filter((a): a is Attachment => !!a);
-      if (paths.length) send({ type: 'addPaths', paths, ...(files.length ? { files } : {}) });
-      else for (const attachment of files) send({ type: 'addAttachment', attachment });
-    });
+    if (e.dataTransfer) attachDrop(e.dataTransfer);
   };
 
   // A session of another project is open to read: it takes the whole view, and the chat is untouched underneath.
@@ -471,7 +464,7 @@ export function App() {
             </button>
           </div>
         )}
-        {drag.dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
+        {drag.dragging && <div class="drop-hint">{drag.count > 1 ? `Let go to attach ${drag.count} files` : 'Let go to attach'}</div>}
       </div>
 
       {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} hold={start?.still ? undefined : start?.greeting.hold} snowing={!start?.still && start?.scene.weather === 'snow'} />}

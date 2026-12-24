@@ -6,7 +6,7 @@ import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { blockedMessage } from '../../shared/protectedFiles';
 import { promises as fs } from 'node:fs';
 import type { EngineContext, TitleSuggestion } from '../../core/engine';
-import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
+import { attachmentsAsText, nameOnlyNote, resolveAttachment } from '../../core/attachments';
 import { catalogProviderFor, listPrice, listPriceInfo } from '../../core/listPrices';
 import type { Pricing } from '../../core/listPrices';
 import { LocalEngine } from '../../core/localEngine';
@@ -465,15 +465,15 @@ const SEES_IMAGES = /claude|gpt-(?:4o|4\.1|[5-9])|gemini|pixtral|llava|vision|-v
 /** Largest PDF sent whole; a larger one goes as its text. */
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
-/** PDFs added from the + menu (they carry their text too), read to send whole. */
+/** Attached PDFs (they carry their text too), read to send whole. */
 async function pdfDocuments(attachments: Attachment[]): Promise<{ id: string; block: WireBlock }[]> {
   const out: { id: string; block: WireBlock }[] = [];
   for (const a of attachments) {
-    if (a.mime !== 'application/pdf' || !a.path || a.text === undefined) continue;
+    if (a.fileType !== 'pdf' || !a.path) continue;
     try {
       const st = await fs.stat(a.path);
       if (st.size > MAX_PDF_BYTES) continue;
-      out.push({ id: a.id, block: { type: 'document', mime: 'application/pdf', data: (await fs.readFile(a.path)).toString('base64'), name: a.name, text: a.text } });
+      out.push({ id: a.id, block: { type: 'document', mime: 'application/pdf', data: (await fs.readFile(a.path)).toString('base64'), name: a.name, text: a.text ?? nameOnlyNote(a) } });
     } catch {
       /* unreadable now: its text goes instead */
     }

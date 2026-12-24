@@ -167,7 +167,7 @@ describe('PDF text for the agent', () => {
 describe('a PDF for agents that read files themselves', () => {
   it('goes by path to an agent that reads PDFs, and as its text to the others', async () => {
     const { promptForAgent } = await import('../../src/engines/cli/common');
-    const input = { text: 'Read it', attachments: [{ id: 'a', kind: 'file' as const, context: 'pdf' as const, name: 'v.pdf', mime: 'application/pdf', path: '/w/v.pdf', text: 'Text of the PDF "v.pdf"' }] };
+    const input = { text: 'Read it', attachments: [{ id: 'a', kind: 'file' as const, context: 'pdf' as const, fileType: 'pdf' as const, name: 'v.pdf', mime: 'application/pdf', path: '/w/v.pdf', text: 'Text of the PDF "v.pdf"' }] };
     expect(promptForAgent(input, { readsPdf: true }).text).toBe('Read it\n\nAttached files (read them as needed):\n- /w/v.pdf');
     expect(promptForAgent(input).text).toBe('Read it\n\n<attachment name="v.pdf" path="/w/v.pdf">\nText of the PDF "v.pdf"\n</attachment>');
   });

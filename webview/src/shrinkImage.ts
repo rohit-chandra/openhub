@@ -3,7 +3,9 @@ export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 /** The longest side a picture is sent with. Models scale larger ones down themselves, after charging for them. */
 const MAX_SIDE = 2000;
 /** GIFs may move and SVGs have no pixels: both stay as they are. */
-const RASTER = /^image\/(png|jpe?g|webp|bmp)$/;
+const RASTER = /^image\/(png|jpe?g|webp|bmp|avif|x-icon|vnd\.microsoft\.icon)$/;
+/** The formats models take; any other one the browser can draw becomes a PNG. */
+const TAKEN = /^image\/(png|jpe?g|webp)$/;
 
 /** The size a picture is drawn at: the longest side at most `max`, the shape kept. */
 export function fitWithin(width: number, height: number, max = MAX_SIDE): { width: number; height: number } {
@@ -20,7 +22,7 @@ export async function shrinkImage(file: File): Promise<File> {
   try {
     bitmap = await createImageBitmap(file);
     const size = fitWithin(bitmap.width, bitmap.height);
-    if (size.width === bitmap.width && file.size <= MAX_ATTACHMENT_BYTES) return file;
+    if (size.width === bitmap.width && file.size <= MAX_ATTACHMENT_BYTES && TAKEN.test(file.type)) return file;
     const canvas = document.createElement('canvas');
     canvas.width = size.width;
     canvas.height = size.height;
@@ -37,7 +39,7 @@ export async function shrinkImage(file: File): Promise<File> {
       ctx.fillRect(0, 0, size.width, size.height);
       blob = await encode(canvas, 'image/jpeg', 0.9);
     }
-    if (!blob || (blob.size >= file.size && file.size <= MAX_ATTACHMENT_BYTES && size.width === bitmap.width)) return file;
+    if (!blob || (TAKEN.test(file.type) && blob.size >= file.size && file.size <= MAX_ATTACHMENT_BYTES && size.width === bitmap.width)) return file;
     const name = blob.type === file.type || !file.name ? file.name : file.name.replace(/\.[^.]+$/, '') + (blob.type === 'image/jpeg' ? '.jpg' : '.png');
     return new File([blob], name, { type: blob.type });
   } catch {

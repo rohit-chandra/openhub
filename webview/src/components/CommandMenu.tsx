@@ -1,3 +1,4 @@
+import { chooseFiles } from '../attach';
 import { inWinter } from '../../../src/shared/winter';
 import { openAgentSetup } from './AgentSetup';
 import type { ComponentChildren } from 'preact';
@@ -118,8 +119,8 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     {
       title: 'Context',
       rows: [
-        { id: 'attach', label: 'Attach file', hint: 'From your computer', run: done(() => send({ type: 'pickFiles' })) },
-        { id: 'mention', label: 'Mention file', hint: 'From this project', run: done(onMention) },
+        { id: 'attach', label: 'Attach file', hint: 'From your computer', run: done(chooseFiles) },
+        { id: 'mention', label: 'Mention file', hint: '@', run: done(onMention) },
         { id: 'prompt-size', label: 'What is slowing my replies', hint: 'Sent before your first message', more: true, run: done(() => send({ type: 'replyTools', action: { kind: 'promptOpen' } })) },
       ],
     },

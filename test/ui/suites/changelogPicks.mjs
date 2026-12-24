@@ -242,18 +242,16 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, m
         document.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
       };
       paste(new File([blob], 'screen.png', { type: 'image/png' }));
-      paste(new File([new Uint8Array(6 * 1024 * 1024)], 'dump.txt', { type: 'text/plain' }));
+      paste(new File([new Uint8Array(51 * 1024 * 1024)], 'dump.txt', { type: 'text/plain' }));
     });
     await sleep(800);
-    const [{ attachment }] = await t.posted('addAttachment');
-    const size = await t.page.evaluate(async (url) => {
-      const img = new Image();
-      img.src = url;
-      await img.decode();
-      return [img.naturalWidth, img.naturalHeight];
-    }, attachment.dataUrl);
-    assert.deepEqual([attachment.name, ...size], ['screen.png', 2000, 1000]);
-    assert.deepEqual((await t.posted('attachProblem')).map((m) => m.text), ['dump.txt is larger than 5 MB and was not attached.']);
+    const got = await t.page.evaluate(async () => {
+      const [{ files }] = window.__posted.filter((m) => m.type === 'addFiles');
+      const bitmap = await window.createImageBitmap(new window.Blob([files[0].data]));
+      return [files[0].name, bitmap.width, bitmap.height];
+    });
+    assert.deepEqual(got, ['screen.png', 2000, 1000]);
+    assert.deepEqual((await t.posted('attachProblem')).map((m) => m.text), ['dump.txt is larger than 50 MB and was not attached. Put it in the project and mention it with @ instead.']);
     await close(t);
   });
 }

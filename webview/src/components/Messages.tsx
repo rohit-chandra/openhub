@@ -1,3 +1,6 @@
+import { openPreview } from '../attach';
+import { extensionOf, fileTypeOf } from '../../../src/shared/fileTypes';
+import { FileIcon } from './FilePreview';
 import { Component, Fragment, createContext, h } from 'preact';
 import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -10,7 +13,7 @@ import { MarksAfter, MarksContext, RunningCommandCard, CARD_AFTER_MS } from './B
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { ShellCard } from './Shell';
 import { SelectionBar } from './Aside';
-import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconSteer, IconTerminal, IconTool, IconWarn } from '../icons';
+import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconSteer, IconTerminal, IconTool, IconWarn } from '../icons';
 import { copiedLine } from '../../../src/shared/elsewhere';
 import type { ElsewhereView } from '../../../src/shared/elsewhere';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
@@ -106,7 +109,7 @@ const MdBlock = memo(function MdBlock({ html, tail }: { html: string; tail?: str
  * While it streams, the text is revealed at an even pace (`useReveal`) and only its unsettled
  * tail is parsed each frame (`streamRenderer`).
  */
-function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
+export function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
   const shown = useReveal(text, streaming);
   const box = useRef<HTMLDivElement>(null);
   useFirstPaint(box, streaming && store.streamed && shown.text !== '', (messageId, sinceEnter) => send({ type: 'replyShown', messageId, sinceEnter }));
@@ -446,6 +449,8 @@ function RawDetails({ input, output }: { input: string; output: string }) {
 function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
   const isImage = part.mime.startsWith('image/');
   const path = part.url?.startsWith('file://') ? decodeURIComponent(new URL(part.url).pathname) : part.url && !part.url.includes('://') ? part.url : undefined;
+  // opencode keeps what it was sent, not where it was: the host knows the files it sent itself.
+  const canOpen = !!path || (!!extensionOf(part.filename) && !/\s/.test(extensionOf(part.filename)) && !/^(Terminal|Session|Tests?|Debug)\b.*:/.test(part.filename));
   // OpenHub's own: what was sent is in the list.
   if (!path && /^\d+ lessons?$/.test(part.filename)) {
     return (
@@ -456,8 +461,8 @@ function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
     );
   }
   return (
-    <button type="button" class="chip file" disabled={!path} title={path ?? part.filename} onClick={() => path && send({ type: 'openFile', path })}>
-      {isImage ? <IconImage size={13} /> : <IconFile size={13} />}
+    <button type="button" class="chip file" data-file-chip disabled={!canOpen} title={path ?? part.filename} onClick={() => openPreview({ name: part.filename, path })}>
+      <FileIcon type={isImage ? 'image' : fileTypeOf(part.filename)} />
       <span>{part.filename}</span>
     </button>
   );

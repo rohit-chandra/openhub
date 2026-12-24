@@ -76,6 +76,8 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
       for (let i = 0; i < 25 && t && pick().length === 0; i++) await new Promise((r) => setTimeout(r, 20));
       return pick();
     }, type);
+  /** The files the chat handed over, with their bytes as text (JSON has none for them). */
+  const uploads = () => page.evaluate(() => window.__posted.flatMap((m) => m.files ?? []).map((f) => ({ name: f.name, text: Array.from(new Uint8Array(f.data).subarray(0, 4000), (c) => String.fromCharCode(c)).join('') })));
   const clearPosted = () => page.evaluate(() => (window.__posted.length = 0));
   const shot = async (name) => {
     // Wherever a notice is on the picture: small while it is folded, and nothing of it cut off.
@@ -93,7 +95,7 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
   };
   const text = (sel) => page.$eval(sel, (el) => el.textContent);
   lastOpened = { page, consoleErrors };
-  return { page, host, posted, clearPosted, shot, text, consoleErrors };
+  return { page, host, posted, uploads, clearPosted, shot, text, consoleErrors };
 }
 
 /** `UI_ONLY=agents npm run test:ui` runs only the tests whose name contains that text. */
@@ -180,7 +182,7 @@ await test('empty state: the mark, recent sessions and a live 3D companion on th
   assert.deepEqual(await t.page.$$eval('.topbar button', (els) => els.map((b) => b.getAttribute('aria-label') ?? b.className)), ['session-btn', 'History', 'New session']);
   // No avatar strip, no big avatar, no suggestion buttons, and nothing to say while nothing happens.
   assert.equal(await t.page.$('.stage, .suggestion, .status-line'), null);
-  assert.equal(await t.page.$eval('.input-box textarea', (el) => el.placeholder), 'Ask OpenHub');
+  assert.equal(await t.page.$eval('.input-box textarea', (el) => el.placeholder), 'Ask OpenHub, or Shift + drop files');
   // The latest sessions of this project, newest first, each one click away.
   assert.deepEqual(await t.page.$$eval('.recent-row', (els) => els.map((e) => [e.querySelector('.recent-title').textContent, e.querySelector('.recent-time').textContent])), [['Refactor the auth middleware', '2m'], ['Why is the CI job flaky?', '5h'], ['Write tests for the usage ledger', '2d']]);
   await t.host({ type: 'patch', patch: { workspaceChanges: { files: 4, added: 86, removed: 12 } } });
@@ -453,23 +455,22 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   await t.shot('05-attachments-dark');
   await t.page.click('.attachments .chip:nth-child(2) .chip-x');
   assert.deepEqual(await t.posted('removeAttachment'), [{ type: 'removeAttachment', id: 'a2' }]);
-  // The + button: a file from the computer, a file of the project, or the file open in the editor.
+  // The + button: Esc closes its menu and returns to the message.
   assert.equal(await t.page.$eval('.plus-btn', (el) => el.getAttribute('aria-expanded')), 'false');
   await t.page.click('.plus-btn');
   await t.page.waitForSelector('.plus-menu');
-  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file', 'Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
-  await t.page.click('.plus-menu .menu-item');
-  assert.equal((await t.posted('pickFiles')).length, 1);
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('Escape');
   await t.page.waitForFunction(() => !document.querySelector('.plus-menu'));
-  // "Mention file" types the @ and opens the file list, as if it had been typed.
-  await t.page.$eval('textarea', (el) => el.focus());
+  assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+  // "Mention file" in the / menu types the @ and opens the file list, as if it had been typed.
   await t.page.keyboard.down('Control');
   await t.page.keyboard.press('a');
   await t.page.keyboard.up('Control');
   await t.page.keyboard.type('see');
   await t.clearPosted();
-  await t.page.click('.plus-btn');
-  await t.page.click('.plus-menu .menu-item:nth-child(2)');
+  await t.page.click('.slash-btn');
+  await t.page.click('.cmd-menu [data-row="mention"]');
   assert.equal(await t.page.$eval('textarea', (el) => el.value), 'see @');
   assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
   const mention = (await t.posted('searchFiles')).pop();
@@ -477,16 +478,9 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   await t.host({ type: 'fileResults', requestId: mention.requestId, files: [{ path: '/work/app/README.md', relative: 'README.md' }] });
   await t.page.waitForSelector('.popup .popup-item');
   await t.page.keyboard.press('Escape');
-  // With a file open in the editor, the menu offers it too; Esc closes the menu and returns to the message.
+  // The file open in the editor is one click away, as a chip.
   await t.host({ type: 'patch', patch: { activeFile: { path: '/work/app/src/app.ts', name: 'src/app.ts' } } });
-  await t.page.click('.plus-btn');
-  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file', 'Add the current file', 'Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
-  await t.page.keyboard.press('ArrowDown');
-  await t.page.keyboard.press('Escape');
-  await t.page.waitForFunction(() => !document.querySelector('.plus-menu'));
-  assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
-  await t.page.click('.plus-btn');
-  await t.page.click('.plus-menu .menu-item:nth-child(3)');
+  await t.page.click('.chip.suggest');
   assert.equal((await t.posted('addActiveFile')).length, 1);
   await t.host({ type: 'patch', patch: { activeFile: null } });
 
@@ -498,11 +492,10 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
     dt.items.add(new File([blob], 'clip.png', { type: 'image/png' }));
     document.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   }, png);
-  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addAttachment'));
-  const pasted = (await t.posted('addAttachment'))[0].attachment;
-  assert.equal(pasted.kind, 'image');
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addFiles'));
+  const [pasted] = await t.uploads();
   assert.equal(pasted.name, 'clip.png');
-  assert.ok(pasted.dataUrl.startsWith('data:image/png;base64,'));
+  assert.ok(pasted.text.startsWith('\x89PNG'));
 
   // Dropping files from the VS Code explorer sends their URIs to the host.
   await t.page.evaluate(() => {
@@ -534,7 +527,8 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
     document.querySelector('.app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addPaths'));
-  assert.deepEqual(await t.posted('addPaths'), [{ type: 'addPaths', paths: ['file:///C:/Users/me/notes.md'], files: [{ id: '', kind: 'file', name: 'notes.md', mime: 'text/plain', text: 'WINDOWS_NOTES', size: 13 }] }]);
+  assert.deepEqual(await t.posted('addPaths'), [{ type: 'addPaths', paths: ['file:///C:/Users/me/notes.md'], files: [{ name: 'notes.md', data: {} }] }]);
+  assert.deepEqual(await t.uploads(), [{ name: 'notes.md', text: 'WINDOWS_NOTES' }]);
   // Without any path, the content is all there is.
   await t.page.evaluate(() => {
     window.__posted.length = 0;
@@ -542,11 +536,11 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
     dt.items.add(new File(['JUST_CONTENT'], 'loose.txt', { type: 'text/plain' }));
     document.querySelector('.app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addAttachment'));
-  assert.deepEqual((await t.posted('addAttachment')).map((m) => [m.attachment.name, m.attachment.text]), [['loose.txt', 'JUST_CONTENT']]);
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addFiles'));
+  assert.deepEqual(await t.uploads(), [{ name: 'loose.txt', text: 'JUST_CONTENT' }]);
   assert.deepEqual(await t.posted('addPaths'), []);
 
-  // The "Drop to attach" hint shows only while files are dragged over the chat, and always goes away.
+  // The "Let go to attach" hint shows only while files are dragged over the chat, and always goes away.
   const dragFiles = (type, on = '.app', extra = {}) =>
     t.page.evaluate(({ type, on, extra }) => {
       const dt = new DataTransfer();
@@ -1424,9 +1418,12 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   assert.ok(await t.page.$eval('.cmd-menu .cursor', (el) => { const r = el.getBoundingClientRect(); const l = document.querySelector('.cmd-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom + 1; }), 'the cursor is scrolled into view');
   for (let i = 0; i < 4; i++) await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'attach');
+  // The computer's own file window, not VS Code's dialog.
   await t.clearPosted();
-  await t.page.keyboard.press('Enter');
-  assert.deepEqual(await t.posted('pickFiles'), [{ type: 'pickFiles' }]);
+  const [attachWindow] = await Promise.all([t.page.waitForFileChooser(), t.page.keyboard.press('Enter')]);
+  assert.ok(attachWindow.isMultiple());
+  await attachWindow.cancel();
+  assert.deepEqual(await t.posted('pickFiles'), []);
   await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
   await slashMenu(t);
   await t.page.keyboard.press('Escape');
@@ -4706,10 +4703,10 @@ const suggestion = { id: 'next_1', engine: 'opencode', sessionId: 'ses_1', after
 const contextChips = [
   { id: 'c1', kind: 'selection', context: 'terminal', name: 'Terminal: npm run build', label: 'npm run build · exit 2 · 38 lines', mime: 'text/plain', text: 'The user ran `npm run build`…' },
   { id: 'c2', kind: 'selection', context: 'github', name: 'acme/shop#212', label: '#212 Refunds off by 1¢', mime: 'text/markdown', text: 'Issue acme/shop#212' },
-  { id: 'c3', kind: 'file', context: 'pdf', name: 'VAT-rules-2026.pdf', label: 'VAT-rules-2026.pdf · 14 pages', mime: 'application/pdf', path: '/w/VAT-rules-2026.pdf', text: 'Text of the PDF' },
+  { id: 'c3', kind: 'file', context: 'pdf', fileType: 'pdf', name: 'VAT-rules-2026.pdf', label: 'VAT-rules-2026.pdf · 14 pages', mime: 'application/pdf', path: '/w/VAT-rules-2026.pdf', text: 'Text of the PDF' },
 ];
 
-await test('more context: terminal, GitHub and PDF in the + menu, their chips, and a pasted GitHub link', async () => {
+await test('more context: terminal and GitHub in the + menu, the chips, and a pasted GitHub link', async () => {
   for (const theme of ['dark', 'light']) {
     const t = await open(theme);
     const now = Date.now();
@@ -4718,26 +4715,16 @@ await test('more context: terminal, GitHub and PDF in the + menu, their chips, a
     await t.page.waitForSelector('.input-box textarea');
     await t.page.click('.plus-btn');
     await t.page.waitForSelector('.plus-menu');
-    const items = await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent));
-    assert.deepEqual(items.slice(-6), ['Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
-    assert.deepEqual(await t.page.$$eval('.plus-menu .menu-desc', (els) => els.map((e) => e.textContent).slice(-6)), ['Last command in the active terminal', 'What you selected there', 'Start debugging and pause first', 'None yet: run your tests in the terminal', 'Paste a link, or pick from this repo', 'Text and pages, up to 100 pages']);
-    if (theme === 'dark') {
-      await t.page.hover('.plus-menu .menu-item:nth-last-child(4)');
-      await t.shot('100-context-menu');
-    }
     await t.clearPosted();
     const clickItem = async (label) => {
       if (!(await t.page.$('.plus-menu'))) await t.page.click('.plus-btn');
-      const buttons = await t.page.$$('.plus-menu .menu-item');
-      for (const b of buttons) if ((await b.$eval('.menu-label', (e) => e.textContent)) === label) return b.click();
+      for (const b of await t.page.$$('.plus-menu .menu-item')) if ((await b.evaluate((e) => e.textContent)) === label) return b.click();
       throw new Error(`no ${label}`);
     };
-    for (const label of ['Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']) await clickItem(label);
+    for (const label of ['Terminal output', 'GitHub issue or PR']) await clickItem(label);
     assert.deepEqual(await t.posted('addContext'), [
-      { type: 'addContext', kind: 'terminalOutput' },
-      { type: 'addContext', kind: 'terminalSelection' },
+      { type: 'addContext', kind: 'terminal' },
       { type: 'addContext', kind: 'github' },
-      { type: 'addContext', kind: 'pdf' },
     ]);
     assert.equal(await t.page.$('.plus-menu'), null);
 

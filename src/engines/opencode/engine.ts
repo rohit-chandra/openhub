@@ -21,6 +21,7 @@ import { findExecutable, terminalCommand } from '../../core/process';
 import { shellExe } from '../cli/auth';
 import { newId } from '../../core/ids';
 import { readSse } from '../../core/sse';
+import { nameOnlyNote } from '../../core/attachments';
 import { fileUrlFor, hostOs, inlineAttachment, osOfExe, osOfPath } from './fileRef';
 import type { ServerOs } from './fileRef';
 import type {
@@ -1080,7 +1081,7 @@ export type FilePart = { type: 'file'; mime: string; filename: string; url: stri
  * its path (a network share or WSL folder on Windows, a path from another system) is sent as its content.
  */
 export async function toFilePartFor(a: Attachment, os: ServerOs = hostOs(), platform: NodeJS.Platform = process.platform): Promise<FilePart> {
-  if (a.dataUrl || (a.text !== undefined && (!a.path || a.mime === 'application/pdf'))) return toFilePart(a);
+  if (a.dataUrl || a.fileType || (a.text !== undefined && !a.path)) return toFilePart(a);
   const link = fileUrlFor(a.path, os, platform);
   if (link) return toFilePart(a, link);
   const inline = await inlineAttachment(a);
@@ -1094,9 +1095,9 @@ const SESSION_LIMIT = 100_000;
 export function toFilePart(a: Attachment, link?: URL): FilePart {
   if (a.dataUrl) return { type: 'file', mime: a.mime, filename: a.name, url: a.dataUrl };
   // Text that has no file on disk: an unsaved selection, a file dropped from outside the editor, a session digest.
-  // A PDF from the + menu carries its text, which every model can read.
-  if (a.text !== undefined && (!a.path || a.mime === 'application/pdf')) {
-    return { type: 'file', mime: 'text/plain', filename: a.name, url: `data:text/plain;base64,${Buffer.from(a.text, 'utf8').toString('base64')}` };
+  // A document carries what OpenHub read in it: opencode's own reader refuses anything that is not text.
+  if (a.fileType || (a.text !== undefined && !a.path)) {
+    return { type: 'file', mime: 'text/plain', filename: a.name, url: `data:text/plain;base64,${Buffer.from(a.text ?? nameOnlyNote(a), 'utf8').toString('base64')}` };
   }
   const url = link ?? pathToFileURL(a.path ?? a.name);
   if (a.range) {

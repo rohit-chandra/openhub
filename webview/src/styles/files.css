@@ -1,0 +1,124 @@
+/* An attached file: its chip, and what a click on it opens (FilePreview.tsx). */
+.chip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  cursor: pointer;
+}
+.chip-open > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip:has(> .chip-open:hover) {
+  border-color: var(--oh-accent);
+}
+.chip-open .icon {
+  flex: none;
+}
+.chip-open > .name-only {
+  flex: none;
+  color: var(--oh-warn);
+}
+.popup.file-preview {
+  padding: 0 11px 10px;
+  max-height: min(320px, 55vh);
+  outline: none;
+  user-select: text;
+}
+.file-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  background: inherit;
+}
+.file-preview .file-head {
+  background: var(--vscode-menu-background, var(--oh-surface));
+}
+.file-head .icon {
+  flex: none;
+}
+.file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+button.file-name {
+  cursor: pointer;
+}
+button.file-name:hover {
+  text-decoration: underline;
+}
+.file-size {
+  flex: none;
+  color: var(--oh-muted);
+  font-size: 0.93em;
+}
+.file-head > .icon-btn {
+  margin-inline-start: auto;
+}
+.file-table {
+  overflow-x: auto;
+}
+.file-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.file-table :is(th, td) {
+  max-width: 260px;
+  padding: 3px 8px;
+  border: 1px solid var(--oh-border);
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-table th,
+.file-sheet {
+  font-weight: 600;
+}
+.file-sheet {
+  margin: 0 0 4px;
+  font-size: 1em;
+}
+.file-table ~ .file-sheet {
+  margin-top: 10px;
+}
+.file-words .md :is(h1, h2, h3, h4) {
+  margin: 10px 0 2px;
+  font-size: 1em;
+}
+.file-text {
+  margin: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.93em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.file-image {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 4px;
+}
+.file-note {
+  margin: 0;
+  color: var(--oh-muted);
+  font-size: 0.93em;
+}
+.file-note:not(:first-of-type),
+:is(.file-text, .file-words, .file-table, .file-image) + .file-note {
+  margin-top: 6px;
+}
+/* Agent Smith stands on the @ and / lists; over a file's content he would hide some of it. */
+.app:has(> .composer > .popup.file-preview) > .roamer-layer {
+  z-index: 5;
+}

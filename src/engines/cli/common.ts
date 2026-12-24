@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { killTree, spawnCli } from '../../core/process';
 import { LineSplitter } from '../../core/sse';
-import { isImageMime } from '../../core/attachments';
+import { isImageMime, nameOnlyNote } from '../../core/attachments';
 import type { Attachment, PromptInput } from '../../shared/types';
 
 export interface JsonlRun {
@@ -61,9 +61,9 @@ export function runJsonl(run: JsonlRun): Promise<{ code: number | null; stderr: 
 
 /**
  * Prompt text for agents that read files themselves: files are referenced by path,
- * selections and pasted text are inlined. Images are returned separately. A PDF with its text
- * (added from the + menu) is referenced by path for an agent that `readsPdf` (Claude Code's Read
- * tool does), and inlined as text for the others.
+ * selections and pasted text are inlined. Images are returned separately. A document (Word,
+ * Excel, PDF…) goes as the text OpenHub read in it, with its path; a PDF goes by its path alone to
+ * an agent that `readsPdf` (Claude Code's Read tool does).
  */
 export function promptForAgent(input: PromptInput, options: { readsPdf?: boolean } = {}): { text: string; images: Attachment[] } {
   const images: Attachment[] = [];
@@ -71,8 +71,9 @@ export function promptForAgent(input: PromptInput, options: { readsPdf?: boolean
   const inline: string[] = [];
   for (const a of input.attachments) {
     if (isImageMime(a.mime)) images.push(a);
-    // A PDF from the + menu carries its text: an agent that cannot read PDFs gets that instead of the path.
-    else if (a.mime === 'application/pdf' && a.text !== undefined && !options.readsPdf) inline.push(`<attachment name="${a.name}" path="${a.path ?? ''}">\n${a.text}\n</attachment>`);
+    else if (a.fileType && a.text === undefined) inline.push(nameOnlyNote(a));
+    // What OpenHub read in a document, with its place: an agent that can read a PDF itself gets the place alone.
+    else if (a.fileType && !(a.fileType === 'pdf' && options.readsPdf)) inline.push(`<attachment name="${a.name}" path="${a.path ?? ''}">\n${a.text}\n</attachment>`);
     else if (a.path) refs.push(`- ${a.path}${a.range ? ` (lines ${a.range.startLine}-${a.range.endLine})` : ''}`);
     else if (a.text !== undefined) inline.push(`<attachment name="${a.name}">\n${a.text}\n</attachment>`);
     if (a.path && a.kind === 'selection' && a.text !== undefined) inline.push(`<selection file="${a.name}">\n${a.text}\n</selection>`);

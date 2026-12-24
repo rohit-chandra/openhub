@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { shellCommand } from '../../../src/shared/shell';
 import { filterCommands } from '../../../src/core/slashCommands';
 import { messageBox } from '../messageBox';
+import { chooseFiles, openPreview, uploadFiles } from '../attach';
+import { ChipIcon, FilePreview } from './FilePreview';
 import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
 import { mixLevels } from '../../../src/shared/effortMix';
 import { modelSource, shortModelName } from '../../../src/shared/modelSource';
@@ -10,8 +12,8 @@ import type { ViewState } from '../../../src/shared/protocol';
 import { loadingText } from '../../../src/shared/voice';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
-import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
-import { IconClip, IconClose, IconCompare, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconSlash, IconStop, IconTerminal } from '../icons';
+import type { ModelRef, SlashCommand } from '../../../src/shared/types';
+import { IconClip, IconClose, IconCompare, IconFile, IconGithub, IconPlus, IconQuote, IconRewind, IconSend, IconSlash, IconStop, IconTerminal } from '../icons';
 import { pastedGithubLink } from '../../../src/shared/context';
 import { linkPaste } from '../../../src/shared/sessionStates';
 import { AgentsPill } from './AgentMap';
@@ -34,7 +36,6 @@ import type { SecretDecision } from '../../../src/shared/vault';
 import { useRunOptions } from './RunOptions';
 import { compact, contextAfter } from '../format';
 import { useFitRow, useStoreValue } from '../hooks';
-import { MAX_ATTACHMENT_BYTES, shrinkImage } from '../shrinkImage';
 import { send, store } from '../store';
 
 /** A pause this long in typing after an @ starts the search for files. */
@@ -42,48 +43,6 @@ const SEARCH_PAUSE_MS = 120;
 
 type Popup = { kind: 'slash'; items: SlashCommand[]; index: number } | { kind: 'file'; items: { path: string; relative: string }[]; index: number; start: number; query: string } | undefined;
 
-
-/**
- * A pasted or dropped file as an attachment that carries its content. A large picture is made
- * smaller first; what is still over 5 MB is not attached, and the user is told.
- */
-export async function fileToAttachment(original: File): Promise<Attachment | undefined> {
-  const file = await shrinkImage(original);
-  if (file.size > MAX_ATTACHMENT_BYTES) {
-    send({ type: 'attachProblem', text: `${original.name || 'The pasted file'} is larger than 5 MB and was not attached.` });
-    return undefined;
-  }
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    const image = file.type.startsWith('image/');
-    reader.onerror = () => resolve(undefined);
-    reader.onload = () => {
-      const name = file.name || (image ? `pasted-${Date.now()}.${file.type.split('/')[1] ?? 'png'}` : 'pasted.txt');
-      if (image) resolve({ id: '', kind: 'image', name, mime: file.type, dataUrl: String(reader.result), size: file.size });
-      else resolve({ id: '', kind: 'file', name, mime: 'text/plain', text: String(reader.result), size: file.size });
-    };
-    if (image) reader.readAsDataURL(file);
-    else reader.readAsText(file);
-  });
-}
-
-/**
- * What a drag from VS Code's Explorer or editor tabs names: paths, `file://` URIs, and in a
- * window connected to WSL, SSH or a container `vscode-remote://` URIs. The host works out
- * which of them it can read (`droppedPath`), so nothing is filtered here.
- */
-export function droppedPaths(dt: DataTransfer): string[] {
-  const out = new Set<string>();
-  for (const type of ['resourceurls', 'codefiles']) {
-    try {
-      for (const v of JSON.parse(dt.getData(type) || '[]') as unknown[]) if (typeof v === 'string' && v) out.add(v);
-    } catch {
-      /* not JSON */
-    }
-  }
-  for (const line of (dt.getData('text/uri-list') || '').split(/\r?\n/)) if (/^(file|vscode-remote):\/\//i.test(line.trim())) out.add(line.trim());
-  return [...out];
-}
 
 type Menu = 'plus' | 'commands' | 'model' | 'options' | undefined;
 
@@ -490,7 +449,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
     }
     if (files.length === 0) return;
     e.preventDefault();
-    for (const f of files) void fileToAttachment(f).then((a) => a && send({ type: 'addAttachment', attachment: a }));
+    void uploadFiles(files);
   };
 
   // Said for as long as agents run, not only while the turn waits: it would come and go with every command.
@@ -524,6 +483,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
 
   return (
     <div class="composer">
+      <FilePreview />
       {popup && !(goalShown && popup.kind === 'slash') && (
         <div class="popup" role="listbox" aria-label={popup.kind === 'slash' ? 'Commands' : 'Files'}>
           {popup.kind === 'slash'
@@ -584,8 +544,11 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
           )}
           {s.attachments.map((a) => (
             <span class={`chip ${a.context ? `context-chip ${a.context}` : ''}`} key={a.id} title={a.path ?? a.name}>
-              {a.kind === 'image' && a.dataUrl ? <img class="thumb" src={a.dataUrl} alt="" /> : a.kind === 'image' ? <IconImage size={13} /> : <ChipIcon a={a} />}
-              <span>{a.label ?? a.name}</span>
+              <button type="button" class="chip-open" data-file-chip aria-label={`Show ${a.name}`} onClick={() => openPreview({ id: a.id, name: a.name, path: a.path })}>
+                {a.kind === 'image' && a.dataUrl ? <img class="thumb" src={a.dataUrl} alt="" /> : <ChipIcon a={a} />}
+                <span>{a.label ?? a.name}</span>
+                {a.fileType && a.text === undefined && <span class="name-only">name only</span>}
+              </button>
               <button type="button" class="chip-x" aria-label={`Remove ${a.name}`} onClick={() => send({ type: 'removeAttachment', id: a.id })}>
                 <IconClose size={11} />
               </button>
@@ -666,7 +629,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
           rows={1}
           value={text}
           readOnly={dict.recording}
-          placeholder={dict.recording ? (loadingText(s.dictation.recording) ?? 'Listening… speak now') : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Add to the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : 'Ask OpenHub'}
+          placeholder={dict.recording ? (loadingText(s.dictation.recording) ?? 'Listening… speak now') : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Add to the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : s.attachments.length ? 'Ask OpenHub' : 'Ask OpenHub, or Shift + drop files'}
           aria-label="Message"
           onInput={(e) => {
             const el = e.currentTarget;
@@ -710,89 +673,31 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
             </button>
             {menu === 'plus' && (
               <div class="menu plus-menu" role="menu" aria-label="Add context" onKeyDown={menuKeys}>
-                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), send({ type: 'pickFiles' }))}>
+                <button type="button" role="menuitem" data-nav class="menu-item" onClick={() => (closeMenu(true), chooseFiles())}>
                   <IconClip size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Attach file</span>
-                    <span class="menu-desc">Or hold Shift and drop files on the chat</span>
-                  </span>
+                  <span>Attach file</span>
                 </button>
-                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), mention())}>
-                  <IconFile size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Mention file</span>
-                    <span class="menu-desc">From this project</span>
-                  </span>
+                <button type="button" role="menuitem" data-nav class="menu-item" title="What you selected in the terminal, or its last command" onClick={() => (closeMenu(true), send({ type: 'addContext', kind: 'terminal' }))}>
+                  <IconTerminal size={13} />
+                  <span>Terminal output</span>
                 </button>
-                {suggestFile && (
-                  <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(true), send({ type: 'addActiveFile' }))}>
-                    <IconPlus size={13} />
-                    <span class="menu-text">
-                      <span class="menu-label">{af!.selection ? 'Add the selected lines' : 'Add the current file'}</span>
-                      <span class="menu-desc">{activeLabel}</span>
-                    </span>
+                <button type="button" role="menuitem" data-nav class="menu-item" onClick={() => (closeMenu(), send({ type: 'addContext', kind: 'github' }))}>
+                  <IconGithub size={13} />
+                  <span>GitHub issue or PR</span>
+                </button>
+                {/* Only while there is something to add. */}
+                {s.workflow.debug && (
+                  <button type="button" role="menuitem" data-nav class="menu-item wf-debug-item" title={`Paused at ${s.workflow.debug.file}:${s.workflow.debug.line}: the call stack, variables and exception`} onClick={() => (closeMenu(true), act({ kind: 'addDebug' }))}>
+                    <IconBug size={13} />
+                    <span>Debug session</span>
                   </button>
                 )}
-                <div class="menu-sep" />
-                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(true), send({ type: 'addContext', kind: 'terminalOutput' }))}>
-                  <IconTerminal size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Terminal output</span>
-                    <span class="menu-desc">Last command in the active terminal</span>
-                  </span>
-                </button>
-                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(true), send({ type: 'addContext', kind: 'terminalSelection' }))}>
-                  <IconTerminal size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Terminal selection</span>
-                    <span class="menu-desc">What you selected there</span>
-                  </span>
-                </button>
-                <div class="menu-sep" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-nav
-                  class={`menu-item two-line ${s.workflow.debug ? 'wf-debug-item' : 'wf-greyed'}`}
-                  aria-disabled={!s.workflow.debug}
-                  title={s.workflow.debug ? 'The call stack, local variables, the exception and the lines around the paused line, as text every engine reads' : 'Start debugging and pause first'}
-                  onClick={() => (closeMenu(true), act({ kind: 'addDebug' }))}
-                >
-                  <IconBug size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Debug session</span>
-                    <span class="menu-desc">{s.workflow.debug ? `Paused at ${s.workflow.debug.file}:${s.workflow.debug.line} · call stack, variables, exception` : 'Start debugging and pause first'}</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-nav
-                  class={`menu-item two-line ${s.workflow.lastTests ? '' : 'wf-greyed'}`}
-                  aria-disabled={!s.workflow.lastTests}
-                  onClick={() => (closeMenu(true), act({ kind: 'addTests' }))}
-                >
-                  <IconBeaker size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">Failed tests</span>
-                    <span class="menu-desc">{s.workflow.lastTests ? `From the last test run · ${s.workflow.lastTests.label}` : 'None yet: run your tests in the terminal'}</span>
-                  </span>
-                </button>
-                <div class="menu-sep" />
-                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), send({ type: 'addContext', kind: 'github' }))}>
-                  <IconGithub size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">GitHub issue or PR</span>
-                    <span class="menu-desc">Paste a link, or pick from this repo</span>
-                  </span>
-                </button>
-                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), send({ type: 'addContext', kind: 'pdf' }))}>
-                  <IconDocument size={13} />
-                  <span class="menu-text">
-                    <span class="menu-label">PDF</span>
-                    <span class="menu-desc">Text and pages, up to 100 pages</span>
-                  </span>
-                </button>
+                {s.workflow.lastTests && (
+                  <button type="button" role="menuitem" data-nav class="menu-item" title={s.workflow.lastTests.label} onClick={() => (closeMenu(true), act({ kind: 'addTests' }))}>
+                    <IconBeaker size={13} />
+                    <span>Failed tests</span>
+                  </button>
+                )}
               </div>
             )}
           </span>
@@ -934,14 +839,4 @@ function ContextMeter({ s, limit, onOpen }: { s: ViewState; limit: number | unde
       {level !== 'ok' && <span class="context-pct">{pct}%</span>}
     </button>
   );
-}
-
-/** The icon of an attachment chip: where its content came from. */
-function ChipIcon({ a }: { a: Attachment }) {
-  if (a.context === 'terminal') return <IconTerminal size={13} />;
-  if (a.context === 'github') return <IconGithub size={13} />;
-  if (a.context === 'pdf') return <IconDocument size={13} />;
-  if (a.context === 'debug') return <IconBug size={13} />;
-  if (a.context === 'tests') return <IconBeaker size={13} />;
-  return <IconFile size={13} />;
 }

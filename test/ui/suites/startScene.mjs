@@ -209,7 +209,8 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
         return seen;
       }, sel);
       assert.ok(hint, `the hint shows over ${sel}`);
-      assert.equal((await t.posted('addAttachment')).length, 1, sel);
+      await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addFiles'));
+      assert.equal((await t.posted('addFiles')).length, 1, sel);
     }
     await t.page.close();
   });
