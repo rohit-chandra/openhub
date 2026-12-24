@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>OpenHub: the README's first picture</title>
+<!-- `npm run build && npm run test:ui && npm run diagrams -- hero` writes docs/images/readme/hero.png.
+     The two windows are screenshots of the UI tests, so the banner always shows the app as it is. -->
+<style>
+  body { margin: 0; width: 2400px; background: transparent; font-family: Inter, system-ui, sans-serif; color: #fff; }
+  .banner {
+    position: relative; width: 2400px; height: 1240px; overflow: hidden; border-radius: 64px; background-color: #0e1118;
+    background-image:
+      linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px),
+      radial-gradient(1000px 800px at 0% 0%, rgba(45,212,191,.2), transparent 70%), radial-gradient(1200px 900px at 78% 0%, rgba(217,119,87,.26), transparent 70%),
+      radial-gradient(1100px 800px at 6% 100%, rgba(163,113,247,.22), transparent 70%), radial-gradient(1000px 700px at 100% 100%, rgba(232,197,71,.2), transparent 70%);
+    background-size: 60px 60px, 60px 60px, auto, auto, auto, auto;
+  }
+  .words { position: absolute; left: 110px; top: 128px; width: 800px; }
+  .words img { width: 150px; height: 150px; border-radius: 34px; }
+  h1 { margin: 22px 0 0; font-size: 128px; line-height: 1.1; font-weight: 750; letter-spacing: -4px; }
+  h2 { margin: 26px 0 0; font-size: 64px; line-height: 1.24; font-weight: 650; letter-spacing: -1.4px; color: #eceef3; }
+  h2 b { font-weight: inherit; color: #f29a78; }
+  p { margin: 44px 0 0; font-size: 35px; line-height: 1.45; color: #aeb4c0; }
+  .engines { display: flex; flex-wrap: wrap; gap: 20px 18px; margin-top: 54px; }
+  .engines span { display: flex; align-items: center; gap: 13px; padding: 13px 28px 14px 22px; border: 2px solid var(--c); border-radius: 99px; background: color-mix(in srgb, var(--c) 17%, transparent); font-size: 30px; font-weight: 600; }
+  .engines span::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--c); }
+  .window { position: absolute; overflow: hidden; border-radius: 18px; box-shadow: 0 0 0 1.5px rgba(255,255,255,.12), 0 34px 80px rgba(0,0,0,.55); }
+  .window img { display: block; width: 100%; }
+</style>
+<div class="banner">
+  <div class="words">
+    <img src="../../media/icon.png" alt="" />
+    <h1>OpenHub</h1>
+    <h2>One chat for every<br /><b>coding agent.</b></h2>
+    <p>opencode, Claude Code, Codex, Copilot or any model with your own key, inside VS Code. Your subscription first. No telemetry.</p>
+    <div class="engines">
+      <span style="--c: #e8c547">opencode</span><span style="--c: #d97757">Claude Code</span><span style="--c: #10a37f">Codex</span>
+      <span style="--c: #a371f7">Copilot</span><span style="--c: #22d3ee">Your own keys</span>
+    </div>
+  </div>
+  <div class="window" style="left: 1010px; top: 110px; width: 1290px"><img src="../../test-results/ui/a-large.png" alt="" /></div>
+  <div class="window" style="left: 1800px; top: 474px; width: 500px"><img src="../../test-results/ui/start-hero.png" alt="" /></div>
+</div>

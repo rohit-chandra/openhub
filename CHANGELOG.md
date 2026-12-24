@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.46.0 - 2026-12-24
+
+Attach any file, from any folder of your computer, and every engine can work with it. Click it to see what is in it.
+
+### Added
+
+- **Every kind of file.** Word, Excel, PowerPoint, OpenDocument, RTF and PDF files go to the model as their text, a ZIP as its list, and text in any common encoding as it is. OpenHub reads them on your computer. Before, the model got unreadable characters, or nothing. A video, a sound or a program is attached by its name and place, and its chip says **name only**.
+- **Click an attached file to see it**, before you send it and in the sent message: a picture, an Excel sheet as a table, a document with its headings, the text of anything else. Close it with ×, `Esc` or a click elsewhere.
+- **The file window of your own computer.** **Attach file** and `/attach` open it, also in a WSL, SSH or container window, where VS Code's dialog shows only the other machine and stays open when you click elsewhere. In WSL you go straight to your Windows folders.
+- **The message box says how to drop files**: "Ask OpenHub, or Shift + drop files". The frame says how many you are about to attach. A drag that enters the chat straight from another window needs no `Shift`.
+
+### Changed
+
+- The **+** menu has three choices instead of eight: **Attach file**, **Terminal output** and **GitHub issue or PR**, plus **Debug session** and **Failed tests** while there is one. **Terminal output** takes what you selected in the terminal, else the last command. A PDF is attached like any other file; `@` finds the files of your project.
+- A file may hold 50 MB, up from 5 MB. A picture larger than 5 MB is attached by its name.
+- What you attach from outside the project is copied into OpenHub's own folder, where the engine can open it. Copies you have not used for 60 days are removed.
+
+### Fixed
+
+- A dropped file with `#` in its name could be attached under a shortened name.
+- An SVG was sent as a picture, which no model takes. It goes as text.
+
 ## v0.45.0 - 2026-12-24
 
 The start screen is alive: it greets you by the time of day and has a sky of its own for each day. All of it is gone as soon as you send a message.

@@ -1,97 +1,197 @@
 <!doctype html>
 <meta charset="utf-8" />
-<title>OpenHub: system design</title>
-<!-- Drawn as one SVG on a fixed grid, so every arrow is straight. Change the lists and coordinates below, then run
-     `npm run diagrams`. GitHub shows the picture about 900 px wide: keep text at 19 px or more. -->
+<title>OpenHub: how it is put together, one message at a time</title>
+<!-- Open it in a browser to watch it. `npm run diagrams` records it as docs/images/architecture.gif: one picture
+     every 80 ms of `window.diagram.seek(ms)`, so nothing here may depend on real time. Every arrow says what
+     travels on it. GitHub shows the picture about 900 px wide: keep text at 20 px or more. -->
 <style>
-  body { margin: 0; width: 1600px; background: #0d1017; }
+  body { margin: 0; width: 1760px; background: #0d1017; }
   svg { display: block; font-family: Inter, system-ui, sans-serif; }
 </style>
-<svg id="d" width="1600" height="1080" viewBox="0 0 1600 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+<svg id="d" width="1760" height="1050" viewBox="0 0 1760 1050" xmlns="http://www.w3.org/2000/svg"></svg>
 <script>
   (() => {
     const svg = document.getElementById('d');
-    const el = (name, attrs, text) => {
+    const el = (name, attrs, text, to = svg) => {
       const n = document.createElementNS('http://www.w3.org/2000/svg', name);
       for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
       if (text !== undefined) n.textContent = text;
-      svg.appendChild(n);
+      to.appendChild(n);
+      return n;
     };
     // The same colours as message-flow.html.
-    const C = { chat: '#2dd4bf', host: '#60a5fa', disk: '#fbbf24', engine: '#c4b5fd', mcp: '#f472b6', yours: '#94a3b8' };
-    el('defs', {});
-    svg.lastChild.innerHTML = '<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1.5 8.5 5 1 8.5" fill="none" stroke="context-stroke" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker>';
+    const C = { chat: '#2dd4bf', host: '#60a5fa', disk: '#fbbf24', engine: '#c4b5fd', mcp: '#f472b6', yours: '#94a3b8', ok: '#4ade80' };
+    el('defs', {}).innerHTML = '<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1.5 8.5 5 1 8.5" fill="none" stroke="context-stroke" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker>';
 
-    el('text', { x: 30, y: 62, 'font-size': 36, 'font-weight': 600, fill: '#f4f6fb', 'letter-spacing': -0.5 }, 'How OpenHub is put together');
-    el('text', { x: 30, y: 100, 'font-size': 21, fill: '#9aa4b7' }, 'One chat in front of five engines, and no server of ours in between.');
+    el('text', { x: 30, y: 60, 'font-size': 38, 'font-weight': 600, fill: '#f4f6fb', 'letter-spacing': -0.5 }, 'How OpenHub is put together');
+    el('text', { x: 30, y: 98, 'font-size': 22, fill: '#9aa4b7' }, 'One chat in front of five engines, and no server of ours in between.');
 
-    const TOP = 126;
-    const BOTTOM = 976;
+    const TOP = 124;
+    const BOTTOM = 940;
     const panel = (x, w, color, title, sub, bottom = BOTTOM, dash = '') => {
       el('rect', { x, y: TOP, width: w, height: bottom - TOP, rx: 18, fill: color, 'fill-opacity': 0.045, stroke: color, 'stroke-opacity': 0.5, 'stroke-dasharray': dash });
-      el('text', { x: x + 22, y: TOP + 36, 'font-size': 18, 'font-weight': 700, 'letter-spacing': 1.4, fill: color }, title);
-      el('text', { x: x + 22, y: TOP + 62, 'font-size': 19, fill: '#9aa4b7' }, sub);
+      el('text', { x: x + 20, y: TOP + 34, 'font-size': 19, 'font-weight': 700, 'letter-spacing': 1.4, fill: color }, title);
+      el('text', { x: x + 20, y: TOP + 61, 'font-size': 20, fill: '#9aa4b7' }, sub);
     };
-    const box = (x, cy, w, color, title, lines, o = {}) => {
-      const h = 52 + lines.length * 25;
-      el('rect', { x, y: cy - h / 2, width: w, height: h, rx: 12, fill: color, 'fill-opacity': o.solid ? 0.92 : 0.13, stroke: color, 'stroke-width': 1.6, 'stroke-dasharray': o.dash ?? '' });
-      const y = cy - h / 2 + 34;
-      if (o.dot) el('circle', { cx: x + 24, cy: y - 7, r: 6, fill: o.dot });
-      el('text', { x: x + (o.dot ? 40 : 18), y, 'font-size': 23, 'font-weight': 600, fill: o.solid ? '#0b1020' : '#f4f6fb', ...(o.mono ? { 'font-family': "'DejaVu Sans Mono', monospace", 'font-size': 20 } : {}) }, title);
-      lines.forEach((l, i) => el('text', { x: x + 18, y: y + 27 + i * 25, 'font-size': 19, fill: o.solid ? '#16203a' : '#b4bdce' }, l));
+    /** Boxes by name; the ones a step uses light up. */
+    const boxes = {};
+    const box = (id, x, cy, w, color, title, lines, o = {}) => {
+      const h = 50 + lines.length * 25;
+      const y0 = cy - h / 2;
+      const glow = el('rect', { x: x - 5, y: y0 - 5, width: w + 10, height: h + 10, rx: 16, fill: 'none', stroke: color, 'stroke-width': 4, opacity: 0 });
+      el('rect', { x, y: y0, width: w, height: h, rx: 12, fill: '#0d1017' });
+      const face = el('rect', { x, y: y0, width: w, height: h, rx: 12, fill: color, 'fill-opacity': o.solid ? 0.92 : 0.13, stroke: color, 'stroke-width': 1.6, 'stroke-dasharray': o.dash ?? '' });
+      const y = y0 + 33;
+      if (o.dot) el('circle', { cx: x + 22, cy: y - 7, r: 6, fill: o.dot });
+      el('text', { x: x + (o.dot ? 37 : 16), y, 'font-size': 23, 'font-weight': 600, fill: o.solid ? '#0b1020' : '#f4f6fb', ...(o.mono ? { 'font-family': "'DejaVu Sans Mono', monospace", 'font-size': 18 } : {}) }, title);
+      lines.forEach((l, i) => el('text', { x: x + 16, y: y + 27 + i * 25, 'font-size': 20, fill: o.solid ? '#16203a' : '#b4bdce' }, l));
+      boxes[id] = { glow, face, solid: o.solid };
     };
-    const line = (d, color, both = false) => el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'marker-end': 'url(#a)', ...(both ? { 'marker-start': 'url(#a)' } : {}) });
+    const line = (d, color, both = false) => el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-opacity': 0.75, 'marker-end': 'url(#a)', ...(both ? { 'marker-start': 'url(#a)' } : {}) });
+    /** What an arrow carries, beside or above it. */
+    const says = (x, y, lines, color, anchor = 'middle') => lines.forEach((l, i) => el('text', { x, y: y + i * 25, 'font-size': 20, fill: color, 'text-anchor': anchor }, l));
 
     // Row centres: the five engines, then the MCP row under them.
-    const ROW = [272, 392, 512, 632, 752];
+    const ROW = [266, 380, 494, 608, 722];
     const MID = ROW[2];
-    const LAST = 906;
+    const LAST = 868;
 
-    panel(30, 310, C.chat, 'CHAT VIEW', 'no network of its own');
-    box(48, ROW[0], 274, C.chat, 'Agent Smith', ['the 3D companion']);
-    box(48, MID, 274, C.chat, 'Chat', ['messages, panels,', 'charts and pictures']);
-    box(48, LAST, 274, C.chat, 'Live visuals', ['a sealed frame: no', 'network, files or chat'], { dash: '7 6' });
-    line(`M185 ${MID - 53}V${ROW[0] + 42}`, C.chat);
-    line(`M185 ${MID + 53}V${LAST - 55}`, C.chat);
+    panel(30, 292, C.chat, 'CHAT VIEW', 'no network of its own');
+    box('smith', 48, ROW[0], 256, C.chat, 'Agent Smith', ['the 3D companion']);
+    box('chat', 48, MID, 256, C.chat, 'Chat', ['messages, panels,', 'charts and pictures']);
+    box('visuals', 48, LAST, 256, C.chat, 'Live visuals', ['a sealed frame: no', 'network, files or chat'], { dash: '7 6' });
+    line(`M110 ${MID - 52}V${ROW[0] + 41}`, C.chat);
+    says(126, 375, ['what the agent', 'is doing now'], '#8fe3d8', 'start');
+    line(`M110 ${MID + 52}V${LAST - 53}`, C.chat);
+    says(126, 675, ['code the model', 'wrote, to draw'], '#8fe3d8', 'start');
 
-    panel(430, 480, C.host, 'EXTENSION', 'runs inside VS Code');
-    box(448, ROW[0], 214, C.disk, 'Your disk', ['sessions, last chat,', 'usage, drafts'], { dash: '7 6' });
-    box(678, ROW[0], 214, C.disk, 'File snapshots', ['taken before each', 'message, for Undo'], { dash: '7 6' });
-    box(448, MID, 444, C.host, 'ChatController', ['keeps the chat\'s state, checks messages', 'for secrets, asks for your approval'], { solid: true });
-    box(448, LAST, 214, C.host, 'Reply tools', ['second opinion,', 'backup model']);
-    box(678, LAST, 214, C.mcp, 'MCP client', ['for Direct BYOK', 'and Copilot']);
-    for (const x of [555, 785]) line(`M${x} ${MID - 53}V${ROW[0] + 55}`, C.disk);
-    line(`M555 ${MID + 53}V${LAST - 55}`, C.host);
-    line(`M785 ${MID + 53}V${LAST - 55}`, C.mcp);
+    panel(496, 476, C.host, 'EXTENSION', 'runs inside VS Code');
+    box('disk', 514, ROW[0], 212, C.disk, 'Your disk', ['sessions, usage,', 'attached files'], { dash: '7 6' });
+    box('snaps', 742, ROW[0], 212, C.disk, 'File snapshots', ['to undo what', 'a turn changed'], { dash: '7 6' });
+    box('host', 514, MID, 440, C.host, 'ChatController', ['keeps the chat\u2019s state, checks for', 'secrets, asks for your approval'], { solid: true });
+    box('tools', 514, LAST, 212, C.host, 'Reply tools', ['second opinion,', 'backup model']);
+    box('mcp', 742, LAST, 212, C.mcp, 'MCP client', ['for Direct BYOK', 'and Copilot']);
+    line(`M560 ${MID - 52}V${ROW[0] + 53}`, C.disk);
+    says(576, 372, ['saves after', 'every reply'], '#f7d98a', 'start');
+    line(`M788 ${MID - 52}V${ROW[0] + 53}`, C.disk);
+    says(804, 372, ['before every', 'message'], '#f7d98a', 'start');
+    line(`M560 ${MID + 52}V${LAST - 53}`, C.host);
+    says(576, 675, ['only when', 'you ask'], '#a9cdfb', 'start');
+    line(`M788 ${MID + 52}V${LAST - 53}`, C.mcp, true);
+    says(804, 675, ['tool calls', 'you allowed'], '#f8b4d7', 'start');
 
-    line(`M326 ${MID}H444`, C.chat, true);
-    el('text', { x: 385, y: MID - 14, 'font-size': 19, 'text-anchor': 'middle', fill: '#c9d0dd' }, 'events');
+    // Chat and extension: one arrow each way, so that each can say what it carries.
+    line(`M308 ${MID - 18}H508`, C.chat);
+    says(409, MID - 57, ['your message', 'and files'], '#8fe3d8');
+    line(`M510 ${MID + 18}H310`, C.chat);
+    says(409, MID + 46, ['the reply, live,', 'and questions'], '#8fe3d8');
 
-    panel(990, 260, C.engine, 'ENGINES', 'switch with /engine', 822);
-    panel(1300, 270, C.yours, 'YOURS', 'CLIs, plans and keys', BOTTOM, '7 6');
+    panel(1130, 250, C.engine, 'ENGINES', 'switch with /engine', 790);
     const engines = [
-      ['opencode', ['the default'], '#e8c547', 'opencode serve', ['a local server']],
-      ['Claude Code', ['your Claude plan'], '#e2805c', 'claude', ['one process per chat']],
-      ['Codex', ['your ChatGPT plan'], '#34d399', 'codex app-server', ['one process, kept']],
-      ['Direct BYOK', ['your own API keys'], '#22d3ee', 'Model APIs', ['or a local model']],
-      ['Copilot', ['VS Code models'], '#a78bfa', 'VS Code API', ['Copilot and others']],
+      ['opencode', 'opencode', 'the default', '#e8c547'],
+      ['claude', 'Claude Code', 'your Claude plan', '#d97757'],
+      ['codex', 'Codex', 'your ChatGPT plan', '#10a37f'],
+      ['byok', 'Direct BYOK', 'your own API keys', '#22d3ee'],
+      ['copilot', 'Copilot', 'VS Code models', '#a371f7'],
     ];
-    // One trunk from the controller, one branch per engine.
-    el('path', { d: `M892 ${MID}H950M950 ${ROW[0]}V${ROW[4]}`, fill: 'none', stroke: C.engine, 'stroke-width': 2 });
-    engines.forEach(([name, sub, dot, backend, how], i) => {
-      line(`M950 ${ROW[i]}H1004`, C.engine);
-      box(1008, ROW[i], 224, C.engine, name, sub, { dot });
-      line(`M1236 ${ROW[i]}H1314`, C.yours, true);
-      box(1318, ROW[i], 234, C.yours, backend, how, { mono: i < 3 });
-    });
-    line(`M896 ${LAST}H1314`, C.mcp, true);
-    box(1318, LAST, 234, C.mcp, 'MCP servers', ['stdio or HTTP']);
+    engines.forEach(([id, name, sub, dot], i) => box(id, 1148, ROW[i], 214, C.engine, name, [sub], { dot }));
+    el('path', { d: `M954 ${MID}H1090M1090 ${ROW[0]}V${ROW[4]}`, fill: 'none', stroke: C.engine, 'stroke-width': 2, 'stroke-opacity': 0.75 });
+    ROW.forEach((y) => line(`M1090 ${y}H1142`, C.engine));
+    says(1030, MID - 42, ['checked', 'message'], '#d9cffc');
+    says(1030, MID + 30, ['the reply', 'back'], '#d9cffc');
 
-    let x = 30;
-    for (const [color, label, dash] of [[C.chat, 'chat view'], [C.host, 'extension'], [C.disk, 'kept on your computer', '4 3'], [C.engine, 'engine adapters'], [C.mcp, 'MCP tools'], [C.yours, 'programs and services you chose']]) {
-      el('rect', { x, y: 1018, width: 28, height: 18, rx: 5, fill: color, 'fill-opacity': 0.18, stroke: color, 'stroke-width': 1.5, 'stroke-dasharray': dash ?? '' });
-      el('text', { x: x + 38, y: 1034, 'font-size': 19, fill: '#b4bdce' }, label);
-      x += 38 + svg.lastChild.getComputedTextLength() + 38;
-    }
+    panel(1520, 214, C.yours, 'YOURS', 'CLIs, plans, keys', BOTTOM, '9 8');
+    const yours = [
+      ['opencode serve', 'a local server', 1, 'HTTP, events'],
+      ['claude', 'one per chat', 1, 'JSON lines'],
+      ['codex', 'app-server, kept', 1, 'JSON-RPC'],
+      ['Model APIs', 'or a local model', 0, 'HTTPS'],
+      ['VS Code API', 'Copilot, others', 0, 'model API'],
+    ];
+    yours.forEach(([name, sub, mono, how], i) => {
+      box(`y${i}`, 1534, ROW[i], 186, C.yours, name, [sub], { mono });
+      line(`M1368 ${ROW[i]}H1528`, C.yours, true);
+      says(1449, ROW[i] - 12, [how], '#c3ccda');
+    });
+    box('servers', 1534, LAST, 186, C.mcp, 'MCP servers', ['stdio or HTTP']);
+    line(`M960 ${LAST}H1528`, C.mcp, true);
+    says(1245, LAST - 12, ['list the tools, run one, get its result'], '#f8b4d7');
+
+    // ------------------------------------------------------------------ the flow
+
+    const P = {
+      ask: [[308, MID - 18], [508, MID - 18]],
+      reply: [[510, MID + 18], [310, MID + 18]],
+      snap: [[788, MID - 52], [788, ROW[0] + 53]],
+      save: [[560, MID - 52], [560, ROW[0] + 53]],
+      smith: [[110, MID - 52], [110, ROW[0] + 41]],
+      toMcp: [[788, MID + 52], [788, LAST - 53]],
+      toServers: [[960, LAST], [1528, LAST]],
+      toEngine: (i) => [[954, MID], [1090, MID], [1090, ROW[i]], [1142, ROW[i]]],
+      toYours: (i) => [[1368, ROW[i]], [1528, ROW[i]]],
+    };
+    const back = (p) => [...p].reverse();
+    /** Dots: [path, colour, start and end within the step (0 to 1)]. Boxes light up between their two times. */
+    const STEPS = [
+      { ms: 2200, say: 'You press Enter: your message and the files you attached go to the extension.', dots: [[P.ask, C.chat, 0.15, 0.7]], lit: { chat: [0, 0.5], host: [0.65, 1] } },
+      { ms: 2400, say: 'It checks the message for secrets, and keeps a copy of your files so that you can undo.', dots: [[P.snap, C.disk, 0.3, 0.75]], lit: { host: [0, 0.6], snaps: [0.7, 1] } },
+      { ms: 2400, say: 'The checked message goes to the engine you chose, here Claude Code.', dots: [[P.toEngine(1), C.engine, 0.05, 0.6], [P.toYours(1), C.yours, 0.65, 0.95]], lit: { host: [0, 0.2], claude: [0.55, 1], y1: [0.92, 1] } },
+      { ms: 2600, say: 'Your own CLI does the work, on your own plan. Every piece of the reply streams back as it is written.', dots: [0, 0.14, 0.28, 0.42].flatMap((s) => [[back(P.toYours(1)), C.chat, s, s + 0.14], [back(P.toEngine(1)), C.chat, s + 0.14, s + 0.38], [P.reply, C.chat, s + 0.38, s + 0.56]]).concat([[P.smith, C.chat, 0.62, 0.8]]), lit: { y1: [0, 0.6], claude: [0.1, 0.7], host: [0.36, 0.85], chat: [0.52, 1], smith: [0.78, 1] } },
+      { ms: 3200, say: 'Before a risky step it asks you. Your answer goes back the same way.', dots: [[back(P.toYours(1)), C.disk, 0, 0.12, '?'], [back(P.toEngine(1)), C.disk, 0.12, 0.28, '?'], [P.reply, C.disk, 0.28, 0.42, '?'], [P.ask, C.ok, 0.56, 0.7, '\u2713'], [P.toEngine(1), C.ok, 0.7, 0.86, '\u2713'], [P.toYours(1), C.ok, 0.86, 0.98, '\u2713']], lit: { y1: [0, 0.1], host: [0.26, 0.34], chat: [0.4, 0.58], claude: [0.84, 0.92] } },
+      { ms: 2200, say: 'The reply is done: the session and what it cost are saved on your disk.', dots: [[P.save, C.disk, 0.15, 0.6]], lit: { host: [0, 0.4], disk: [0.55, 1] } },
+      { ms: 3400, say: 'With Direct BYOK or Copilot, OpenHub runs your MCP tools itself and hands the result to the model.', dots: [[P.toEngine(3), C.engine, 0, 0.18], [P.toYours(3), C.yours, 0.18, 0.28], [back(P.toYours(3)), C.mcp, 0.3, 0.4], [back(P.toEngine(3)), C.mcp, 0.4, 0.52], [P.toMcp, C.mcp, 0.52, 0.62], [P.toServers, C.mcp, 0.62, 0.78], [back(P.toServers), C.ok, 0.8, 0.96]], lit: { byok: [0.16, 0.42], y3: [0.26, 0.34], host: [0.5, 0.56], mcp: [0.6, 1], servers: [0.76, 0.84] } },
+    ];
+    const length = STEPS.reduce((n, s) => n + s.ms, 0);
+
+    // The caption: which step, and what happens in it.
+    const caption = el('g', {});
+    const num = el('circle', { cx: 52, cy: 996, r: 20, fill: C.host }, undefined, caption);
+    const digit = el('text', { x: 52, y: 1004, 'font-size': 22, 'font-weight': 700, 'text-anchor': 'middle', fill: '#0b1020' }, '', caption);
+    const words = el('text', { x: 88, y: 1004, 'font-size': 25, 'font-weight': 500, fill: '#f4f6fb' }, '', caption);
+    const pips = STEPS.map((_, i) => el('circle', { cx: 1734 - (STEPS.length - 1 - i) * 18, cy: 996, r: 4.5, fill: '#3a4356' }));
+    const moving = el('g', {});
+
+    const along = (path, f) => {
+      const legs = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
+      let left = f * legs.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < legs.length; i++) {
+        if (left <= legs[i] || i === legs.length - 1) {
+          const k = legs[i] ? Math.min(1, left / legs[i]) : 1;
+          return [path[i][0] + (path[i + 1][0] - path[i][0]) * k, path[i][1] + (path[i + 1][1] - path[i][1]) * k];
+        }
+        left -= legs[i];
+      }
+    };
+    const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2);
+    const seek = (ms) => {
+      let t = ms % length;
+      let n = 0;
+      while (t >= STEPS[n].ms) t -= STEPS[n++].ms;
+      const s = STEPS[n];
+      const at = t / s.ms;
+      digit.textContent = n + 1;
+      words.textContent = s.say;
+      pips.forEach((p, i) => p.setAttribute('fill', i === n ? C.host : '#3a4356'));
+      num.setAttribute('fill', C.host);
+      for (const [id, b] of Object.entries(boxes)) {
+        const [from, to] = s.lit[id] ?? [2, 2];
+        b.glow.setAttribute('opacity', at >= from && at <= to ? 0.75 : 0);
+      }
+      moving.replaceChildren();
+      for (const [path, color, from, to, mark] of s.dots) {
+        if (at < from || at > to) continue;
+        const f = ease((at - from) / (to - from));
+        // A short tail, so that a still picture says which way it goes.
+        for (const [d, r, o] of mark ? [[0, 15, 1]] : [[0.12, 5, 0.25], [0.06, 7, 0.5], [0, 9, 1]]) {
+          if (f - d < 0) continue;
+          const [x, y] = along(path, f - d);
+          el('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r, fill: color, opacity: o }, undefined, moving);
+          if (mark) el('text', { x, y: y + 7, 'font-size': 20, 'font-weight': 700, 'text-anchor': 'middle', fill: '#0b1020' }, mark, moving);
+        }
+      }
+    };
+    window.diagram = { length, seek };
+    seek(0);
+    if (!navigator.webdriver) requestAnimationFrame(function play(now) { seek(now); requestAnimationFrame(play); });
   })();
 </script>

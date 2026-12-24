@@ -54,6 +54,14 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     }
   });
 
+  await test('start: the picture of the README banner, without anything that belongs to one season', async () => {
+    const t = await show('aurora', { hour: 21, width: 440, height: 600, over: { winterLook: false } });
+    await sleep(1300);
+    assert.equal(await h1(t), 'Northern lights tonight');
+    await t.shot('start-hero');
+    await t.page.close();
+  });
+
   await test('start: with the first message all of it goes, nothing of it runs in the chat, and a new session brings it back', async () => {
     const t = await show('storm', { hour: 22 });
     await sleep(900);

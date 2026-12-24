@@ -693,12 +693,12 @@ An MCP server that needs details in the middle of a call gets a form with the ri
 <tr>
 <td width="50%" valign="top">
 
-#### Terminal, GitHub and PDF
-<sub>Since v0.27 · <a href="GUIDE.md#more-context-terminal-github-and-pdf">In the guide</a></sub>
+#### Terminal and GitHub
+<sub>Since v0.27 · <a href="GUIDE.md#more-context-terminal-and-github">In the guide</a></sub>
 
-The **+** menu adds the last terminal command with its output, a terminal selection, a GitHub issue or pull request (or paste its link), or a PDF’s text. Each becomes a chip that goes with your next message.
+The **+** menu adds what you selected in the terminal, or its last command with the output, and a GitHub issue or pull request (or paste its link). Each becomes a chip that goes with your next message.
 
-<img src="images/features/context-menu.png" alt="The + menu: Attach file, Mention file, Terminal output, Terminal selection, GitHub issue or PR, and PDF">
+<img src="images/features/context-menu.png" alt="The + menu: Attach file, Terminal output, and GitHub issue or PR">
 
 <img src="images/features/context-chips.png" alt="Three chips over the message box: npm run build, exit 2, 38 lines; #212 Refunds off by 1¢; VAT-rules-2026.pdf, 14 pages">
 
@@ -1220,6 +1220,28 @@ When VS Code opens, the chat you had open last is on screen straight away, from 
 <tr>
 <td width="50%" valign="top">
 
+#### Any kind of file
+<sub>Since v0.46 · <a href="GUIDE.md#attachments">In the guide</a></sub>
+
+Word, Excel, PowerPoint, PDF, ZIP, logs: pick them from any folder of your computer, and every engine gets something it can read. A video or a program goes by its name, and its chip says so.
+
+<img src="images/features/file-chips.png" alt="Four chips over the message box: spec.docx, prices.xlsx, demo.mp4 with name only in yellow, and service.log">
+
+</td>
+<td width="50%" valign="top">
+
+#### See what you attached
+<sub>Since v0.46 · <a href="GUIDE.md#attachments">In the guide</a></sub>
+
+Click an attached file, before you send it or in the sent message: a sheet as a table, a document with its headings, a picture, a log. ×, `Esc` or a click elsewhere closes it.
+
+<img src="images/features/file-preview.png" alt="prices.xlsx opened over the message box: its first sheet as a table with Item, Gross, Since, and the second sheet under it">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 #### Everything is one `/` away
 <sub>Since v0.21 · <a href="GUIDE.md#slash-commands">In the guide</a></sub>
 
@@ -1235,7 +1257,7 @@ When VS Code opens, the chat you had open last is on screen straight away, from 
 #### Attach files, selections and images
 <sub>Since v0.1 · <a href="GUIDE.md#attachments">In the guide</a></sub>
 
-`@` searches files, `+` attaches from your computer or the project, the file you have open waits as a dashed chip, and images can be pasted.
+`@` searches the project’s files, `+` opens your computer’s file window, `Shift` + drop works too, the file you have open waits as a dashed chip, and images can be pasted.
 
 <img src="images/features/attachments.png" alt="Attachment chips for a file, a selection and a pasted screenshot, and an @ mention">
 

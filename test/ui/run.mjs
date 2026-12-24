@@ -307,7 +307,7 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.deepEqual(await t.posted('openFile'), [{ type: 'openFile', path: 'src/middleware/auth.ts' }]);
   assert.deepEqual(await t.posted('openExternal'), [{ type: 'openExternal', url: 'https://expressjs.com/en/guide/using-middleware.html' }]);
   await t.page.click('.msg.user .chip.file');
-  assert.equal((await t.posted('openFile'))[1].path, '/work/app/src/middleware/auth.ts');
+  assert.equal((await t.posted('previewFile'))[0].path, '/work/app/src/middleware/auth.ts');
   await sleep(600);
   await t.shot('02-conversation-dark');
   assert.deepEqual(t.consoleErrors, []);
