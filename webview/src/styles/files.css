@@ -122,3 +122,7 @@ button.file-name:hover {
 .app:has(> .composer > .popup.file-preview) > .roamer-layer {
   z-index: 5;
 }
+/* Snow lies on the message box: the last row of chips stands clear of a full drift. */
+.app:has(.start-front > .drift) > .composer > .chips.attachments {
+  margin-bottom: 36px;
+}

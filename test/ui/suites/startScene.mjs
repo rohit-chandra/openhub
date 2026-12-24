@@ -200,6 +200,25 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     }
   });
 
+  await test('start: a full drift does not lie on the attached files', async () => {
+    const t = await show('snow', { over: { attachments: [{ id: 'a', kind: 'file', name: 'notes.txt', mime: 'text/plain', path: '/w/notes.txt' }] } });
+    await call(t, 'fall', 20);
+    await sleep(700);
+    assert.ok((await scene(t)).amount > 0.95, 'the drift is full');
+    // Read what is really drawn: the highest row of the drift that has snow in it.
+    const gap = await t.page.evaluate(() => {
+      const c = document.querySelector('.drift');
+      const box = c.getBoundingClientRect();
+      const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      let top = 0;
+      for (; top < height; top++) if (Array.from({ length: width }, (_, x) => data[(top * width + x) * 4 + 3]).some((a) => a > 60)) break;
+      return box.top + (top / height) * box.height - document.querySelector('.chips.attachments .chip').getBoundingClientRect().bottom;
+    });
+    assert.ok(gap >= 0 && gap < 40, `${gap} px between the chips and the snow`);
+    await t.shot('start-chips-on-snow');
+    await t.page.close();
+  });
+
   await test('start: a file dropped on the snow or the message box is attached', async () => {
     const t = await show('snow');
     await sleep(500);
