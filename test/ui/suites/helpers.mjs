@@ -23,7 +23,7 @@ export default async function ({ test, open, slashMenu, menuRow, modelPopup, ass
     ...over,
   });
   const acts = async (t) => (await t.posted('aids')).map((m) => m.action);
-  const fits = (t) => t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('.sheet *, .tool-card *, .oh-note *')].every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth + 0.5));
+  const fits = (t) => t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('.sheet *, .tool-card *, .small-card *, .oh-note *')].every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth + 0.5));
 
   for (const [theme, width] of [['dark', 440], ['light', 300]]) {
     await test(`helpers: a message of OpenHub's own is one quiet line, ${theme} at ${width}`, async () => {
@@ -49,10 +49,12 @@ export default async function ({ test, open, slashMenu, menuRow, modelPopup, ass
       const circle = { engine: fixtures.base.engine, sessionId: 'ses_hp', title: 'Same command failed 3 times', detail: 'npx vitest run test/very/long/path/to/login.test.ts --reporter=verbose', told: true };
       await t.host({ type: 'state', state: chat({ activity: 'busy', aids: aids({ circle }) }) });
       await t.page.waitForSelector('[data-circle="told"]');
-      assert.match(await t.text('[data-circle]'), /question its first idea/);
+      assert.match(await t.text('[data-circle]'), /npx vitest run test\/very\/long\/path\/to\/login\.test\.ts --reporter=verbose/, 'the whole command');
+      await t.page.click('[data-circle] .small-fold');
+      assert.match(await t.text('[data-circle] .small-detail'), /question its first idea/);
       assert.ok(await fits(t));
       await t.shot(`hp-02-circle-${theme}-${width}`);
-      await t.page.$$eval('[data-circle] .tool-actions button', (b) => b.forEach((x) => x.click()));
+      await t.page.$$eval('[data-circle] :is(.btn, .small-link)', (b) => b.forEach((x) => x.click()));
       assert.deepEqual(await acts(t), [{ kind: 'circleDiscuss' }, { kind: 'circleCarryOn' }]);
       await t.host({ type: 'patch', patch: { aids: aids({ circle: { ...circle, sessionId: 'other' } }) } });
       await t.page.waitForFunction(() => !document.querySelector('[data-circle]'));

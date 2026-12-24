@@ -68,7 +68,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       state: { ...fixtures.base, sessionId: 'ses_w', messages: [userMsg('u1', 'Add VAT handling to the refund flow.'), reply('a1', 'Refunds now apply the VAT rate of the original order. Tests pass.')], workflow: wf({ budgetCard: card, budget: { ...fixtures.base.workflow.budget, monthly: 50, perProvider: { anthropic: 30 } } }) },
     });
     await t.page.waitForSelector('.wf-warn-card');
-    assert.equal(await t.text('.wf-warn-card b'), "86% of this month's $50 budget used ($43.10).");
+    assert.equal(await t.text('.wf-warn-card .small-title'), "86% of this month's $50 budget used");
+    assert.equal(await t.text('.wf-warn-card .small-note'), '$43.10. At this pace you pass it around 24 Dec.');
     await t.page.$$eval('.wf-warn-card .btn', (els) => els.find((e) => e.textContent === 'Change budget').click());
     await t.page.waitForSelector('.wf-budget-pop');
     await sleep(550);
@@ -82,7 +83,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     const saved = (await t.posted('workflow')).find((m) => m.action.kind === 'budgetSave');
     assert.deepEqual(saved.action, { kind: 'budgetSave', monthly: 60, warnAt: [70, 85], countSubscriptions: false, askAtLimit: true });
     await t.page.waitForFunction(() => !document.querySelector('.wf-budget-pop'));
-    await t.page.$$eval('.wf-warn-card .btn', (els) => els.find((e) => e.textContent === 'Dismiss').click());
+    await t.page.click('.wf-warn-card .small-close');
     assert.ok((await t.posted('workflow')).some((m) => m.action.kind === 'budgetDismiss'));
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
@@ -122,10 +123,12 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.host({ type: 'state', state: { ...fixtures.base, engine: 'codex', engines: fixtures.base.engines.map((e) => (e.engine === 'codex' ? { engine: 'codex', state: 'ready', version: '0.178.0' } : e)), model: { providerId: 'openai', modelId: 'gpt-6.3' }, workflow: wf({ testCard: { id: 't1', headline: '2 tests failed in the terminal run', runner: 'vitest' }, lastTests: { label: '2 failed · refund.test.ts · vitest', at: now } }) } });
     await t.page.waitForSelector('.wf-test-card');
     await sleep(550);
-    assert.equal(await t.text('.wf-test-card .wf-title'), '2 tests failed in the terminal run');
-    assert.equal(await t.page.$('.wf-test-card .wf-note.warn'), null);
+    assert.equal(await t.text('.wf-test-card .small-title'), '2 tests failed in the terminal');
+    assert.equal(await t.page.$('.wf-test-card .small-note'), null);
+    const [card, smith] = await t.page.evaluate(() => ['.app > .wf-test-card', '.roamer'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+    assert.ok(smith.bottom <= card.top + 12, 'Agent Smith stands on the card, not over its button');
     await t.shot('w-6-tests-card');
-    await t.page.$$eval('.wf-test-card .btn', (els) => els.find((e) => e.textContent === 'Fix with OpenHub').click());
+    await t.page.$$eval('.wf-test-card .btn', (els) => els.find((e) => e.textContent === 'Fix').click());
     assert.ok((await t.posted('workflow')).some((m) => m.action.kind === 'testCardFix'));
     // What the host does next: the card goes, the chip and the prefilled text come.
     await t.host({ type: 'patch', patch: { workflow: wf({ lastTests: { label: '2 failed · refund.test.ts · vitest', at: now } }), attachments: [{ id: 't1', kind: 'selection', context: 'tests', name: 'Tests: npx vitest', label: '2 failed · refund.test.ts · vitest', mime: 'text/plain', text: 'x' }] } });
@@ -135,8 +138,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.shot('w-6-tests-chip');
     // Copilot cannot run them: the card says so.
     await t.host({ type: 'patch', patch: { engine: 'vscode-lm', attachments: [], workflow: wf({ testCard: { id: 't2', headline: 'Tests failed in the terminal run', runner: 'pytest' } }) } });
-    await t.page.waitForSelector('.wf-test-card .wf-note.warn');
-    assert.equal(await t.text('.wf-test-card .wf-note.warn'), "Copilot / VS Code models can't run tests: you'll rerun them yourself.");
+    await t.page.waitForSelector('.wf-test-card .small-note');
+    assert.equal(await t.text('.wf-test-card .small-note'), "Copilot / VS Code models can't run tests: you'll rerun them yourself.");
     await t.shot('w-6-tests-card-copilot');
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
@@ -151,19 +154,20 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.host({ type: 'state', state: { ...fixtures.base, activity: 'busy', sessionId: 'ses_w', messages: [userMsg('u1', 'Make the refund tests pass.'), reply('a1', 'Ran npm test — 7 failing. Edited refund.ts and vat.ts.')], workflow: wf({ goal }) } });
     await t.page.waitForSelector('.wf-goal-card');
     await sleep(550);
-    assert.equal(await t.text('.wf-goal-card .wf-title'), 'Goal · round 3 of 5');
+    assert.equal(await t.text('.wf-goal-card .small-title'), 'Goal · round 3 of 5');
+    await t.page.click('.wf-goal-card .small-fold');
     assert.deepEqual(await t.page.$$eval('.wf-round-note', (els) => els.map((e) => e.textContent)), ['7 failing', '2 failing', 'fixing…']);
-    assert.match(await t.text('.wf-goal-card .wf-meta'), /^4m 1\ds · \$0\.38$/);
+    assert.match(await t.text('.wf-goal-card .small-meta'), /^4m 1\ds · \$0\.38$/);
     assert.equal(await t.text('.wf-goal-chip span'), 'Goal: until npm test passes · max 5 rounds · $2');
     assert.equal(await t.page.$eval('textarea', (el) => el.placeholder), 'Add to the goal, or wait for it to finish');
     await t.shot('w-4-goal-running');
-    await t.page.$$eval('.wf-goal-card .btn', (els) => els.find((e) => e.textContent === 'Steer…').click());
+    await t.page.$$eval('.wf-goal-card .small-link', (els) => els.find((e) => e.textContent === 'Steer…').click());
     assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
     await t.page.$$eval('.wf-goal-card .btn', (els) => els.find((e) => e.textContent === 'Stop goal').click());
     assert.ok((await t.posted('workflow')).some((m) => m.action.kind === 'goalStop'));
     // Reached: the card says how long and what it cost; the chip goes.
     await t.host({ type: 'patch', patch: { activity: 'idle', workflow: wf({ goal: { ...goal, status: 'reached', endedAt: goal.startedAt + 252_000, reason: '`npm test` passes.', rounds: [...goal.rounds.slice(0, 2), { n: 3, status: 'passed' }] } }) } });
-    await t.page.waitForFunction(() => document.querySelector('.wf-goal-card .wf-title')?.textContent === 'Goal reached in 3 rounds');
+    await t.page.waitForFunction(() => document.querySelector('.wf-goal-card .small-title')?.textContent === 'Goal reached in 3 rounds');
     assert.equal(await t.page.$('.wf-goal-chip'), null);
     await t.shot('w-4-goal-reached');
     assert.deepEqual(t.consoleErrors, []);

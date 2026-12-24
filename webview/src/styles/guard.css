@@ -1,52 +1,7 @@
 /* The clean environment, protected files and the command guard (components/Guard.tsx). */
-.guard-card {
-  --guard-tone: var(--oh-ok);
-  border: 1px solid color-mix(in srgb, var(--guard-tone) 40%, transparent);
-  background: color-mix(in srgb, var(--guard-tone) 7%, var(--oh-surface));
-  border-radius: 8px;
-  padding: 9px 12px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 4px 0;
-}
-.guard-card.info {
-  --guard-tone: var(--vscode-textLink-foreground, #6cb6ff);
-}
-.guard-card.warn {
-  --guard-tone: var(--oh-warn);
-}
-.guard-card.bad {
-  --guard-tone: var(--oh-bad);
-}
-.guard-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.guard-head > .icon {
-  flex: none;
-  color: var(--guard-tone);
-  align-self: flex-start;
-  margin-top: 2px;
-}
-.guard-title {
-  font-weight: 600;
-}
-.guard-card.bad .guard-title {
-  color: color-mix(in srgb, var(--oh-bad) 55%, var(--vscode-foreground));
-}
-.guard-close {
-  margin-left: auto;
-}
 .guard-text {
   margin: 0;
   line-height: 1.45;
-}
-.guard-foot {
-  margin: 0;
-  font-size: 0.9em;
-  color: var(--oh-muted);
 }
 .guard-actions {
   display: flex;
@@ -54,7 +9,6 @@
   align-items: center;
   gap: 6px;
 }
-.guard-card code,
 .protected-sheet code {
   font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
   font-size: 0.92em;
@@ -154,21 +108,7 @@
   color: var(--oh-muted);
   overflow-wrap: anywhere;
 }
-/* A file step the agent was refused: a calm green line, not a failure. */
-.blocked-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.step.blocked-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--oh-ok);
-}
-.blocked-step .step-icon {
-  color: var(--oh-ok);
-}
+
 /* The red card for a dangerous command (board 3). */
 .request.danger-card {
   border-color: color-mix(in srgb, var(--oh-bad) 55%, transparent);

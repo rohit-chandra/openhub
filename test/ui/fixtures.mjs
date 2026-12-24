@@ -85,6 +85,7 @@ export const base = {
   modelList: { state: 'ready' },
   attention: [],
   notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
+  setup: {},
   keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false },
   steering: [],
   steered: [],

@@ -3,7 +3,7 @@ import { TurnEndTracker, launchKey, overLimit, restartReason } from '../../src/e
 import type { LaunchSpec } from '../../src/engines/cli/claudeProcess';
 import { TurnTimer, averageFirstText, doctorTimingLine, timingLine } from '../../src/core/turnTiming';
 
-const spec = (patch: Partial<LaunchSpec> = {}): LaunchSpec => ({ exe: '/bin/claude', args: ['-p', '--model', 'sonnet'], cwd: '/work', env: { HOME: '/h', ANTHROPIC_API_KEY: 'sk-one' }, mcp: { strict: false, servers: { a: { command: 'x' } } }, ...patch });
+const spec = (patch: Partial<LaunchSpec> = {}): LaunchSpec => ({ exe: '/bin/claude', args: ['-p', '--model', 'sonnet'], cwd: '/work', env: { HOME: '/h', ANTHROPIC_API_KEY: 'sk-one' }, mcp: { a: { command: 'x' } }, ...patch });
 
 describe('must the kept Claude Code process restart?', () => {
   const kept = { key: launchKey(spec()), alive: true, cliSessionId: 'c1' };
@@ -20,8 +20,8 @@ describe('must the kept Claude Code process restart?', () => {
       { args: ['-p', '--model', 'opus'] },
       { args: ['-p', '--model', 'sonnet', '--effort', 'high'] },
       { args: ['-p', '--model', 'sonnet', '--permission-mode', 'plan'] },
-      { mcp: { strict: true, servers: {} } },
-      { mcp: { strict: false, servers: { a: { command: 'y' } } } },
+      { mcp: {} },
+      { mcp: { a: { command: 'y' } } },
       { env: { HOME: '/h', ANTHROPIC_API_KEY: 'sk-two' } },
       { env: { HOME: '/h' } },
       { cwd: '/elsewhere' },

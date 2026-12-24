@@ -52,13 +52,16 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, m
     const cacheOff = { engine: 'claude-code', names: ['DISABLE_PROMPT_CACHING_OPUS'], where: 'where Claude Code starts', keepOn: 'claude-code', model: 'Opus 5.6', plan: false, price: { input: 4, cacheRead: 0.2 } };
     for (const theme of ['light', 'dark']) {
       const t = await show(claude({ advice: { cacheOff, signInSnoozedUntil: undefined } }), theme);
-      const text = await t.text('.cache-off');
-      assert.match(text, /DISABLE_PROMPT_CACHING_OPUS is set where Claude Code starts\. Every step pays full price/);
+      assert.match(await t.text('.cache-off'), /Prompt caching is off.*Every step pays full price\./);
+      await t.shot(`cp-caching-off-folded-${theme}`);
+      await t.page.click('.cache-off .small-fold');
+      const text = await t.text('.cache-off .small-detail');
+      assert.match(text, /DISABLE_PROMPT_CACHING_OPUS is set where Claude Code starts\./);
       assert.match(text, /\$4\.00 per million tokens instead of \$0\.20/);
       await t.shot(`cp-caching-off-${theme}`);
       if (theme === 'dark') {
         await t.clearPosted();
-        for (const sel of ['.cache-off .btn.primary', '.cache-off .btn.quiet', '.cache-off .guard-close']) await t.page.click(sel);
+        for (const sel of ['.cache-off .btn.primary', '.cache-off .small-link', '.cache-off .small-close']) await t.page.click(sel);
         assert.deepEqual((await t.posted('advice')).map((m) => m.action), ['cacheOn', 'cacheKeep', 'cacheDismiss']);
         // It belongs to its engine: gone in another one.
         await t.host({ type: 'patch', patch: { engine: 'codex' } });
@@ -79,12 +82,16 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, m
   await test('picks: opencode with a weaker cache can be turned on, a provider that drops it cannot', async () => {
     const at = { model: 'GPT-6.3 Astra', plan: false, price: { input: 8, cacheRead: 0.4 } };
     const t = await show(claude({ engine: 'opencode', advice: { cacheOff: { ...at, engine: 'opencode', names: ['setCacheKey: false'], where: "for openai in opencode's config", keepOn: 'opencode/openai', partly: true } } }));
-    assert.match(await t.text('.cache-off'), /Prompt caching is limited for opencode.*setCacheKey: false is set for openai in opencode's config.*less often.*Turn caching on.*opencode in OpenHub only/s);
+    assert.match(await t.text('.cache-off'), /Prompt caching is limited.*Turn on/);
+    await t.page.click('.cache-off .small-fold');
+    assert.match(await t.text('.cache-off .small-detail'), /setCacheKey: false is set for openai in opencode's config.*less often.*opencode in OpenHub only/s);
     await noOverflow(t, '.cache-off');
     await t.shot('cp-caching-limited');
     await t.host({ type: 'patch', patch: { engine: 'codex', advice: { cacheOff: { ...at, engine: 'codex', names: [], where: 'codex', seen: 3 } } } });
     await sleep(200);
-    assert.match(await t.text('.cache-off'), /Prompt caching looks off for Codex.*last 3 replies from GPT-6\.3 Astra read nothing from the cache.*\$8\.00 per million tokens instead of \$0\.40.*no switch on this computer/s);
+    assert.match(await t.text('.cache-off'), /Prompt caching looks off/);
+    await t.page.click('.cache-off .small-fold');
+    assert.match(await t.text('.cache-off .small-detail'), /last 3 replies from GPT-6\.3 Astra read nothing from the cache.*\$8\.00 per million tokens instead of \$0\.40.*no switch on this computer/s);
     assert.equal(await t.page.$('.cache-off .btn.primary'), null);
     await noOverflow(t, '.cache-off');
     await t.shot('cp-caching-looks-off');
@@ -94,11 +101,11 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, m
   await test('picks: a sign-in that ends soon is said once a day, in the last three days', async () => {
     const auth = (days) => ({ engine: 'claude-code', mode: 'subscription', signedIn: true, billing: 'subscription', label: 'Claude account', expiresAt: Date.now() + days * 86_400_000 });
     const t = await show(claude({ auth: auth(2) }));
-    assert.match(await t.text('.ends-soon'), /Your Claude sign-in expires in 2 days/);
+    assert.match(await t.text('.ends-soon'), /Claude sign-in expires in 2 days/);
     await t.shot('cp-sign-in-expiry');
     await t.clearPosted();
     await t.page.click('.ends-soon .btn.primary');
-    await t.page.click('.ends-soon .btn.quiet');
+    await t.page.click('.ends-soon .small-close');
     assert.equal((await t.posted('signIn')).length, 1);
     assert.deepEqual((await t.posted('advice')).map((m) => m.action), ['signInLater']);
     await t.host({ type: 'patch', patch: { advice: { cacheOff: undefined, signInSnoozedUntil: Date.now() + 80_000_000 } } });

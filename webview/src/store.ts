@@ -82,6 +82,7 @@ const EMPTY: ViewState = {
   modelList: { state: 'loading' },
   attention: [],
   notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
+  setup: {},
   keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false },
   steering: [],
   steered: [],

@@ -2,6 +2,7 @@ import { startingSwitches } from '../../core/mcpChoices';
 import { keepOnEntry, sendsCacheKey } from '../../shared/promptCache';
 import { NO_BACKGROUND } from '../../shared/turnStatus';
 import type { BackgroundState } from '../../shared/turnStatus';
+import { FREE_MODELS } from '../../shared/setup';
 import type { CacheOff } from '../../shared/promptCache';
 import type { ModelInfo } from '../../shared/types';
 import * as path from 'node:path';
@@ -16,6 +17,8 @@ import type { ProjectOff, ProjectSwitches } from '../../shared/promptSize';
 import { VAULT_TOOL } from '../../shared/vault';
 import type { AsideAnswer, Engine, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
+import { findExecutable, terminalCommand } from '../../core/process';
+import { shellExe } from '../cli/auth';
 import { newId } from '../../core/ids';
 import { readSse } from '../../core/sse';
 import { fileUrlFor, hostOs, inlineAttachment, osOfExe, osOfPath } from './fileRef';
@@ -107,8 +110,8 @@ export class OpencodeEngine implements Engine {
     return this.state;
   }
 
-  private setStatus(state: EngineStatus['state'], detail?: string): EngineStatus {
-    this.state = { engine: 'opencode', state, detail, version: this.server?.version };
+  private setStatus(state: EngineStatus['state'], detail?: string, missing?: EngineStatus['missing']): EngineStatus {
+    this.state = { engine: 'opencode', state, detail, version: this.server?.version, ...(missing ? { missing } : {}) };
     this.emitter.fire({ type: 'engine.status', status: this.state });
     return this.state;
   }
@@ -169,7 +172,7 @@ export class OpencodeEngine implements Engine {
       this.teardown();
       const hint = err instanceof EngineError && err.hint ? ` ${err.hint}` : '';
       this.ctx.log.error(`opencode engine failed to start: ${errorMessage(err)}${hint}`);
-      return this.setStatus('unavailable', errorMessage(err) + hint);
+      return this.setStatus('unavailable', errorMessage(err) + hint, err instanceof EngineError ? err.missing : undefined);
     }
   }
 
@@ -695,7 +698,7 @@ export class OpencodeEngine implements Engine {
       providers.map((p) => ({
         ...mapProvider(p, true),
         // opencode's own provider runs its free models with no login at all.
-        signIn: p.id === 'opencode' && !saved[p.id] && p.source !== 'env' && p.source !== 'config' ? 'Free models, no sign-in' : signInLabel(saved[p.id], p.source),
+        signIn: p.id === 'opencode' && !saved[p.id] && p.source !== 'env' && p.source !== 'config' ? FREE_MODELS : signInLabel(saved[p.id], p.source),
       })),
       models,
       names,
@@ -763,6 +766,14 @@ export class OpencodeEngine implements Engine {
 
   connectProviderExternal(providerId: string, methodId: string, answers?: Record<string, unknown>): Promise<void> {
     return this.needV2().connectExternal(providerId, methodId, answers);
+  }
+
+  findCli(): Promise<string | undefined> {
+    return findExecutable('opencode', this.ctx.config<string>('opencode.path', ''), { ...(this.ctx.env ?? process.env) });
+  }
+
+  terminalExe(): string {
+    return shellExe(this.ctx.config<string>('opencode.path', ''), terminalCommand('opencode', this.server?.exe, this.ctx.env ?? process.env));
   }
 
   /**

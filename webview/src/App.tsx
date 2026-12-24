@@ -21,21 +21,22 @@ import { Requests } from './components/Requests';
 import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
 import { EnvNoticeLine, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
 import { Roamer } from './components/Roamer';
-import { DictationOffer, DictationSheet } from './components/Dictation';
+import { DictationCard, DictationOffer, DictationSheet } from './components/Dictation';
 import { GitSheet } from './components/GitAttribution';
 import { AgentSetupOffer, AgentSetupSheet } from './components/AgentSetup';
 import { PromptSizeSheet } from './components/PromptSize';
 import { commandInFront } from '../../src/shared/background';
-import { BackgroundPanel, WaitingStrip } from './components/Waiting';
+import { SetupCard, needOf } from './components/Setup';
+import { SmallCard } from './components/SmallCard';
 import { Snow, useWinter } from './components/Snow';
-import { BackgroundTray, CARD_AFTER_MS } from './components/Background';
+import { BackgroundTray, CARD_AFTER_MS, useTrayAgents } from './components/Background';
 import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
 import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
 import { BudgetPopupHost, WorkflowCards } from './components/Workflow';
 import { shortAge } from './format';
 import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useDue, useStore, useTick } from './hooks';
-import { IconAgent, IconAwake, IconBranch, IconChevron, IconClock, IconClose, IconHistory, IconHourglass, IconKey, IconPlus, IconUser, IconWarn } from './icons';
+import { IconAgent, IconAwake, IconBranch, IconChevron, IconClock, IconClose, IconHistory, IconHourglass, IconKey, IconPlus, IconUser } from './icons';
 import type { AttentionItem } from '../../src/shared/attention';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef, SessionInfo } from '../../src/shared/types';
@@ -55,6 +56,7 @@ const Slice = {
   Scheduled: sliced(Scheduled),
   Queue: sliced(Queue),
   BackgroundTray: sliced(BackgroundTray),
+  DictationCard: sliced(DictationCard),
   BudgetPopup: sliced(BudgetPopupHost),
   Sessions: sliced(SessionsPanel as FunctionComponent<{ s: ViewState; onClose: () => void; minute: number }>),
   Mcp: sliced(McpPanel),
@@ -148,72 +150,6 @@ function Recent({ s, onShowAll }: { s: ViewState; onShowAll: () => void }) {
   );
 }
 
-const ACCOUNT: Partial<Record<ViewState['engine'], { name: string; plan: string; vendor: string }>> = {
-  'claude-code': { name: 'Claude', plan: 'Claude Pro or Max plan', vendor: 'Anthropic' },
-  codex: { name: 'ChatGPT', plan: 'ChatGPT Plus or Pro plan', vendor: 'OpenAI' },
-};
-
-/** Whether the active engine needs the user to sign in (or fix how it is billed) before chatting. */
-function needsAccount(s: ViewState): boolean {
-  const a = s.auth;
-  if (!a || !ACCOUNT[s.engine]) return false;
-  if (a.pending) return true;
-  if (a.signedIn === false) return true;
-  return a.mode === 'subscription' && a.signedIn === true && a.billing === 'apiKey';
-}
-
-/** Sign-in prompt for Claude Code and Codex: the account (subscription) first, an API key as the alternative. */
-function AccountPrompt({ s, bar }: { s: ViewState; bar?: boolean }) {
-  const a = s.auth!;
-  const acc = ACCOUNT[s.engine]!;
-  const label = ENGINE_LABELS[s.engine];
-  const apiKeyMode = a.mode === 'apiKey';
-  const billingKey = a.mode === 'subscription' && a.signedIn === true && a.billing === 'apiKey';
-  const title = a.pending ? `Waiting for your ${acc.name} sign-in…` : apiKeyMode ? `Add an API key for ${label}` : billingKey ? `${label} is using an API key` : `Sign in to ${label} with your ${acc.name} account`;
-  const text = a.pending
-    ? 'Finish signing in in the browser window that opened (the terminal shows the link if it did not). This updates by itself.'
-    : apiKeyMode
-      ? `${label} is set to use an API key, billed per token by ${acc.vendor}. Signing in with your ${acc.name} account uses your ${acc.plan} instead.`
-      : billingKey
-        ? `${a.label ? `${a.label}. ` : ''}That is billed per token. Sign in with your ${acc.name} account to use your ${acc.plan} instead.`
-        : `Uses your ${acc.plan}: no API key and no per-token charges.`;
-  return (
-    <div class={`callout account ${bar ? 'auth-bar' : ''} ${a.pending ? 'pending' : ''}`} role="region" aria-label="Account">
-      {a.pending ? <span class="spinner" /> : <IconUser size={15} />}
-      <div>
-        <p class="callout-title">{title}</p>
-        <p>{text}</p>
-        <div class="callout-actions">
-          {apiKeyMode ? (
-            <>
-              <button type="button" class="btn primary" onClick={() => send({ type: 'useApiKey' })}>
-                <IconKey size={12} /> Add API key
-              </button>
-              <button type="button" class="btn" onClick={() => send({ type: 'signIn' })}>
-                Sign in with {acc.name} instead
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" class={`btn ${a.pending ? '' : 'primary'}`} onClick={() => send({ type: 'signIn' })}>
-                {a.pending ? 'Open sign-in again' : `Sign in with ${acc.name}`}
-              </button>
-              {s.engine === 'codex' && (
-                <button type="button" class="btn quiet" title="For remote, SSH, WSL or container setups" onClick={() => send({ type: 'signIn', deviceCode: true })}>
-                  Use a device code
-                </button>
-              )}
-              <button type="button" class="btn quiet" onClick={() => send({ type: 'useApiKey' })}>
-                Use an API key instead
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function App() {
   const s = useStore();
   useFitMenus();
@@ -244,7 +180,7 @@ export function App() {
   const startingUp = s.loading && s.trusted && s.messages.length > 0 && s.activity === 'idle';
   const status = startingUp ? undefined : statusLine(info, s);
   const now = Date.now();
-  // The turn only waits for a background command or its agents: a strip says so in place of the bare line.
+  // The turn only waits for a background command or its agents: the line says that, and the card over the message box what for.
   const waitingFor = info.status && isWaitingKind(info.status.kind) ? info.status : undefined;
   // Timed moods (celebrating, listening, dozing off) end on their own: re-render exactly then.
   useEffect(() => {
@@ -305,7 +241,7 @@ export function App() {
     return () => clearTimeout(id);
   }, [s.notice?.nonce]);
 
-  const engine = s.engines.find((e) => e.engine === s.engine);
+  const need = needOf(s);
   const session = s.sessions.find((x) => x.id === s.sessionId);
   const worktree = s.sessionId ? s.worktrees.list.find((w) => w.engine === s.engine && w.sessionId === s.sessionId) : undefined;
   const agentWorktrees = s.compare.runs.filter((r) => r.kind === 'agents' && !r.kept && !r.discarded).reduce((n, r) => n + r.sides.filter((x) => x.worktree).length, 0);
@@ -316,6 +252,7 @@ export function App() {
   const frontCard = useDue(front?.startedAt && front.startedAt + CARD_AFTER_MS);
   const winter = useWinter(s.winterLook);
   const agents = useAgents(s);
+  const trayAgents = useTrayAgents(agents);
   // The message box shows how many there are and how many still run, not what each is doing.
   const pill = useMemo(() => agents, [agents.running, agents.agents.length]);
   // Lists that say "5m ago" are drawn again when that can have changed.
@@ -450,39 +387,16 @@ export function App() {
               </svg>
               <h1>OpenHub</h1>
             </div>
-            {engine?.state === 'unavailable' ? (
-              <div class="callout" role="alert">
-                <IconWarn size={15} />
-                <div>
-                  <p class="callout-title">{ENGINE_LABELS[s.engine]} is not available</p>
-                  <p>{engine.detail}</p>
-                  <div class="callout-actions">
-                    <button type="button" class="btn primary" onClick={() => send({ type: 'restartEngine' })}>
-                      Try again
-                    </button>
-                    {(s.engine === 'direct' || s.engine === 'opencode') && (
-                      <button type="button" class="btn" onClick={() => send({ type: 'manageProviders' })}>
-                        Sign in or add a provider
-                      </button>
-                    )}
-                    <button type="button" class="btn quiet" onClick={() => send({ type: 'send', text: '/engine' })}>
-                      Switch engine
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : !s.trusted ? (
-              <div class="callout" role="alert">
-                <IconWarn size={15} />
-                <div>
-                  <p class="callout-title">Workspace not trusted</p>
-                  <p>Agents can read files and run tools here, so chat stays off until you trust this workspace.</p>
-                </div>
-              </div>
-            ) : needsAccount(s) ? (
-              <AccountPrompt s={s} />
+            {!s.trusted ? (
+              <SmallCard label="Workspace not trusted" tone="warn" title="Workspace not trusted" note="Agents can read files and run tools here, so chat is off." primary={{ label: 'Trust…', title: 'Opens VS Code’s own page for it', on: () => send({ type: 'hostPage', page: 'trust' }) }} />
+            ) : need && need.kind !== 'free' ? (
+              <>
+                <SetupCard s={s} need={need} />
+                <Recent s={s} onShowAll={showSessions} />
+              </>
             ) : (
               <>
+                {need && <SetupCard s={s} need={need} />}
                 <EnvNoticeLine />
                 <CacheOffNotice />
                 <Recent s={s} onShowAll={showSessions} />
@@ -495,20 +409,7 @@ export function App() {
           <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} marks={s.backgroundMarks} copied={s.elsewhere.copied} />
         )}
 
-        {empty && (s.workflow.testCard || s.workflow.budgetCard) && (
-          <div class="wf-empty-cards">
-            <WorkflowCards />
-          </div>
-        )}
-        {!empty && needsAccount(s) && <AccountPrompt s={s} bar />}
-        {!needsAccount(s) && <SignInEndsSoon s={s} />}
-        {!empty && !busy && <OpenElsewhere s={s} />}
-
-        {waitingFor ? (
-          <WaitingStrip s={s} status={waitingFor} agents={agents} now={now} onDetails={() => (setDetail(undefined), setPanel('background'))} />
-        ) : (
-          status &&
-          !frontCard && (
+        {status && !frontCard && (
             <div class={`status-line ${mood === 'sad' ? 'bad' : ''} ${info.status?.note ? 'with-note' : ''}`} data-kind={info.status?.kind}>
               {/* One icon per state: only what is being computed spins. */}
               {info.status ? (
@@ -525,9 +426,9 @@ export function App() {
                 busy && mood !== 'waiting' && <span class="spinner" />
               )}
               <span class="status-text" aria-live="polite">
-                {info.status ? info.status.text : status}
+                {waitingFor ? (waitingFor.kind === 'agents' ? 'Waiting for agents' : waitingFor.text) : info.status ? info.status.text : status}
               </span>
-              {info.status?.code && <code class="status-code">{info.status.code}</code>}
+              {info.status?.code && !waitingFor && <code class="status-code">{info.status.code}</code>}
               {info.status?.detail && <span class="status-detail">· {info.status.detail}</span>}
               {/* Counts from when this state began. It changes every second, so it is not read out. */}
               {info.status && statusElapsed(info.status, now) && (
@@ -537,10 +438,7 @@ export function App() {
               )}
               {info.status?.note && <span class="status-note">{info.status.note}</span>}
             </div>
-          )
         )}
-
-        {panel === 'background' && <BackgroundPanel s={s} agents={agents} now={now} onClose={() => setPanel('none')} />}
 
         {panel === 'sessions' && <Slice.Sessions s={s} minute={minute} onClose={() => setPanel('none')} />}
         {detail && <ModelDetailsSheet s={s} model={detail} onClose={() => setDetail(undefined)} onBack={() => (setDetail(undefined), setOpenModels((n) => n + 1))} />}
@@ -579,8 +477,13 @@ export function App() {
       {panel === 'none' && !detail && <Slice.AttentionLine s={s} onShowAll={showSessions} />}
       <Slice.Scheduled s={s} />
       <Slice.Queue s={s} />
-      <Slice.BackgroundTray s={s} />
-      <Slice.Composer s={s} agents={pill} waiting={waitingFor?.kind} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
+      {!empty && s.trusted && need && need.kind !== 'free' && need.kind !== 'failed' && <SetupCard s={s} need={need} />}
+      {!need && <SignInEndsSoon s={s} />}
+      {!empty && !busy && <OpenElsewhere s={s} />}
+      {empty && (s.workflow.testCard || s.workflow.budgetCard) && <WorkflowCards />}
+      <Slice.DictationCard s={s} />
+      <Slice.BackgroundTray s={s} agents={trayAgents} waiting={!!waitingFor} />
+      <Slice.Composer s={s} agents={pill} waiting={waitingFor?.kind} teamRuns={busy && agents.running > 0} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );
 }

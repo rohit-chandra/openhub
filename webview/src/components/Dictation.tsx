@@ -31,11 +31,12 @@ import {
   startDraft,
 } from '../../../src/shared/voice';
 import type { DictationAction, DictationLevel, DictationDraft, DictationLine, DictationView, StopReason, VoiceModel, VoiceModelId } from '../../../src/shared/voice';
-import { IconCheck, IconClose, IconMic, IconWarn } from '../icons';
+import { IconClose, IconMic, IconWarn } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
 import { voiceLevel } from '../voiceLevel';
 import { useRest } from '../useRest';
+import { SmallCard, SmallLine } from './SmallCard';
 import '../styles/dictation.css';
 
 export const act = (action: DictationAction): void => send({ type: 'dictation', action });
@@ -291,112 +292,51 @@ export function DictationCard({ s }: { s: ViewState }) {
   if (card === 'addon') {
     const installing = d.addon === 'installing';
     const failed = d.addon === 'failed';
-    const title = installing ? 'Installing OpenHub Voice…' : failed ? 'OpenHub Voice could not be installed' : 'Dictation needs one more piece';
+    const market = { label: 'Marketplace', title: 'See OpenHub Voice on the Marketplace', on: () => act({ kind: 'offer', answer: 'marketplace' }) };
+    if (installing)
+      return <SmallCard {...DICT_CARD} label="Installing OpenHub Voice" pending title="Installing OpenHub Voice…" close={{ title: 'Close (Esc)', on: close }} detail="VS Code is installing it on this computer. In WSL, SSH or a container it goes on your own machine, where the microphone is. No reload needed." />;
     return (
-      <div class="dict-card" role="dialog" aria-label={title}>
-        <div class="dict-card-title">
-          {installing ? <span class="spinner" /> : <IconMic size={15} />}
-          <span>{title}</span>
-          <button type="button" class="icon-btn dict-close" aria-label="Close" title="Close (Esc)" onClick={close}>
-            <IconClose />
-          </button>
-        </div>
-        <div class="dict-card-body">
-          {installing ? (
-            <p>VS Code is installing it on this computer. In WSL, SSH or a container it goes on your own machine, where the microphone is. No reload needed.</p>
-          ) : failed ? (
-            <p class="dict-error">{d.addonError ?? 'VS Code did not say why.'} You can install it from the Marketplace page instead.</p>
-          ) : (
-            <ul>
-              <li>
-                <b>OpenHub Voice</b>, a separate extension by the same publisher, open source. It only records the microphone while you dictate.
-              </li>
-              <li>Then a speech model: free on this computer ({size}, asked next), or your own key.</li>
-            </ul>
-          )}
-          {!installing && <p class="dict-foot">VS Code doesn’t let a chat panel use the microphone, so recording needs this add-on. Nothing is installed unless you choose.</p>}
-        </div>
-        <div class="dict-card-actions">
-          <button type="button" class="btn primary" disabled={installing} onClick={() => act({ kind: 'offer', answer: 'install' })}>
-            {failed ? 'Try again' : 'Install OpenHub Voice'}
-          </button>
-          <button type="button" class="btn" onClick={() => act({ kind: 'offer', answer: 'marketplace' })}>
-            See it on the Marketplace
-          </button>
-          <button type="button" class="btn quiet" onClick={close}>
-            Cancel
-          </button>
-        </div>
-      </div>
+      <SmallCard
+        {...DICT_CARD}
+        label={failed ? 'OpenHub Voice could not be installed' : 'Dictation needs an add-on'}
+        tone={failed ? 'warn' : undefined}
+        title={failed ? 'OpenHub Voice was not installed' : 'Dictation needs an add-on'}
+        note={failed ? (d.addonError ?? 'VS Code did not say why.') : 'OpenHub Voice, free.'}
+        primary={{ label: failed ? 'Try again' : 'Install', title: 'Install OpenHub Voice', on: () => act({ kind: 'offer', answer: 'install' }) }}
+        links={[market]}
+        close={{ title: 'Close (Esc)', on: close }}
+        detail={`VS Code doesn’t let a chat panel use the microphone. OpenHub Voice is a separate open-source extension by the same publisher and records only while you dictate. A speech model (${size}, free, on this computer) or your own key comes next.`}
+      />
     );
   }
   const licence = model.model?.licence;
   return (
-    <div class="dict-card" role="dialog" aria-label="Dictation needs a speech model">
-      <div class="dict-card-title">
-        <IconMic size={15} />
-        <span>Dictation needs a speech model</span>
-        <button type="button" class="icon-btn dict-close" aria-label="Close" title="Close (Esc)" onClick={close}>
-          <IconClose />
-        </button>
-      </div>
-      <div class="dict-card-body">
-        {installed && (
-          <p class="dict-ok">
-            <IconCheck size={12} /> OpenHub Voice is installed.
-          </p>
-        )}
-        <p>A one-time download of {size}. It runs on this computer: your voice is never sent anywhere, and no key or account is needed.</p>
-      </div>
-      <div class="dict-card-actions">
-        <button type="button" class="btn primary" onClick={() => act({ kind: 'model', answer: 'download' })}>
-          Download
-        </button>
-        <button type="button" class="btn" onClick={() => act({ kind: 'model', answer: 'byok' })}>
-          Use my own API key
-        </button>
-        <button type="button" class="btn quiet" onClick={close}>
-          Not now
-        </button>
-      </div>
-      {licence && (
-        <p class="dict-licence">
-          {model.name} ·{' '}
-          <button type="button" class="link-btn" onClick={() => openUrl(licence.url)}>
-            {licence.name}
-          </button>
-          {licence.notice && <span class="dict-notice">{licence.notice}</span>}
-        </p>
-      )}
-    </div>
+    <SmallCard
+      {...DICT_CARD}
+      label="Dictation needs a speech model"
+      title="Dictation needs a speech model"
+      note={`${installed ? 'OpenHub Voice is installed. ' : ''}${size}, runs on this computer.`}
+      primary={{ label: 'Download', on: () => act({ kind: 'model', answer: 'download' }) }}
+      links={[{ label: 'Use my own key', on: () => act({ kind: 'model', answer: 'byok' }) }, licence && { label: 'Licence', title: `${model.name}: ${licence.name}`, on: () => openUrl(licence.url) }]}
+      close={{ title: 'Not now (Esc)', on: close }}
+      detail={
+        <>
+          A one-time download. Your voice is never sent anywhere, and no key or account is needed. {model.name}
+          {licence && ` · ${licence.name}`}
+          {licence?.notice && <span class="dict-notice">{licence.notice}</span>}
+        </>
+      }
+    />
   );
 }
 
-/** The welcome screen's one line about dictation, shown until the user answers it. */
+const DICT_CARD = { cls: 'dict-card', id: 'dictation', role: 'dialog' as const };
+
+/** The welcome screen's one line about dictation, until the user takes it or closes it. */
 export function DictationOffer({ s }: { s: ViewState }) {
   const d = s.dictation;
   if (!d.welcome || !d.settings.showButton || d.card) return null;
-  return (
-    <div class="dict-offer" role="region" aria-label="Dictation">
-      <div class="dict-offer-title">
-        <IconMic size={13} />
-        <span>Talk instead of typing</span>
-        <span class="dict-optional">optional</span>
-      </div>
-      <p>Needs the free OpenHub Voice add-on. Nothing is installed unless you choose.</p>
-      <div class="dict-offer-actions">
-        <button type="button" class="btn small primary" onClick={() => act({ kind: 'offer', answer: 'show' })}>
-          Add dictation…
-        </button>
-        <button type="button" class="btn small quiet" title="Ask again in a week" onClick={() => act({ kind: 'offer', answer: 'later' })}>
-          Not now
-        </button>
-        <button type="button" class="btn small quiet" title="The mic and the / menu still offer it" onClick={() => act({ kind: 'offer', answer: 'never' })}>
-          Don’t show again
-        </button>
-      </div>
-    </div>
-  );
+  return <SmallLine label="Dictation" cls="dict-offer" text="Talk instead of typing" main={{ label: 'Add dictation', title: 'Needs the free OpenHub Voice add-on. Nothing is installed unless you choose.', on: () => act({ kind: 'offer', answer: 'show' }) }} close={{ title: 'Don’t show this again. The mic and the / menu still have it', on: () => act({ kind: 'offer', answer: 'never' }) }} />;
 }
 
 /* --------------------------------------------------------- the text in the box */

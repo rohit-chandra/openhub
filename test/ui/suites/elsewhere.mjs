@@ -37,8 +37,8 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await sleep(400);
     return t;
   };
-  const buttons = (t) => t.page.$$eval('.elsewhere .callout-actions .btn', (b) => b.map((x) => x.textContent));
-  const press = (t, label) => t.page.$$eval('.elsewhere .callout-actions .btn', (b, l) => b.find((x) => x.textContent === l).click(), label);
+  const buttons = (t) => t.page.$$eval('.elsewhere :is(.btn, .small-link)', (b) => b.map((x) => x.textContent));
+  const press = (t, label) => t.page.$$eval('.elsewhere :is(.btn, .small-link)', (b, l) => b.find((x) => x.textContent === l).click(), label);
   const type = async (t, text) => {
     await t.page.click('.composer textarea');
     await t.page.keyboard.type(text);
@@ -66,7 +66,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       assert.deepEqual(await buttons(t), ['Use a copy'], 'nothing to send: nothing to send later');
       await t.host({ type: 'insertText', text: 'Also add a test for the 401 case' });
       await sleep(100);
-      assert.match(await t.text('.elsewhere'), /Not sent: open in a terminal.*still in the box/s);
+      assert.match(await t.text('.elsewhere'), /Not sent: open in a terminal.*Your message is still in the box\./s);
       assert.deepEqual(await buttons(t), ['Send when free', 'Use a copy']);
       assert.deepEqual(await clear(t), []);
       await t.shot(`el-codex-held-${theme}`);
@@ -92,7 +92,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     assert.deepEqual((await t.posted('elsewhere'))[0].action, { do: 'copy', text: 'one more thing' });
     assert.equal(await box(t), '', 'the text goes to the copy');
     await t.clearPosted();
-    await t.page.click('.elsewhere > .icon-btn');
+    await t.page.click('.elsewhere .small-close');
     assert.deepEqual((await t.posted('elsewhere'))[0].action, { do: 'close' });
     await t.host({ type: 'patch', patch: { elsewhere: { ...at('held').elsewhere, closed: ['s1'] } } });
     assert.equal(await t.page.$('.elsewhere'), null);
@@ -131,18 +131,21 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
   for (const theme of ['dark', 'light']) {
     await test(`elsewhere: Claude Code is open in a terminal, idle and then working, ${theme}`, async () => {
       const t = await show(chat('claude-code', at('open', { by: 'terminal', since: Date.now() - 12 * 60_000 })), theme);
-      assert.match(await t.text('.elsewhere'), /Also open in a terminal.*idle for 12 min.*splits the conversation/s);
+      assert.match(await t.text('.elsewhere'), /Also open in a terminal.*splits the chat/s);
+      await t.page.click('.elsewhere .small-fold');
+      assert.match(await t.text('.elsewhere .small-detail'), /idle for 12 min/);
+      await t.page.click('.elsewhere .small-fold');
       assert.deepEqual(await buttons(t), ['Use a copy', 'Continue here']);
       assert.deepEqual(await clear(t), []);
       await t.shot(`el-claude-idle-${theme}`);
       await t.host({ type: 'patch', patch: at('busy', { by: 'terminal', since: Date.now() - 40_000 }) });
       assert.deepEqual(await buttons(t), ['Use a copy'], 'nothing in the box to send');
       await type(t, 'Also add a test for the 401 case');
-      assert.match(await t.text('.elsewhere'), /Working in a terminal right now.*for 4\d s/s);
+      assert.match(await t.text('.elsewhere'), /Working in a terminal4\d s/);
       assert.deepEqual(await buttons(t), ['Send when done', 'Use a copy', 'Send now']);
       assert.deepEqual(await clear(t), []);
       await t.shot(`el-claude-busy-${theme}`);
-      const time = () => t.text('.elsewhere').then((x) => /for (\d+) s/.exec(x)[1]);
+      const time = () => t.text('.elsewhere').then((x) => /terminal(\d+) s/.exec(x)[1]);
       const before = await time();
       await sleep(1600);
       assert.notEqual(await time(), before, 'the seconds count');

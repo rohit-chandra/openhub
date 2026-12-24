@@ -1,19 +1,23 @@
 import { createContext } from 'preact';
 import type { ComponentChildren } from 'preact';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { addressLabel, isServerCommand, markTitle, taskAddress, taskProgress } from '../../../src/shared/background';
 import type { BackgroundMark, EndedTask } from '../../../src/shared/background';
 import type { ViewState } from '../../../src/shared/protocol';
 import { formatDuration } from '../../../src/shared/subagents';
+import type { AgentNode, AgentTurn } from '../../../src/shared/subagents';
 import { failedCount } from '../../../src/shared/testRuns';
 import { cleanOutput } from '../../../src/shared/shell';
 import { LONG_QUIET_MS } from '../../../src/shared/turnStatus';
 import type { BackgroundTask } from '../../../src/shared/turnStatus';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ToolPart } from '../../../src/shared/types';
+import { openAgentTranscript } from '../agentOpen';
+import { StateMark } from '../agents/Flow';
 import { useTick } from '../hooks';
 import { IconCheck, IconChevron, IconClose } from '../icons';
 import { send, store } from '../store';
+import { agentMeta } from './AgentMap';
 import { agentName } from './Waiting';
 import '../styles/background.css';
 
@@ -210,22 +214,61 @@ function TaskRow({ t, engine }: { t: BackgroundTask; engine: ViewState['engine']
 /** What the agent hears of a task that ends, by engine. */
 const toldNote = (s: Pick<ViewState, 'engine' | 'capabilities'>): string => (s.capabilities.background === 'yields' ? `Keep chatting. ${agentName(s.engine)} hears how it ended with your next message.` : `Keep chatting. ${agentName(s.engine)} is told when one ends.`);
 
-/** Over the message box, while the open conversation has commands running behind it: one card, however many there are. */
-export function BackgroundTray({ s }: { s: ViewState }) {
-  const tasks = s.background.tasks.filter((t) => t.kind !== 'agent');
-  useTick(tasks.length > 0, 1000);
-  const id = tasks.length === 1 ? `tray-${tasks[0].id}` : `tray-${s.sessionId}`;
-  const [open, toggle] = useOpen(id);
-  // A turn that is held open for them says so itself (see `WaitingStrip`).
-  if (!tasks.length || s.background.replyEndedAt !== undefined) return null;
-  const one = tasks.length === 1 ? tasks[0] : undefined;
-  const stoppable = tasks.filter((t) => t.canStop).length;
+/** The agents of the reply as the tray shows them: the same object until one of those things changes, not a new one with every word. */
+export function useTrayAgents(turn: AgentTurn): AgentTurn {
+  const last = useRef<{ key: string; turn: AgentTurn } | undefined>(undefined);
+  const key = JSON.stringify(turn.agents.map((a) => [a.id, a.name, a.label, a.state, a.activity, a.toolCount, a.tokens, a.startedAt, a.endedAt]));
+  if (last.current?.key !== key) last.current = { key, turn };
+  return last.current!.turn;
+}
+
+/** One agent: who, what for, what it does right now, and how long it has been at it. Opens its steps. */
+function AgentRow({ a }: { a: AgentNode }) {
   return (
-    <section class={`change-card bg-card live bg-tray ${open ? 'open' : ''}`} aria-label="Running in the background" data-bg="tray">
+    <li class="bg-row" data-agent-row={a.id}>
+      <button type="button" class="bg-agent" title={`${a.name}: ${a.label}. Show its steps.`} onClick={() => openAgentTranscript(a.id)}>
+        <StateMark state={a.state} />
+        <span class="bg-agent-name">{a.name}</span>
+        <span class="bg-agent-task">{a.label}</span>
+        {a.state === 'running' && a.activity && <span class="bg-agent-now">{a.activity}</span>}
+        <span class="bg-elapsed">{agentMeta(a, Date.now(), true)}</span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Over the message box, for as long as the open conversation has agents or commands running: one
+ * folding card, however many there are. It does not depend on what the reply is doing (that is the
+ * status line's business), so it stays where it is while commands come and go. The agents of a
+ * reply stay on it until that reply is over, so it does not leave between one agent and the next.
+ */
+export function BackgroundTray({ s, agents, waiting }: { s: ViewState; agents: AgentTurn; waiting: boolean }) {
+  const tasks = s.background.tasks.filter((t) => t.kind !== 'agent');
+  // An agent the engine lists as a task but that has no step in the conversation yet.
+  const calls = new Set(agents.agents.map((a) => a.callId));
+  const unlisted = s.background.tasks.filter((t) => t.kind === 'agent' && !(t.callId && calls.has(t.callId)));
+  const total = agents.agents.length + unlisted.length;
+  const running = agents.running + unlisted.length;
+  const team = total > 0 && (running > 0 || s.activity !== 'idle');
+  const live = tasks.length > 0 || running > 0;
+  useTick(live, 1000);
+  // One choice for the session: it stays open or folded when a task or an agent is added or ends.
+  const id = `tray-${s.sessionId}`;
+  const [open, toggle] = useOpen(id);
+  if (!tasks.length && !team) return null;
+  const one = !team && tasks.length === 1 ? tasks[0] : undefined;
+  const stoppable = tasks.filter((t) => t.canStop).length;
+  const many = running + tasks.length > 1;
+  const title = team ? `Agents · ${total - running} of ${total} done${tasks.length ? ` · ${tasks.length} ${tasks.length === 1 ? 'command' : 'commands'} running` : ''}` : `${tasks.length} running in the background`;
+  const started = Math.min(...agents.agents.map((a) => a.startedAt ?? Infinity), ...unlisted.map((t) => t.startedAt));
+  const note = waiting ? `${agentName(s.engine)} carries on when ${many ? 'they finish' : 'it finishes'}. Nothing needed from you.` : !team ? toldNote(s) : running ? `${agentName(s.engine)} works on while they run.` : 'All agents are done. The reply goes on.';
+  return (
+    <section class={`change-card bg-card bg-tray ${live ? 'live' : ''} ${open ? 'open' : ''}`} aria-label={team ? 'Agents and background tasks' : 'Running in the background'} data-bg="tray">
       {one ? (
         <Head id={id} open={open} onToggle={toggle} dot="live" title="In the background" command={nameOf(one)} time={since(one.startedAt)} actions={<TaskActions t={one} />} />
       ) : (
-        <Head id={id} open={open} onToggle={toggle} dot="live" title={`${tasks.length} running in the background`} />
+        <Head id={id} open={open} onToggle={toggle} dot={live ? 'live' : 'ok'} title={title} time={team && running && Number.isFinite(started) ? since(started) : undefined} />
       )}
       {open && (
         <div id={`${id}-body`}>
@@ -233,12 +276,22 @@ export function BackgroundTray({ s }: { s: ViewState }) {
             <TaskBody t={one} engine={s.engine} />
           ) : (
             <ul class="bg-rows">
+              {team && agents.agents.map((a) => <AgentRow key={a.id} a={a} />)}
+              {unlisted.map((t) => (
+                <li class="bg-row" key={t.id} data-agent-row={t.id}>
+                  <div class="bg-agent">
+                    <StateMark state="running" />
+                    <span class="bg-agent-task">{t.label}</span>
+                    <span class="bg-elapsed">{since(t.startedAt)}</span>
+                  </div>
+                </li>
+              ))}
               {tasks.map((t) => (
                 <TaskRow key={t.id} t={t} engine={s.engine} />
               ))}
             </ul>
           )}
-          <Foot text={toldNote(s)}>
+          <Foot text={note}>
             {one && <FullOutput t={one} />}
             {!one && stoppable > 1 && (
               <button type="button" class="bg-link bad" onClick={() => send({ type: 'backgroundStopAll' })}>

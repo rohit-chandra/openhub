@@ -1,10 +1,4 @@
 /* Agent setup: skills and MCP servers from OpenHub's catalog (components/AgentSetup.tsx). */
-.as-offer {
-  margin-top: 10px;
-}
-.as-offer .dict-offer-title > .icon {
-  color: var(--oh-accent);
-}
 .link-btn {
   padding: 0;
   border: 0;

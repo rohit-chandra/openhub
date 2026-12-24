@@ -209,47 +209,6 @@ kbd {
   border: 1px solid var(--oh-border);
   border-radius: 3px;
 }
-
-.welcome > .callout {
-  display: flex;
-  gap: 10px;
-  text-align: left;
-  padding: 12px;
-  border: 1px solid var(--oh-border);
-  border-left: 3px solid var(--oh-warn);
-  border-radius: var(--oh-radius);
-  background: var(--oh-surface);
-  max-width: 44em;
-}
-.welcome > .callout.account {
-  border-left-color: var(--oh-accent);
-}
-.callout.account > .icon,
-.callout.account > .spinner {
-  color: var(--oh-accent);
-  flex: none;
-  margin-top: 3px;
-}
-.callout .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-/* Sign-in prompt shown above the composer when a conversation is open. */
-.callout.auth-bar {
-  flex: none;
-  display: flex;
-  gap: 10px;
-  margin: 0 10px 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--oh-border);
-  border-left: 3px solid var(--oh-accent);
-  border-radius: var(--oh-radius);
-  background: var(--oh-surface);
-}
-.callout.auth-bar p {
-  margin: 0;
-}
 .account-chip {
   display: inline-flex;
   align-items: center;
@@ -276,20 +235,6 @@ kbd {
 }
 .account-change {
   color: var(--vscode-textLink-foreground, var(--oh-accent));
-}
-.callout > .icon {
-  color: var(--oh-warn);
-  margin-top: 2px;
-}
-.callout-title {
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-.callout-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
 }
 
 /* ----------------------------------------------------------------- messages */
@@ -346,7 +291,7 @@ kbd {
   box-sizing: border-box;
 }
 .app > :is(.queue, .bg-tray, .scheduled),
-.body > :is(.status-line, .waiting-strip, .callout, .wf-empty-cards) {
+.body > .status-line {
   width: calc(100% - 20px);
   max-width: 880px;
   margin-inline: auto;
@@ -3390,33 +3335,6 @@ body.vscode-light .when-custom input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.peek-banner {
-  flex: none;
-  margin: 10px 12px 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--oh-accent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--oh-accent) 12%, transparent);
-}
-.peek-banner p {
-  margin: 0 0 6px;
-}
-.peek-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 600;
-}
-.peek-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--oh-muted);
-  font-size: 0.9em;
-}
-.peek-banner .callout-actions {
-  margin-top: 8px;
-}
 .app.peek .msg-action.bookmark {
   display: none;
 }
@@ -4990,12 +4908,6 @@ body.vscode-light .when-custom input {
 .change-card.done:not(.open) {
   border-color: transparent;
   background: none;
-}
-.change-card.untracked {
-  display: grid;
-  justify-items: start;
-  gap: 5px;
-  padding: 8px 10px;
 }
 .change-head {
   display: flex;

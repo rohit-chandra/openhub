@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.43.0 - 2026-12-24
+
+Codex answers again for everyone who has the Codex desktop app's plugin. The first start shows the exact command for the engine you picked. And every notice in the chat is now the same small card.
+
+### Added
+
+- **Install and sign in from one small card, on every engine.** It shows the exact command, such as `npm install -g @openai/codex` or `codex login`, with **Copy**, and a button that runs it in a terminal. After an install the engine starts by itself. Copilot opens VS Code's own sign-in, Direct BYOK asks for a provider, and opencode without a sign-in says in one line that it uses the free models. Before, a missing engine was a red box with a long sentence, and no card showed a command.
+- A path in the settings that leads to no file is said as such, with **Open setting**.
+- **Trust…** on the start screen of an untrusted folder opens VS Code's page for it.
+
+### Fixed
+
+- **Codex refused every message** with "Error loading config.toml: invalid transport in `mcp_servers.codex_app`". It was neither the sign-in nor your `config.toml`: OpenHub passed an on/off switch for every MCP server Codex lists, and for a server that a Codex plugin brings, Codex takes that switch for a new server without a command. Now only a server you switched in OpenHub is mentioned, and a plugin's server is switched where the plugin has it.
+- **Claude Code lost the MCP servers of all plugins, and the account's connectors,** as soon as one server was switched off in OpenHub. Only that server is off now.
+- **The card of running agents came and went** each time the reply ran a command of its own. It now stays in one place over the message box for as long as agents or commands run; only the line above it changes. "Stop ends the turn and its agents" stays too.
+- Signing in to opencode from the chat failed in the terminal when `opencode` was not on its PATH, or when its path has a space on Windows. The path OpenHub found is used, in the form PowerShell takes.
+- "Use /login to sign in" was added to Codex errors that had nothing to do with signing in.
+
+### Changed
+
+- **Every notice is small and looks alike.** 26 of them, from the budget warning to a stopped command, are now two lines: what happened with one button, then one short fact and the other choices as links. A longer explanation is behind the arrow. What you should know before choosing, such as "It may already have run", is always in view. The border says the kind: your engine's colour for something to do, amber for a warning, red for a stop, grey for information. Offers are one line without a box. Approvals, questions and plans stay as they were.
+- Notices about the whole chat (sign-in, a session that is open in a terminal, dictation) stand over the message box and no longer scroll away.
+- × on "Talk instead of typing" and "Skills and MCP servers" hides the line for good. Both stay in the `/` menu.
+- **Agents are on the same folding card as background commands**: "Agents · 1 of 3 done". Open it for a line per agent with what it does right now; click one for its steps. It stays open or folded as you left it. It takes the place of the box under the last message and its **Details** window.
+
 ## v0.42.0 - 2026-12-23
 
 A design canvas that you watch being drawn, on every engine. The agents of a reply as a picture you can click. And a quieter start screen.

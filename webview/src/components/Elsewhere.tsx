@@ -2,11 +2,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { elsewhereCard, elsewhereLine, lasted } from '../../../src/shared/elsewhere';
 import type { ViewState } from '../../../src/shared/protocol';
 import { useTick } from '../hooks';
-import { IconClose, IconTerminal } from '../icons';
+import { IconTerminal } from '../icons';
 import { messageBox } from '../messageBox';
 import { send } from '../store';
 import { queuedHere } from './Queue';
-import '../styles/localModels.css';
+import { SmallCard } from './SmallCard';
+
+const COPY_TITLE = 'Go on in a copy of this session. The original stays where it is open.';
 
 /** Over the message box while another program has the open session too: what that means here, and ways to go on. */
 export function OpenElsewhere({ s }: { s: ViewState }) {
@@ -41,30 +43,18 @@ export function OpenElsewhere({ s }: { s: ViewState }) {
   };
   const close = () => send({ type: 'elsewhere', action: { do: 'close' } });
   return (
-    <div class="callout account auth-bar ends-soon elsewhere" role="region" aria-label={card.title} data-state={at.state}>
-      <IconTerminal size={15} />
-      <div class="ends-soon-text">
-        <p class="callout-title">{card.title}</p>
-        <p>{card.text}</p>
-        <div class="callout-actions">
-          {card.later && (
-            <button type="button" class="btn primary" onClick={() => messageBox.get()?.later()}>
-              {card.later}
-            </button>
-          )}
-          <button type="button" class={`btn ${card.later ? 'quiet' : 'primary'}`} title="Go on in a copy of this session. The original stays where it is open." onClick={copy}>
-            Use a copy
-          </button>
-          {card.here && (
-            <button type="button" class="btn quiet" onClick={here}>
-              {card.here}
-            </button>
-          )}
-        </div>
-      </div>
-      <button type="button" class="icon-btn" aria-label="Dismiss" title="Dismiss" onClick={close}>
-        <IconClose size={12} />
-      </button>
-    </div>
+    <SmallCard
+      label={card.title}
+      cls="elsewhere"
+      id={`elsewhere-${at.sessionId}`}
+      data={{ 'data-state': at.state }}
+      title={card.title}
+      meta={at.state === 'busy' && at.since ? lasted(now - at.since) : undefined}
+      note={card.note}
+      detail={card.text}
+      primary={card.later ? { label: card.later, on: () => messageBox.get()?.later() } : { label: 'Use a copy', title: COPY_TITLE, on: copy }}
+      links={[card.later ? { label: 'Use a copy', title: COPY_TITLE, on: copy } : undefined, card.here ? { label: card.here, on: here } : undefined]}
+      close={{ on: close }}
+    />
   );
 }

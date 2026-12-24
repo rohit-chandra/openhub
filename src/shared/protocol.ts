@@ -1,3 +1,4 @@
+import type { SetupState } from './setup';
 import type { AgentNode } from './subagents';
 import type { DesignAction, DesignUpdate } from './design';
 import type { BackgroundMark } from './background';
@@ -150,6 +151,8 @@ export interface ViewState {
   /** Which events are told, and how far (see `src/shared/attention.ts`). */
   notify: NotifySettings;
   /** Keeping the computer from sleeping while agents work: the setting, and whether it is held now. */
+  /** For the install and sign-in card (`setup.ts`). */
+  setup: SetupState;
   keepAwake: AwakeState;
   /** Messages handed to the agent while it works ("Send now") that it has not read yet. */
   steering: SteerMessage[];
@@ -430,6 +433,10 @@ export type WebviewToHost =
   | { type: 'moveView'; to: 'left' | 'right' | 'editor' }
   | { type: 'zoom'; delta: number }
   | { type: 'manageProviders' }
+  /** Run the npm command that installs the active engine's CLI, in a terminal. */
+  | { type: 'installEngine' }
+  /** Open a page of VS Code: workspace trust, or its own GitHub Copilot sign-in. */
+  | { type: 'hostPage'; page: 'trust' | 'copilot' }
   /** Sign in with the engine's own account (Claude / ChatGPT), in a terminal. */
   | { type: 'signIn'; deviceCode?: boolean }
   /** Store an API key for the active engine and switch it to API-key mode. */

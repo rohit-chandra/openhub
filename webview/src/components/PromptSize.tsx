@@ -4,9 +4,9 @@ import { engineTokens, partName, shortTokens, sumParts } from '../../../src/shar
 import type { PromptPart } from '../../../src/shared/promptSize';
 import type { ReplyToolsAction } from '../../../src/shared/replyTools';
 import { ENGINE_LABELS } from '../../../src/shared/types';
-import { IconClose } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
+import { SmallCard } from './SmallCard';
 import '../styles/replyTools.css';
 
 const act = (action: ReplyToolsAction) => send({ type: 'replyTools', action });
@@ -108,19 +108,12 @@ export function PromptOffer() {
   useEffect(() => store.subscribe(() => setOffer(pick())), []);
   if (!offer) return null;
   return (
-    <section class="tool-card" aria-label="Large first request" data-card="prompt-offer">
-      <div class="tool-head">
-        <strong>This chat started with about {shortTokens(offer.tokens)} tokens</strong>
-        <button type="button" class="icon-btn" aria-label="Do not show this again for this project" title="Do not show this again for this project" onClick={() => act({ kind: 'promptOfferDismiss' })}>
-          <IconClose size={12} />
-        </button>
-      </div>
-      <div class="tool-sub">That is what goes out before your message: servers, instruction files and skills. The model reads all of it first.</div>
-      <div class="tool-actions">
-        <button type="button" class="btn small primary" onClick={() => act({ kind: 'promptOpen' })}>
-          See what is in it
-        </button>
-      </div>
-    </section>
+    <SmallCard
+      label="Large first request"
+      data={{ 'data-card': 'prompt-offer' }}
+      title={<span title="What goes out before your message: servers, instruction files and skills. The model reads all of it first.">This chat started with about {shortTokens(offer.tokens)} tokens</span>}
+      primary={{ label: 'See why', on: () => act({ kind: 'promptOpen' }) }}
+      close={{ title: 'Do not show this again for this project', on: () => act({ kind: 'promptOfferDismiss' }) }}
+    />
   );
 }

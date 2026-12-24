@@ -33,11 +33,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.circle-what {
-  display: block;
-  margin: 3px 0 5px;
-  overflow-wrap: anywhere;
-}
 
 /* -- the sheet */
 .helper-row {

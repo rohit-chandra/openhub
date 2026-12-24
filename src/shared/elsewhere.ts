@@ -1,4 +1,5 @@
 import { ENGINE_LABELS } from './types';
+import { ENGINE_SHORT } from './modelSource';
 import type { EngineId } from './types';
 
 /**
@@ -42,6 +43,9 @@ export type ElsewhereAction = { do: 'copy'; text: string } | { do: 'here' } | { 
 
 export interface ElsewhereCard {
   title: string;
+  /** One short fact beside the choices. */
+  note: string;
+  /** The whole explanation, behind the arrow. */
   text: string;
   /** Offer to send the message in the box by itself later, under this name. */
   later?: string;
@@ -74,16 +78,16 @@ export function elsewhereCard(engine: EngineId, at: SessionElsewhere, box: { dra
   if (at.state === 'held') {
     const free = `After you quit ${label} ${name.in}, the session can take a minute to become free.`;
     const one = `${label} lets only one side use a session at a time`;
-    if (waits) return { title: `Waiting for ${name.the}`, text: `${one}. Your message goes out by itself once it is free. ${free}` };
-    if (!box.draft) return { title: `Open ${name.in}`, text: `${one}, so a message from here is refused. ${free}` };
-    return { title: `Not sent: open ${name.in}`, text: `${one}. Your message is still in the box. ${free}`, later: 'Send when free' };
+    if (waits) return { title: `Waiting for ${name.the}`, note: 'Your message goes out by itself.', text: `${one}. Your message goes out by itself once it is free. ${free}` };
+    if (!box.draft) return { title: `Open ${name.in}`, note: `${ENGINE_SHORT[engine]} lets one side use a session at a time.`, text: `${one}, so a message from here is refused. ${free}` };
+    return { title: `Not sent: open ${name.in}`, note: 'Your message is still in the box.', text: `${one}. Your message is still in the box. ${free}`, later: 'Send when free' };
   }
   const time = at.since && now - at.since >= 1000 ? ` for ${lasted(now - at.since)}` : '';
   if (at.state === 'busy') {
-    if (waits) return { title: `Waiting for ${name.the}`, text: `${label} is replying to this session ${name.in}. Your message goes out by itself when that is done.`, here: 'Send now' };
-    return { title: `Working ${name.in} right now`, text: `${label} has been replying to this session ${name.in}${time}. Two agents at once can change the same files.`, ...(box.draft ? { later: 'Send when done', here: 'Send now' } : {}) };
+    if (waits) return { title: `Waiting for ${name.the}`, note: 'Your message goes out by itself.', text: `${label} is replying to this session ${name.in}. Your message goes out by itself when that is done.`, here: 'Send now' };
+    return { title: `Working ${name.in}`, note: 'Both can change the same files.', text: `${label} has been replying to this session ${name.in}${time}. Two agents at once can change the same files.`, ...(box.draft ? { later: 'Send when done', here: 'Send now' } : {}) };
   }
-  return { title: `Also open ${name.in}`, text: `${label} has this session open ${name.in}${time ? `, idle${time}` : ''}. ${capital(name.the)} won't see what you write here, and going on in both splits the conversation.`, here: 'Continue here' };
+  return { title: `Also open ${name.in}`, note: 'Going on in both splits the chat.', text: `${label} has this session open ${name.in}${time ? `, idle${time}` : ''}. ${capital(name.the)} won't see what you write here, and going on in both splits the conversation.`, here: 'Continue here' };
 }
 
 /** The tag in the history. */

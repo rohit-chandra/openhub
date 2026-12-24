@@ -49,15 +49,16 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.waitForSelector('.resume-card');
     const text = await t.text('.resume-card');
     assert.match(text, /Stopped when VS Code reloaded at/);
-    assert.match(text, /Claude Code kept what it did so far \(2 files changed\)\. Continue asks it to pick up from there\./);
     assert.match(text, /A step that was cut off may run again\./);
-    assert.deepEqual(await t.page.$$eval('.resume-actions button', (els) => els.map((b) => b.textContent)), ['Continue', 'Try again from start', 'Dismiss']);
+    assert.deepEqual(await t.page.$$eval('.resume-card :is(.btn, .small-link)', (els) => els.map((b) => b.textContent)), ['Continue', 'Start over']);
     // The card replaces the Retry row.
     assert.equal(await t.page.$('.retry-row'), null);
     await sleep(550);
     await t.shot('r-resume-claude-code');
+    await t.page.click('.resume-card .small-fold');
+    assert.match(await t.text('.resume-card .small-detail'), /Claude Code kept what it did so far \(2 files changed\)\. Continue asks it to pick up from there\./);
     await t.clearPosted();
-    await t.page.click('.resume-actions .btn.primary');
+    await t.page.click('.resume-card .btn.primary');
     assert.deepEqual(await t.posted('resumeTurn'), [{ type: 'resumeTurn', action: 'continue' }]);
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
@@ -78,11 +79,12 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       },
     });
     await t.page.waitForSelector('.resume-card');
-    assert.match(await t.text('.resume-card'), /The reply was cut off and can't be continued: Copilot \/ VS Code models don't keep a half-finished reply\./);
-    assert.deepEqual(await t.page.$$eval('.resume-actions button', (els) => els.map((b) => b.textContent)), ['Try again', 'Dismiss']);
-    assert.equal(await t.page.$('.resume-note'), null);
+    assert.match(await t.text('.resume-card'), /It can't be continued\./);
+    await t.page.click('.resume-card .small-fold');
+    assert.match(await t.text('.resume-card .small-detail'), /The reply was cut off and can't be continued: Copilot \/ VS Code models don't keep a half-finished reply\./);
+    assert.deepEqual(await t.page.$$eval('.resume-card :is(.btn, .small-link)', (els) => els.map((b) => b.textContent)), ['Try again']);
     await t.clearPosted();
-    await t.page.click('.resume-actions .btn:not(.primary)');
+    await t.page.click('.resume-card .small-close');
     assert.deepEqual(await t.posted('resumeTurn'), [{ type: 'resumeTurn', action: 'dismiss' }]);
     await t.shot('r-resume-copilot');
     assert.deepEqual(t.consoleErrors, []);

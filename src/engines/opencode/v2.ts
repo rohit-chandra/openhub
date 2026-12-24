@@ -1,3 +1,4 @@
+import { FREE_MODELS } from '../../shared/setup';
 import { sendsCacheKey } from '../../shared/promptCache';
 import { promises as fs } from 'node:fs';
 import { EngineError } from '../../core/engine';
@@ -593,7 +594,7 @@ export class OpencodeV2 {
     const via = new Map((providers?.data ?? []).map((p) => [p.id, (p as { integrationID?: string }).integrationID ?? p.id]));
     return list.map((p) => {
       const integration = integrations.find((i) => i.id === (via.get(p.id) ?? p.id));
-      return { ...p, signIn: v2SignIn(integration) ?? (p.id === 'opencode' && !integration?.connections?.length ? 'Free models, no sign-in' : 'opencode sign-in') };
+      return { ...p, signIn: v2SignIn(integration) ?? (p.id === 'opencode' && !integration?.connections?.length ? FREE_MODELS : 'opencode sign-in') };
     });
   }
 

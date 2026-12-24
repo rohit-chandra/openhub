@@ -1,4 +1,4 @@
-/* Session states in History, "Asked you a question" and the card after a reload (sessions builder). */
+/* Session states in History and "Asked you a question" (sessions builder). */
 
 :root {
   --oh-ask: var(--vscode-textLink-foreground, #4fa3f7);
@@ -111,43 +111,6 @@
   font-size: 0.88em;
   line-height: 1.5;
   white-space: nowrap;
-}
-
-/* -------------------------------------------------- the card after a reload */
-
-.resume-card {
-  margin: 10px 0 4px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border: 1px solid color-mix(in srgb, var(--oh-ask) 38%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--oh-ask) 8%, transparent);
-}
-.resume-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 0.96em;
-}
-.resume-head .icon {
-  color: var(--oh-ask);
-  flex: none;
-}
-.resume-line {
-  font-size: 0.96em;
-  line-height: 1.4;
-}
-.resume-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.resume-note {
-  color: var(--oh-muted);
-  font-size: 0.88em;
 }
 
 /* ------------------------------------------- "Open file links" in the / menu */

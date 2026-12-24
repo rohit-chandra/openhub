@@ -1,8 +1,6 @@
-// A turn says what it is doing: Thinking only while the model thinks, and a waiting strip (not
-// "Thinking…") while it is open only for a background command or its agents. Screenshots are
-// prefixed `w-`.
-const SHORT = 460;
-
+// A turn says what it is doing: Thinking only while the model thinks, "Waiting for…" while it is
+// open only for a background command or its agents. What runs is on one folding card over the
+// message box, which stays there whatever that line says. Screenshots are prefixed `w-`.
 /** Whether the element is on screen: inside the view and not cut off by any box around it that scrolls or clips. */
 const inView = (t, sel) =>
   t.page.$eval(sel, (el) => {
@@ -96,194 +94,145 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Waiting for your approval');
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'waiting');
     assert.equal(await t.page.$('.status-line .spinner'), null);
-    assert.equal(await t.page.$('.waiting-strip'), null);
+    assert.equal(await t.page.$('.bg-tray'), null);
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });
 
-  await test('waiting: a strip under the last message while the turn waits for a background command', async () => {
+  const tray = '.bg-tray';
+  const title = (t) => t.page.$eval(`${tray} .change-title`, (el) => el.textContent);
+  /** Where the card is and which element it is: it must be the very same one, not a new one in its place. */
+  const pin = (t) => t.page.$eval(tray, (el) => ((window.__tray ??= el), { same: window.__tray === el, bottom: Math.round(el.getBoundingClientRect().bottom), height: Math.round(el.getBoundingClientRect().height) }));
+
+  await test('waiting: the turn waits for a background command: the line says so, the card says for what', async () => {
     const t = await open('dark', 420, 720);
     await t.host({ type: 'state', state: { ...chat(), avatar: { enabled: true, style: 'buddy' } } });
-    await t.page.waitForSelector('.waiting-strip');
-    // In place of the status line, and nothing in it spins.
-    assert.equal(await t.page.$('.status-line'), null);
-    assert.equal(await t.page.$('.waiting-strip .spinner'), null);
-    assert.equal(await t.text('.waiting-strip .wait-title'), 'Waiting for 1 background task');
+    await t.page.waitForSelector('.status-line[data-kind="background"]');
+    assert.equal(await t.text('.status-line .status-text'), 'Waiting for 1 background task');
+    assert.equal(await t.page.$('.status-line .spinner'), null, 'nothing is being computed');
     // The timer counts from when the reply ended (4m 12s ago), not from the start of the turn (5m ago).
-    assert.match((await t.text('.waiting-strip .wait-time')).trim(), /^· 4m [1-5]\ds$/);
-    assert.equal(await t.text('.waiting-strip .wait-cmd code'), WATCH);
-    assert.match(await t.text('.waiting-strip .wait-last'), /^Last output [2-9]\ds ago: \* e2e \(ID 5512\)$/);
-    assert.equal(await t.text('.waiting-strip .wait-note'), 'Claude carries on when it finishes. Nothing needed from you.');
-    assert.equal(await t.page.$eval('.waiting-strip', (el) => el.getAttribute('aria-label')), 'Waiting for background work');
-    // The strip sits between the last message and the message box.
-    const order = await t.page.evaluate(() => {
-      const top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
-      return top('.msg.assistant') < top('.waiting-strip') && top('.waiting-strip') < top('.input-box');
-    });
-    assert.ok(order);
-    // The message box: what typing does now, and what Stop does.
+    assert.match((await t.text('.status-line .status-time')).trim(), /^· 4m [1-5]\ds$/);
+    assert.equal(await t.text(`${tray} .bg-command`), WATCH);
+    await t.page.click(`${tray} .change-toggle`);
+    assert.match(await t.text(`${tray} .bg-text`), /\* e2e \(ID 5512\)$/);
+    assert.equal(await t.text(`${tray} .change-foot-text`), 'Claude carries on when it finishes. Nothing needed from you.');
     assert.equal(await t.page.$eval('textarea', (el) => el.placeholder), 'Queue a message for when it’s done…');
     assert.equal(await t.text('.stop-hint'), 'Stop ends the turn and its background task');
-    assert.match(await t.page.$eval('.send.stop', (el) => el.title), /ends the turn and its background task/);
     assert.ok(await inView(t, '.stop-hint'));
     // Agent Smith: calm (the idle look, not the "?" of "waiting for you"), his gaze held up and to the left, standing still.
     await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.gaze === '-0.8,-0.75', { timeout: 8000 });
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'idle');
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.walk), 'off');
-    // The pointer does not pull his eyes away.
-    await t.page.mouse.move(400, 700);
-    await sleep(300);
-    assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.gaze), '-0.8,-0.75');
     await t.shot('w-03-waiting-strip-dark');
-    // The slow fade of the hourglass is off for people who asked for less motion.
-    assert.notEqual(await t.page.$eval('.wait-icon', (el) => getComputedStyle(el).animationName), 'none');
-    await t.page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-    assert.equal(await t.page.$eval('.wait-icon', (el) => getComputedStyle(el).animationName), 'none');
-    await t.page.emulateMediaFeatures([]);
-    // Stop still stops everything.
     await t.clearPosted();
+    await t.page.click(`${tray} .bg-stop`);
+    assert.deepEqual(await t.posted('backgroundStop'), [{ type: 'backgroundStop', taskId: 'bk98' }]);
+    await t.page.$$eval(`${tray} .bg-link`, (els) => els.find((e) => e.textContent === 'Open full output').click());
+    assert.deepEqual(await t.posted('backgroundOutput'), [{ type: 'backgroundOutput', taskId: 'bk98' }]);
     await t.page.click('.send.stop');
     assert.equal((await t.posted('abort')).length, 1);
-    // A message typed now is queued for when it is done.
     await t.page.type('textarea', 'Then tag the release');
     assert.equal(await t.page.$eval('.send:not(.stop)', (el) => el.getAttribute('aria-label')), 'Queue, send when this reply is done');
 
-    // The command's report wakes the model: the strip gives way to the status line, and he follows the pointer again.
+    // The command's report wakes the model: the line changes, the card stays, open as it was.
+    await pin(t);
     await t.host({ type: 'patch', patch: { background: { tasks: [watchTask()] } } });
-    await t.page.waitForFunction(() => !document.querySelector('.waiting-strip') && document.querySelector('.status-line')?.dataset.kind === 'working');
+    await t.page.waitForFunction(() => document.querySelector('.status-line')?.dataset.kind === 'working');
     await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.gaze === 'pointer');
-    assert.equal(await t.page.$('.stop-hint'), null);
-    // It finished, the model wrote its answer, the turn is over: nothing is left of the wait.
+    assert.ok((await pin(t)).same);
+    assert.ok(await t.page.$(`${tray}.open`));
+    // It finished and the turn is over: nothing is left of the wait.
     await t.host({ type: 'patch', patch: { background: { tasks: [] }, activity: 'idle' } });
-    await t.page.waitForFunction(() => !document.querySelector('.waiting-strip') && !document.querySelector('.status-line[data-kind]'));
-    assert.deepEqual(t.consoleErrors, []);
-    await t.page.close();
-
-    const light = await open('light', 420, 720);
-    await light.host({ type: 'state', state: chat({ background: { tasks: [watchTask(), watchTask({ id: 'bk99', kind: 'monitor', label: 'errors in the deploy log', command: 'tail -f deploy.log | grep --line-buffered ERROR', callId: 'c_mon', output: undefined, outputAt: undefined, outputPath: undefined })], replyEndedAt: now - 252_000 } }) });
-    await light.page.waitForSelector('.waiting-strip');
-    assert.equal(await light.text('.waiting-strip .wait-title'), 'Waiting for 2 background tasks');
-    assert.match(await light.text('.waiting-strip .wait-cmd'), /gh run watch 21754 --exit-status and 1 more$/);
-    assert.equal(await light.text('.waiting-strip .wait-note'), 'Claude carries on when they finish. Nothing needed from you.');
-    await light.shot('w-03b-waiting-strip-light');
-    assert.deepEqual(light.consoleErrors, []);
-    await light.page.close();
-  });
-
-  await test('waiting: Details lists what runs in the background, with its output, and keeps its close button in a short panel', async () => {
-    const t = await open('dark', 420, 720);
-    const research = { id: 'ag1', type: 'tool', tool: 'Agent', callId: 'c_ag', status: 'running', title: 'Check the changelog', startedAt: now - 95_000, input: {}, sub: { status: 'running', background: true, type: 'general-purpose', description: 'Check the changelog wording', activity: 'Reading CHANGELOG.md', toolCount: 4 } };
-    const base = chat();
-    base.messages[1].parts.push(research);
-    base.background = { tasks: [watchTask(), watchTask({ id: 'bk99', kind: 'monitor', label: 'errors in the deploy log', command: 'tail -f deploy.log | grep --line-buffered ERROR', callId: 'c_mon', startedAt: now - 30_000, output: undefined, outputAt: undefined, outputPath: undefined }), { id: 'ag_t', kind: 'agent', label: 'Check the changelog wording', callId: 'c_ag', startedAt: now - 95_000 }], replyEndedAt: now - 252_000 };
-    await t.host({ type: 'state', state: base });
-    await t.page.waitForSelector('.waiting-strip');
-    // Two commands and one agent that still runs.
-    assert.equal(await t.text('.waiting-strip .wait-title'), 'Waiting for 3 background tasks');
-    await t.page.click('.wait-details');
-    await t.page.waitForSelector('.sheet[aria-label="Running in the background"]');
-    assert.deepEqual(await t.page.$$eval('.bg-task', (els) => els.map((e) => `${e.dataset.kind}: ${e.querySelector('.bg-label').textContent}`)), ['command: Watch the CI run', 'monitor: Monitor: errors in the deploy log', 'agent: Check the changelog wording']);
-    // The command: its line, the last lines it printed, when, and its buttons.
-    const first = '.bg-task:nth-child(1)';
-    assert.equal(await t.text(`${first} .bg-cmd`), WATCH);
-    assert.match(await t.text(`${first} .bg-output`), /^…\n\n?\* main CI · 21754\n[\s\S]*✓ unit in 1m12s\n\* e2e \(ID 5512\)$/);
-    assert.match(await t.text(`${first} .bg-when`), /^Last output [2-9]\ds ago$/);
-    assert.match(await t.text(`${first} .bg-time`), /^4m [1-5]\ds$/);
-    assert.deepEqual(await t.page.$$eval(`${first} .bg-actions button`, (els) => els.map((b) => b.textContent)), ['Open full output', 'Stop this task']);
-    // A task the engine has no output of says so, and offers no file to open.
-    const second = '.bg-task:nth-child(2)';
-    assert.equal(await t.text(`${second} .bg-quiet`), 'Claude Code has not reported any output of this task.');
-    assert.deepEqual(await t.page.$$eval(`${second} .bg-actions button`, (els) => els.map((b) => b.textContent)), ['Stop this task']);
-    // The agent: what it is doing now, and the way to its steps. It is not stopped from here.
-    const third = '.bg-task:nth-child(3)';
-    assert.equal(await t.text(`${third} .bg-step`), 'Now: Reading CHANGELOG.md');
-    assert.deepEqual(await t.page.$$eval(`${third} .bg-actions button`, (els) => els.map((b) => b.textContent)), ['Open in agent map']);
-    assert.match(await t.text('.bg-foot'), /Stop \(Esc\) ends the turn and everything listed here/);
-    await sleep(300);
-    await t.shot('w-04-details-dark');
-
-    await t.clearPosted();
-    await t.page.click(`${first} .bg-actions button:nth-of-type(1)`);
-    assert.deepEqual(await t.posted('backgroundOutput'), [{ type: 'backgroundOutput', taskId: 'bk98' }]);
-    await t.page.click(`${second} .bg-stop`);
-    assert.deepEqual(await t.posted('backgroundStop'), [{ type: 'backgroundStop', taskId: 'bk99' }]);
-    // The host answers: the monitor is gone, the list follows.
-    await t.host({ type: 'patch', patch: { background: { ...base.background, tasks: base.background.tasks.filter((x) => x.id !== 'bk99') } } });
-    await t.page.waitForFunction(() => document.querySelectorAll('.bg-task').length === 2);
-
-    // A short panel: the close button stays in view, the list scrolls, and Esc closes.
-    await t.page.setViewport({ width: 400, height: SHORT, deviceScaleFactor: 2 });
-    await sleep(200);
-    assert.ok(await inView(t, '.sheet-head button[aria-label="Close"]'));
-    await t.page.$eval('.sheet-body', (el) => (el.scrollTop = el.scrollHeight));
-    await sleep(100);
-    assert.ok(await inView(t, '.sheet-head button[aria-label="Close"]'));
-    assert.ok(await inView(t, `.bg-task:last-child .bg-actions button`));
-    await sleep(300);
-    await t.shot('w-04b-details-short-panel');
-    await t.page.keyboard.press('Escape');
-    await t.page.waitForFunction(() => !document.querySelector('.sheet'));
-    await t.page.click('.wait-details');
-    await t.page.waitForSelector('.sheet');
-    await t.page.click('.sheet-head button[aria-label="Close"]');
-    await t.page.waitForFunction(() => !document.querySelector('.sheet'));
-    await t.page.setViewport({ width: 420, height: 720, deviceScaleFactor: 2 });
-
-    // "Open in agent map" goes to the agent's steps in the map.
-    await t.page.click('.wait-details');
-    await t.page.waitForSelector('.bg-task[data-kind="agent"]');
-    await t.page.$$eval('.bg-task[data-kind="agent"] .bg-actions button', (els) => els[0].click());
-    await t.page.waitForSelector('.sheet[aria-label="Agents"], .agent-map, .agent-read');
-    assert.equal(await t.page.$('.sheet[aria-label="Running in the background"]'), null);
-    await t.page.keyboard.press('Escape');
-
-    // Everything finished while the list was open: it says so instead of standing empty.
-    await t.page.waitForSelector('.wait-details');
-    await t.page.click('.wait-details');
-    await t.page.waitForSelector('.bg-task');
-    const done = JSON.parse(JSON.stringify(base.messages));
-    done[1].parts[done[1].parts.length - 1] = { ...research, status: 'completed', sub: { ...research.sub, status: 'completed' } };
-    await t.host({ type: 'patch', patch: { background: { tasks: [] }, messages: done } });
-    await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent === 'Nothing is running in the background any more.');
-    assert.ok(await inView(t, '.sheet-head button[aria-label="Close"]'));
+    await t.page.waitForFunction(() => !document.querySelector('.bg-tray') && !document.querySelector('.status-line[data-kind]'));
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });
 
-  await test('waiting: an engine without one-task stop or output offers neither, and waiting for agents says so', async () => {
-    // A task the engine can only list (a process that takes no requests): no Stop this task, no output to open.
-    const t = await open('dark', 420, 720);
-    await t.host({ type: 'state', state: chat({ background: { tasks: [watchTask({ canStop: undefined, output: undefined, outputAt: undefined, outputPath: undefined })], replyEndedAt: now - 5000 } }) });
-    await t.page.waitForSelector('.waiting-strip');
-    assert.equal(await t.page.$('.waiting-strip .wait-last'), null);
-    await t.page.click('.wait-details');
-    await t.page.waitForSelector('.bg-task');
-    assert.deepEqual(await t.page.$$eval('.bg-task button', (els) => els.map((b) => b.textContent)), []);
-    await t.page.keyboard.press('Escape');
-    await t.page.close();
-
-    // opencode: the engine called the session idle while two agents of the turn still work.
-    const o = await open('dark', 420, 720);
+  await test('waiting: the card of the agents stays in its place while the line under the reply changes', async () => {
+    const t = await open('dark', 900, 760);
     const state = fixtures.agentsState(now);
+    await t.host({ type: 'state', state: { ...state, avatar: { enabled: true, style: 'buddy' }, agentsWaitingSince: now - 61_000 } });
+    await t.page.waitForSelector('.status-line[data-kind="agents"]');
+    assert.equal(await t.text('.status-line .status-text'), 'Waiting for agents');
+    assert.equal(await title(t), 'Agents · 1 of 3 done');
+    const start = await pin(t);
+    assert.ok(start.height < 45, 'folded: one line');
+    await sleep(300);
+    await t.shot('w-05-waiting-for-agents-dark');
+    const step = (id, status) => t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { id, type: 'tool', tool: 'Bash', callId: `c_${id}`, status, title: 'npm test', input: { command: 'npm test' }, startedAt: Date.now(), ...(status === 'completed' ? { endedAt: Date.now(), output: 'ok' } : {}) } } });
+    // Look at every frame: the card must not be gone, moved or replaced in any of them.
+    await t.page.evaluate(() => {
+      window.__bad = [];
+      const first = document.querySelector('.bg-tray');
+      const at = Math.round(first.getBoundingClientRect().bottom);
+      const look = () => {
+        const el = document.querySelector('.bg-tray');
+        if (el !== first) window.__bad.push('replaced or gone');
+        else if (Math.abs(Math.round(el.getBoundingClientRect().bottom) - at) > 1) window.__bad.push(`moved to ${el.getBoundingClientRect().bottom} from ${at}`);
+        window.__look = requestAnimationFrame(look);
+      };
+      look();
+    });
+    // The main agent runs commands of its own, then waits, then again: what blinked before.
+    for (let i = 0; i < 4; i++) {
+      await t.host({ type: 'patch', patch: { agentsWaitingSince: null } }); // cleared fields travel as null
+      await step(`s${i}`, 'running');
+      await t.page.waitForFunction(() => document.querySelector('.status-line')?.dataset.kind === 'tool');
+      if (i === 1) await t.shot('w-05b-agents-and-a-command-dark');
+      await step(`s${i}`, 'completed');
+      await t.host({ type: 'patch', patch: { agentsWaitingSince: Date.now() } });
+      await t.page.waitForFunction(() => document.querySelector('.status-line')?.dataset.kind === 'agents');
+    }
+    assert.deepEqual(await t.page.evaluate(() => (window.cancelAnimationFrame(window.__look), [...new Set(window.__bad)])), []);
+    assert.equal(await t.text('.stop-hint'), 'Stop ends the turn and its agents');
+
+    // Open: a line for each agent, with what it does now. It opens the agent's steps.
+    await t.page.click(`${tray} .change-toggle`);
+    assert.equal(await t.page.$$eval(`${tray} [data-agent-row]`, (els) => els.length), 3);
+    assert.equal(await t.text(`${tray} [data-agent-row="ag2"] .bg-agent-now`), 'Fetching lecture 12');
+    assert.deepEqual(await t.page.$$eval(`${tray} .agent-mark`, (els) => els.map((e) => e.getAttribute('aria-label'))), ['Done', 'Running', 'Running']);
+    assert.equal(await t.text(`${tray} .change-foot-text`), 'Claude carries on when they finish. Nothing needed from you.');
+    await sleep(300);
+    await t.shot('w-04-agents-open-dark');
+    await t.page.setViewport({ width: 340, height: 700, deviceScaleFactor: 2 });
+    await sleep(200);
+    assert.ok((await t.page.$eval(tray, (el) => el.scrollWidth - el.clientWidth)) <= 0, 'fits a narrow side bar');
+    await t.shot('w-04b-agents-open-narrow');
+    await t.page.setViewport({ width: 900, height: 760, deviceScaleFactor: 2 });
+
+    // One more finishes while the reply works: the count follows, the card stays open.
+    const agent = state.messages[2].parts.find((p) => p.id === 'ag2');
+    await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { ...agent, status: 'completed', endedAt: Date.now(), output: 'Done.', sub: { ...agent.sub, status: 'completed' } } } });
+    await t.page.waitForFunction(() => document.querySelector('.bg-tray .change-title')?.textContent === 'Agents · 2 of 3 done');
+    assert.ok(await t.page.$(`${tray}.open`));
+    // A command in the background joins the same card.
+    await t.host({ type: 'patch', patch: { background: { tasks: [watchTask()] } } });
+    await t.page.waitForFunction(() => document.querySelector('.bg-tray .change-title')?.textContent === 'Agents · 2 of 3 done · 1 command running');
+    assert.ok(await t.page.$(`${tray}.open [data-task="bk98"] .bg-stop`));
+    assert.equal(await t.page.$$eval(tray, (els) => els.length), 1);
+    // All done while the reply is still written: it stays until the reply is over, and then goes.
+    const last = state.messages[2].parts.find((p) => p.id === 'ag3');
+    await t.host({ type: 'patch', patch: { background: { tasks: [] }, agentsWaitingSince: null } });
+    await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { ...last, status: 'completed', endedAt: Date.now(), output: 'Done.', sub: { ...last.sub, status: 'completed' } } } });
+    await t.page.waitForFunction(() => document.querySelector('.bg-tray .change-title')?.textContent === 'Agents · 3 of 3 done');
+    assert.equal(await t.text(`${tray} .change-foot-text`), 'All agents are done. The reply goes on.');
+    await t.page.click(`${tray} [data-agent-row="ag1"] .bg-agent`);
+    await t.page.waitForSelector('.sheet[aria-label="Agents"], .agent-map, .agent-read');
+    await t.page.keyboard.press('Escape');
+    await t.host({ type: 'patch', patch: { activity: 'idle' } });
+    await t.page.waitForFunction(() => !document.querySelector('.bg-tray'));
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+
+    // Another engine, in the light theme: no product is named that is not there.
+    const o = await open('light', 420, 720);
     await o.host({ type: 'state', state: { ...state, engine: 'opencode', activity: 'busy', agentsWaitingSince: now - 61_000 } });
-    await o.page.waitForSelector('.waiting-strip[data-kind="agents"]');
-    assert.match(await o.text('.waiting-strip .wait-title'), /^Waiting for agents · \d of \d done$/);
-    assert.match((await o.text('.waiting-strip .wait-time')).trim(), /^· 1m [0-5]\ds$/);
-    // Not Claude Code: the note names no product.
-    assert.match(await o.text('.waiting-strip .wait-note'), /^The agent carries on when (it finishes|they finish)\. Nothing needed from you\.$/);
-    assert.equal(await o.page.$('.waiting-strip .wait-cmd'), null);
-    assert.equal(await o.page.$('.waiting-strip .spinner'), null);
-    assert.equal(await o.text('.stop-hint'), 'Stop ends the turn and its agents');
-    assert.equal(await o.page.$eval('textarea', (el) => el.placeholder), 'Queue a message for when it’s done…');
-    await o.shot('w-05-waiting-for-agents-dark');
-    await o.page.click('.wait-details');
-    await o.page.waitForSelector('.bg-task[data-kind="agent"]');
-    assert.equal(await o.page.$('.bg-stop'), null);
-    await o.page.keyboard.press('Escape');
-    // Without the engine's word that it only waits, the same turn is simply at work: no strip.
-    await o.host({ type: 'patch', patch: { agentsWaitingSince: null } }); // cleared fields travel as null
-    await o.page.waitForFunction(() => !document.querySelector('.waiting-strip') && !!document.querySelector('.status-line'));
-    assert.equal(await o.page.$eval('textarea', (el) => el.placeholder), 'Ask OpenHub');
+    await o.page.waitForSelector(tray);
+    if (!(await o.page.$(`${tray}.open`))) await o.page.click(`${tray} .change-toggle`);
+    assert.equal(await o.text(`${tray} .change-foot-text`), 'The agent carries on when they finish. Nothing needed from you.');
+    assert.equal(await o.page.$(`${tray} .bg-stop`), null);
+    await sleep(300);
+    await o.shot('w-05c-agents-light');
     assert.deepEqual(o.consoleErrors, []);
     await o.page.close();
   });

@@ -7,10 +7,11 @@ import { CARD_MAX_WORDS, cardText, checkable } from '../../../src/shared/project
 import type { CardLine } from '../../../src/shared/projectCard';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { ModelInfo } from '../../../src/shared/types';
-import { IconCheck, IconChevron, IconClose } from '../icons';
+import { IconCheck, IconChevron } from '../icons';
 import { send, store } from '../store';
 import { NewTag, seenFeature } from './NewTag';
 import { Sheet } from './Panels';
+import { SmallCard } from './SmallCard';
 import '../styles/replyTools.css';
 import '../styles/agentHelpers.css';
 
@@ -49,25 +50,19 @@ export function CircleCard() {
   const [c, setC] = useState(pick);
   useEffect(() => store.subscribe(() => setC(pick())), []);
   if (!c) return null;
+  const carryOn = () => act({ kind: 'circleCarryOn' });
   return (
-    <section class="tool-card" aria-label="The agent may be going in circles" data-circle={c.told ? 'told' : 'seen'}>
-      <div class="tool-head">
-        <strong>{c.title}</strong>
-        <button type="button" class="icon-btn" aria-label="Close" title="Close, and do not say this again in this reply" onClick={() => act({ kind: 'circleCarryOn' })}>
-          <IconClose size={12} />
-        </button>
-      </div>
-      <code class="circle-what">{c.detail}</code>
-      <div class="tool-sub">{c.told ? 'Asked the agent to question its first idea before another fix.' : 'It may be chasing the wrong idea.'}</div>
-      <div class="tool-actions">
-        <button type="button" class="btn small" title="Stops the reply and asks the agent what it tried and what else could be the cause" onClick={() => act({ kind: 'circleDiscuss' })}>
-          Stop and discuss
-        </button>
-        <button type="button" class="btn small quiet" onClick={() => act({ kind: 'circleCarryOn' })}>
-          Carry on
-        </button>
-      </div>
-    </section>
+    <SmallCard
+      label="The agent may be going in circles"
+      tone="warn"
+      data={{ 'data-circle': c.told ? 'told' : 'seen' }}
+      title={c.title}
+      code={c.detail}
+      primary={{ label: 'Discuss', soft: true, title: 'Stops the reply and asks the agent what it tried and what else could be the cause', on: () => act({ kind: 'circleDiscuss' }) }}
+      links={[{ label: 'Carry on', on: carryOn }]}
+      detail={c.told ? 'It may be chasing the wrong idea. OpenHub asked it to question its first idea before another fix.' : 'It may be chasing the wrong idea.'}
+      close={{ title: 'Close, and do not say this again in this reply', on: carryOn }}
+    />
   );
 }
 

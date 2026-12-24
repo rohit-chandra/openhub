@@ -45,11 +45,11 @@ Pick **opencode**, **Claude Code**, **Codex (ChatGPT)**, **Copilot / VS Code mod
 #### Your subscription first
 <sub>Since v0.3 · <a href="GUIDE.md#step-4-connect-an-engine">In the guide</a></sub>
 
-Claude Code and Codex offer **Sign in with your Claude / ChatGPT account** before anything else. An API key is the last option, kept in VS Code Secret Storage, and the chat tells you when a key is billing you per token.
+A small card shows the exact sign-in command with **Copy**, and **Sign in** runs it: your Claude or ChatGPT account first. An API key is the last option, kept in VS Code Secret Storage, and the chat tells you when a key is billing you per token.
 
-<img src="images/features/sign-in.png" alt="Sign in to Claude Code with your Claude account, with Use an API key instead underneath">
+<img src="images/features/sign-in.png" alt="A small card: Sign in to Claude Code, the command claude auth login --claudeai with Copy, a Sign in button and Use an API key">
 
-<img src="images/features/api-key.png" alt="A bar saying Claude Code is set to use an API key, with Sign in with Claude instead">
+<img src="images/features/api-key.png" alt="A small card over the message box: Add an API key for Claude Code, with Add API key and Use my Claude plan">
 
 </td>
 </tr>
@@ -71,7 +71,7 @@ A new chat starts with your next step: **Continue** with your latest session, or
 
 If an engine's CLI is not installed or not signed in, the chat says what is wrong and offers **Try again** or another engine. `/doctor` lists versions and the state of every engine.
 
-<img src="images/features/engine-unavailable.png" alt="Codex (ChatGPT) is not available: Codex CLI not found, with Try again and Switch engine">
+<img src="images/features/engine-unavailable.png" alt="A small card: Codex is not installed, the command npm install -g @openai/codex with Copy, Install, Check again and Other engines">
 
 </td>
 </tr>
@@ -184,7 +184,7 @@ A slider sets the context length and shows the memory it needs before you load t
 
 Caching is on for every engine and you see nothing of it. When something switched it off for one, a card says what, where and what it costs, and one click turns it on again for that engine.
 
-<img src="images/features/caching-off.png" alt="A card saying DISABLE_PROMPT_CACHING_OPUS is set, with Turn caching on and Keep it off">
+<img src="images/features/caching-off.png" alt="Prompt caching is off, with Turn on and Keep it off, opened to say that DISABLE_PROMPT_CACHING_OPUS is set and what it costs">
 
 </td>
 <td width="50%" valign="top">
@@ -194,7 +194,7 @@ Caching is on for every engine and you see nothing of it. When something switche
 
 In the last three days of a Claude sign-in the chat offers to sign in again, so it does not end in the middle of your work.
 
-<img src="images/features/sign-in-ends.png" alt="Your Claude sign-in expires in 2 days, with Sign in again and Remind me tomorrow">
+<img src="images/features/sign-in-ends.png" alt="One line over the message box: Claude sign-in expires in 2 days, with Sign in again">
 
 </td>
 </tr>
@@ -553,7 +553,7 @@ A high effort for the plan and the final check, a lower one for the work in betw
 
 If the agent began before OpenHub's snapshot of your files was ready, the turn says so and offers no Undo, because Undo could take out the wrong lines. Source Control still shows the changes.
 
-<img src="images/features/changes-untracked.png" alt="Changes not tracked for this turn: the agent began before the snapshot was ready, with Open Source Control">
+<img src="images/features/changes-untracked.png" alt="Changes not tracked for this turn, opened to say that the agent began before the snapshot was ready, with Source Control">
 
 </td>
 </tr>
@@ -821,7 +821,7 @@ The agent calls `openhub_request` and OpenHub adds the token itself: HTTPS only,
 
 Engines and their MCP servers start without `GITHUB_TOKEN`, AWS keys and other secret-looking variables. **Allow** one per project, and when a tool fails for want of one, a card says which.
 
-<img src="images/features/clean-env.png" alt="One line, 3 secrets kept from Claude Code, opened to a list with Allow for each, and a card saying gh needs GITHUB_TOKEN with Allow for this project and Not now">
+<img src="images/features/clean-env.png" alt="One line, 3 secrets kept from Claude Code, opened to a list with Allow for each, and a card saying gh needs GITHUB_TOKEN with Allow">
 
 </td>
 <td width="50%" valign="top">
@@ -865,7 +865,7 @@ A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh
 
 Engines that don't ask first (Codex) have the reply stopped as the command starts, and the card says it may already have run. Keep Codex's sandbox on.
 
-<img src="images/features/codex-stop.png" alt="Reply stopped: dangerous command, git push --force origin main; Codex runs commands without asking, it may already have run; Leave stopped and Let it continue, and a note to keep the sandbox on workspace-write">
+<img src="images/features/codex-stop.png" alt="Stopped: dangerous command, git push --force origin main, It may already have run, with Leave stopped and Let it continue, and one line saying that Codex commands are stopped, not asked first">
 
 </td>
 <td width="50%" valign="top">
@@ -1082,7 +1082,7 @@ A session whose turn only waits for a background command gets a grey hourglass i
 
 The same session is open in the engine's own terminal: the chat says so, holds your message back while the terminal is working, and offers to go on in a copy. Claude Code, Codex and OpenCode 2; OpenCode 1 gives no sign of it.
 
-<img src="images/features/open-in-terminal.png" alt="A card over the message box: Working in a terminal right now, with Send when done, Use a copy and Send now">
+<img src="images/features/open-in-terminal.png" alt="A card over the message box: Working in a terminal, with Send when done, Use a copy and Send now">
 
 </td>
 <td width="50%" valign="top">
@@ -1111,9 +1111,9 @@ A tag marks the sessions that are open or working in a terminal, before you open
 #### Pick up after a reload
 <sub>Since v0.28 · <a href="GUIDE.md#pick-up-after-a-reload">In the guide</a></sub>
 
-A reply cut off by a VS Code reload leaves a card with **Continue** (opencode, Claude Code, Codex), **Try again from start** and **Dismiss**, and the session shows under Needs you.
+A reply cut off by a VS Code reload leaves a card with **Continue** (opencode, Claude Code, Codex), **Start over** and ×, and the session shows under Needs you.
 
-<img src="images/features/resume-reload.png" alt="Stopped when VS Code reloaded at 02:31 PM: Claude Code kept what it did so far, 2 files changed, with Continue, Try again from start and Dismiss">
+<img src="images/features/resume-reload.png" alt="Stopped when VS Code reloaded at 02:31 PM: a step that was cut off may run again, with Continue and Start over">
 
 </td>
 <td width="50%" valign="top">
@@ -1362,9 +1362,9 @@ Click the mic next to Send, or press `Ctrl+Shift+Space` (hold it to talk). Words
 #### Asked first, never installed by itself
 <sub>Since v0.31 · <a href="GUIDE.md#the-openhub-voice-add-on">In the guide</a></sub>
 
-Recording needs the small OpenHub Voice add-on, which runs on your own computer, also in WSL or SSH. OpenHub offers it and installs it only when you click **Install OpenHub Voice**.
+Recording needs the small OpenHub Voice add-on, which runs on your own computer, also in WSL or SSH. OpenHub offers it and installs it only when you click **Install**.
 
-<img src="images/features/dictation-addon.png" alt="A card over the message box: Dictation needs one more piece, with Install OpenHub Voice, See it on the Marketplace and Cancel">
+<img src="images/features/dictation-addon.png" alt="A card over the message box: Dictation needs an add-on, OpenHub Voice, free, with Install and Marketplace">
 
 </td>
 </tr>
@@ -1374,9 +1374,9 @@ Recording needs the small OpenHub Voice add-on, which runs on your own computer,
 #### A free speech model on your computer
 <sub>Since v0.31 · <a href="GUIDE.md#speech-models">In the guide</a></sub>
 
-A one-time download of 475 MB for Nemotron, which knows English and about 80 other languages (or 134 MB for X-ASR, 30 MB for Moonshine): your voice never leaves the machine, and no key or account is needed. Or use your own OpenAI or Groq key. The model's licence is shown under the button.
+A one-time download of 475 MB for Nemotron, which knows English and about 80 other languages (or 134 MB for X-ASR, 30 MB for Moonshine): your voice never leaves the machine, and no key or account is needed. Or use your own OpenAI or Groq key. The model's licence is a link on the card.
 
-<img src="images/features/dictation-model.png" alt="A card: Dictation needs a speech model, A one-time download of 475 MB, with Download, Use my own API key and Not now, and the model's licence">
+<img src="images/features/dictation-model.png" alt="A card: Dictation needs a speech model, 475 MB, runs on this computer, with Download, Use my own key and Licence">
 
 </td>
 <td width="50%" valign="top">
@@ -1437,7 +1437,7 @@ Rest the pointer on the mic and the speech model gets ready; nothing records unt
 
 Set an amount and warning levels; a card warns once per level a month, and past 100% the chat asks before each send. An estimate, kept on this computer.
 
-<img src="images/features/budget-warning.png" alt="86% of this month&#x27;s $50 budget used, with Open usage, Change budget and Dismiss, and the Monthly budget popup: budget, warn at 70 and 85, count subscription value, ask at 100%">
+<img src="images/features/budget-warning.png" alt="86% of this month&#x27;s $50 budget used, with Change budget and Usage, and the Monthly budget popup: budget, warn at 70 and 85, count subscription value, ask at 100%">
 
 </td>
 </tr>
@@ -1457,9 +1457,9 @@ While the debugger is paused, `+` adds one chip with where and why it stopped, t
 #### Failing tests
 <sub>Since v0.28 · <a href="GUIDE.md#failing-tests">In the guide</a></sub>
 
-After a test command fails in the terminal, a card offers **Fix with OpenHub**; the Testing view has it on each test too. The message waits for you to press Enter.
+After a test command fails in the terminal, a card offers **Fix**; the Testing view has **Fix with OpenHub** on each test too. The message waits for you to press Enter.
 
-<img src="images/features/tests-card.png" alt="2 tests failed in the terminal run, with Fix with OpenHub and Dismiss">
+<img src="images/features/tests-card.png" alt="2 tests failed in the terminal, with Fix">
 
 </td>
 </tr>
@@ -1591,7 +1591,7 @@ Usage › Session leads with the figure the engine's own app shows: the context 
 
 Pick a second model. When your plan runs out or the provider is down, a card offers to carry on there with a condensed copy of the chat, or to wait for the reset. It always asks, and says how the backup is billed.
 
-<img src="images/features/backup-model.png" alt="Claude plan limit reached, resets at 11:59 PM: Continue with GPT-6 on Codex or Wait for the reset, included in your ChatGPT plan">
+<img src="images/features/backup-model.png" alt="Claude plan limit reached, resets 11:59 PM, with Use GPT-6, included in your ChatGPT plan, and Wait">
 
 </td>
 <td width="50%" valign="top">

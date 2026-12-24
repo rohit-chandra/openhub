@@ -169,6 +169,11 @@ export class FakeHost implements ControllerHost {
   }
   /** How often Source Control was opened. */
   sourceControl = 0;
+  pages: string[] = [];
+  async openPage(page: 'trust' | 'copilot'): Promise<void> {
+    this.pages.push(page);
+  }
+
   async openSourceControl(): Promise<void> {
     this.sourceControl++;
   }

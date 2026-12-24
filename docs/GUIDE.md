@@ -131,7 +131,9 @@ The first time, VS Code may ask whether you trust the folder. Chat only works in
 
 ### Step 4: Connect an engine
 
-You need one of these. The chat tells you when the selected engine is missing and what to install.
+You need one of these.
+
+Pick an engine with `/engine`. While something is missing, a small card on the start screen shows the exact command with **Copy**: **Install** runs `npm install -g …` in a terminal and the engine starts by itself when it is there; **Sign in** runs the engine's own sign-in. The steps below are the same by hand.
 
 <details open>
 <summary><b>opencode</b> (the default)</summary>
@@ -185,13 +187,13 @@ For Ollama or LM Studio, start its server first, then see [Local models](#local-
 
 1. `npm install -g @anthropic-ai/claude-code`
 2. In the chat: `/engine`, then **Claude Code**.
-3. Click **Sign in with Claude**. A terminal runs `claude auth login --claudeai` and your browser opens; sign in with your Claude account. The chat notices when you are done.
+3. A small card shows the sign-in command. Click **Sign in**: a terminal runs `claude auth login --claudeai` and your browser opens; sign in with your Claude account. The chat notices when you are done.
 
 The model picker lists the models your Claude plan includes, as Claude Code reports them for your account (for example Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5). The list follows your account: it is fetched again after you sign in, after the first reply, when you open the model picker, and whenever the window gets the focus back after a sign-in elsewhere. For a model with an effort setting, the model picker has an effort slider (see [Effort](#effort)).
 
 After that list come the entries Claude Code accepts but may leave out for your account: any of the Fable, Opus, Sonnet and Haiku families that is missing, and **Opus Plan Mode** (Opus while planning, Sonnet for the rest). For anything else, such as an earlier version, open **More models** in the picker, click **Add a model by name…** at the end of the list and type its id (for example `claude-opus-5`); it is kept in `opencodeHub.claudeCode.models`. If your plan does not include a model, Claude's reply says so.
 
-Your Claude Pro or Max plan is used, not per-token API billing. In this mode the extension also hides `ANTHROPIC_API_KEY` from the CLI, so a key set in your shell for other tools cannot quietly take over. To use an API key instead, click **Use an API key instead** (or `/login`); the key is kept in VS Code Secret Storage. `/login` switches back at any time.
+Your Claude Pro or Max plan is used, not per-token API billing. In this mode the extension also hides `ANTHROPIC_API_KEY` from the CLI, so a key set in your shell for other tools cannot quietly take over. To use an API key instead, click **Use an API key** (or `/login`); the key is kept in VS Code Secret Storage. `/login` switches back at any time.
 
 </details>
 
@@ -200,11 +202,11 @@ Your Claude Pro or Max plan is used, not per-token API billing. In this mode the
 
 1. `npm install -g @openai/codex`
 2. In the chat: `/engine`, then **Codex (ChatGPT)**.
-3. Click **Sign in with ChatGPT**. A terminal runs `codex login` and your browser opens; sign in with your ChatGPT account. On a remote machine (SSH, WSL, a container) use **Use a device code** instead.
+3. A small card shows the sign-in command. Click **Sign in**: a terminal runs `codex login` and your browser opens; sign in with your ChatGPT account. On a remote machine (SSH, WSL, a container) use **Device code** instead.
 
 The model picker lists the models of your ChatGPT plan, as `codex app-server` reports them, with *Default* (your `config.toml` model or Codex's recommended one) first, and each model's reasoning effort levels (see [Effort](#effort)). Codex only lists the models your installed CLI version supports: if the newest ones are missing, run `npm install -g @openai/codex@latest` and reload the window.
 
-Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY` is hidden from the CLI in this mode. If Codex was signed in with an API key earlier, the chat says so and offers the ChatGPT sign-in. **Use an API key instead** (or `/login`) switches to a key kept in VS Code Secret Storage.
+Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY` is hidden from the CLI in this mode. If Codex was signed in with an API key earlier, the chat says so and offers the ChatGPT sign-in. **Use an API key** (or `/login`) switches to a key kept in VS Code Secret Storage.
 
 </details>
 
@@ -235,7 +237,7 @@ This engine lists only the models that another installed extension provides. In 
 
 | What you see | What to do |
 |---|---|
-| *Engine not available* and a sad Agent Smith | The CLI for that engine was not found or did not start. Install it (Step 4), or set its path in settings, then run **OpenHub: Restart Active Engine** |
+| *Engine not available* and a sad Agent Smith | The CLI for that engine was not found or did not start. The card on the start screen has the install command and **Install**, or the wrong path setting. Otherwise see Step 4, then click **Check again** or run **OpenHub: Restart Active Engine** |
 | *No model available* | Run `/providers` and connect a provider, then pick a model |
 | The chat says the workspace is not trusted | Run **Workspaces: Manage Workspace Trust** and trust the folder |
 | Nothing happens after installing | Run **Developer: Reload Window** |
@@ -378,14 +380,16 @@ You see nothing of this while it works. A card appears only for an engine where 
 
 | Card | Why | What you can do |
 |---|---|---|
-| **Prompt caching is off** for Claude Code | `DISABLE_PROMPT_CACHING` (or `DISABLE_PROMPT_CACHING_OPUS`, `_SONNET` and so on) in the environment or in Claude Code's settings | **Turn caching on** |
-| **Prompt caching is off** for Direct BYOK | `"promptCaching": false` on the provider | **Turn caching on** |
-| **Prompt caching is limited** for opencode | `"setCacheKey": false` on an OpenAI, Azure, xAI or similar provider in opencode's config. The provider still caches by itself, but finds your conversation there less often | **Turn caching on**. opencode starts again, and your conversation goes on |
+| **Prompt caching is off** for Claude Code | `DISABLE_PROMPT_CACHING` (or `DISABLE_PROMPT_CACHING_OPUS`, `_SONNET` and so on) in the environment or in Claude Code's settings | **Turn on** |
+| **Prompt caching is off** for Direct BYOK | `"promptCaching": false` on the provider | **Turn on** |
+| **Prompt caching is limited** for opencode | `"setCacheKey": false` on an OpenAI, Azure, xAI or similar provider in opencode's config. The provider still caches by itself, but finds your conversation there less often | **Turn on**. opencode starts again, and your conversation goes on |
 | **Prompt caching looks off** for any engine | The last three long replies read nothing from the cache, and OpenHub found no switch on your computer | Check the provider's or gateway's settings, or choose another provider |
 
-![A card: Prompt caching is off for Claude Code, DISABLE_PROMPT_CACHING_OPUS is set, with Turn caching on and Keep it off](images/features/caching-off.png)
+![A card: Prompt caching is off, with Turn on and Keep it off, opened to say that DISABLE_PROMPT_CACHING_OPUS is set](images/features/caching-off.png)
 
-- **Turn caching on** applies to that engine in OpenHub only (for opencode and Direct BYOK, to that provider). It is kept in `opencodeHub.promptCaching.keepOn`; your environment and settings files stay as they are.
+The arrow opens what switched it off, where, and what it costs.
+
+- **Turn on** applies to that engine in OpenHub only (for opencode and Direct BYOK, to that provider). It is kept in `opencodeHub.promptCaching.keepOn`; your environment and settings files stay as they are.
 - **Keep it off** is remembered, and the card comes back only for another reason.
 - "Looks off" needs the tokens an engine reports. It says nothing for providers that have no price for cached input, or when the counts are estimates.
 
@@ -472,7 +476,7 @@ What is kept:
 
 The first time an engine starts with variables removed, a small line at the top of the chat says "3 secrets kept from Claude Code". Click it for the list, with **Allow** next to each, and for what was kept. Allow adds the name to this project's list (kept in VS Code's workspace storage, not in settings, so it is never committed) and restarts the engine so the agent gets it (if a reply is running, from the next start). **Hide** in the list closes the line; `/` → Options → **Environment…** shows it again.
 
-When a command fails and its output names a removed variable, or a known tool that signs in with one says it could not sign in (`gh`/`hub` → `GITHUB_TOKEN`, `GH_TOKEN`; `npm`/`yarn`/`pnpm` → `NPM_TOKEN`, `NODE_AUTH_TOKEN`; `aws`, `terraform`, `cdk` → `AWS_*`; `huggingface-cli`/`hf` → `HF_TOKEN`; `docker` → `DOCKER_*`; `az`, `vercel`, `netlify`, `heroku`, `cargo`, `twine`, `psql`, `mysql`, `sentry-cli`, `stripe`, `gcloud`…), a blue card says "gh needs GITHUB_TOKEN, which OpenHub kept from the agent." with **Allow for this project** and **Not now**. Allowing lets the agent read the token too.
+When a command fails and its output names a removed variable, or a known tool that signs in with one says it could not sign in (`gh`/`hub` → `GITHUB_TOKEN`, `GH_TOKEN`; `npm`/`yarn`/`pnpm` → `NPM_TOKEN`, `NODE_AUTH_TOKEN`; `aws`, `terraform`, `cdk` → `AWS_*`; `huggingface-cli`/`hf` → `HF_TOKEN`; `docker` → `DOCKER_*`; `az`, `vercel`, `netlify`, `heroku`, `cargo`, `twine`, `psql`, `mysql`, `sentry-cli`, `stripe`, `gcloud`…), a small card says "gh needs GITHUB_TOKEN" with **Allow** (for this project). Allowing lets the agent read the token too.
 
 If you point OpenHub at an opencode server you started yourself (`opencodeHub.opencode.serverUrl`), the card says that OpenHub didn't start it and can't remove variables from it.
 
@@ -482,7 +486,7 @@ Agents' own file tools are refused when they try to open a protected file. Defau
 
 `/` → Options → **Protected files** (or **OpenHub: Protected Files**) opens the panel: switch it on or off, remove a pattern with ×, **Add pattern…**, **Reset to defaults**, and *By engine*, which says how each engine is held to it.
 
-In the chat, a refused attempt is a green line "Blocked: read .env (protected file)" with a card "Kept .env from the agent. It's a protected file. The agent was told it can't open it." **Allow once** (opencode, Copilot, Direct BYOK) lets the agent open that file one time and sends a short message telling it so; Claude Code's refusal cannot be lifted for one read, so its card only has **Protected files…**.
+In the chat, a refused attempt is one line, "Blocked: read .env (protected file)", and the agent is told that it can't open the file. **Allow once** (opencode, Copilot, Direct BYOK) lets the agent open that file one time and sends a short message telling it so; Claude Code's refusal cannot be lifted for one read, so its line only has **Protected files**.
 
 Protected files stop the engines' file tools, not the shell: a command such as `cat .env` can still read a file. The [command guard](#command-guard) warns about the common ones, but not every way.
 
@@ -503,7 +507,7 @@ The guard reads commands at a glance and catches common accidents. Variables, sc
 
 **Engines that ask OpenHub before a command** (opencode, Claude Code, and Copilot and Direct BYOK's shell-like MCP tools): a match turns the request into a red **Dangerous command** card: the command, the reason ("Deletes files **outside this project** (../shared/cache) with no way back."), **Deny** first, **Allow once** in red, no "Always allow" (Alt+1 and Alt+2 do nothing on it, Alt+3 denies), and "Rules: … · Edit in settings". It is asked in Auto mode too, an earlier "Always allow" for the tool does not skip it, and the attention banner never offers to allow it.
 
-**Engines that do not ask** (Codex; Claude Code when your own Claude settings allow Bash, or with `bypassPermissions`): OpenHub watches the commands as they start and stops the reply on a match, with a card "Reply stopped: dangerous command": the command, "Codex runs commands without asking OpenHub, so this was stopped as it started. **It may already have run.**", **Leave stopped** and **Let it continue** (sends a short message asking it to go on; the same command is let through once). Codex sessions show a blue note the first time: "With Codex the guard can only stop, not ask first. Keep its sandbox on 'workspace-write'". With `opencodeHub.codex.sandbox` set to `danger-full-access` the note turns into a warning and the `/` menu shows "Codex sandbox: full access" under Options.
+**Engines that do not ask** (Codex; Claude Code when your own Claude settings allow Bash, or with `bypassPermissions`): OpenHub watches the commands as they start and stops the reply on a match, with a red card "Stopped: dangerous command": the command, "**It may already have run.**", **Leave stopped** and **Let it continue** (sends a short message asking it to go on; the same command is let through once). The arrow says why the command is dangerous. Codex sessions show a line the first time: "Codex: dangerous commands are stopped, not asked first", and **Why** tells you to keep its sandbox on `workspace-write`. With `opencodeHub.codex.sandbox` set to `danger-full-access` the line turns into an amber card, "Codex can change files outside the project", and the `/` menu shows "Codex sandbox: full access" under Options.
 
 Your own `!` commands are never guarded.
 
@@ -710,8 +714,8 @@ When VS Code closes or reloads while a reply is running, OpenHub remembers it. W
 
 | Engine | The card |
 |---|---|
-| opencode, Claude Code, Codex | "<Engine> kept what it did so far (2 files changed). Continue asks it to pick up from there." **Continue** sends *"Continue where you left off. Your last step may have been cut off part-way: check its result before doing it again."* as a normal message. **Try again from start** sends your last message again. **Dismiss** hides the card. "A step that was cut off may run again." |
-| Copilot / VS Code models, Direct BYOK | "The reply was cut off and can't be continued: Copilot / VS Code models don't keep a half-finished reply." **Try again** and **Dismiss** only |
+| opencode, Claude Code, Codex | **Continue** sends *"Continue where you left off. Your last step may have been cut off part-way: check its result before doing it again."* as a normal message. **Start over** sends your last message again. "A step that was cut off may run again." The arrow says what the engine kept, for example "2 files changed" |
+| Copilot / VS Code models, Direct BYOK | "It can't be continued", and the arrow says why: these models don't keep a half-finished reply. **Try again** only |
 
 - The number of changed files comes from [Review changes](#review-changes)' snapshot of the turn; when it cannot be told (no git, or the turn had not started its snapshot), the count is left out. The files the turn changed show under Review changes like any turn's.
 - The time is when VS Code closed, or the last time OpenHub saw the reply running (it notes that every 30 seconds) if VS Code did not close normally.
@@ -737,7 +741,7 @@ When you change or undo files the agent had changed, your next message tells the
 
 **How the changes are found.** Before each message, OpenHub takes a snapshot of the project folder, and another when the reply ends; the card is the difference. The snapshots are git trees in a private repository in the extension's storage, with its own index: your repository, index, branches and stash are never touched, and a folder that is not a repository works too. `.gitignore` is honoured, and `node_modules/` and `.openhub/` are left out. Because the whole folder is compared, files changed by commands the agent ran (a formatter, `npm install`, a code generator) show up too, on every engine. It needs `git` on the machine where the extension runs (for WSL, SSH and containers, that machine); without it there are no cards. A home folder or a drive root is not snapshotted.
 
-OpenHub reads your files for this ahead of time (when the chat opens, while you type, after each turn), but it always checks every file again after you press Enter. If the agent began before that snapshot was ready (after 1.5 seconds), the turn says **Changes not tracked for this turn** and has no Undo, because Undo could take out the wrong lines. **Open Source Control** shows the changes when the folder is a git repository. Once a week OpenHub removes snapshots older than two weeks that no turn in any chat still needs for Undo.
+OpenHub reads your files for this ahead of time (when the chat opens, while you type, after each turn), but it always checks every file again after you press Enter. If the agent began before that snapshot was ready (after 1.5 seconds), the turn says **Changes not tracked for this turn** and has no Undo, because Undo could take out the wrong lines. **Source Control** shows the changes when the folder is a git repository. Once a week OpenHub removes snapshots older than two weeks that no turn in any chat still needs for Undo.
 
 ### Second opinion
 
@@ -912,7 +916,7 @@ The `+` in the message box also adds these, each as a chip above the message box
 - **Set budget…**: the monthly amount in dollars, the percentages to warn at, whether subscription value counts too (off by default: that money is already paid), and whether to ask before each send once the budget is used up. Per-provider limits are set in `opencodeHub.budget.perProvider` ("edit" opens it).
 - **Export CSV**: every month kept (this one and the twelve before it), one row per month, engine, provider, model and billing kind, with tokens and dollars.
 
-When a reply takes the month past a warning level, a card appears under it: "86% of this month's $50 budget used ($43.10). At this pace you pass it around 24 Dec." with **Open usage**, **Change budget** and **Dismiss**. Each level warns once a month; while the chat is hidden, a VS Code notification says the same. Past 100% (or a provider's own limit) the chat asks "You're over this month's $50 budget. Send anyway?" before each message, unless you turned that off. With no budget set, nothing warns or asks: the totals are still there.
+When a reply takes the month past a warning level, a card appears under it: "86% of this month's $50 budget used", "$43.10. At this pace you pass it around 24 Dec.", with **Change budget** and **Usage**. Each level warns once a month; while the chat is hidden, a VS Code notification says the same. Past 100% (or a provider's own limit) the chat asks "You're over this month's $50 budget. Send anyway?" before each message, unless you turned that off. With no budget set, nothing warns or asks: the totals are still there.
 
 All of this is an estimate from token counts and list prices (see *Where the dollars come from*); your provider's bill is the final word. It is kept on this computer only.
 
@@ -933,7 +937,7 @@ It is plain text, so every engine reads it. When nothing is paused the item is g
 Two ways in:
 
 - **Testing view**: right-click a test (or several) and choose **Fix with OpenHub**. VS Code does not let extensions read the Testing view's failure messages, so OpenHub adds what it can: the test's name, its suites, file and line, and the output of the last failing test run in a terminal from the last 30 minutes, when there is one. The chip reads "Test: applies VAT · refund.test.ts:31".
-- **Terminal**: when a test command (vitest, jest, mocha, pytest, go test, cargo test, dotnet test, npm/pnpm/yarn/bun test, gradle test, mvn test) fails in VS Code's terminal and the chat is open, a card says "2 tests failed in the terminal run" (the count comes from the runner's summary; "Tests failed" when it cannot be read) with **Fix with OpenHub** and **Dismiss**. `+` → **Failed tests** adds the same run later. It needs the terminal's shell integration, like **Terminal output**.
+- **Terminal**: when a test command (vitest, jest, mocha, pytest, go test, cargo test, dotnet test, npm/pnpm/yarn/bun test, gradle test, mvn test) fails in VS Code's terminal and the chat is open, a card says "2 tests failed in the terminal" (the count comes from the runner's summary; "Tests failed" when it cannot be read) with **Fix**. `+` → **Failed tests** adds the same run later. It needs the terminal's shell integration, like **Terminal output**.
 
 Either way the message box gets "Fix these failing tests, then rerun them." and is not sent until you press Enter. Copilot / VS Code models and Direct BYOK cannot run commands, so for them it says "…then tell me what to rerun." and the card says you rerun the tests yourself. `opencodeHub.tests.offerFix` turns the terminal card off.
 
@@ -1127,7 +1131,7 @@ While the agent works, waits for you or has failed, one dim line above the messa
 
 Optional. OpenHub can install **skills** (folders of instructions an agent loads when a task needs them) and add **MCP servers** for all your engines at once, from a short catalog the OpenHub maintainers have read and pinned. Nothing is installed unless you choose.
 
-Open it from the welcome screen's **Set up your agents** line (**Choose…**; **Not now** asks again in a week, **Don't show again** hides it), or from **Skills and MCP** under *Customize* in the `/` menu. Both carry a **NEW** tag until you first open it.
+Open it from the welcome screen's line "Skills and MCP servers" (**Set up**; × hides the line for good), or from **Skills and MCP** under *Customize* in the `/` menu. Both carry a **NEW** tag until you first open it.
 
 The sheet has three tabs, **Start here**, **Browse all** and **Installed**, and a search box on each. Typing in the box shows flat results across all categories with the match marked and each result's category at the right; **Not here? Request a skill** ends the list.
 
@@ -1183,12 +1187,12 @@ Talk instead of typing: what you say goes into the message box, at the cursor, a
 
 VS Code does not let a chat panel use the microphone. And OpenHub runs where your project is: in WSL, over SSH or in a container that is another machine, with no microphone. So recording happens in a small separate extension, **OpenHub Voice** (`rohit-chandra.openhub-voice`), by the same publisher and open source, which VS Code always runs on your own computer. It records only while you dictate. It is a separate item on the Marketplace with its own version (v0.1.1 at the time of OpenHub v0.31.1). Recording from a real microphone has not been verified yet on Windows, macOS or in WSL; please [report](https://github.com/rohit-chandra/openhub/issues) what you see.
 
-![A card over the message box: Dictation needs one more piece, with Install OpenHub Voice, See it on the Marketplace and Cancel](images/features/dictation-addon.png)
+![A card over the message box: Dictation needs an add-on, OpenHub Voice, free, with Install and Marketplace](images/features/dictation-addon.png)
 
 It is **never installed by itself**. OpenHub does not list it as a dependency or in an extension pack, so installing OpenHub does not install it. It is offered twice, and both times you choose:
 
-- On the welcome screen, once: "Talk instead of typing · optional" with **Add dictation…**, **Not now** (it comes back after a week) and **Don't show again** (the mic and the `/` menu still offer it).
-- When you click the mic without it: a card with **Install OpenHub Voice** (VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice), only on this click), **See it on the Marketplace** and **Cancel**. No reload is needed: the card moves on to the speech model. The same happens when you install it yourself from the Marketplace page or with `code --install-extension rohit-chandra.openhub-voice` while the card is open: OpenHub looks every two seconds and carries on. If the install fails, the card says why.
+- On the welcome screen, once: "Talk instead of typing" with **Add dictation**; × hides the line for good (the mic and the `/` menu still offer it).
+- When you click the mic without it: a card with **Install** (VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice), only on this click), and **Marketplace** to look at it first. No reload is needed: the card moves on to the speech model. The same happens when you install it yourself from the Marketplace page or with `code --install-extension rohit-chandra.openhub-voice` while the card is open: OpenHub looks every two seconds and carries on. If the install fails, the card says why.
 
 To leave: **Dictation settings › Uninstall add-on**, or uninstall it in the Extensions view. Uninstalling it never touches OpenHub, and OpenHub never puts it back.
 
@@ -1196,7 +1200,7 @@ To leave: **Dictation settings › Uninstall add-on**, or uninstall it in the Ex
 
 The first time you dictate, a card asks before anything is downloaded: a speech model on this computer, or [your own key](#your-own-key-for-dictation).
 
-![A card: Dictation needs a speech model, A one-time download of 475 MB, with Download, Use my own API key and Not now, and the model's licence](images/features/dictation-model.png)
+![A card: Dictation needs a speech model, 475 MB, runs on this computer, with Download, Use my own key and Licence](images/features/dictation-model.png)
 
 | Model | Size | Memory | For |
 |---|---|---|---|
@@ -1256,7 +1260,7 @@ The line names what is actually happening, with an icon for the kind of state an
 | *Running tests* `npm test` *· 1m 05s* | A step of the reply is running, in plain words: *Running*, *Running tests*, *Installing packages*, *Building*, *Reading files · 6 files so far*, *Editing* `login.test.ts` *· 2 changes*, *Searching the project*, *Searching the web*, *Running an agent* | Spinner |
 | *Still running tests*, and below it *No output for 1m 02s. The process is alive.* | The command has printed nothing for a minute. From 5 seconds on the second line says *Last output 8s ago*. Only with opencode, which reports a command's output as it runs; the other engines do not, so nothing is said about it | Spinner |
 | *Writing the answer · 12s* | The reply's text is streaming | Spinner |
-| *Waiting for agents · 1 of 3 done · 2m 40s* | Only the agents of the turn are still at work | Agent, standing still |
+| *Waiting for agents · 2m 40s* | Only the agents of the turn are still at work. The card below it says how many are done | Agent, standing still |
 | *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
 | *No word from Claude Code for 40s* | The turn is open, none of the above applies, and nothing at all has been heard of the session for 30 seconds | Clock |
 | *Waiting for your approval*, *Waiting for your answer*, *Plan waiting for you* | The agent needs you (see [Ask or Auto](#ask-or-auto)) | |
@@ -1275,7 +1279,7 @@ A long command does not hold the chat. Everything here works the same way, wheth
 
 ![The card over the message box: 2 running in the background, uvicorn and npm run test:e2e, each with Stop, and Stop all](images/features/background-card.png)
 
-- **The card over the message box** lists what runs in the background, one folding card for all of it, with an accent edge while something runs. Open it for each command's output, how long it has run, the address of a server as a link, and **Stop**. **Stop all** ends everything. An agent shows its current step and **Open in agent map**.
+- **The card over the message box** lists what runs in the background, one folding card for all of it, with an accent edge while something runs. It stays in its place, open or folded as you left it, whatever the reply does meanwhile. Open it for each command's output, how long it has run, the address of a server as a link, and **Stop**. **Stop all** ends everything. Agents are on it too, *Agents · 1 of 3 done*, with a line for each that says what it does right now; click one for its steps. They stay on the card until the reply is over.
 - **You can go on typing.** When the reply has ended, a message goes out at once: commands in the background are not waited for.
 - **When a command ends or you stop it,** the card closes and a plain folding line stays in the conversation at that moment, "You stopped …" or how it ended. Later messages come below it.
 - **The agent is told.** Claude Code and OpenCode 2 report the end of a command by themselves, and the agent may answer to it. Codex does not: OpenHub adds a line to your next message, and says so on the card.
@@ -1285,7 +1289,7 @@ A long command does not hold the chat. Everything here works the same way, wheth
 
 | Engine | Move a running command | Stop from the card | Output while it runs |
 |---|---|---|---|
-| Claude Code | Yes, with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). With it off, a command cannot be moved, and one the agent starts in the background itself holds the reply open: a strip under it says what it waits for | Yes | Yes |
+| Claude Code | Yes, with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). With it off, a command cannot be moved, and one the agent starts in the background itself holds the reply open: the line says that it waits, the card for what | Yes | Yes |
 | OpenCode 2 | Yes | Yes | Yes |
 | Codex | It goes on by itself, at most 30 seconds after a command started; there is no request to do it sooner. Its commands now live on after the reply | Yes | What it printed before Codex went on shows when the command ends; what comes after shows at once |
 | OpenCode 1 | No. Send your message with **Stop and send**, or let it wait | | |
@@ -1392,8 +1396,8 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 |---|---|---|
 | opencode | `mcp` in `opencode.json` | Connects or disconnects the server in the running opencode instance, and does the same each time opencode starts |
 | Direct BYOK, Copilot | `opencodeHub.mcp.servers` in VS Code settings | Connects or disconnects the extension's own MCP client. Tool calls ask for your approval. A server that asks for details gets a form in the chat ([Forms for MCP servers](#forms-for-mcp-servers)) |
-| Claude Code | `.mcp.json`, `~/.claude.json` | Starts the CLI with only the enabled servers. A change takes effect with your next message, which starts a new process |
-| Codex | `~/.codex/config.toml` | Starts the CLI with `mcp_servers.<name>.enabled` set for each server, on or off. A change takes effect with your next message |
+| Claude Code | `.mcp.json`, `~/.claude.json` | Turns that one server off; servers of plugins and your account's connectors stay. A change takes effect with your next message, which starts a new process |
+| Codex | `~/.codex/config.toml` | Starts the CLI with that server switched, also when a Codex plugin brings it. Servers you did not touch stay as Codex has them. A change takes effect with your next message |
 
 **Your choice stays.** A server you switch on or off stays that way in this project, on every engine, after a reload, a restart of VS Code or an update of the CLI. OpenHub remembers it in its own storage and applies it when the engine starts; your config files are not edited. A server you never touched follows its config file.
 
@@ -1467,8 +1471,8 @@ Everything an engine sends before your first word is read by the model first: MC
 
 Pick a **Backup model** in the `/` menu: any model of any engine. When a reply ends because a plan's limit is reached or the provider is down, a card offers to go on:
 
-- **Continue with …** opens a new chat on the backup model with a condensed copy of this one and sends your message there. The card then has a way back to the first chat.
-- **Wait for the reset** sends your message when the limit resets, if the engine said when that is. VS Code has to be open then.
+- **Use …** opens a new chat on the backup model with a condensed copy of this one and sends your message there. The card then has a way back to the first chat.
+- **Wait** sends your message when the limit resets, if the engine said when that is. VS Code has to be open then.
 
 OpenHub always asks first, and the card says how the backup is paid for: included in a plan, or billed per token to your key. A limit or an outage is recognised from the engine's own error message, so one in words OpenHub does not know shows as an ordinary failed reply. The setting is `opencodeHub.backup.model`.
 

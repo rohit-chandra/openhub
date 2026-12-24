@@ -6,10 +6,11 @@ import type { ViewState } from '../../../src/shared/protocol';
 import { providerBrand } from '../../../src/shared/providerColors';
 import { usd, usdShort } from '../../../src/shared/spend';
 import type { MonthSpend, SpendLine } from '../../../src/shared/spend';
-import { RUNNER_NAMES, rerunNote } from '../../../src/shared/testRuns';
+import { rerunNote } from '../../../src/shared/testRuns';
 import type { WorkflowAction } from '../../../src/shared/workflow';
-import { IconClose, IconTerminal, IconWarn } from '../icons';
+import { IconClose } from '../icons';
 import { send, store } from '../store';
+import { SmallCard } from './SmallCard';
 import '../styles/workflow.css';
 
 /** Send one of the workflow actions to the host. */
@@ -232,28 +233,21 @@ function BudgetCard({ s }: { s: ViewState }) {
   const onUsage = () => send({ type: 'send', text: '/usage' });
   const w = s.workflow.budgetCard;
   if (!w) return null;
+  // "86% of this month's $50 budget used ($43.10). At this pace you pass it around 24 Dec."
   const [lead, ...rest] = w.text.split(/(?<=\))\. /);
+  const spent = / \((\$[\d.,]+)\)$/.exec(lead);
   return (
-    <div class={`wf-card wf-warn-card ${w.over ? 'over' : ''}`} role="status">
-      <div class="wf-card-row">
-        <IconWarn size={14} />
-        <p>
-          <b>{rest.length ? `${lead}.` : w.text}</b>
-          {rest.length ? ` ${rest.join('. ')}` : ''}
-        </p>
-      </div>
-      <div class="wf-actions indent">
-        <button type="button" class="btn small" onClick={onUsage}>
-          Open usage
-        </button>
-        <button type="button" class="btn small" onClick={showBudgetPopup}>
-          Change budget
-        </button>
-        <button type="button" class="btn small" onClick={() => act({ kind: 'budgetDismiss' })}>
-          Dismiss
-        </button>
-      </div>
-    </div>
+    <SmallCard
+      label="Monthly budget"
+      role="status"
+      cls="wf-warn-card"
+      tone={w.over ? 'bad' : 'warn'}
+      title={spent ? lead.slice(0, spent.index) : lead}
+      note={[spent && `${spent[1]}.`, ...rest].filter(Boolean).join(' ') || undefined}
+      primary={{ label: 'Change budget', on: showBudgetPopup }}
+      links={[{ label: 'Usage', on: onUsage }]}
+      close={{ on: () => act({ kind: 'budgetDismiss' }) }}
+    />
   );
 }
 
@@ -261,25 +255,7 @@ function TestCard({ s }: { s: ViewState }) {
   const c = s.workflow.testCard;
   if (!c) return null;
   const note = rerunNote(s.engine);
-  const names = RUNNER_NAMES.filter((r) => r !== 'npm test' && r !== 'mocha' && r !== 'gradle test' && r !== 'mvn test').map((r) => r.replace(' test', ''));
-  return (
-    <div class="wf-card wf-test-card" role="status">
-      <div class="wf-card-row">
-        <IconTerminal size={14} />
-        <span class="wf-title">{c.headline}</span>
-      </div>
-      <div class="wf-actions">
-        <button type="button" class="btn small primary" onClick={() => act({ kind: 'testCardFix' })}>
-          Fix with OpenHub
-        </button>
-        <button type="button" class="btn small" onClick={() => act({ kind: 'testCardDismiss' })}>
-          Dismiss
-        </button>
-      </div>
-      {note && <p class="wf-note warn">{note}</p>}
-      <p class="wf-note">Shown after a failing {names.slice(0, -1).join(', ')} or {names.at(-1)} run.</p>
-    </div>
-  );
+  return <SmallCard label="Failed tests" role="status" cls="wf-test-card" title={c.headline.replace(/ run$/, '')} note={note} primary={{ label: 'Fix', title: 'Ask OpenHub to fix them', on: () => act({ kind: 'testCardFix' }) }} close={{ on: () => act({ kind: 'testCardDismiss' }) }} />;
 }
 
 function RoundIcon({ status }: { status: GoalRun['rounds'][number]['status'] }) {
@@ -303,42 +279,35 @@ function GoalCard({ s }: { s: ViewState }) {
   const time = goalDuration((g.endedAt ?? Date.now()) - g.startedAt);
   const cost = g.costKnown ? `$${g.cost.toFixed(2)}` : undefined;
   return (
-    <div class={`wf-card wf-goal-card ${g.status}`} role="status" aria-live="polite">
-      <div class="wf-card-row">
-        <IconTarget size={14} class="wf-goal-icon" />
-        <span class="wf-title">{title}</span>
-        <span class="wf-meta">{[time, cost].filter(Boolean).join(' · ')}</span>
-        {!running && (
-          <button type="button" class="icon-btn" aria-label="Close" title="Close" onClick={() => act({ kind: 'goalDismiss' })}>
-            <IconClose size={11} />
-          </button>
-        )}
-      </div>
-      <div class="wf-goal-until">
-        Until <code>{g.check}</code> passes
-      </div>
-      <ul class="wf-rounds">
-        {g.rounds.map((r) => (
-          <li key={r.n} class={r.status}>
-            <RoundIcon status={r.status} />
-            <span class="wf-round">Round {r.n}</span>
-            <span class="wf-round-note">{roundNote(r, g.check)}</span>
-          </li>
-        ))}
-      </ul>
-      {!g.costKnown && <p class="wf-note">This engine reports no cost, so only the round limit applies.</p>}
-      {!running && g.reason && <p class="wf-note">{g.reason}</p>}
-      {running && (
-        <div class="wf-actions">
-          <button type="button" class="btn small" onClick={() => act({ kind: 'goalStop' })}>
-            Stop goal
-          </button>
-          <button type="button" class="btn small" onClick={() => store.receive({ type: 'focusInput' })}>
-            Steer…
-          </button>
-        </div>
-      )}
-    </div>
+    <SmallCard
+      label="Goal"
+      role="status"
+      cls={`wf-goal-card ${g.status}`}
+      tone={running || g.status === 'reached' ? undefined : 'warn'}
+      id={`goal-${g.sessionId}`}
+      title={title}
+      meta={[time, cost].filter(Boolean).join(' · ')}
+      note={!running && g.reason ? g.reason : !g.costKnown ? 'No cost reported: only the round limit applies.' : undefined}
+      primary={running ? { label: 'Stop goal', soft: true, on: () => act({ kind: 'goalStop' }) } : undefined}
+      links={[running && { label: 'Steer…', title: 'Write to the agent while it works', on: () => store.receive({ type: 'focusInput' }) }]}
+      close={running ? undefined : { on: () => act({ kind: 'goalDismiss' }) }}
+      detail={
+        <>
+          <div class="wf-goal-until">
+            Until <code>{g.check}</code> passes
+          </div>
+          <ul class="wf-rounds">
+            {g.rounds.map((r) => (
+              <li key={r.n} class={r.status}>
+                <RoundIcon status={r.status} />
+                <span class="wf-round">Round {r.n}</span>
+                <span class="wf-round-note">{roundNote(r, g.check)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      }
+    />
   );
 }
 

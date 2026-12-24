@@ -53,7 +53,7 @@
   "ai-coauthor-pr-card": {
     "screenshot": "ga-04-chat-card-400-dark",
     "from": 0,
-    "to": 0.58
+    "to": 0.5
   },
   "ai-coauthor-sheet": {
     "screenshot": "ga-02-sheet-400-dark",
@@ -67,7 +67,7 @@
   },
   "api-key": {
     "screenshot": "21-api-key-bar-dark",
-    "from": 0.62,
+    "from": 0.74,
     "to": 1
   },
   "approvals": {
@@ -128,7 +128,7 @@
   "backup-model": {
     "screenshot": "rt-06-backup-dark-460",
     "from": 0.1,
-    "to": 0.57
+    "to": 0.5
   },
   "bookmarks": {
     "screenshot": "49-bookmarks-panel",
@@ -142,8 +142,8 @@
   },
   "caching-off": {
     "screenshot": "cp-caching-off-dark",
-    "from": 0.405,
-    "to": 0.715
+    "from": 0.4,
+    "to": 0.7
   },
   "carried": {
     "screenshot": "71-roamer-carried",
@@ -168,7 +168,7 @@
   "changes-untracked": {
     "screenshot": "r-02-untracked-dark-480",
     "from": 0.12,
-    "to": 0.64
+    "to": 0.56
   },
   "charts": {
     "screenshot": "97-charts-dark-440",
@@ -188,7 +188,7 @@
   "clean-env": {
     "screenshot": "g-env-notice",
     "from": 0.05,
-    "to": 0.74
+    "to": 0.5
   },
   "codex-steps": {
     "screenshot": "cp-codex-steps",
@@ -197,8 +197,8 @@
   },
   "codex-stop": {
     "screenshot": "g-codex-stop",
-    "from": 0.16,
-    "to": 0.73
+    "from": 0.1,
+    "to": 0.62
   },
   "compare-agents": {
     "screenshot": "94-compare-agents",
@@ -268,7 +268,7 @@
   },
   "dictation-addon": {
     "screenshot": "d-02-offer-card-400",
-    "from": 0.42,
+    "from": 0.6,
     "to": 1
   },
   "dictation-getting-ready": {
@@ -278,7 +278,7 @@
   },
   "dictation-model": {
     "screenshot": "d-03-model-card",
-    "from": 0.42,
+    "from": 0.6,
     "to": 1
   },
   "dictation-processor-use": {
@@ -332,9 +332,9 @@
     "to": 0.38
   },
   "engine-unavailable": {
-    "screenshot": "14-engine-unavailable-dark",
-    "from": 0.25,
-    "to": 0.62
+    "screenshot": "su-install-codex-400",
+    "from": 0.16,
+    "to": 0.47
   },
   "feedback": {
     "screenshot": "13-feedback",
@@ -584,7 +584,7 @@
   "resume-reload": {
     "screenshot": "r-resume-claude-code",
     "from": 0.05,
-    "to": 0.53
+    "to": 0.45
   },
   "retry": {
     "screenshot": "22-retry-dark",
@@ -688,12 +688,12 @@
   },
   "sign-in": {
     "screenshot": "20-sign-in-claude-dark",
-    "from": 0.2,
-    "to": 0.62
+    "from": 0.27,
+    "to": 0.68
   },
   "sign-in-ends": {
     "screenshot": "cp-sign-in-expiry",
-    "from": 0.66,
+    "from": 0.72,
     "to": 1
   },
   "slash-commands": {
@@ -748,7 +748,7 @@
   },
   "tests-card": {
     "screenshot": "w-6-tests-card",
-    "from": 0.71,
+    "from": 0.74,
     "to": 1
   },
   "token-board": {

@@ -50,7 +50,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.click('.env-line-btn');
     assert.deepEqual(await t.page.$$eval('.env-list code', (els) => els.map((e) => e.textContent)), ['GITHUB_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'NPM_TOKEN']);
     assert.match(await t.text('.env-pop-foot'), /Kept: ANTHROPIC_API_KEY \(Claude Code signs in with it\)\. Allow applies to this project\./);
-    assert.match(await t.text('.env-hint'), /gh needs GITHUB_TOKEN, which OpenHub kept from the agent\./);
+    assert.match(await t.text('.env-hint'), /gh needs GITHUB_TOKEN.*OpenHub kept it from the agent\. If you allow it for this project, the agent can read it too\./);
     await t.shot('g-env-notice');
     // Allow from the notice, and from the hint; dismissing goes back to the host.
     await t.clearPosted();
@@ -59,7 +59,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     // Escape and a click elsewhere close it.
     await t.page.keyboard.press('Escape');
     await t.page.waitForFunction(() => !document.querySelector('.env-pop'));
-    await t.page.click('.env-hint .btn.primary');
+    await t.page.click('.env-hint .btn');
     assert.deepEqual((await t.posted('guard')).map((m) => m.guard), [{ action: 'allowEnv', name: 'AWS_SECRET_ACCESS_KEY' }, { action: 'dismissNotice', engine: 'claude-code' }, { action: 'allowEnv', name: 'GITHUB_TOKEN' }]);
     // A hint of another session is not shown here.
     await t.host({ type: 'patch', patch: { guard: { ...state.guard, hint: { engine: 'claude-code', sessionId: 'ses_other', cli: 'gh', name: 'GITHUB_TOKEN' } } } });
@@ -107,19 +107,18 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     };
     await t.host({ type: 'state', state });
     await t.page.waitForSelector('.blocked-step');
-    assert.equal((await t.text('.blocked-step')).trim(), 'Blocked: read .env (protected file)');
-    assert.equal(await t.text('.blocked-card .guard-title'), 'Kept .env from the agent');
-    assert.deepEqual(await t.page.$$eval('.blocked-card .btn', (els) => els.map((b) => b.textContent)), ['Allow once', 'Protected files…']);
+    assert.equal(await t.text('.blocked-step .small-line-text'), 'Blocked: read .env (protected file)');
+    assert.deepEqual(await t.page.$$eval('.blocked-step button', (els) => els.map((b) => b.textContent)), ['Allow once', 'Protected files']);
     await sleep(550);
     await t.shot('g-blocked');
     await t.clearPosted();
-    await t.page.click('.blocked-card .btn');
+    await t.page.click('.blocked-step button');
     assert.deepEqual((await t.posted('guard')).map((m) => m.guard), [{ action: 'allowOnce', path: '/work/app/.env' }]);
     // Claude Code cannot allow one read afterwards: only the panel button.
     await t.host({ type: 'patch', patch: { engine: 'claude-code' } });
-    assert.deepEqual(await t.page.$$eval('.blocked-card .btn', (els) => els.map((b) => b.textContent)), ['Protected files…']);
-    // "Protected files…" opens the panel.
-    await t.page.click('.blocked-card .btn');
+    assert.deepEqual(await t.page.$$eval('.blocked-step button', (els) => els.map((b) => b.textContent)), ['Protected files']);
+    // "Protected files" opens the panel.
+    await t.page.click('.blocked-step button');
     await t.page.waitForSelector('.sheet[aria-label="Protected files"]');
     await sleep(550);
     assert.deepEqual(await t.page.$$eval('.pattern-list code', (els) => els.map((e) => e.textContent)), fixtures.base.guard.patterns);
@@ -228,17 +227,22 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     });
     await t.page.waitForSelector('.stop-card');
     await sleep(550);
-    assert.equal(await t.text('.stop-card .guard-title'), 'Reply stopped: dangerous command');
-    assert.match(await t.text('.stop-card .guard-text'), /Codex runs commands without asking OpenHub, so this was stopped as it started\. It may already have run\./);
-    assert.deepEqual(await t.page.$$eval('.stop-card .btn', (els) => els.map((b) => b.textContent)), ['Leave stopped', 'Let it continue']);
-    assert.match(await t.text('.codex-info'), /With Codex the guard can only stop, not ask first\./);
+    assert.equal(await t.text('.stop-card .small-title'), 'Stopped: dangerous command');
+    // What has to be known before choosing is there without opening anything.
+    assert.match(await t.text('.stop-card .small-row'), /git push --force origin main.*It may already have run\./);
+    assert.deepEqual(await t.page.$$eval('.stop-card :is(.btn, .small-link)', (els) => els.map((b) => b.textContent)), ['Leave stopped', 'Let it continue']);
+    assert.match(await t.text('.codex-info'), /Codex: dangerous commands are stopped, not asked first\./);
     await t.shot('g-codex-stop');
+    await t.page.click('.stop-card .small-fold');
+    assert.match(await t.text('.stop-card .small-detail'), /Overwrites the branch on the remote.*Codex runs commands without asking OpenHub, so this was stopped as it started\./);
+    await t.page.click('.codex-info .small-link');
+    assert.match(await t.text('.codex-info .small-line-detail'), /workspace-write/);
     await t.clearPosted();
-    await t.page.click('.stop-card .btn:nth-child(2)');
+    await t.page.click('.stop-card .small-link');
     assert.deepEqual((await t.posted('guard')).map((m) => m.guard), [{ action: 'stopChoice', sessionId: 'ses_g1', choice: 'continued' }]);
     // Full access: the explanation turns into a warning, and the "/" menu says so too.
     await t.host({ type: 'patch', patch: { guard: { ...fixtures.base.guard, codexSandbox: 'danger-full-access', stops: [] } } });
-    assert.match(await t.text('.codex-info'), /danger-full-access/);
+    assert.match(await t.text('.codex-info'), /Codex can change files outside the project.*Its sandbox is off/);
     await slashMenu(t);
     assert.match(await t.text('.cmd-menu [data-row="codex-sandbox"]'), /Codex sandbox: full access/);
     await t.shot('g-codex-full-access');
