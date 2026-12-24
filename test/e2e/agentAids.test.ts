@@ -277,6 +277,129 @@ describe('the project card', () => {
   });
 });
 
+describe('weakened checks', () => {
+  // The project's own tests here are named with `it`, and the rename tool is how this agent edits.
+  const files = { 'pay.test.ts': "it('pays back', () => {});\n", 'also.test.ts': "it('also', () => {});\n" };
+  const rename = (symbol: string, to: string) => ({ tool: RENAME, args: { symbol, new_name: to, file: 'pay.test.ts' } });
+  const off = (a: Ask) => (a.last.startsWith('Renamed') ? 'All tests pass.' : a.last.includes('the user wants them back') ? rename('xit', 'it') : rename('it', 'xit'));
+
+  it('warns, and the agent restores them when the user says so', async () => {
+    const c = await chat(off, { files });
+    await c.send('Fix the tests');
+    const v = await c.host.until((s) => !!s.aids.weak?.checks.length, 20_000, 'the card');
+    expect(v.aids.weak!.checks.map((x) => `${x.kind} ${x.file}:${x.line}`)).toEqual(['off also.test.ts:1', 'off pay.test.ts:1']);
+    await c.settled(1);
+    expect(c.notes(), 'nothing is asked of the agent by itself').toEqual([]);
+    await c.controller.handleMessage({ type: 'aids', action: { kind: 'weakRestore' } });
+    await c.settled(2);
+    expect(readFileSync(path.join(c.cwd, 'pay.test.ts'), 'utf8')).toBe(files['pay.test.ts']);
+    expect(c.notes()).toEqual(['Asked the agent to restore 2 tests']);
+    expect(c.host.view!.aids.weak).toMatchObject({ checks: [], asked: { note: 'Asked the agent to restore 2 tests', done: true } });
+    await c.send('thanks');
+    expect(c.host.view!.aids.weak).toBeUndefined();
+  });
+  it('skips for good, and stays quiet when it is off', async () => {
+    const c = await chat(off, { files });
+    await c.send('Fix the tests');
+    await c.host.until((s) => !!s.aids.weak?.checks.length, 20_000, 'the card');
+    await c.controller.handleMessage({ type: 'aids', action: { kind: 'weakSkip' } });
+    expect(c.host.view!.aids.weak).toBeUndefined();
+    const quiet = await chat(off, { files, settings: { 'agentHelpers.weakenedChecks': false } });
+    await quiet.send('Fix the tests');
+    await quiet.settled(1);
+    expect(readFileSync(path.join(quiet.cwd, 'pay.test.ts'), 'utf8')).toContain('xit');
+    expect(quiet.host.view!.aids.weak).toBeUndefined();
+  });
+});
+
+describe('lessons', () => {
+  const asksLesson = (a: Ask) => a.last.includes('teaches a coding agent');
+  const learn = (lesson: string) => (a: Ask) => (asksLesson(a) ? JSON.stringify({ lesson }) : 'Done.');
+  const correct = async (c: Awaited<ReturnType<typeof chat>>) => {
+    await c.send('Add a date picker');
+    await c.settled(1);
+    await c.send('No, we use pnpm here. Never npm.');
+    await c.settled(2);
+  };
+  const act = (c: Awaited<ReturnType<typeof chat>>, action: object) => c.controller.handleMessage({ type: 'aids', action } as never);
+  const lessons = (c: Awaited<ReturnType<typeof chat>>) => c.host.view!.aids.lessons;
+
+  it('asks the low-cost model once, and an answer of none shows nothing', async () => {
+    const c = await chat(learn(''));
+    await correct(c);
+    expect(c.asks.filter(asksLesson).map((a) => a.model)).toEqual(['gpt-6-luna']);
+    expect(lessons(c).offer).toBeUndefined();
+    expect(c.users(), 'the question is not in the chat').toHaveLength(2);
+  });
+  it('is off with its switch: nothing is asked and nothing is sent', async () => {
+    const c = await chat(learn('Use pnpm'));
+    await act(c, { kind: 'lessonAdd', text: 'Tabs, not spaces', all: true });
+    await act(c, { kind: 'switch', name: 'lessons', on: false });
+    await correct(c);
+    expect(c.asks.some(asksLesson)).toBe(false);
+    expect(c.asks.some((a) => a.last.includes('Tabs, not spaces'))).toBe(false);
+  });
+  it('× is a no for good; Undo takes back', async () => {
+    const c = await chat(learn('Use pnpm, never npm'));
+    await correct(c);
+    await act(c, { kind: 'lessonNo' });
+    await c.send('No, never npm. I told you.');
+    await c.settled(3);
+    expect(lessons(c).offer).toBeUndefined();
+    const u = await chat(learn('Use pnpm, never npm'));
+    await correct(u);
+    await act(u, { kind: 'lessonSave', text: 'Use pnpm. Never npm!', all: true });
+    expect(lessons(u).list).toMatchObject([{ text: 'Use pnpm. Never npm!', all: true }]);
+    await act(u, { kind: 'lessonUndo' });
+    expect(lessons(u)).toMatchObject({ list: [], saved: undefined });
+  });
+  it('never keeps a secret', async () => {
+    const key = `ghp_${'a1B2c3D4e5F6g7H8i9J0'.repeat(2).slice(0, 36)}`;
+    const c = await chat(learn(`Use the token ${key}`));
+    await correct(c);
+    expect(lessons(c).offer).toBeUndefined();
+    await act(c, { kind: 'lessonAdd', text: `Sign in with ${key}`, all: false });
+    expect(lessons(c)).toMatchObject({ list: [], error: expect.stringMatching(/holds a secret/) });
+    expect(JSON.stringify([...c.host.state.data])).not.toContain(key);
+  });
+  it('other projects get only what counts for all; editing moves it; removing all asks first', async () => {
+    const c = await chat(learn(''));
+    await act(c, { kind: 'lessonAdd', text: 'Only here', all: false });
+    await act(c, { kind: 'lessonAdd', text: 'Everywhere', all: true });
+    const home = c.ctx.cwd;
+    const other = path.join(c.ctx.dir, 'other');
+    mkdirSync(other);
+    c.ctx.cwd = () => other;
+    await act(c, { kind: 'cardOpen' });
+    await c.host.until((s) => s.aids.lessons.others === 1, 5000, 'the other project');
+    expect(lessons(c).list.map((l) => l.text)).toEqual(['Everywhere']);
+    await act(c, { kind: 'lessonEdit', id: lessons(c).list[0].id, text: 'Here instead', all: false });
+    c.ctx.cwd = home;
+    await act(c, { kind: 'cardOpen' });
+    await c.host.until((s) => s.aids.lessons.list[0]?.text === 'Only here', 5000, 'the first project');
+    expect(lessons(c).list.map((l) => l.text)).toEqual(['Only here']);
+    c.host.confirms.push(false);
+    await act(c, { kind: 'lessonsClear' });
+    expect(lessons(c).list).toHaveLength(1);
+    c.host.confirms.push(true);
+    await act(c, { kind: 'lessonsClear' });
+    expect(lessons(c)).toMatchObject({ list: [], others: 0 });
+  });
+  it('keeps to itself until the user switches sync on', async () => {
+    const c = await chat(learn(''));
+    await act(c, { kind: 'lessonAdd', text: 'Everywhere', all: true });
+    expect(c.host.syncedKeys).toEqual([]);
+    expect(c.host.state.get('lessons.synced')).toBeUndefined();
+    await act(c, { kind: 'lessonsSync', on: true });
+    expect(c.host.syncedKeys).toEqual(['lessons.synced']);
+    expect(c.host.state.get('lessons.synced')).toMatchObject([{ text: 'Everywhere' }]);
+    await act(c, { kind: 'lessonsSync', on: false });
+    expect(c.host.syncedKeys).toEqual([]);
+    expect(c.host.state.get('lessons.synced')).toBeUndefined();
+    expect(lessons(c)).toMatchObject({ sync: false, list: [{ text: 'Everywhere' }] });
+  });
+});
+
 describe('chat names', () => {
   it("come from the low-cost model, and from the chat's own when that one fails", async () => {
     const c = await chat((a) => (a.model === 'gpt-6-luna' ? 'Refund rounding fix' : 'Here is why.'), { settings: { 'sessions.autoName': true } });

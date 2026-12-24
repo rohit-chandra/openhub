@@ -125,7 +125,7 @@ export const base = {
   git: { mode: 'off', workspaceScoped: false, checkPullRequests: true, secretCheckBeforePush: true, outside: false, removed: 0, userPatterns: [], notes: [] },
   agentSetup: { offer: false, scope: 'user', hasProject: true, engines: [], installed: [], found: [], tools: {} },
   replyTools: { run: { depth: 'normal', time: 'none', tests: 'agent', keep: false }, prompt: undefined, promptOffer: undefined, opinions: [], backup: { target: undefined, cards: [] } },
-  aids: { on: { editorChecks: true, reviewer: true, circles: true, code: true, app: true, card: true }, appWhy: undefined, check: undefined, circle: undefined, mix: false, mixRun: undefined, project: { card: undefined } },
+  aids: { on: { editorChecks: true, reviewer: true, circles: true, weakened: true, lessons: true, code: true, app: true, card: true }, appWhy: undefined, check: undefined, circle: undefined, weak: undefined, lessons: { list: [], offer: undefined, saved: undefined, sync: false, share: undefined, others: 0 }, mix: false, mixRun: undefined, project: { card: undefined } },
   workspaceChanges: undefined,
   menuUse: {},
   advice: { cacheOff: undefined, signInSnoozedUntil: undefined },

@@ -17,7 +17,9 @@ import { AgentTools } from './agentTools';
 import type { AgentToolsHost } from './agentTools';
 import { EditorChecks } from './editorChecks';
 import type { ProblemSource } from './editorChecks';
+import { Lessons } from './lessons';
 import { ProjectCards } from './projectCards';
+import { WeakChecks } from './weakChecks';
 
 const MIX_KEY = 'effortMix';
 /** A change this large gets the automatic reviewer. */
@@ -40,6 +42,12 @@ export interface OpenChat {
 export interface AidsHost {
   log: Logger;
   state: KeyValueStore;
+  /** Shared by every window (lessons). */
+  shared: KeyValueStore;
+  /** Which of the shared values VS Code's Settings Sync carries. */
+  syncKeys(keys: string[]): void;
+  /** A text with every secret taken out. */
+  masked(text: string): Promise<string>;
   storageDir: string | undefined;
   config<T>(key: string, fallback: T): T;
   updateConfig(key: string, value: unknown): Promise<void>;
@@ -59,6 +67,9 @@ export interface AidsHost {
   /** A goal runs in the open chat: it drives the rounds itself. */
   goal(): boolean;
   turns(): readonly TurnChanges[];
+  /** The diff of a turn (to the end of the last of `through`), without protected files. */
+  patch(turnId: string, maxChars: number, through: string[]): Promise<{ diff: string; cut: boolean } | undefined>;
+  notify(text: string): void;
   overBudget(): boolean;
   review(turnId: string, through: string[], model: ModelRef | undefined): Promise<void>;
   models(engine: EngineId): Promise<ModelInfo[]>;
@@ -87,6 +98,8 @@ export class AgentAids {
   readonly tools: AgentTools;
   readonly checks: EditorChecks;
   readonly cards: ProjectCards;
+  readonly lessons: Lessons;
+  readonly weak: WeakChecks;
   /** Tool calls of this turn that were looked at. */
   private seen = new Set<string>();
   /** Troubles the agent was told about in this turn; `muted` after "Carry on". */
@@ -142,6 +155,38 @@ export class AgentAids {
       env: () => c.tools.env(),
       storageDir: c.storageDir,
     });
+    this.lessons = new Lessons({
+      log: c.log,
+      state: c.state,
+      shared: c.shared,
+      config: (k, f) => c.config(k, f),
+      updateConfig: (k, v) => c.updateConfig(k, v),
+      syncKeys: (keys) => c.syncKeys(keys),
+      cwd: () => c.tools.cwd(),
+      env: () => c.tools.env(),
+      enabled: () => this.on('lessons'),
+      view: () => c.view().lessons,
+      show: (patch) => !this.disposed && c.set({ lessons: { ...c.view().lessons, ...patch } }),
+      open: () => c.open(),
+      model: async () => {
+        const { engine: id, sessionId, model } = c.open();
+        const engine = c.engine(id);
+        if (!engine?.suggestTitle || !model || !sessionId || c.overBudget()) return undefined;
+        return { engine, sessionId, model: (await this.lowCost(id, model)) ?? model };
+      },
+      recordUsage: (engine, sessionId, model, usage) => c.recordUsage(engine.id, sessionId, model, usage),
+      masked: (t) => c.masked(t),
+      confirm: (m, a) => c.confirm(m, a),
+    });
+    this.weak = new WeakChecks({
+      log: c.log,
+      enabled: () => this.on('weakened'),
+      view: () => c.view().weak,
+      show: (weak) => c.set({ weak }),
+      patch: (turnId, max, through) => c.patch(turnId, max, through),
+      followUp: (t) => c.followUp(t),
+      notify: (t) => c.notify(t),
+    });
   }
 
   private on(name: AidSwitch): boolean {
@@ -157,6 +202,7 @@ export class AgentAids {
   }
 
   async prepare(): Promise<void> {
+    void this.lessons.start().catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
     await this.tools.prepare();
     if (!this.disposed) this.c.set({ appWhy: this.tools.appWhy });
   }
@@ -170,6 +216,7 @@ export class AgentAids {
     this.disposed = true;
     this.checks.stop();
     this.cards.dispose();
+    this.lessons.dispose();
   }
 
   /** The low-cost model the user agreed to for small requests, beside `current`; undefined: use the chat's own. */
@@ -194,7 +241,12 @@ export class AgentAids {
         this.c.set({ circle: undefined });
         if (this.c.open().busy) await this.c.abort();
         return this.c.send(DISCUSS_MESSAGE);
+      case 'weakRestore':
+        return this.weak.restore();
+      case 'weakSkip':
+        return this.weak.skip();
       case 'cardOpen':
+        void this.lessons.refresh(true).catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
         return this.cards.open();
       case 'cardWrite':
         return this.cards.write();
@@ -206,6 +258,8 @@ export class AgentAids {
         return this.cards.stop();
       case 'cardRemove':
         return this.cards.remove();
+      default:
+        return this.lessons.handle(action);
     }
   }
 
@@ -221,12 +275,14 @@ export class AgentAids {
       this.muted = false;
       this.large = undefined;
       this.setMix(undefined);
+      this.weak.sending();
+      this.lessons.sending();
       if (this.c.view().check) this.c.set({ check: undefined });
     }
     if (this.c.view().circle) this.c.set({ circle: undefined });
     if (how.first && !how.command) {
-      const card = await this.cards.attachment().catch(() => undefined);
-      if (card) out = { ...out, attachments: [...out.attachments, card] };
+      const own = (await Promise.all([this.cards.attachment().catch(() => undefined), this.lessons.attachment(engine).catch(() => undefined)])).flatMap((a) => a ?? []);
+      if (own.length) out = { ...out, attachments: [...out.attachments, ...own] };
     }
     const levels = this.c.view().mix ? mixLevels(this.c.open().info) : undefined;
     if (!how.own && !how.command && levels && !this.c.readOnly() && !this.c.goal() && input.text.trim()) {
@@ -316,6 +372,8 @@ export class AgentAids {
     const startId = messages[start]?.id;
     const changed = this.c.turns().find((t) => t.turnId === startId);
     this.noteLarge(engine, sessionId, startId, changed);
+    void this.lessons.turnEnded(engine, sessionId, messages, start).catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
+    await this.weak.turnEnded(engine, sessionId, startId, !!changed?.files.length);
 
     if (mix && mix.phase !== 'check') {
       const replies = messages.slice(start + 1).filter((m) => m.role === 'assistant' && !m.id.startsWith('local_'));

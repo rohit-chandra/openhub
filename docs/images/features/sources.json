@@ -15,9 +15,9 @@
     "to": 0.85
   },
   "agent-helpers": {
-    "screenshot": "hp-03-sheet-dark-440",
-    "from": 0.042,
-    "to": 0.84
+    "screenshot": "ls-04-list-dark-440",
+    "from": 0.034,
+    "to": 0.81
   },
   "agent-large": {
     "screenshot": "a-large",
@@ -380,6 +380,11 @@
     "screenshot": "s-start-last-chat-480",
     "from": 0,
     "to": 1
+  },
+  "lessons": {
+    "screenshot": "ls-01-offer-dark-440",
+    "from": 0.34,
+    "to": 0.73
   },
   "light-theme": {
     "screenshot": "15-conversation-light-narrow",
@@ -800,6 +805,11 @@
     "screenshot": "w-06-history-waiting-dark",
     "from": 0,
     "to": 0.5
+  },
+  "weakened-checks": {
+    "screenshot": "ls-08-weak-open-dark-440",
+    "from": 0.36,
+    "to": 0.8
   },
   "welcome": {
     "screenshot": "01-empty-dark",

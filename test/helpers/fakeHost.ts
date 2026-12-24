@@ -89,6 +89,9 @@ export class FakeHost implements ControllerHost {
   updateConfig = async (key: string, value: unknown): Promise<void> => {
     this.ctx.settings[key] = value;
   };
+  /** What Settings Sync was last told to carry. */
+  syncedKeys: string[] = [];
+  syncKeys = (keys: string[]): void => void (this.syncedKeys = keys);
   workspaceTrusted = () => this.trusted;
   cwd = () => this.ctx.cwd();
 

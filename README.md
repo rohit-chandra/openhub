@@ -357,7 +357,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <br>
 
 - **Steering:** edit, reorder or remove queued messages, or **Send now** to hand one to the agent mid-reply; long commands run in the background; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
-- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
+- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, lessons that every engine remembers, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
 - **Context:** `@` file mentions, image paste, PDFs, terminal output, GitHub issues, failing tests, the debugger.
@@ -411,6 +411,7 @@ A power-up when a big job starts, a copy of himself for each running sub-agent, 
 <br>
 
 - **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*. Agents can look at your running web app on this computer; other hosts are refused unless you allow them.
+- **Lessons stay on your computer** unless you switch on their sync; VS Code's Settings Sync then stores them with your Microsoft or GitHub account.
 - **Engines start without your secret variables.**
 - **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that. Pointing at the mic only gets the speech model ready; it does not record.
 - **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote. Live visuals and designs run in sealed frames with no network, files or access to the chat, and designs have no scripts at all; `opencodeHub.chat.liveVisuals` turns live visuals off.
@@ -425,11 +426,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
-| **v0.44** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
-| **v0.43** | Install and sign in from one small card on every engine, with the exact command. Codex answers again for users of its desktop app. Every notice is small and looks alike. |
+| **v0.45** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
+| **v0.44** | Lessons: correct an agent once, and every engine knows it in every new chat. A card when a reply switched off a test, a lint rule or a type check. |
+| **v0.43** | Codex works again with the desktop app's plugins. Install and sign in from one small card on every engine, and every notice in the same small style. Two skills: before/after pictures for pull requests, and finding bugs in a running app. |
 | **v0.42** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
 | **v0.41** | A session that is also open in a terminal: OpenHub says so, waits while the terminal is working, and offers to go on in a copy. Works with Claude Code, Codex and OpenCode 2. |
-| **v0.40** | Long commands run in the background while you go on in the same chat. The secret check finds keys of any format. Spelling as you type, charts you can explore, newest models on top. MCP switches that stay after a restart. Agent Smith in winter clothes until the end of February. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

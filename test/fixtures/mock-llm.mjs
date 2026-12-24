@@ -19,6 +19,7 @@
 //   - A request for a session's name (an engine's own, or the extension's `titleRequest`) is answered
 //     with "Mock session title"; `titles` on the returned object changes that per test.
 //   - The extension's "Suggested next" request is answered with a fixed task; `nextTasks` changes that.
+//   - The extension's question whether a correction is a lesson is answered with none; `lessons` changes that.
 //   - A model named `<anything>-ctx<N>` has a context window of N tokens (4 characters each):
 //     larger requests get HTTP 400 with the provider's usual "too long" error.
 import http from 'node:http';
@@ -111,6 +112,8 @@ function plan(body, messages, toolNames) {
   const text = lastUserText(messages);
   // The extension's "Suggested next" request (`nextTaskRequest`): answered with `nextTasks.reply`.
   if (/^\s*You suggest the next task\./.test(text)) return { kind: 'text', text: 'Fix the same rounding in the CSV invoice export', next: true };
+  // Whether a correction holds for later (`lessonRequest`): answered with `lessons.reply`, by default that it does not.
+  if (/^\s*You decide whether a message teaches a coding agent/.test(text)) return { kind: 'text', text: '{"lesson": ""}', lesson: true };
   // `[[tool:...]]` only fires when the tool was offered; `[[tool!:...]]` fires regardless
   // (for clients that defer tool definitions, such as Claude Code's tool search).
   // Several markers in one message become several tool calls in one reply.
@@ -169,11 +172,18 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   const titles = { own: undefined, engine: undefined, delayMs: 0, fail: false, requests: [] };
   /** "Suggested next" requests: what they are answered with (`reply`, default a fixed task) and each one received. */
   const nextTasks = { reply: undefined, requests: [] };
+  /** Lesson questions: the same. */
+  const lessons = { reply: undefined, requests: [] };
   /** Applies `titles` to a planned reply. True when the request was answered here (it failed). */
   async function titleReply(pl, messages, body, res) {
     if (pl.next) {
       nextTasks.requests.push({ text: lastUserText(messages), model: body.model });
       if (typeof nextTasks.reply === 'string') pl.text = nextTasks.reply;
+      return false;
+    }
+    if (pl.lesson) {
+      lessons.requests.push({ text: lastUserText(messages), model: body.model });
+      if (typeof lessons.reply === 'string') pl.text = lessons.reply;
       return false;
     }
     if (!pl.title) return false;
@@ -354,6 +364,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     models,
     titles,
     nextTasks,
+    lessons,
     counts,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),

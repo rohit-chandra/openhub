@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.44.0 - 2026-12-24
+## v0.45.0 - 2026-12-24
 
 The start screen is alive: it greets you by the time of day and has a sky of its own for each day. All of it is gone as soon as you send a message.
 
@@ -21,6 +21,33 @@ The start screen is alive: it greets you by the time of day and has a sky of its
 ### Fixed
 
 - Agent Smith slept on after the first click or key press on the start screen. He wakes up at once.
+
+## v0.44.0 - 2026-12-24
+
+Correct an agent once, and every engine knows it from then on. And OpenHub tells you when a reply passes only because a test or a check was switched off.
+
+### Added
+
+- **Lessons.** After you correct an agent ("No, this project uses pnpm"), one quiet line offers to remember it, for this project or for all of them. What you save goes with the first message of every new chat, on every engine. The same offer comes when the same failure is fixed the same way a second time. Nothing is saved without your click, × is a no for good, and a lesson that holds a secret is refused.
+- **The list of your lessons** in **/ → Agent helpers**: add, edit, move between this project and all projects, or remove. A lesson you have not touched for 60 days asks once whether it is still right.
+- **Copy to AGENTS.md** puts this project's lessons in the file your team shares. You see the lines first, and OpenHub commits nothing. An engine that reads the file does not get them a second time.
+- **Lessons are shared by Windows and WSL** on one computer, and stay when OpenHub is uninstalled (**Remove all** deletes them). **Sync to my other computers** is off until you switch it on: it uses VS Code's own Settings Sync, so the lessons are then stored with your Microsoft or GitHub account.
+- **Weakened checks.** After a reply, OpenHub reads the changed lines for tests that were switched off or removed, silenced lint rules and type checks, and loosened settings, and shows them on a card. **Restore it** has the agent put them back and fix the cause; **Skip** leaves them. It only warns, and asks no model.
+
+Both are on, with a switch each in **Agent helpers**. Lessons cost one small request to a low-cost model, only after a message that looks like a correction. It knows the usual English ways to correct someone; in other languages, add a lesson yourself.
+
+## v0.43.1 - 2026-12-24
+
+Two more skills in **Set up your agents**, for pull requests a reviewer understands at a glance and for finding bugs in a running app.
+
+### Added
+
+- **visual-pr** (Cristian Crețu, MIT): the agent captures your change on both branches and puts it in the pull request as before/after screenshots, GIFs or slowed-down frames, with charts for backend work. It needs GitHub's `gh` 2.99 or newer, Python with Pillow, ffmpeg and, for web pages, Playwright. It uploads the pictures to GitHub, so check them for private data first.
+- **dogfood** (Vercel, Apache-2.0): the agent tries out a running web app like a tester and writes a bug report with screenshots, videos and steps. It needs the agent-browser CLI. Point it at a test site: it submits forms and tries create, edit and delete.
+
+### Changed
+
+- Matt Pocock's **pr** skill says what it does: a summary in small diagrams, before/after evidence, and how risky the merge is. It lays the pull request out; visual-pr makes the pictures. They work well together.
 
 ## v0.43.0 - 2026-12-24
 

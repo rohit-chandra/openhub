@@ -5,13 +5,17 @@ import { effortLabel } from '../../../src/shared/effort';
 import { mixLevels } from '../../../src/shared/effortMix';
 import { CARD_MAX_WORDS, cardText, checkable } from '../../../src/shared/projectCard';
 import type { CardLine } from '../../../src/shared/projectCard';
+import type { NewFeature } from '../../../src/shared/newFeatures';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { ModelInfo } from '../../../src/shared/types';
+import { weakBack } from '../../../src/shared/weakened';
 import { IconCheck, IconChevron } from '../icons';
 import { send, store } from '../store';
+import { LessonsList } from './Lessons';
 import { NewTag, seenFeature } from './NewTag';
 import { Sheet } from './Panels';
 import { SmallCard } from './SmallCard';
+import { Switch } from './Switch';
 import '../styles/replyTools.css';
 import '../styles/agentHelpers.css';
 
@@ -20,8 +24,9 @@ const act = (action: AidsAction) => send({ type: 'aids', action });
 /** A message OpenHub sent to the agent itself: one line, with what the agent was told behind it. */
 export function NoteLine({ id, note }: { id: string; note: AgentNote }) {
   const pick = () => {
-    const c = store.state.aids.check;
-    return c?.status === 'clear' && c.sessionId === store.state.sessionId && c.note.endsWith(note.title);
+    const { check: c, weak: w } = store.state.aids;
+    if (w?.asked?.done && w.sessionId === store.state.sessionId && w.asked.note === note.title) return weakBack(w.asked.checks);
+    return c?.status === 'clear' && c.sessionId === store.state.sessionId && c.note.endsWith(note.title) ? 'No problems left' : undefined;
   };
   const [clear, setClear] = useState(pick);
   useEffect(() => store.subscribe(() => setClear(pick())), [note.title]);
@@ -32,7 +37,7 @@ export function NoteLine({ id, note }: { id: string; note: AgentNote }) {
         <span>{note.title}</span>
         {clear && (
           <span class="oh-note-clear">
-            <IconCheck size={11} /> No problems left
+            <IconCheck size={11} /> {clear}
           </span>
         )}
       </summary>
@@ -66,38 +71,34 @@ export function CircleCard() {
   );
 }
 
-const SWITCHES: { name: AidSwitch; label: string; hint: string }[] = [
+const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature }[] = [
   { name: 'editorChecks', label: 'Check edits in the editor', hint: 'New errors VS Code sees go to the agent' },
   { name: 'reviewer', label: 'Review larger changes', hint: 'From 3 files or 80 lines, on a low-cost model' },
   { name: 'circles', label: 'Notice going in circles', hint: 'The same failure again and again' },
+  { name: 'weakened', label: 'Notice weakened checks', hint: 'Skipped tests, lint rules switched off, looser settings', tag: 'weakenedChecks' },
   { name: 'code', label: 'Find and rename like an editor', hint: 'Two tools from your language extensions' },
   { name: 'app', label: 'Let agents see your app', hint: 'A picture and the errors of a local page, without your sign-ins' },
 ];
 
-function Switch({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
-  return (
-    <button type="button" role="switch" class={`switch ${on ? 'on' : ''}`} aria-checked={on} aria-label={label} onClick={onClick}>
-      <span class="knob" />
-    </button>
-  );
-}
-
-/** "Agent helpers": the switches, and the project card. */
+/** "Agent helpers": the switches, the lessons and the project card. */
 export function AgentHelpersSheet({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const a = s.aids;
+  // Seen once the sheet closes: its rows are read, not clicked.
+  useEffect(() => () => (['lessons', 'weakenedChecks'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
   return (
     <Sheet title="Agent helpers" onClose={onClose}>
       <ul class="list helper-list">
         {SWITCHES.map((x) => (
           <li class="helper-row" key={x.name} data-helper={x.name}>
             <div>
-              {x.label}
+              {x.label} {x.tag && <NewTag id={x.tag} />}
               <span class="tool-sub">{x.name === 'app' && a.on.app && a.appWhy ? a.appWhy : x.hint}</span>
             </div>
             <Switch on={a.on[x.name]} label={x.label} onClick={() => act({ kind: 'switch', name: x.name, on: !a.on[x.name] })} />
           </li>
         ))}
       </ul>
+      <LessonsList s={s} />
       <Card s={s} />
       {s.engine === 'opencode' && <p class="sheet-foot">opencode reads its tools when it starts: a tool switched here changes there after a restart.</p>}
     </Sheet>
