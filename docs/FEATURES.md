@@ -1543,9 +1543,9 @@ Every MCP server with its status, its tool count and a toggle each. A server tha
 #### Skills and MCP servers, set up once
 <sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
-An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue. Since v0.36 the sheet has the tabs Start here, Browse all and Installed. Since v0.37 it has 215 entries and a Superpowers pack, and OpenHub's own secret check before a push as the first of the essentials.
+An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry (217 now) once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue. Since v0.36 the sheet has the tabs Start here, Browse all and Installed. Since v0.37 it has a Superpowers pack, and OpenHub's own secret check before a push as the first of the essentials.
 
-<img src="images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all 215 and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first and each skill's category at the right">
+<img src="images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all 217 and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first and each skill's category at the right">
 
 </td>
 <td width="50%" valign="top">
