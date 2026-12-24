@@ -24,6 +24,8 @@ import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
 import { readNote } from '../../../src/shared/agentNote';
 import { CircleCard, NoteLine } from './AgentHelpers';
+import { LessonLine } from './Lessons';
+import { WeakCard } from './WeakChecks';
 import { SecondOpinionCard } from './SecondOpinion';
 import { BackupCard } from './Backup';
 import { CacheOffNotice } from './Advice';
@@ -444,6 +446,15 @@ function RawDetails({ input, output }: { input: string; output: string }) {
 function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
   const isImage = part.mime.startsWith('image/');
   const path = part.url?.startsWith('file://') ? decodeURIComponent(new URL(part.url).pathname) : part.url && !part.url.includes('://') ? part.url : undefined;
+  // OpenHub's own: what was sent is in the list.
+  if (!path && /^\d+ lessons?$/.test(part.filename)) {
+    return (
+      <button type="button" class="chip file" title="Your lessons were sent with this message. Click to see them." onClick={() => send({ type: 'aids', action: { kind: 'cardOpen' } })}>
+        <IconBrain size={13} />
+        <span>{part.filename}</span>
+      </button>
+    );
+  }
   return (
     <button type="button" class="chip file" disabled={!path} title={path ?? part.filename} onClick={() => path && send({ type: 'openFile', path })}>
       {isImage ? <IconImage size={13} /> : <IconFile size={13} />}
@@ -1427,6 +1438,8 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           )}
           <BackupCard />
           <CircleCard />
+          <WeakCard />
+          <LessonLine />
           <CacheOffNotice />
           <PromptOffer />
           {steering.length > 0 && <SteeringPending steering={steering} />}

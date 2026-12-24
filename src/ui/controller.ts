@@ -166,6 +166,8 @@ export interface ControllerHost {
   readClipboard(): Promise<string>;
   /** Storage shared by every window (saved secrets' names and sites); the workspace's `state` when absent. */
   globalState?: KeyValueStore;
+  /** Which values of `globalState` VS Code's Settings Sync takes to the user's other computers; none by default. */
+  syncKeys(keys: string[]): void;
   insertIntoEditor(text: string): Promise<void>;
   saveText(defaultName: string, content: string): Promise<void>;
   /** Save a picture where the user says. */
@@ -350,7 +352,7 @@ export class ChatController {
   readonly agentSetup: AgentSetup;
   /** How far to go, prompt size, second opinions, the backup model (see `replyTools.ts`). */
   readonly tools: ReplyTools;
-  /** Editor checks, reviewer, circles, OpenHub's own tools, project card, effort mix (see `agentAids.ts`). */
+  /** Editor checks, reviewer, circles, weakened checks, lessons, OpenHub's own tools, project card, effort mix (see `agentAids.ts`). */
   readonly aids: AgentAids;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
@@ -841,6 +843,14 @@ export class ChatController {
     return new AgentAids({
       log: host.log,
       state: host.state,
+      shared: host.globalState ?? host.state,
+      syncKeys: (keys) => host.syncKeys(keys),
+      masked: async (text) => {
+        await this.vault.values().catch(() => undefined);
+        return this.gate.forDisk(text);
+      },
+      patch: (turnId, max, through) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths()), through),
+      notify: (text) => this.notify('info', text),
       storageDir: host.storageDir,
       config: (k, f) => host.config(k, f),
       updateConfig: (k, v) => host.updateConfig(k, v),

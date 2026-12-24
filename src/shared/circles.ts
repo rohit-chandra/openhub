@@ -25,7 +25,7 @@ export function commandFailed(p: ToolPart): boolean {
   return !!code && Number(code[1]) !== 0;
 }
 
-const sameCommand = (c: string): string =>
+export const sameCommand = (c: string): string =>
   c
     .replace(/^\s*cd\s+[^&;]+(?:&&|;)\s*/, '')
     .replace(/\s*2>&1/g, '')
@@ -34,7 +34,7 @@ const sameCommand = (c: string): string =>
     .trim();
 
 /** Commands that look rather than do: they fail for harmless reasons (nothing found). */
-const LOOKING = /^(?:grep|rg|ls|cat|find|which|where|test|\[|head|tail|sed -n|git (?:status|diff|log|show|grep))\b/;
+export const LOOKING = /^(?:grep|rg|ls|cat|find|which|where|test|\[|head|tail|sed -n|git (?:status|diff|log|show|grep))\b/;
 
 const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 

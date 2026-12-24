@@ -95,6 +95,8 @@ export function shortAge(ts: number, now = Date.now()): string {
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+export const shortDate = (ts: number): string => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
 export function dayLabel(day: string): string {
   const [y, m, d] = day.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

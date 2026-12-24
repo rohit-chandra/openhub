@@ -345,6 +345,21 @@ export async function run(): Promise<void> {
       }, 40_000);
     });
 
+    it("keeps lessons in VS Code's own state, and hands only them to Settings Sync when asked", async () => {
+      const act = (action: object) => api.controller.handleMessage({ type: 'aids', action } as never);
+      const lessons = () => state().aids.lessons;
+      await act({ kind: 'lessonAdd', text: 'Use pnpm, never npm', all: true });
+      assert.deepEqual(lessons().list.map((l) => l.text), ['Use pnpm, never npm']);
+      assert.equal(lessons().sync, false);
+      await act({ kind: 'lessonsSync', on: true });
+      await until('sync on', () => lessons().sync, 10_000);
+      assert.equal(vscode.workspace.getConfiguration('opencodeHub').get('lessons.sync'), true);
+      await act({ kind: 'lessonsSync', on: false });
+      await until('sync off', () => !lessons().sync, 10_000);
+      await act({ kind: 'lessonRemove', id: lessons().list[0].id });
+      assert.deepEqual(lessons().list, []);
+    });
+
     it('opens the MCP and usage panels from commands', async () => {
       await vscode.commands.executeCommand('opencodeHub.showMcp');
       assert.equal(state().panel.name, 'mcp');

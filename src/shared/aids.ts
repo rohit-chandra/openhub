@@ -1,18 +1,23 @@
 /**
  * The helpers around an agent, in one part of the view state: the editor's checks after edits, the
- * automatic reviewer, noticing circles, OpenHub's own tools, the project card and "Think hard, then
+ * automatic reviewer, noticing circles and weakened checks, OpenHub's own tools, the project card, lessons and "Think hard, then
  * work fast". Pure; no `vscode`, no Node.
  */
 import type { MixPhase } from './effortMix';
+import { NO_LESSONS } from './lessons';
+import type { LessonsAction, LessonsState } from './lessons';
 import type { ProjectCardView } from './projectCard';
 import type { EngineId } from './types';
+import type { WeakView } from './weakened';
 
 /** The switches, each a setting. */
-export type AidSwitch = 'editorChecks' | 'reviewer' | 'circles' | 'code' | 'app' | 'card';
+export type AidSwitch = 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'lessons' | 'code' | 'app' | 'card';
 export const AID_SETTINGS: Record<AidSwitch, string> = {
   editorChecks: 'agentHelpers.editorChecks',
   reviewer: 'agentHelpers.reviewer',
   circles: 'agentHelpers.circles',
+  weakened: 'agentHelpers.weakenedChecks',
+  lessons: 'agentHelpers.lessons',
   code: 'agentTools.code',
   app: 'agentTools.app',
   card: 'agentHelpers.projectCard',
@@ -42,6 +47,8 @@ export interface AidsState {
   appWhy?: string;
   check: CheckView | undefined;
   circle: CircleView | undefined;
+  weak: WeakView | undefined;
+  lessons: LessonsState;
   /** "Think hard, then work fast" is chosen. */
   mix: boolean;
   mixRun: { engine: EngineId; sessionId: string; phase: MixPhase } | undefined;
@@ -49,9 +56,11 @@ export interface AidsState {
 }
 
 export const NO_AIDS: AidsState = {
-  on: { editorChecks: true, reviewer: true, circles: true, code: true, app: true, card: true },
+  on: { editorChecks: true, reviewer: true, circles: true, weakened: true, lessons: true, code: true, app: true, card: true },
   check: undefined,
   circle: undefined,
+  weak: undefined,
+  lessons: NO_LESSONS,
   mix: false,
   mixRun: undefined,
   project: { card: undefined },
@@ -62,6 +71,9 @@ export type AidsAction =
   | { kind: 'mix'; on: boolean }
   | { kind: 'circleDiscuss' }
   | { kind: 'circleCarryOn' }
+  | { kind: 'weakRestore' }
+  | { kind: 'weakSkip' }
+  | LessonsAction
   | { kind: 'cardOpen' }
   | { kind: 'cardWrite' }
   | { kind: 'cardSave'; text: string }

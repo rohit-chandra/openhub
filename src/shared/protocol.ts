@@ -192,7 +192,7 @@ export interface ViewState {
   agentSetup: AgentSetupView;
   /** How far to go, what is sent before the first message, second opinions, the backup model (see `src/shared/replyTools.ts`). */
   replyTools: ReplyToolsState;
-  /** The helpers around the agent: editor checks, reviewer, circles, tools, project card, effort mix (see `src/shared/aids.ts`). */
+  /** The helpers around the agent: editor checks, reviewer, circles, weakened checks, tools, project card, lessons, effort mix (see `src/shared/aids.ts`). */
   aids: AidsState;
   /** Files of the project folder with uncommitted changes, for the welcome screen; undefined when there are none or git cannot say (see `src/ui/workspaceChanges.ts`). */
   workspaceChanges: WorkspaceChanges | undefined;

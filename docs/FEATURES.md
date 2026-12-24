@@ -505,9 +505,9 @@ Under a reply that changed files, a fresh agent reads your request and the diff 
 #### Agent helpers
 <sub>Since v0.39 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
 
-Seven ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
+Nine ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
 
-<img src="images/features/agent-helpers.png" alt="Agent helpers: switches for editor checks, the reviewer, circles, find and rename and a look at your app, and a project card with its commands">
+<img src="images/features/agent-helpers.png" alt="Agent helpers: a switch for each helper, the list of lessons, and the project card">
 
 </td>
 </tr>
@@ -532,6 +532,28 @@ VS Code knows when an edit breaks a type or an import. The agent hears about new
 The same command failed three times: OpenHub asks the agent to question its first idea, and you can step in.
 
 <img src="images/features/circles.png" alt="Same command failed 3 times, with Stop and discuss and Carry on">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Lessons
+<sub>Since v0.44 · <a href="GUIDE.md#lessons">In the guide</a></sub>
+
+Correct an agent once. One click saves it for this project or for all of them, and every engine gets it with every new chat.
+
+<img src="images/features/lessons.png" alt="Under the reply: Remember: Use pnpm, never npm. Save for This project, All projects, Edit">
+
+</td>
+<td width="50%" valign="top">
+
+#### Weakened checks
+<sub>Since v0.44 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
+
+A reply switched off a test, a lint rule or a type check to get a pass: OpenHub shows which, and has the agent restore it when you say so.
+
+<img src="images/features/weakened-checks.png" alt="3 checks were weakened: a test switched off, a lint rule switched off and a test removed, with Restore them, Show change and Skip">
 
 </td>
 </tr>
