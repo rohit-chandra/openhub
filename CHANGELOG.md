@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.43.0 - 2026-12-23
+## v0.43.0 - 2026-12-24
 
 Codex answers again for everyone who has the Codex desktop app's plugin. The first start shows the exact command for the engine you picked. And every notice in the chat is now the same small card.
 
