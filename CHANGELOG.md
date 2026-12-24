@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.43.1 - 2026-12-24
+
+Two more skills in **Set up your agents**, for pull requests a reviewer understands at a glance and for finding bugs in a running app.
+
+### Added
+
+- **visual-pr** (Cristian Crețu, MIT): the agent captures your change on both branches and puts it in the pull request as before/after screenshots, GIFs or slowed-down frames, with charts for backend work. It needs GitHub's `gh` 2.99 or newer, Python with Pillow, ffmpeg and, for web pages, Playwright. It uploads the pictures to GitHub, so check them for private data first.
+- **dogfood** (Vercel, Apache-2.0): the agent tries out a running web app like a tester and writes a bug report with screenshots, videos and steps. It needs the agent-browser CLI. Point it at a test site: it submits forms and tries create, edit and delete.
+
+### Changed
+
+- Matt Pocock's **pr** skill says what it does: a summary in small diagrams, before/after evidence, and how risky the merge is. It lays the pull request out; visual-pr makes the pictures. They work well together.
+
 ## v0.43.0 - 2026-12-24
 
 Codex answers again for everyone who has the Codex desktop app's plugin. The first start shows the exact command for the engine you picked. And every notice in the chat is now the same small card.

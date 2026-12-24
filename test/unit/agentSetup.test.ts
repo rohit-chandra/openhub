@@ -83,7 +83,7 @@ describe('the shipped catalog', () => {
 
   it('pins every copied skill: licence, repository, folder, commit, checksum, a description of at most 90 characters', () => {
     const skills = CATALOG.entries.filter((e) => e.kind === 'skill');
-    expect(skills.length).toBe(200);
+    expect(skills.length).toBe(202);
     expect(CATALOG.entries.filter((e) => e.kind === 'mcp')).toHaveLength(13);
     for (const e of CATALOG.entries) {
       expect(e.licence, e.id).toBeTruthy();
@@ -249,6 +249,22 @@ describe('the shipped catalog', () => {
     for (const e of CATALOG.entries.filter((x) => x.collection === 'pstack')) expect(e.flags, e.id).toContain('manual');
   });
 
+  it('says what visual-pr uploads and what dogfood leaves on disk before anyone installs them', () => {
+    const visual = catalogEntry('visual-pr')!;
+    expect(visual).toMatchObject({ category: 'code-review', licence: 'MIT', source: { repo: 'cristicretu/pr-skill', path: 'skills/visual-pr' } });
+    expect(visual.note).toMatch(/uploads the pictures to GitHub/);
+    expect(visual.note).toMatch(/pr-media branch/);
+    expect(visual.note).toMatch(/need bash/);
+    expect(warnPill(visual)?.label).toBe('Posts or pushes');
+    const dogfood = catalogEntry('vercel-dogfood')!;
+    expect(dogfood).toMatchObject({ category: 'testing', licence: 'Apache-2.0', source: { repo: 'vercel-labs/agent-browser', path: 'skill-data/dogfood' } });
+    expect(dogfood.note).toMatch(/Use a test site/);
+    expect(dogfood.note).toMatch(/dogfood-output\/auth-state\.json; keep that folder out of git/);
+    for (const e of [visual, dogfood]) expect(isNewEntry(e), e.id).toBe(true);
+    // Someone who looks for screenshots of a change finds both PR skills.
+    expect(searchEntries(CATALOG.entries, { query: 'before/after' }).map((e) => e.id)).toEqual(expect.arrayContaining(['mp-pr', 'visual-pr']));
+  });
+
   it('never mirrors Databricks: those entries hand over to `databricks aitools install`', () => {
     const dbx = CATALOG.entries.filter((e) => e.source.repo === 'databricks/databricks-agent-skills');
     expect(dbx.length).toBe(5);
@@ -261,7 +277,7 @@ describe('the shipped catalog', () => {
 
   it('marks the skills that post or push, and the ones with scripts', () => {
     const outward = CATALOG.entries.filter((e) => e.flags?.includes('outward')).map((e) => e.id).sort();
-    expect(outward).toEqual(['ac-github-issues', 'archify-pr', 'mp-to-spec', 'mp-to-tickets', 'pstack-maintain-verification-skill', 'pstack-poteto-mode', 'sentry-iterate-pr']);
+    expect(outward).toEqual(['ac-github-issues', 'archify-pr', 'mp-to-spec', 'mp-to-tickets', 'pstack-maintain-verification-skill', 'pstack-poteto-mode', 'sentry-iterate-pr', 'visual-pr']);
     expect(pills(catalogEntry('sentry-skill-scanner')!).map((p) => p.label)).toContain('Has scripts');
   });
 

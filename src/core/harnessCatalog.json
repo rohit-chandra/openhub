@@ -640,7 +640,7 @@
       "category": "code-review",
       "collection": "matt-pocock",
       "installs": 360400,
-      "description": "Writes a clear PR description",
+      "description": "Lays out a PR: small diagrams, before/after evidence, how risky the merge is",
       "licence": "MIT",
       "source": {
         "repo": "mattpocock/skills",
@@ -655,6 +655,40 @@
         ]
       },
       "tokens": 1040
+    },
+    {
+      "id": "visual-pr",
+      "kind": "skill",
+      "name": "visual-pr",
+      "publisher": "Cristian Crețu",
+      "publisherType": "community",
+      "category": "code-review",
+      "description": "Before/after screenshots, GIFs and charts in the PR, captured from both branches",
+      "licence": "MIT",
+      "source": {
+        "repo": "cristicretu/pr-skill",
+        "path": "skills/visual-pr",
+        "commit": "ec12ee08fcdeb361cba946407473db9090b242ce",
+        "date": "2026-09-23",
+        "checksum": "sha256:6a9ce2075d2f1f903996e5dd1af3f7f618ebbbea8a5f0f8e073e12aa4c158205",
+        "files": 16,
+        "bytes": 103230,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "gh 2.99 or newer",
+        "Python 3 with Pillow (Matplotlib for charts)",
+        "ffmpeg",
+        "Playwright for web pages"
+      ],
+      "flags": [
+        "scripts",
+        "outward"
+      ],
+      "note": "It writes the pull request’s description and uploads the pictures to GitHub, so check them for private data first. Where GitHub’s upload cannot be used, it may push them to a pr-media branch. Three of its scripts need bash (Git Bash or WSL on Windows).",
+      "tokens": 4520
     },
     {
       "id": "mp-to-spec",
@@ -5586,6 +5620,34 @@
       ],
       "note": "You install the CLI yourself: npm i -g agent-browser, then agent-browser install. It can act on sites you are signed in to, so watch what it submits. The folder is named core, as the CLI names this guide.",
       "tokens": 5200
+    },
+    {
+      "id": "vercel-dogfood",
+      "kind": "skill",
+      "name": "dogfood",
+      "publisher": "Vercel",
+      "publisherType": "official",
+      "category": "testing",
+      "description": "Tries out a running web app like a tester and reports bugs with screenshots and video",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "vercel-labs/agent-browser",
+        "path": "skill-data/dogfood",
+        "commit": "4afc37cda839e2b6c6811c8967cfea98e8193492",
+        "date": "2026-12-21",
+        "checksum": "sha256:941f71a1573bfb8e0aed7cd05cd54a1c3474080f33eb1308e2f915176d87696c",
+        "files": 4,
+        "bytes": 26872,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "needs": [
+        "agent-browser CLI",
+        "Chrome, Chromium or Firefox"
+      ],
+      "note": "You install the CLI yourself: npm i -g agent-browser, then agent-browser install. Use a test site: it submits forms and tries create, edit and delete. After a sign-in it saves the session in dogfood-output/auth-state.json; keep that folder out of git.",
+      "tokens": 2710
     },
     {
       "id": "mcp-context7",

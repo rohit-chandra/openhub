@@ -201,6 +201,8 @@ export const PACKS: Pack[] = [
 /** New in this release: a "New" tag on the row and on the collection. Keep it short; clear it with the next release. */
 export const NEW_COLLECTIONS = ['cursor', 'superpowers'];
 export const NEW_ENTRIES = [
+  'visual-pr',
+  'vercel-dogfood',
   'google-agents-cli-adk-code',
   'vercel-agent-browser',
   'openai-security-best-practices',
