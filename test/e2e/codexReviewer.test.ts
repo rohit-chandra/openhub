@@ -23,19 +23,21 @@ interface Opened {
   modelProvider?: string;
 }
 
-async function open(configToml: string, sandbox?: string): Promise<Opened> {
+/** On Windows, Codex turns `workspace-write` into read-only until its Windows sandbox is on. A new computer has it off. */
+const WINDOWS = process.platform === 'win32' ? '[windows]\nsandbox = "unelevated"\n' : '';
+
+async function open(configToml: string): Promise<Opened> {
   const ctx = makeContext();
   cleanups.push(() => ctx.cleanup());
   const project = path.join(ctx.dir, 'project');
   const home = path.join(ctx.dir, 'codex-home');
   mkdirSync(project, { recursive: true });
   mkdirSync(home, { recursive: true });
-  writeFileSync(path.join(home, 'config.toml'), configToml);
+  writeFileSync(path.join(home, 'config.toml'), configToml + WINDOWS);
   const env: NodeJS.ProcessEnv = { ...process.env, CODEX_HOME: home };
   for (const k of Object.keys(env)) if (/^(OPENAI_|CODEX_(?!HOME))/.test(k)) delete env[k];
   Object.assign(ctx, { cwd: () => project, env });
   ctx.settings['codex.path'] = codexBin;
-  if (sandbox) ctx.settings['codex.sandbox'] = sandbox;
   const engine = new CodexEngine(ctx);
   cleanups.push(() => engine.dispose());
   expect((await engine.start()).state).toBe('ready');
@@ -60,6 +62,8 @@ describe.skipIf(!codexBin)('who approves what leaves the sandbox of Codex (real 
   }, 120_000);
 
   it('is OpenHub when only a table of config.toml has a key of that name', async () => {
-    expect((await open('[profiles.other]\napprovals_reviewer = "auto_review"\n')).approvalsReviewer).toBe('user');
+    const opened = await open('[profiles.other]\napprovals_reviewer = "auto_review"\n');
+    expect(opened.sandbox?.type).toBe('workspaceWrite');
+    expect(opened.approvalsReviewer).toBe('user');
   }, 120_000);
 });
