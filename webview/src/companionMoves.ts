@@ -32,10 +32,10 @@ const accentOf = (s: ViewState): string | undefined => (s.providerColors ? provi
  * @param handle the avatar, once its bundle has loaded
  * @returns `dance` for a double-click on him, and `sync` to call when the avatar handle arrives
  */
-export function useCompanionMoves(handle: { current: MovesHandle | undefined }, opts: { /** The winter look is on: the winter moves too. */ winter: boolean; moves: MovesSetting | undefined; hidden: boolean; mood: Mood; held: () => boolean }): { dance: () => void; sync: () => void } {
+export function useCompanionMoves(handle: { current: MovesHandle | undefined }, opts: { /** The winter look is on: the winter moves too. */ winter: boolean; /** Snow falls on the start screen now. */ snowing: boolean; moves: MovesSetting | undefined; hidden: boolean; mood: Mood; held: () => boolean }): { dance: () => void; sync: () => void; /** One of his short moves, with the usual manners. */ play: (move: MoveName) => void } {
   const latest = useRef(opts);
   latest.current = opts;
-  const api = useRef({ dance: () => undefined as void, sync: () => undefined as void });
+  const api = useRef({ dance: () => undefined as void, sync: () => undefined as void, play: (_: MoveName) => undefined as void });
 
   useEffect(() => {
     const manners = new Manners();
@@ -77,11 +77,13 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
       handle.current?.setSinging?.(on, level);
       raf = recording ? requestAnimationFrame(singFrame) : 0;
     };
+    /** On the start screen a snowman needs snow. */
+    const noSnow = (m: MoveName | undefined, s: ViewState): MoveName | undefined => (m === 'buildSnowman' && s.messages.length === 0 && !latest.current.snowing ? undefined : m);
     const off = store.subscribe(() => {
       const next = store.state;
       if (next === prev) return;
       const everyday = moveFor(prev, next);
-      const move = latest.current.winter ? ((everyday && winterMove(everyday)) ?? winterMoveFor(prev, next)) : everyday;
+      const move = latest.current.winter ? ((everyday && winterMove(everyday)) ?? noSnow(winterMoveFor(prev, next), next)) : everyday;
       prev = next;
       sync();
       if (move) play(manners.offer(move, Date.now(), ctx(), { to: move === 'colourSweep' ? accentOf(next) : undefined }));
@@ -93,10 +95,11 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
     // Snow settles on his hat now and then while the start screen is open and nothing goes on.
     const settle = () => {
       const s = store.state;
-      if (latest.current.winter && s.messages.length === 0 && s.activity === 'idle' && !manners.pending && latest.current.mood !== 'sleepy') play(manners.offer('shakeSnow', Date.now(), ctx()));
+      if (latest.current.winter && latest.current.snowing && s.messages.length === 0 && s.activity === 'idle' && !manners.pending && latest.current.mood !== 'sleepy') play(manners.offer('shakeSnow', Date.now(), ctx()));
       snowTimer = setTimeout(settle, SNOW_EVERY_MS * (0.7 + Math.random() * 0.6));
     };
     let snowTimer = setTimeout(settle, SNOW_FIRST_MS);
+    api.current.play = (move) => play(manners.offer(move, Date.now(), ctx()));
     api.current.dance = () => play(manners.offer(latest.current.winter ? 'caneDance' : RANDOM_DANCES[Math.floor(Math.random() * RANDOM_DANCES.length)], Date.now(), ctx(), { user: true }));
     return () => {
       off();
@@ -109,5 +112,5 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
   // The setting, the panel or his state changed: the states follow, and a waiting move may play.
   useEffect(() => api.current.sync(), [opts.moves, opts.hidden, opts.mood]);
 
-  return { dance: () => api.current.dance(), sync: () => api.current.sync() };
+  return { dance: () => api.current.dance(), sync: () => api.current.sync(), play: (move) => api.current.play(move) };
 }

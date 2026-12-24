@@ -23,11 +23,13 @@ import {
 import { MOOD_COLORS, blinkAt, drawFace } from './face';
 import type { Mood, Reaction, WorkKind } from './face';
 import { CAMERA, FOOT, WALK, footStep, layout, profile, walkSpeed } from './motion';
-import { MOVE_SECONDS, SPLIT_SECONDS, ease, freshExtra, movePose, resetExtra, singPose, splitPose } from './moves';
+import { MOVE_SECONDS, SPLIT_SECONDS, ease, freshExtra, holdPose, movePose, resetExtra, singPose, splitPose } from './moves';
 import type { MoveName, Pose } from './moves';
 import { Particles } from './particles';
 import { MoveProps } from './props';
 import { WinterOutfit } from './winter';
+import { DayProps } from './day';
+import type { Hold } from './moves';
 
 export type AvatarStyle = 'buddy' | 'dots';
 
@@ -46,11 +48,13 @@ export interface AvatarHandle {
    */
   setAccent(color: string | undefined): void;
   /** Walk on the spot, turned towards the left (-1) or the right (1); 0 stops and turns back to the viewer. The host moves the canvas sideways. */
-  setWalk(dir: -1 | 0 | 1): void;
+  /** @param wade in snow: slower, and the feet come up higher */
+  setWalk(dir: -1 | 0 | 1, wade?: boolean): void;
   /** Held by the pointer and carried: he dangles a little and looks surprised. */
   setCarried(on: boolean): void;
   /** Floating down after being let go: the antenna spins like a small propeller. Turning it off plays the landing squash. */
-  setFalling(on: boolean): void;
+  /** @param speed how fast he meets the ground, px per second */
+  setFalling(on: boolean, speed?: number): void;
   /**
    * Hold the gaze on a point instead of following the pointer: `x` and `y` from -1 (left, up)
    * to 1 (right, down), as the pointer is measured. He stands where he is while it is held
@@ -75,6 +79,8 @@ export interface AvatarHandle {
   setSinging(on: boolean, level?: number): void;
   /** The winter outfit: hat, scarf and mittens, and what the winter moves show around him. */
   setWinter(on: boolean): void;
+  /** What he holds for as long as the start screen shows it; undefined puts it away. */
+  setHold?(hold: Hold | undefined): void;
   dispose(): void;
   readonly renderer: 'webgl' | '2d';
 }
@@ -94,6 +100,8 @@ interface Options {
 /** How long the moves' parts (props, copies, their particles) stay made after the last move. */
 const PROPS_IDLE_MS = 30_000;
 
+/** His pace in snow, of his usual one (the host moves him by the same). */
+const WADE = 0.7;
 /** Canvas widths (in heights) a move needs: a move or the aura levels, and the copies of him. */
 const REACH_MOVE = 1.6;
 const REACH_CLONES = 1.9;
@@ -163,6 +171,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     reactionAt: 0,
     /** Walking on the spot towards the left (-1) or the right (1). Only while idle. */
     walk: 0 as -1 | 0 | 1,
+    wade: false,
     carried: false,
     falling: false,
     /** Keep drawing until this time even when there is nothing to animate (after a pointer move or a resize). */
@@ -245,7 +254,8 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     s.wake();
     return true;
   };
-  const setWalk = (dir: -1 | 0 | 1): void => {
+  const setWalk = (dir: -1 | 0 | 1, wade = false): void => {
+    s.wade = wade;
     const next = dir && s.mood === 'idle' && !s.carried && !s.falling && !s.gaze ? dir : 0;
     s.walk = next;
     canvas.dataset.walk = next === 0 ? 'off' : next < 0 ? 'left' : 'right';
@@ -616,6 +626,10 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
   const particles = new Particles(scene);
   let outfit: WinterOutfit | undefined;
+  let hold: Hold | undefined;
+  let day: DayProps | undefined;
+  let holdK = 0;
+  let holdFrom = 0;
 
   const applyStyle = () => {
     buddy.visible = s.style === 'buddy';
@@ -705,7 +719,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     }
     const lively = (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02 || acting;
     // 60 fps only while something lively happens; calm states and unfocused windows need far less.
-    const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' && !lively ? 66 : lively || particles.active > 0 || s.reaction ? 15 : 32;
+    const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' && !lively ? 66 : lively || (particles.active > 0 && holdK < 0.5) || s.reaction ? 15 : 32;
     if (now - last < budget) return false;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -859,9 +873,17 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       if (s.sing && singK === 0) singFrom = t;
       singK = clamp(singK + ((s.sing && !held ? 1 : -1) * dt) / 0.25, 0, 1);
       const splitU = (now - s.splitAt) / 1000;
-      const posing = !still && !held && (mu >= 0 || singK > 0 || splitU < SPLIT_SECONDS);
+      // What he holds goes away while a move plays, and comes back after it.
+      if (hold && day?.hold !== hold && holdK < 0.03) {
+        day?.dispose();
+        day = new DayProps(hold, { torso, handR, particles }, s.accent ?? OWN.top);
+        holdFrom = t;
+      }
+      holdK = clamp(holdK + ((hold && day?.hold === hold && !held && mu < 0 && singK === 0 ? 1 : -1) * dt) / 0.3, 0, 1);
+      const posing = !still && !held && (mu >= 0 || singK > 0 || holdK > 0 || splitU < SPLIT_SECONDS);
       if (posing) {
         Object.assign(pose, { yaw: tYaw, pitch: tPitch, roll: tRoll, squash, lift, earDroop, ant: antTarget, lx, ly, lz, rx, ry, rz, rRotZ });
+        if (holdK > 0 && day) holdPose(day.hold, t - holdFrom, ease(holdK), pose, ex);
         if (singK > 0) singPose(t - singFrom, ease(singK), pose, ex);
         if (splitU < SPLIT_SECONDS) splitPose(splitU, pose);
         if (mu >= 0 && s.move) movePose(s.move, mu, pose, ex);
@@ -873,7 +895,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       /* ----- walking, being carried, floating down: layered on the calm pose, all eased ----- */
       walkK = lerp(walkK, s.walk ? 1 : 0, k);
       if (walkK > 0.004) {
-        if (!still) walkPhase += dt * WALK.rate;
+        if (!still) walkPhase += dt * WALK.rate * (s.wade ? WADE : 1);
         const sw = Math.cos(walkPhase); // follows the left foot: 1 in front, -1 behind
         if (s.walk) {
           tYaw = s.walk * WALK.yaw;
@@ -955,7 +977,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         const stepK = footStep(walkPhase + (i ? Math.PI : 0));
         const dangle = Math.sin(t * 2.6 + i * 2.4) * sway;
         foot.position.x = side * (FOOT.x - 0.07 * airK);
-        foot.position.y = FOOT.y + stepK.lift * WALK.lift * walkK - (0.15 + dangle * 0.02) * airK;
+        foot.position.y = FOOT.y + stepK.lift * WALK.lift * (s.wade ? 2.1 : 1) * walkK - (0.15 + dangle * 0.02) * airK;
         foot.position.z = FOOT.z + stepK.z * WALK.stride * walkK + dangle * 0.09 * airK;
         // Toes up through the swing; toes down while he hangs.
         foot.rotation.x = -stepK.lift * 0.5 * walkK + (0.5 + dangle * 0.15) * airK + ex.feet[i].rx;
@@ -987,6 +1009,11 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         const accent = s.accent ?? OWN.top;
         const sweepTo = s.sweep ? { color: s.sweep.accent ?? OWN.top, accent: s.sweep.accent } : undefined;
         moveProps().update({ t, dt, move: s.move, mu, accent, sweep: sweepTo, aura: s.aura, clones: held ? 0 : s.clones, sing: still ? 0 : ease(singK), level: s.level });
+      }
+      day?.update(t, t - holdFrom, ease(holdK));
+      if (day && !hold && holdK === 0) {
+        day.dispose();
+        day = undefined;
       }
       // The hat covers the antenna; its propeller comes through when he floats down.
       antenna.visible = !outfit || rotorTilt.visible;
@@ -1135,9 +1162,9 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       if (on) endMove();
       shared.setCarried(on);
     },
-    setFalling(on) {
+    setFalling(on, speed = 0) {
       if (on) endMove();
-      if (shared.setFalling(on) && !s.reduced) impulse(-1.5); // landing squash
+      if (shared.setFalling(on) && !s.reduced) impulse(-1.5 - speed / 170); // landing squash
     },
     setWork(kind) {
       s.work = kind;
@@ -1155,6 +1182,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setAura: shared.setAura,
     setClones: shared.setClones,
     setSinging: shared.setSinging,
+    setHold(next) {
+      if (next === hold) return;
+      hold = next;
+      canvas.dataset.hold = next ?? '';
+      s.wake();
+    },
     setWinter(on) {
       if (on === !!outfit) return;
       // The copies of him are made from what he wears now: they are made again.
@@ -1196,6 +1229,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       particles.dispose();
       props?.dispose();
       outfit?.dispose();
+      day?.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
     },

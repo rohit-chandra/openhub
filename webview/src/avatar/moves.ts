@@ -331,6 +331,16 @@ export function movePose(name: MoveName, u: number, p: Pose, e: Extra): void {
       e.face = u < 0.76 ? 'thinking' : 'happy';
       break;
     }
+    case 'wave': {
+      // Hello: one hand up, three waves.
+      const up = env(u, 0, 0.25, 1.55, dur);
+      e.bench = 1 - all;
+      hands(p, up, [p.lx, p.ly, p.lz], [1.12 + Math.sin(u * 13) * 0.16, 0.72, 0.35]);
+      p.roll += (-0.08 + Math.sin(u * 6.5) * 0.03) * up;
+      p.lift += Math.sin(clamp(u / 0.3, 0, 1) * Math.PI) * 0.12;
+      e.face = 'happy';
+      break;
+    }
     case 'cocoa': {
       // A mug in both hands, one sip, and a warm sigh.
       const hold = env(u, 0, 0.25, 2.6, 2.9);
@@ -439,6 +449,37 @@ export function singPose(u: number, k: number, p: Pose, e: Extra): void {
   p.earDroop = mix(p.earDroop, -0.15 + beat * 0.12, k);
   e.feet[beat > 0 ? 0 : 1].y += 0.05 * Math.abs(beat) * k;
 }
+
+/** What he can hold on the start screen for as long as it is open. */
+export type { Hold } from '../../../src/shared/startScene';
+import type { Hold } from '../../../src/shared/startScene';
+
+/**
+ * Holding something, on top of his calm pose. A state, not a move: he keeps his calm frame rate.
+ * @param u seconds since he took it, @param k 0..1, how far he has it up
+ */
+export function holdPose(hold: Hold, u: number, k: number, p: Pose, e: Extra): void {
+  if (hold === 'umbrella') {
+    hands(p, k, [-0.98, -0.3, 0.25], [0.6, 0.02, 1.0]);
+    p.pitch = mix(p.pitch, -0.1 * env(u % 9, 5.5, 6, 7.5, 8), k); // a look up at the rain now and then
+    return;
+  }
+  if (hold === 'lantern') {
+    const yawn = env(u % 14, 6, 6.6, 8, 8.6);
+    hands(p, k, [mix(-0.98, -0.3, yawn), mix(-0.3, 0, yawn), mix(0.25, 1.05, yawn)], [1.12, 0.05, 0.5]);
+    p.pitch = mix(p.pitch, -0.12, yawn * k);
+    p.squash += 0.05 * yawn * k;
+    if (yawn > 0.4 && k > 0.5) e.face = 'sleepy';
+    return;
+  }
+  const sip = sipAt(u);
+  hands(p, k, [-0.3, -0.36 + sip * 0.2, 1.2], [0.3, -0.36 + sip * 0.2, 1.2]);
+  p.pitch = mix(p.pitch, -0.1, sip * k);
+  if (sip > 0.4 && k > 0.5) e.face = 'sleepy';
+  else if ((u % 8) > 4.6 && (u % 8) < 6.2) e.face = 'happy';
+}
+/** A sip every eight seconds. */
+export const sipAt = (u: number): number => env(u % 8, 3, 3.4, 4.2, 4.6);
 
 /** The small pop as a copy of him splits off (an afterimage for a new sub-agent). @param u seconds since the split */
 export function splitPose(u: number, p: Pose): void {

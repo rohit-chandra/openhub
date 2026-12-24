@@ -425,11 +425,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.44** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
+| **v0.43** | Install and sign in from one small card on every engine, with the exact command. Codex answers again for users of its desktop app. Every notice is small and looks alike. |
 | **v0.42** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
 | **v0.41** | A session that is also open in a terminal: OpenHub says so, waits while the terminal is working, and offers to go on in a copy. Works with Claude Code, Codex and OpenCode 2. |
-| **v0.40** | Long commands run in the background while you go on in the same chat. The secret check finds keys of any format. Spelling as you type, charts you can explore, newest models on top. MCP switches that stay after a restart. Snow, and Agent Smith in winter clothes, until the end of February. |
-| **v0.39** | Helpers for your agents: the editor checks every edit, a reviewer for larger changes, find and rename like an editor, a look at your running app, noticing circles, a project card, and *Think hard, then work fast*. |
-| **v0.38** | Prompt caching on for every engine, and a card only when something switched it off, with one click to turn it on again. Local models: what fits your computer, and how much context to load. MCP tools that only read can run without asking. Right-to-left text. |
+| **v0.40** | Long commands run in the background while you go on in the same chat. The secret check finds keys of any format. Spelling as you type, charts you can explore, newest models on top. MCP switches that stay after a restart. Agent Smith in winter clothes until the end of February. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

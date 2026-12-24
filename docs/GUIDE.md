@@ -1511,9 +1511,24 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 - **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
 - He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden, while a panel covers him and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
 
+#### Living start screen
+
+The empty start screen greets you by the time of day and shows one scene for the whole day (a day runs from 5 AM to 5 AM):
+
+- **Clear**: the sun where it stands by the clock, or the moon in its real phase with stars and a shooting star now and then.
+- **Rain**, sometimes gentle and sometimes harder, with a film of water on the message box. **Two days of every week** bring a thunderstorm.
+- **Northern lights** on **two nights of every week**, without the moon.
+- **Snow** on some days of the [winter season](#winter-look). It settles on the message box, a full drift in about ten minutes. Click it to clear that spot. Agent Smith stands on it, leaves footprints, and a hollow where you drop him.
+
+Which day gets what is drawn at random for each week, from the calendar alone: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
+
+Everything is gone, and nothing of it runs, as soon as you send a message. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
+
+**Living start screen** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`) keeps him quiet.
+
 #### Winter look
 
-From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and mittens, and has winter moves: he shakes the snow off, opens a present, throws a snowball, warms up with a cocoa, builds a snowman and dances with a candy cane. Double-click him for one. Snow falls behind the empty start screen and is gone as soon as you send a message, so a chat stays still. It is drawn by the page's own animation, needs next to no processor, and does not show with *reduce motion*.
+From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and mittens, and has winter moves: he shakes the snow off, opens a present, throws a snowball, warms up with a cocoa, builds a snowman and dances with a candy cane. Double-click him for one. Some days of the [living start screen](#living-start-screen) have snow in that season, Christmas always.
 
 **Winter look** in the `/` menu (shown only in that season), or `opencodeHub.winterLook`, switches both off.
 
@@ -1669,7 +1684,9 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from a low-cost model of the same engine (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.suggestNext` | `false` | After a turn that did work and left something undone, show one **Next step** under the answer (one small extra request). See [Next step](#next-step) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
-| `opencodeHub.winterLook` | `true` | Snow on the empty start screen and Agent Smith's winter clothes, from December 15, 2026 to February 28, 2027 (see [Winter look](#winter-look)) |
+| `opencodeHub.winterLook` | `true` | Snow days on the start screen and Agent Smith's winter clothes, from December 15, 2026 to February 28, 2027 (see [Winter look](#winter-look)) |
+| `opencodeHub.chat.livingStart` | `true` | The start screen shows the time of day and a scene of the day. See [Living start screen](#living-start-screen) |
+| `opencodeHub.avatar.remarks` | `true` | Agent Smith says a short line now and then on the start screen, at most six a day |
 | `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, aura or copies of him) or `off`. See [His moves](#his-moves) |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |

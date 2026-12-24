@@ -28,7 +28,8 @@ import { PromptSizeSheet } from './components/PromptSize';
 import { commandInFront } from '../../src/shared/background';
 import { SetupCard, needOf } from './components/Setup';
 import { SmallCard } from './components/SmallCard';
-import { Snow, useWinter } from './components/Snow';
+import { useWinter } from './components/Snow';
+import { StartScene, useStart } from './components/StartScene';
 import { BackgroundTray, CARD_AFTER_MS, useTrayAgents } from './components/Background';
 import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
 import { Scheduled } from './components/Scheduled';
@@ -251,6 +252,7 @@ export function App() {
   const front = busy ? commandInFront(s.messages, s.capabilities.background) : undefined;
   const frontCard = useDue(front?.startedAt && front.startedAt + CARD_AFTER_MS);
   const winter = useWinter(s.winterLook);
+  const start = useStart(s.livingStart && empty && !s.peek, s.winterLook);
   const agents = useAgents(s);
   const trayAgents = useTrayAgents(agents);
   // The message box shows how many there are and how many still run, not what each is doing.
@@ -284,7 +286,7 @@ export function App() {
 
   return (
     <div
-      class={`app ${empty ? 'is-empty' : 'has-messages'} ${s.avatar.enabled ? 'with-avatar' : 'no-avatar'} ${brand ? 'branded' : ''} ${s.capabilities.forkAt || s.capabilities.rewind ? '' : 'no-rewind'}`}
+      class={`app ${empty ? 'is-empty' : 'has-messages'} ${start && !start.still ? 'living' : ''} ${s.avatar.enabled ? 'with-avatar' : 'no-avatar'} ${brand ? 'branded' : ''} ${s.capabilities.forkAt || s.capabilities.rewind ? '' : 'no-rewind'}`}
       data-provider={brand?.id}
       onDragOver={drag.over}
       onDragLeave={drag.leave}
@@ -376,7 +378,7 @@ export function App() {
       </header>
 
       <div class="body">
-        {empty && winter && panel === 'none' && !detail && <Snow />}
+        {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} />}
         {empty ? (
           <div class="welcome">
             <div class="brand-mark">
@@ -385,7 +387,8 @@ export function App() {
                 <path d="M21 12a9 9 0 0 1-9 9" stroke="#E8C547" />
                 <path d="M12 21a9 9 0 0 1-8-13" stroke="#22d3ee" />
               </svg>
-              <h1>OpenHub</h1>
+              <span class="moon-slot" aria-hidden="true" />
+              <h1>{start?.greeting.text ?? 'OpenHub'}</h1>
             </div>
             {!s.trusted ? (
               <SmallCard label="Workspace not trusted" tone="warn" title="Workspace not trusted" note="Agents can read files and run tools here, so chat is off." primary={{ label: 'Trust…', title: 'Opens VS Code’s own page for it', on: () => send({ type: 'hostPage', page: 'trust' }) }} />
@@ -471,7 +474,7 @@ export function App() {
         {drag.dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
       </div>
 
-      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} />}
+      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} hold={start?.still ? undefined : start?.greeting.hold} snowing={!start?.still && start?.scene.weather === 'snow'} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       <Slice.VaultAsks s={s} />
       {panel === 'none' && !detail && <Slice.AttentionLine s={s} onShowAll={showSessions} />}

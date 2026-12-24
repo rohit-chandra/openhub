@@ -1,0 +1,386 @@
+// The living start screen: its scenes, what a click and a landing do, that nothing of it is left or
+// runs once a message is sent, and that it never gets in the way of work. Screenshots: `start-`.
+import { narrow } from '../narrow.mjs';
+
+/** Days with these scenes, from src/shared/startScene.ts (its unit test holds the rules). */
+const DAY = { snow: '2027-01-01', rain: '2026-12-29', storm: '2026-12-27', aurora: '2026-12-26', clear: '2026-12-30' };
+
+export default async function ({ test, open, sleep, assert, fixtures }) {
+  const day = (t, iso) => t.page.evaluate((ms) => ((from) => (Date.now = () => ms + performance.now() - from))(performance.now()), new Date(iso).getTime());
+  const start = (over = {}) => ({ ...fixtures.base, livingStart: true, winterLook: true, windowFocused: true, messages: [], sessionId: undefined, activity: 'idle', avatar: { enabled: true, style: 'buddy', moves: 'all', remarks: true }, ...over });
+  const chat = () => ({ ...fixtures.conversation, livingStart: true, winterLook: true, windowFocused: true, activity: 'idle', avatar: { enabled: true, style: 'buddy', moves: 'all', remarks: true } });
+  /** The page's own hooks (`__start` in webview/src/start/index.ts). */
+  const scene = (t) => t.page.evaluate(() => document.querySelector('.start-back').__start.state);
+  const call = (t, name, arg) => t.page.evaluate(([n, a]) => document.querySelector('.start-back').__start[n](a), [name, arg]);
+  const h1 = (t) => t.page.$eval('h1', (e) => e.textContent);
+  async function show(name, { theme = 'dark', width = 760, height = 620, hour = 14, over, before } = {}) {
+    const t = await open(theme, width, height);
+    await before?.(t);
+    await day(t, `${DAY[name]}T${String(hour).padStart(2, '0')}:10:00`);
+    await t.host({ type: 'state', state: start(over) });
+    await t.page.waitForSelector('.sky', { timeout: 15_000 });
+    // The date jumped ahead, so he sleeps: the first touch wakes him.
+    if (over?.avatar?.enabled !== false) {
+      await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'sleepy');
+      await t.page.keyboard.press('Shift');
+      await t.page.waitForFunction(() => document.querySelector('canvas.oki').dataset.mood === 'idle', { timeout: 3000 });
+    }
+    return t;
+  }
+  const mid = (t, sel) => t.page.$eval(sel, (el) => ((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))(el.getBoundingClientRect()));
+
+  await test('start: every scene draws, greets, and stays under the words and out of the way of screen readers', async () => {
+    for (const [name, hour, words, has] of [['clear', 9, 'Good morning', '.sun'], ['clear', 23, 'Hello, night owl', '.moon-slot canvas'], ['aurora', 21, 'Northern lights tonight', '.aurora canvas'], ['snow', 14, 'Snow day!', '.weather'], ['rain', 14, 'Rainy day', '.cloud'], ['storm', 22, 'Stormy night', '.cloud.lit']]) {
+      const t = await show(name, { hour });
+      assert.equal(await h1(t), words);
+      await t.page.waitForSelector(has);
+      await sleep(1300);
+      if (name === 'storm') {
+        await call(t, 'strike');
+        await sleep(70);
+      }
+      await t.shot(`start-01-${name}-${hour}`);
+      if (name === 'snow' || name === 'aurora') await narrow(t, 560, `start-01-${name}-${hour}-440`);
+      const facts = await t.page.evaluate(() => ({
+        hidden: [...document.querySelectorAll('.start-back, .start-front, .moon-slot')].every((e) => e.getAttribute('aria-hidden') === 'true'),
+        clicks: getComputedStyle(document.querySelector('.start-back')).pointerEvents,
+        overflow: document.documentElement.scrollWidth <= window.innerWidth,
+        row: !!document.elementFromPoint(...((r) => [r.x + 20, r.y + r.height / 2])(document.querySelector('.recent-row').getBoundingClientRect()))?.closest('.recent-row'),
+      }));
+      assert.deepEqual(facts, { hidden: true, clicks: 'none', overflow: true, row: true }, `${name} ${hour}`);
+      if (name === 'aurora') assert.equal(await t.page.$('.moon-slot canvas'), null, 'northern lights have the sky to themselves');
+      assert.deepEqual(t.consoleErrors, [], name);
+      await t.page.close();
+    }
+  });
+
+  await test('start: with the first message all of it goes, nothing of it runs in the chat, and a new session brings it back', async () => {
+    const t = await show('storm', { hour: 22 });
+    await sleep(900);
+    assert.equal((await scene(t)).weather, 'rain');
+    assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.hold), 'umbrella');
+    await t.host({ type: 'state', state: chat() });
+    await sleep(1500);
+    const left = () => t.page.evaluate(() => ({ nodes: document.querySelectorAll('.sky, .drift, .snow-fx, .drift-hit, .weather, .meteor, .says, .moon-slot').length, glass: getComputedStyle(document.querySelector('.input-box')).backgroundColor, hold: document.querySelector('canvas.oki').dataset.hold, lift: document.querySelector('.roamer').style.getPropertyValue('--on-snow'), running: document.getAnimations().filter((a) => a.effect?.target?.closest?.('.start-back, .start-front')).length }));
+    const after = await left();
+    assert.deepEqual({ ...after, glass: '' }, { nodes: 0, glass: '', hold: '', lift: '', running: 0 });
+    assert.doesNotMatch(after.glass, /,\s*0?\.\d+\)|\/\s*0?\.\d+\)/, 'the message box is solid again');
+    assert.deepEqual([(await scene(t)).weather, (await scene(t)).ground], [undefined, undefined]);
+    // No frame of ours is asked for in the chat: count who asks in a second.
+    const asked = await t.page.evaluate(async () => {
+      let n = 0;
+      const raf = window.requestAnimationFrame;
+      window.requestAnimationFrame = (f) => (/pile|flash|sliding/.test(new Error().stack + f) && n++, raf(f));
+      await new Promise((r) => setTimeout(r, 1000));
+      window.requestAnimationFrame = raf;
+      return n;
+    });
+    assert.equal(asked, 0);
+    await t.host({ type: 'state', state: start() });
+    await t.page.waitForFunction(() => document.querySelector('.sky.rain') && document.querySelector('.drift'));
+    assert.equal(await h1(t), 'Stormy night');
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  });
+
+  await test('start: one switch takes the whole of it away, and then its script is not even loaded', async () => {
+    const t = await open('dark', 700, 560);
+    await day(t, `${DAY.snow}T14:00:00`);
+    await t.host({ type: 'state', state: start({ livingStart: false, newFeatures: ['livingStart'] }) });
+    await sleep(900);
+    assert.equal(await h1(t), 'OpenHub');
+    assert.deepEqual(await t.page.evaluate(() => [document.querySelectorAll('.start-back, .start-front, .sky, .says').length, !!window.OpenHubStart, document.querySelector('canvas.oki')?.dataset.hold ?? '']), [0, false, '']);
+    await t.host({ type: 'patch', patch: { livingStart: true } });
+    await t.page.waitForSelector('.sky.snow');
+    await t.page.click('.slash-btn');
+    await t.page.waitForSelector('.cmd-menu [data-row="living-start"]');
+    assert.equal(await t.text('.cmd-menu [data-row="living-start"] .new-tag'), 'NEW');
+    await t.page.$eval('.cmd-menu [data-row="living-start"]', (el) => el.click());
+    assert.deepEqual((await t.posted('livingStart')).at(-1), { type: 'livingStart', on: false });
+    assert.deepEqual((await t.posted('seenFeature')).at(-1), { type: 'seenFeature', id: 'livingStart' });
+    await t.host({ type: 'patch', patch: { newFeatures: [] } });
+    await t.page.waitForFunction(() => !document.querySelector('.cmd-menu [data-row="living-start"] .new-tag'));
+    await t.page.$eval('.cmd-menu [data-row="avatar-remarks"]', (el) => el.click());
+    assert.deepEqual((await t.posted('setAvatar')).at(-1), { type: 'setAvatar', remarks: false });
+    await t.host({ type: 'patch', patch: { livingStart: false } });
+    await sleep(300);
+    assert.equal(await t.page.$('.sky, .drift, .start-back'), null);
+    assert.equal(await h1(t), 'OpenHub');
+    await t.page.close();
+  });
+
+  await test('start: a click clears the snow at that spot only, and it piles up again slowly', async () => {
+    const t = await show('snow');
+    await sleep(700);
+    const was = await scene(t);
+    const col = Math.round(was.heights.length * 0.3), x = was.origin.x + col * 2, y = was.origin.y - was.heights[col] / 2;
+    assert.ok(was.heights[col] > 8, `there is snow to click (${was.heights[col]})`);
+    await t.page.mouse.click(x, y);
+    await sleep(120);
+    await t.shot('start-02-click');
+    await sleep(1600);
+    const now = await scene(t);
+    assert.ok(now.heights[col] < 2, `cleared: ${now.heights[col]}`);
+    const far = was.heights.map((h, i) => [h, now.heights[i], Math.abs(i - col) * 2]).filter(([, , d]) => d > 60);
+    assert.ok(far.every(([a, b]) => Math.abs(a - b) < 2.5), 'the rest is as it was');
+    assert.ok(now.amount > was.amount * 0.85);
+    // Above the snow and on the message box a click is not ours.
+    const on = (px, py) => t.page.evaluate(([a, b]) => document.elementFromPoint(a, b)?.className ?? '', [px, py]);
+    assert.notEqual(await on(x + 120, was.origin.y - 60), 'drift-hit');
+    assert.notEqual(await on(x + 120, was.origin.y + 12), 'drift-hit');
+    await call(t, 'fall', 3);
+    await sleep(700);
+    assert.ok((await scene(t)).heights[col] > 3);
+    await t.page.close();
+  });
+
+  await test('start: he stands on the snow, leaves a hollow where he lands, and splashes in the rain', async () => {
+    const t = await show('snow');
+    await sleep(900);
+    const lift = () => t.page.$eval('.roamer', (e) => -parseFloat(e.style.getPropertyValue('--on-snow')));
+    assert.ok((await lift()) > 5, `on top of it: ${await lift()}`);
+    const him = await mid(t, '.roamer-hit');
+    await t.page.mouse.move(him.x, him.y);
+    await t.page.mouse.down();
+    await t.page.mouse.move(him.x - 160, him.y - 220, { steps: 8 });
+    await t.page.mouse.up();
+    await t.page.waitForFunction(() => document.querySelector('.roamer').dataset.state === 'stand', { timeout: 8000 });
+    await sleep(900);
+    const s = await scene(t), at = Math.round((him.x - 160 - s.origin.x) / 2);
+    const under = s.heights[at], beside = Math.max(...s.heights.slice(at - 32, at + 33));
+    assert.ok(under < beside - 5, `a hollow: ${under.toFixed(1)} under him, ${beside.toFixed(1)} beside`);
+    await t.shot('start-03-landed');
+    await t.page.close();
+    const r = await show('rain');
+    await sleep(900);
+    const from = await mid(r, '.roamer-hit'), steps = (await scene(r)).steps;
+    await r.page.mouse.move(from.x, from.y);
+    await r.page.mouse.down();
+    await r.page.mouse.move(from.x - 120, from.y - 200, { steps: 8 });
+    await r.page.mouse.up();
+    await r.page.waitForFunction(() => document.querySelector('.roamer').dataset.state === 'stand', { timeout: 8000 });
+    await sleep(120);
+    await r.shot('start-03-splash');
+    assert.ok((await scene(r)).steps > steps + 10);
+    assert.deepEqual([...t.consoleErrors, ...r.consoleErrors], []);
+    await r.page.close();
+  });
+
+  await test('start: he stands in front of the open "/" menu, and the row behind him still takes the click', async () => {
+    for (const name of ['snow', 'rain']) {
+      const t = await show(name, { width: 420, height: 640 });
+      await sleep(700);
+      const him = await mid(t, '.roamer-hit');
+      await t.page.mouse.move(him.x, him.y);
+      await t.page.mouse.down();
+      await t.page.mouse.move(150, him.y - 40, { steps: 8 });
+      await t.page.mouse.up();
+      await t.page.waitForFunction(() => document.querySelector('.roamer').dataset.state === 'stand', { timeout: 8000 });
+      await t.page.click('.slash-btn');
+      await t.page.waitForSelector('.cmd-menu [data-row]');
+      await sleep(400);
+      await t.shot(`start-04-menu-${name}`);
+      const facts = await t.page.evaluate(() => {
+        const z = (e) => Number(getComputedStyle(e).zIndex), menu = document.querySelector('.cmd-menu'), m = menu.getBoundingClientRect(), h = document.querySelector('.roamer-hit').getBoundingClientRect(), x = h.x + h.width / 2, y = Math.min(m.bottom - 6, h.y + h.height / 2);
+        return { overlap: h.left < m.right && h.top < m.bottom, front: z(document.querySelector('.roamer-layer')) > z(menu), snowBehind: z(document.querySelector('.drift')) < z(menu), menuTakesIt: !!document.elementFromPoint(x, y)?.closest('.cmd-menu') };
+      });
+      assert.deepEqual(facts, { overlap: true, front: true, snowBehind: true, menuTakesIt: true }, name);
+      await t.page.keyboard.press('Escape');
+      await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
+      assert.ok(await t.page.evaluate(() => ((r) => !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.roamer-hit'))(document.querySelector('.roamer-hit').getBoundingClientRect())), 'and he can be picked up again');
+      await t.page.close();
+    }
+  });
+
+  await test('start: a file dropped on the snow or the message box is attached', async () => {
+    const t = await show('snow');
+    await sleep(500);
+    for (const sel of ['.drift-hit', '.input-box']) {
+      await t.clearPosted();
+      const hint = await t.page.evaluate(async (s) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+        const el = document.querySelector(s);
+        const fire = (type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+        fire('dragover');
+        await new Promise((r) => setTimeout(r, 60));
+        const seen = !!document.querySelector('.drop-hint');
+        fire('drop');
+        return seen;
+      }, sel);
+      assert.ok(hint, `the hint shows over ${sel}`);
+      assert.equal((await t.posted('addAttachment')).length, 1, sel);
+    }
+    await t.page.close();
+  });
+
+  await test('start: it holds still when nobody looks: another window, a panel, or three quiet minutes', async () => {
+    const t = await open('dark', 760, 620);
+    await t.page.evaluate(() => (document.getElementById('root').dataset.startRestMs = '2500'));
+    await day(t, `${DAY.snow}T14:00:00`);
+    await t.host({ type: 'state', state: start() });
+    await t.page.waitForSelector('.weather');
+    const drawn = async () => {
+      const a = (await scene(t)).drawn;
+      await sleep(700);
+      return (await scene(t)).drawn - a;
+    };
+    const poke = () => t.page.mouse.move(200 + Math.random() * 40, 300);
+    await poke();
+    assert.ok((await drawn()) > 3, 'it moves');
+    await t.host({ type: 'patch', patch: { windowFocused: false } });
+    await sleep(60);
+    assert.equal(await drawn(), 0, 'VS Code is not the active window');
+    await t.host({ type: 'patch', patch: { windowFocused: true } });
+    await poke();
+    assert.ok((await drawn()) > 3);
+    await t.page.click('.session-btn');
+    await t.page.waitForSelector('.sheet');
+    assert.equal(await drawn(), 0, 'a panel lies over it');
+    assert.equal(await t.page.$eval('.drift', (e) => e.getBoundingClientRect().width), 0, 'and no snow lies in front of the panel');
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForFunction(() => !document.querySelector('.sheet'));
+    await poke();
+    assert.ok((await drawn()) > 3);
+    await sleep(2700);
+    assert.equal(await drawn(), 0, 'nobody touched it for a while');
+    await poke();
+    assert.ok((await drawn()) > 3, 'and it goes on with the first touch');
+    await t.page.close();
+  });
+
+  await test('start: only the greeting with reduced motion or high contrast, and the plain snow without WebGL2', async () => {
+    for (const [what, before] of [
+      ['reduced motion', (t) => t.page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])],
+      ['high contrast', (t) => t.page.evaluate(() => document.body.classList.add('vscode-high-contrast'))],
+    ]) {
+      const t = await open('dark', 700, 560);
+      await before(t);
+      await day(t, `${DAY.storm}T22:00:00`);
+      await t.host({ type: 'state', state: start() });
+      await sleep(1200);
+      assert.equal(await h1(t), 'Stormy night', what);
+      assert.deepEqual(await t.page.evaluate(() => [document.querySelectorAll('.sky, .drift, .weather, .says').length, !!window.OpenHubStart, document.querySelector('canvas.oki')?.dataset.hold ?? '']), [0, false, ''], what);
+      await t.page.close();
+    }
+    const noGl = (t) => t.page.evaluate(() => ((get) => (window.HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' && this.className === 'weather' ? null : get.call(this, kind, ...a); }))(window.HTMLCanvasElement.prototype.getContext));
+    const t = await show('snow', { before: noGl });
+    await t.page.waitForSelector('.start-back > .snow .far');
+    await sleep(400);
+    assert.ok((await scene(t)).amount > 0, 'it still piles up');
+    await t.shot('start-05-no-webgl2');
+    await t.page.close();
+    const r = await show('storm', { before: noGl, hour: 22 });
+    await sleep(500);
+    assert.equal(await r.page.$('.weather, .start-back > .snow'), null);
+    assert.ok(await r.page.$('.cloud'));
+    assert.deepEqual([...t.consoleErrors, ...r.consoleErrors], []);
+    await r.page.close();
+  });
+
+  await test('start: he says one line at the start, covers no words, is quiet while someone types, and a notice keeps the snow away', async () => {
+    const t = await show('snow');
+    await t.page.waitForSelector('.says:not(.out)', { timeout: 12_000 });
+    const covers = await t.page.evaluate(() => {
+      const b = document.querySelector('.says').getBoundingClientRect();
+      return [...document.querySelectorAll('.brand-mark, .recent-row, .recent h2, .input-box')].filter((e) => ((r) => r.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)(e.getBoundingClientRect())).length;
+    });
+    assert.equal(covers, 0);
+    assert.equal(await t.page.$eval('.says', (e) => e.getAttribute('aria-hidden')), 'true');
+    await t.shot('start-06-remark');
+    await t.page.waitForFunction(() => !document.querySelector('.says'), { timeout: 9000 });
+    // The gallery's picture: another line, in a side bar.
+    const g = await open('dark', 440, 560);
+    await day(g, `${DAY.clear}T23:10:00`);
+    await g.host({ type: 'state', state: start() });
+    await g.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'sleepy');
+    await g.page.keyboard.press('Shift');
+    await g.page.waitForSelector('.says:not(.out)', { timeout: 12_000 });
+    await sleep(300);
+    await g.shot('start-06-remark-440');
+    await g.page.close();
+    await t.page.type('textarea', 'h');
+    await sleep(350);
+    assert.equal(await t.page.$('.says'), null, 'typing has the floor');
+    assert.equal(await t.page.evaluate(() => JSON.parse(window.sessionStorage.getItem('oh-state')).remarks.count), 1, 'counted, for every window of the day');
+    await t.page.keyboard.press('Backspace');
+    // A card of running commands over the message box: he stands on it, and the snow is not between them.
+    await t.host({ type: 'patch', patch: { background: { tasks: [{ id: 't', kind: 'command', label: 'npm run dev', command: 'npm run dev', startedAt: Date.now(), canStop: true }] } } });
+    await t.page.waitForSelector('.bg-tray');
+    await sleep(500);
+    assert.equal((await scene(t)).covered, true);
+    assert.equal(await t.page.$eval('.drift', (e) => e.getBoundingClientRect().width), 0);
+    await t.page.close();
+    const quiet = await show('snow', { over: { avatar: { enabled: true, style: 'buddy', moves: 'all', remarks: false } } });
+    await sleep(3200);
+    assert.equal(await quiet.page.$('.says'), null, 'his remarks are off');
+    await quiet.page.close();
+    const alone = await open('dark', 700, 560);
+    await day(alone, `${DAY.rain}T14:00:00`);
+    await alone.host({ type: 'state', state: start({ avatar: { enabled: false, style: 'buddy', moves: 'all' } }) });
+    await alone.page.waitForSelector('.weather');
+    await sleep(2500);
+    assert.deepEqual(alone.consoleErrors, [], 'the scene works without him');
+    await alone.page.close();
+  });
+
+  await test('start: shooting stars pass above the session list, at most two at once, and leave nothing behind', async () => {
+    const t = await show('clear', { hour: 23 });
+    await sleep(600);
+    for (let i = 0; i < 6; i++) await call(t, 'star', true);
+    assert.equal((await t.page.$$('.meteor')).length, 2);
+    let low = 0, long = 0;
+    for (let i = 0; i < 45; i++) {
+      const m = await t.page.evaluate(() => {
+        const list = document.querySelector('.recent').getBoundingClientRect().top;
+        return [...document.querySelectorAll('.meteor')].map((e) => ((r) => ({ under: r.bottom > list && Number(getComputedStyle(e).opacity) > 0.02, w: r.width }))(e.getBoundingClientRect()));
+      });
+      if (i === 14) await t.shot('start-07-shooting-star');
+      low += m.filter((x) => x.under).length;
+      long = Math.max(long, ...m.map((x) => x.w));
+      await sleep(100);
+    }
+    assert.equal(low, 0);
+    assert.ok(long > 40 && long <= 140, `a tail, not a line across the view: ${long}`);
+    await t.page.waitForFunction(() => !document.querySelector('.meteor, .ember'), { timeout: 8000 });
+    await t.page.close();
+  });
+
+  await test('start: words on the see-through message box stay readable in both themes', async () => {
+    for (const [name, theme, hour] of [['snow', 'light', 14], ['clear', 'light', 16], ['rain', 'light', 14], ['aurora', 'light', 21], ['clear', 'dark', 16], ['rain', 'dark', 14], ['aurora', 'dark', 21]]) {
+      const t = await show(name, { theme, hour });
+      await sleep(1500);
+      const ink = await t.page.evaluate(() => {
+        const s = document.createElement('style');
+        const rgb = (c) => ((d) => ((d.fillStyle = c), d.fillRect(0, 0, 1, 1), [...d.getImageData(0, 0, 1, 1).data].slice(0, 3)))(document.createElement('canvas').getContext('2d'));
+        const out = { placeholder: rgb(getComputedStyle(document.querySelector('textarea'), '::placeholder').color), box: ((r) => ({ x: r.x + 24, y: r.y + 12, width: r.width - 48, height: r.height - 20 }))(document.querySelector('.input-box').getBoundingClientRect()) };
+        s.textContent = '.input-box > * { visibility: hidden !important }';
+        document.head.append(s);
+        return out;
+      });
+      const png = await t.page.screenshot({ clip: ink.box, encoding: 'base64' });
+      const ratio = await t.page.evaluate(async (src, fg) => {
+        const im = await window.createImageBitmap(await (await fetch(`data:image/png;base64,${src}`)).blob());
+        const c = Object.assign(document.createElement('canvas'), { width: im.width, height: im.height }), g = c.getContext('2d');
+        g.drawImage(im, 0, 0);
+        const lum = ([r, v, b]) => [r, v, b].map((x) => ((x /= 255), x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((n, x, i) => n + x * [0.2126, 0.7152, 0.0722][i], 0);
+        const f = lum(fg), q = g.getImageData(0, 0, im.width, im.height).data;
+        let sum = 0, n = 0;
+        // Mean over 12 px tiles: a snowflake that passes is not a background.
+        let worst = 99;
+        for (let y = 0; y + 24 <= im.height; y += 24) for (let x = 0; x + 24 <= im.width; x += 24) {
+          const px = [0, 0, 0];
+          for (let j = 0; j < 24; j += 3) for (let i = 0; i < 24; i += 3) for (let k = 0; k < 3; k++) px[k] += q[((y + j) * im.width + x + i) * 4 + k] / 64;
+          const l = lum(px), r = (Math.max(l, f) + 0.05) / (Math.min(l, f) + 0.05);
+          worst = Math.min(worst, r);
+          sum += r;
+          n++;
+        }
+        return { worst, mean: sum / n };
+      }, png, ink.placeholder);
+      console.log(`        contrast ${name} ${theme} ${hour}h: worst ${ratio.worst.toFixed(2)}`);
+      assert.ok(ratio.worst >= 4.2, `${name} ${theme}: ${ratio.worst.toFixed(2)}`);
+      await t.page.close();
+    }
+  });
+}

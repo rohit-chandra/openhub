@@ -1,0 +1,84 @@
+/*
+ * The living start screen (webview/src/start). Painted once, then only transform and opacity move:
+ * no script and no layout runs for the skies. All of it is taken out when a message is sent.
+ */
+.start-back { position: absolute; inset: 0; bottom: calc(-1 * var(--below, 0px)); overflow: hidden; pointer-events: none; contain: strict; }
+.start-front { position: absolute; inset: 0; pointer-events: none; }
+.start-front.hidden, .start-front.covered > :is(.drift, .drift-hit, .snow-fx) { display: none; }
+.app.living > .body > .welcome { position: relative; }
+/* The scene shows through the message box while it is empty; words get a calm ground. */
+.app .input-box { transition: background-color .3s; }
+.app.living:has(.sky:not(.leaving)) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 45%, transparent); }
+/* Grey words on white have less to spare than on black: a firmer box there. */
+.vscode-light .app.living:has(.sky:not(.leaving)) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 86%, transparent); }
+.app.living:has(.sky:not(.leaving)) .input-box:has(textarea:not(:placeholder-shown)) { background-color: color-mix(in srgb, var(--vscode-input-background) 92%, transparent); }
+
+.drift, .snow-fx, .drift-hit { position: absolute; }
+.drift { z-index: 7; pointer-events: none; }
+.snow-fx { z-index: 8; pointer-events: none; }
+.drift-hit { z-index: 5; pointer-events: auto; cursor: pointer; }
+.roamer > canvas, .roamer > .roamer-hit { translate: 0 var(--on-snow, 0px); }
+.roamer > canvas { rotate: var(--lean, 0rad); transform-origin: 50% 83%; }
+/* An open menu lies over the snow, and he stands in front of the menu; a click there is for the menu. */
+.app:has(.oh-pop, .composer > .popup) > .roamer-layer { z-index: 45; }
+.app:has(.oh-pop, .composer > .popup) .roamer-hit { pointer-events: none; }
+
+.says { position: absolute; bottom: calc(100% - 5px); translate: 0 var(--on-snow, 0px); width: max-content; max-width: min(250px, 80vw); padding: 5px 10px 6px; border: 1px solid color-mix(in srgb, var(--oh-accent) 45%, var(--oh-border)); border-radius: 9px; background: var(--vscode-editorWidget-background, var(--oh-surface)); color: var(--vscode-foreground); font-size: 12.5px; line-height: 1.4; box-shadow: 0 3px 10px var(--vscode-widget-shadow, rgba(0,0,0,.3)); transform-origin: var(--tail) 100%; animation: says .2s cubic-bezier(.2,.8,.3,1.15) both; pointer-events: none; }
+.says.high { bottom: calc(100% + 7px); }
+.says::after { content: ''; position: absolute; left: var(--tail); bottom: -4.5px; width: 7px; height: 7px; margin-left: -4px; rotate: 45deg; background: inherit; border: inherit; border-width: 0 1px 1px 0; }
+.says.out { opacity: 0; transition: opacity .15s; }
+@keyframes says { from { opacity: 0; transform: translateY(4px) scale(.9); } }
+
+.sky { position: absolute; inset: 0; overflow: hidden; contain: strict; animation: start-in .9s ease-out both; }
+.sky.same { animation: none; }
+.sky.leaving { opacity: 0; transition: opacity .5s; animation: none; }
+.start-paused .sky *, .start-paused .start-back .snow * { animation-play-state: paused !important; }
+.sky > .glow, .night, .aurora, .weather { position: absolute; inset: 0; }
+.weather { width: 100%; height: 100%; }
+.start-back > .snow { position: absolute; inset: 0; overflow: hidden; color: #fff; contain: strict; }
+.vscode-light .start-back > .snow { color: #7d9bc4; }
+.sun { position: absolute; width: 250px; height: 250px; margin: -125px; border-radius: 50%; }
+.sky:not(.same) > .sun { animation: sun-rise 2.2s cubic-bezier(.2,.7,.3,1) both; }
+.night { background: linear-gradient(rgba(48,62,126,.3), rgba(48,62,126,.05) 82%); }
+.faint { position: absolute; inset: 0; }
+.star { position: absolute; border-radius: 50%; opacity: var(--top); animation: tw0 3s linear infinite; }
+.star.t1 { animation-name: tw1; } .star.t2 { animation-name: tw2; }
+/* A tapered tail, a hot core along it and a round glow at the head: gradients, painted once. */
+.meteor { position: absolute; transform-origin: 100% 50%; will-change: transform, opacity; }
+.meteor::before { content: ''; position: absolute; inset: 0; clip-path: polygon(0 50%, 100% 0, 100% 100%); background: linear-gradient(90deg, rgba(var(--c),0), rgba(var(--c),.12) 30%, rgba(var(--c),.5) 72%, rgb(var(--c))); }
+.meteor::after { content: ''; position: absolute; right: -7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: radial-gradient(closest-side, #fff 12%, rgba(var(--c),.75) 26%, rgba(var(--c),.2) 55%, transparent); }
+.meteor.big::before { background: linear-gradient(90deg, rgba(120,235,205,0), rgba(120,235,205,.2) 26%, rgba(176,240,255,.6) 66%, #fff 96%); }
+.meteor.big::after { right: -17px; width: 34px; height: 34px; margin-top: -17px; background: radial-gradient(closest-side, #fff 13%, rgba(214,255,240,.8) 22%, rgba(140,240,215,.28) 46%, transparent); }
+.ember { position: absolute; opacity: 0; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #ffe2b0; box-shadow: 0 0 5px rgba(255,205,130,.9); }
+.vscode-light .meteor { filter: brightness(.5) saturate(1.6); } .vscode-light .ember { background: #b9772a; }
+.sky.dim { background: linear-gradient(rgba(38,50,104,.3), rgba(38,50,104,.06)); }
+/* The moon belongs to the greeting: over it, glowing by as much of it as is lit. */
+.brand-mark { position: relative; }
+.moon-slot { position: absolute; left: 50%; bottom: calc(100% + 10px); margin-left: -33px; width: 66px; height: 66px; pointer-events: none; }
+.moon-slot:empty, .moon-slot.no-room { display: none; }
+.moon-slot canvas { position: relative; display: block; rotate: -14deg; animation: start-in 1.2s ease-out both; }
+.moon-slot::before { content: ''; position: absolute; inset: -150px; translate: calc(var(--side) * 1px) 0; border-radius: 50%; opacity: var(--lit); background: radial-gradient(closest-side, rgba(255,255,255,.75) 14%, rgba(244,248,255,.5) 19%, rgba(226,235,255,.3) 25%, rgba(208,222,255,.17) 33%, rgba(192,210,255,.085) 45%, rgba(182,202,255,.036) 60%, rgba(176,198,255,.01) 80%, transparent); }
+.aurora { bottom: auto; height: 47%; }
+.aurora canvas { position: absolute; will-change: transform, opacity; }
+.aurora .c0 { left: -12%; top: -14%; width: 92%; height: 96%; animation: drift-a 38s ease-in-out infinite alternate; }
+.aurora .c1 { left: 22%; top: -20%; width: 96%; height: 100%; animation: drift-b 51s ease-in-out infinite alternate; }
+.aurora .c2 { left: 4%; top: -4%; width: 104%; height: 84%; animation: drift-c 31s ease-in-out infinite alternate; }
+.vscode-light .star { background: #6072b4 !important; } .vscode-light .faint { filter: brightness(.45); } .vscode-light .night { background: linear-gradient(rgba(96,116,190,.3), rgba(96,116,190,.06) 82%); }
+.vscode-light .moon-slot:has(canvas)::before { background: radial-gradient(closest-side, rgba(70,84,130,.5) 18%, rgba(80,96,146,.24) 36%, rgba(90,106,156,.08) 62%, transparent); opacity: 1; }
+@keyframes drift-a { from { opacity: .6; transform: translate3d(-3%,0,0) skewX(-7deg); } to { opacity: .95; transform: translate3d(7%,3%,0) scale(1.1,1.05) skewX(6deg); } }
+@keyframes drift-b { from { opacity: .75; transform: translate3d(4%,2%,0) skewX(8deg); } to { opacity: .3; transform: translate3d(-8%,0,0) scale(1.08,.92) skewX(-6deg); } }
+@keyframes drift-c { from { opacity: .2; transform: translate3d(0,4%,0) skewX(-4deg); } to { opacity: .65; transform: translate3d(-5%,0,0) scale(1.05,1.12) skewX(7deg); } }
+.sky.rain { background: linear-gradient(rgba(52,66,88,.42), rgba(52,66,88,.14) 70%, rgba(80,98,122,.2)); }
+.cloud { position: absolute; left: 0; top: 0; width: 200%; height: 40%; background: var(--map) 0 0 / 50% 100%; opacity: .62; animation: clouds 210s linear infinite; }
+.cloud.lit { opacity: 0; mask: radial-gradient(26% 95% at calc(var(--x) / 2 + var(--slid, 0%)) 18%, #000, transparent); animation: none; width: 200%; }
+.air { position: absolute; inset: 0; opacity: 0; background: radial-gradient(55% 80% at var(--x) 0, rgba(176,190,255,.24), rgba(150,168,240,.07) 60%, transparent); }
+.mist { position: absolute; left: 0; right: 0; bottom: 0; height: 32%; background: linear-gradient(transparent, rgba(150,170,196,.1)); }
+.bolt { position: absolute; left: 0; top: 0; width: 100%; height: 90%; opacity: 0; mask: linear-gradient(#000 78%, transparent 96%); }
+@keyframes clouds { to { transform: translate3d(-50%,0,0); } }
+.vscode-light .sky.rain { background: linear-gradient(rgba(108,126,152,.34), rgba(108,126,152,.12)); } .vscode-light .cloud { opacity: .8; }
+@keyframes sun-rise { from { opacity: 0; transform: translateY(70px); } }
+/* Uneven on purpose: the air shimmers, it does not pulse. */
+@keyframes tw0 { 0%, 100% { opacity: var(--top); } 13% { opacity: var(--dim); } 21% { opacity: calc(var(--top) * .9); } 47% { opacity: calc(var(--dim) * 1.3); } 58% { opacity: var(--top); } 81% { opacity: var(--dim); } 90% { opacity: calc(var(--top) * .85); } }
+@keyframes tw1 { 0%, 100% { opacity: calc(var(--dim) * 1.2); } 9% { opacity: var(--top); } 34% { opacity: calc(var(--top) * .7); } 41% { opacity: var(--dim); } 66% { opacity: var(--top); } 74% { opacity: calc(var(--dim) * 1.1); } }
+@keyframes tw2 { 0%, 100% { opacity: calc(var(--top) * .8); } 26% { opacity: var(--top); } 33% { opacity: var(--dim); } 52% { opacity: calc(var(--top) * .95); } 71% { opacity: calc(var(--dim) * 1.4); } 88% { opacity: var(--top); } }
+@keyframes start-in { from { opacity: 0; } }

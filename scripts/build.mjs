@@ -109,6 +109,15 @@ const targets = [
     plugins: [bundledText()],
   },
   {
+    // The living start screen: sky, snow, rain. Loaded after the chat is up, for the start screen only.
+    ...common,
+    entryPoints: ['webview/src/start/index.ts'],
+    outfile: 'dist/start.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+  },
+  {
     // The spelling dictionary and its worker, as text. Loaded with the first word typed.
     ...common,
     sourcemap: false,
@@ -162,7 +171,7 @@ if (watch) {
 } else {
   const results = await Promise.all(targets.map((t) => build(t)));
   writeNotices([...results, ...inner]);
-  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js', 'dist/katex.js', 'dist/katex.css', 'dist/visual.js', 'dist/visualThree.js', 'dist/spell.js']) {
+  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js', 'dist/katex.js', 'dist/katex.css', 'dist/visual.js', 'dist/visualThree.js', 'dist/spell.js', 'dist/start.js']) {
     console.log(`${f}  ${(statSync(f).size / 1024).toFixed(0)} kB`);
   }
   const fonts = existsSync('dist/katex-fonts') ? readdirSync('dist/katex-fonts') : [];

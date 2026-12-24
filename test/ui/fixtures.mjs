@@ -64,6 +64,8 @@ export const base = {
   htmlPreview: true,
   liveVisuals: true,
   providerColors: true,
+  livingStart: false,
+  windowFocused: true,
   winterLook: false,
   suggestNext: false,
   spellWords: [],
