@@ -296,6 +296,8 @@ export interface Engine {
   cancelProviderSignIn?(providerId: string, attemptId: string): Promise<void>;
   /** Use a login another tool already holds (an AWS profile, gcloud, Claude Code). */
   connectProviderExternal?(providerId: string, methodId: string, answers?: Record<string, unknown>): Promise<void>;
+  /** The engine's CLI as a terminal can start it: its name where that is enough, else its quoted path. */
+  terminalExe?(): string;
   /** Arguments for the engine's CLI to sign in in a terminal, for what cannot be done in the editor. */
   terminalLoginArgs?(target?: { provider: string; methodId?: string; methodLabel?: string; answers?: Record<string, unknown> }): string[];
   /** Engines whose CLI has its own account (Claude Code, Codex). */

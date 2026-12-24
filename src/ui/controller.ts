@@ -4316,7 +4316,7 @@ export class ChatController {
 
   /** Run `opencode auth login` in a terminal, straight to one provider's sign-in when chosen. */
   private runOpencodeLogin(target?: { provider: string; methodId?: string; methodLabel?: string; answers?: Record<string, unknown> }): void {
-    const exe = quoteIfNeeded(this.host.config<string>('opencode.path', '') || 'opencode');
+    const exe = this.engine.terminalExe?.() ?? 'opencode';
     const args = this.engine.terminalLoginArgs?.(target) ?? ['auth', 'login'];
     this.host.runInTerminal('opencode auth', [exe, ...args.map(shellArg)].join(' '));
     this.notify('info', 'Finish signing in in the terminal. The new models show up here by themselves.');
@@ -5202,10 +5202,6 @@ function safeId(url: string): string {
   } catch {
     return 'custom';
   }
-}
-
-function quoteIfNeeded(p: string): string {
-  return /\s/.test(p) ? `"${p}"` : p;
 }
 
 /** One argument of a command typed into a terminal; double quotes work in PowerShell, cmd and POSIX shells. */

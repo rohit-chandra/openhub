@@ -93,7 +93,7 @@ type Menu = 'plus' | 'commands' | 'model' | 'options' | undefined;
  * approvals, Send later), and on the right the sub-agents, the context ring, the mic and Send.
  * `openModels` is bumped by the host's `/model`.
  */
-export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; /** The open turn only waits: for a background task (`background`) or for its agents (`agents`). */ waiting?: string; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
+export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; /** The open turn only waits: for a background task (`background`) or for its agents (`agents`). */ waiting?: string; /** Agents of the open turn still run, whatever the turn itself is doing. */ teamRuns?: boolean; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
   // The file open in the editor, one click away (like Copilot's "current file"), unless it is already attached.
   const af = s.activeFile;
   const activeLabel = af ? `${af.name.split('/').pop()}${af.selection ? `:${af.selection.startLine}-${af.selection.endLine}` : ''}` : '';
@@ -493,6 +493,8 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
     for (const f of files) void fileToAttachment(f).then((a) => a && send({ type: 'addAttachment', attachment: a }));
   };
 
+  // Said for as long as agents run, not only while the turn waits: it would come and go with every command.
+  const stopEnds = waiting === 'background' ? 'background task' : waiting || teamRuns ? 'agents' : undefined;
   const engineStatus = s.engines.find((e) => e.engine === s.engine);
   // Nothing to choose from yet: say that the list is on its way instead of asking for a choice.
   const modelsPending = !s.model && s.trusted && !s.providers.some((p) => p.models.length > 0) && (s.loading || s.modelList.state === 'loading' || s.modelList.state === 'checking');
@@ -692,12 +694,12 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
         />
         {misspelled.length > 0 && <SpellMarks input={input} text={text} words={misspelled} open={spellWord?.start} />}
         {spellWord && <SpellMenu word={spellWord} box={box} keys={spellKeys} onFix={(f) => fixWord(spellWord, f)} onIgnore={() => (setIgnored(new Set([...ignored, spellWord.text.toLowerCase()])), setSpellAt(undefined))} onClose={() => setSpellAt(undefined)} />}
-        {waiting && (
+        {stopEnds && (
           <div class="stop-hint" id="stop-hint">
-            Stop ends the turn and its {waiting === 'agents' ? 'agents' : 'background task'}
+            Stop ends the turn and its {stopEnds}
           </div>
         )}
-        {!waiting && busy && !text && s.background.tasks.some((t) => t.kind !== 'agent') && <div class="stop-hint">Stop ends this reply. Background tasks keep running.</div>}
+        {!stopEnds && busy && !text && s.background.tasks.some((t) => t.kind !== 'agent') && <div class="stop-hint">Stop ends this reply. Background tasks keep running.</div>}
         {s.dictation.download && <DownloadBar d={s.dictation} />}
         {s.dictation.line && !dict.recording && <DictationLineView line={s.dictation.line} />}
         {s.dictation.line?.level === 'info' && dict.recording && <DictationLineView line={s.dictation.line} />}
@@ -876,7 +878,7 @@ export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelD
           <ContextMeter s={s} limit={modelInfo?.contextWindow} onOpen={() => send({ type: 'send', text: '/usage' })} />
           {dict.recording ? <DictationPill d={s.dictation} /> : s.dictation.settings.showButton && s.trusted && <MicButton d={s.dictation} />}
           {busy && (
-            <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title={waiting ? `Stop (Esc): ends the turn and its ${waiting === 'agents' ? 'agents' : 'background task'}` : 'Stop (Esc)'} aria-label="Stop" aria-describedby={waiting ? 'stop-hint' : undefined} onClick={() => send({ type: 'abort' })}>
+            <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title={stopEnds ? `Stop (Esc): ends the turn and its ${stopEnds}` : 'Stop (Esc)'} aria-label="Stop" aria-describedby={stopEnds ? 'stop-hint' : undefined} onClick={() => send({ type: 'abort' })}>
               <IconStop />
             </button>
           )}

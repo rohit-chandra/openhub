@@ -1256,7 +1256,7 @@ The line names what is actually happening, with an icon for the kind of state an
 | *Running tests* `npm test` *· 1m 05s* | A step of the reply is running, in plain words: *Running*, *Running tests*, *Installing packages*, *Building*, *Reading files · 6 files so far*, *Editing* `login.test.ts` *· 2 changes*, *Searching the project*, *Searching the web*, *Running an agent* | Spinner |
 | *Still running tests*, and below it *No output for 1m 02s. The process is alive.* | The command has printed nothing for a minute. From 5 seconds on the second line says *Last output 8s ago*. Only with opencode, which reports a command's output as it runs; the other engines do not, so nothing is said about it | Spinner |
 | *Writing the answer · 12s* | The reply's text is streaming | Spinner |
-| *Waiting for agents · 1 of 3 done · 2m 40s* | Only the agents of the turn are still at work | Agent, standing still |
+| *Waiting for agents · 2m 40s* | Only the agents of the turn are still at work. The card below it says how many are done | Agent, standing still |
 | *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
 | *No word from Claude Code for 40s* | The turn is open, none of the above applies, and nothing at all has been heard of the session for 30 seconds | Clock |
 | *Waiting for your approval*, *Waiting for your answer*, *Plan waiting for you* | The agent needs you (see [Ask or Auto](#ask-or-auto)) | |
@@ -1275,7 +1275,7 @@ A long command does not hold the chat. Everything here works the same way, wheth
 
 ![The card over the message box: 2 running in the background, uvicorn and npm run test:e2e, each with Stop, and Stop all](images/features/background-card.png)
 
-- **The card over the message box** lists what runs in the background, one folding card for all of it, with an accent edge while something runs. Open it for each command's output, how long it has run, the address of a server as a link, and **Stop**. **Stop all** ends everything. An agent shows its current step and **Open in agent map**.
+- **The card over the message box** lists what runs in the background, one folding card for all of it, with an accent edge while something runs. It stays in its place, open or folded as you left it, whatever the reply does meanwhile. Open it for each command's output, how long it has run, the address of a server as a link, and **Stop**. **Stop all** ends everything. Agents are on it too, *Agents · 1 of 3 done*, with a line for each that says what it does right now; click one for its steps. They stay on the card until the reply is over.
 - **You can go on typing.** When the reply has ended, a message goes out at once: commands in the background are not waited for.
 - **When a command ends or you stop it,** the card closes and a plain folding line stays in the conversation at that moment, "You stopped …" or how it ended. Later messages come below it.
 - **The agent is told.** Claude Code and OpenCode 2 report the end of a command by themselves, and the agent may answer to it. Codex does not: OpenHub adds a line to your next message, and says so on the card.
@@ -1285,7 +1285,7 @@ A long command does not hold the chat. Everything here works the same way, wheth
 
 | Engine | Move a running command | Stop from the card | Output while it runs |
 |---|---|---|---|
-| Claude Code | Yes, with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). With it off, a command cannot be moved, and one the agent starts in the background itself holds the reply open: a strip under it says what it waits for | Yes | Yes |
+| Claude Code | Yes, with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). With it off, a command cannot be moved, and one the agent starts in the background itself holds the reply open: the line says that it waits, the card for what | Yes | Yes |
 | OpenCode 2 | Yes | Yes | Yes |
 | Codex | It goes on by itself, at most 30 seconds after a command started; there is no request to do it sooner. Its commands now live on after the reply | Yes | What it printed before Codex went on shows when the command ends; what comes after shows at once |
 | OpenCode 1 | No. Send your message with **Stop and send**, or let it wait | | |
@@ -1392,8 +1392,8 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 |---|---|---|
 | opencode | `mcp` in `opencode.json` | Connects or disconnects the server in the running opencode instance, and does the same each time opencode starts |
 | Direct BYOK, Copilot | `opencodeHub.mcp.servers` in VS Code settings | Connects or disconnects the extension's own MCP client. Tool calls ask for your approval. A server that asks for details gets a form in the chat ([Forms for MCP servers](#forms-for-mcp-servers)) |
-| Claude Code | `.mcp.json`, `~/.claude.json` | Starts the CLI with only the enabled servers. A change takes effect with your next message, which starts a new process |
-| Codex | `~/.codex/config.toml` | Starts the CLI with `mcp_servers.<name>.enabled` set for each server, on or off. A change takes effect with your next message |
+| Claude Code | `.mcp.json`, `~/.claude.json` | Turns that one server off; servers of plugins and your account's connectors stay. A change takes effect with your next message, which starts a new process |
+| Codex | `~/.codex/config.toml` | Starts the CLI with that server switched, also when a Codex plugin brings it. Servers you did not touch stay as Codex has them. A change takes effect with your next message |
 
 **Your choice stays.** A server you switch on or off stays that way in this project, on every engine, after a reload, a restart of VS Code or an update of the CLI. OpenHub remembers it in its own storage and applies it when the engine starts; your config files are not edited. A server you never touched follows its config file.
 

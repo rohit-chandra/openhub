@@ -346,7 +346,7 @@ kbd {
   box-sizing: border-box;
 }
 .app > :is(.queue, .bg-tray, .scheduled),
-.body > :is(.status-line, .waiting-strip, .callout, .wf-empty-cards) {
+.body > :is(.status-line, .callout, .wf-empty-cards) {
   width: calc(100% - 20px);
   max-width: 880px;
   margin-inline: auto;

@@ -254,7 +254,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <tr>
 <td width="50%" valign="top">
 
-**A long command does not hold the chat.** **Run in background** lets the reply go on while tests or a server run; servers move by themselves. One card over the message box lists what runs, with its output and **Stop**, and you send the next message meanwhile.
+**A long command does not hold the chat.** **Run in background** lets the reply go on while tests or a server run; servers move by themselves. One card stays over the message box and lists what runs, agents too, with its output and **Stop**, and you send the next message meanwhile.
 
 <img src="docs/images/readme/waiting.png" alt="The card over the message box: 2 running in the background, uvicorn and npm run test:e2e, each with Stop, and Stop all">
 

@@ -27,6 +27,7 @@ import { CodexStreamTranslator } from './codexStream';
 import { StateFile, imageBase64, promptForAgent, runJsonl } from './common';
 import { FreshList } from './freshList';
 import { CodexAppTranslator } from './codexAppStream';
+import { codexMcpSources, codexMcpSwitch } from './codexMcp';
 import { CodexSessionFiles, homeFiles, projectFiles, stampFiles } from './codexFiles';
 import { CodexTerminals, endsWithStop } from './codexTerminals';
 import type { BackgroundState, BackgroundTask } from '../../shared/turnStatus';
@@ -374,9 +375,7 @@ export class CodexEngine extends LocalEngine {
     await fs.mkdir(cwd, { recursive: true });
     const args = ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-c', 'sandbox_mode=read-only'];
     if (request.model && request.model.modelId !== 'default') args.push('-m', request.model.modelId);
-    for (const s of await this.mcpEntries().catch(() => [])) {
-      if (/^[A-Za-z0-9_-]+$/.test(s.name)) args.push('-c', `mcp_servers.${s.name}.enabled=false`);
-    }
+    args.push(...(await this.mcpSwitches(await this.mcpEntries().catch(() => []), () => false)));
     const instructions = path.join(cwd, 'codex-title.md');
     await fs.writeFile(instructions, SMALL_REQUEST_INSTRUCTIONS, 'utf8');
     let text = '';
@@ -417,6 +416,18 @@ export class CodexEngine extends LocalEngine {
     this.ctx.log.info(`Codex ${this.version ?? ''} reported "${kind}", which this version of OpenHub does not show.`);
   };
 
+  /** Overrides for the servers that are to be another way than Codex has them. One that is as it should be is not mentioned. */
+  private async mcpSwitches(servers: McpEntry[], wanted: (s: McpEntry) => boolean): Promise<string[]> {
+    const change = servers.filter((s) => wanted(s) !== (s.enabled !== false)).sort((a, b) => a.name.localeCompare(b.name));
+    if (!change.length) return [];
+    const from = await codexMcpSources(this.env(), this.ctx.cwd());
+    return change.flatMap((s) => {
+      const arg = codexMcpSwitch(s.name, wanted(s), from);
+      if (!arg) this.ctx.log.warn(`Codex: could not turn ${wanted(s) ? 'on' : 'off'} the MCP server "${s.name}": it is in no config file or plugin OpenHub can read. It stays as Codex has it.`);
+      return arg ? ['-c', arg] : [];
+    });
+  }
+
   /** The `-c` overrides every way of running Codex gets. */
   private async overrides(): Promise<string[]> {
     const config: string[] = [];
@@ -426,10 +437,7 @@ export class CodexEngine extends LocalEngine {
     config.push('-c', `sandbox_mode=${['read-only', 'workspace-write', 'danger-full-access'].includes(sandbox) ? sandbox : 'workspace-write'}`);
     const [state, mcp] = await Promise.all([this.stateFile.read(), this.mcpEntries().catch(() => [])]);
     const off = this.ctx.projectOff?.('codex');
-    // Explicit overrides both ways, so a server disabled in config.toml can be switched on from the UI.
-    for (const s of [...mcp].sort((a, b) => a.name.localeCompare(b.name))) {
-      if (/^[A-Za-z0-9_-]+$/.test(s.name)) config.push('-c', `mcp_servers.${s.name}.enabled=${codexMcpOn(s, state, off?.mcp ?? [])}`);
-    }
+    config.push(...(await this.mcpSwitches(mcp, (s) => codexMcpOn(s, state, off?.mcp ?? []))));
     // Turned off for this project: the list of skills is left out (the servers are above).
     if (off?.skills) config.push('-c', 'skills.include_instructions=false');
     config.push(...vaultArgs(this.ctx.vaultServer?.('codex')));
@@ -862,7 +870,8 @@ export class CodexEngine extends LocalEngine {
 
 /** What Codex says when another Codex has the conversation open for writing (seen with codex-cli 0.180). */
 const HELD = /already has an active writer/i;
-const LOGIN_HINT = /login|auth|401/i;
+/** Codex refused its sign-in. Not a config error that happens to name an `auth…` key, nor a port such as 4010. */
+export const LOGIN_HINT = /^(?![^]*Error loading config)[^]*(not logged in|log ?in (again|required)|codex login|unauthori[sz]ed|authenticat|\b401\b)/i;
 const LOGIN_TEXT = 'Use /login to sign in with your ChatGPT account.';
 
 /** What the process wrote to stderr before it ended, for an error message. */

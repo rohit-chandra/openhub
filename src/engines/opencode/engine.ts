@@ -16,6 +16,8 @@ import type { ProjectOff, ProjectSwitches } from '../../shared/promptSize';
 import { VAULT_TOOL } from '../../shared/vault';
 import type { AsideAnswer, Engine, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
+import { terminalCommand } from '../../core/process';
+import { shellExe } from '../cli/auth';
 import { newId } from '../../core/ids';
 import { readSse } from '../../core/sse';
 import { fileUrlFor, hostOs, inlineAttachment, osOfExe, osOfPath } from './fileRef';
@@ -763,6 +765,10 @@ export class OpencodeEngine implements Engine {
 
   connectProviderExternal(providerId: string, methodId: string, answers?: Record<string, unknown>): Promise<void> {
     return this.needV2().connectExternal(providerId, methodId, answers);
+  }
+
+  terminalExe(): string {
+    return shellExe(this.ctx.config<string>('opencode.path', ''), terminalCommand('opencode', this.server?.exe, this.ctx.env ?? process.env));
   }
 
   /**

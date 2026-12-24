@@ -431,17 +431,17 @@ export class ClaudeCodeEngine extends LocalEngine {
   }
 
   /**
-   * What is turned off for this project, as settings of the process (`--settings`): servers by
+   * What is switched off in OpenHub, and for this project, as settings of the process (`--settings`): servers by
    * `deniedMcpServers`, which leaves the account's connectors and plugins as they are, and the
    * installed skills by `skillOverrides`. (Without the Skill tool altogether the CLI sends more:
    * it then describes other tools in full.)
    */
   private async projectOffSettings(): Promise<Record<string, unknown>> {
     const off = this.ctx.projectOff?.('claude-code');
-    if (!off) return {};
-    const skills = off.skills ? await installedSkills('claude-code', this.ctx.cwd(), this.env()) : [];
+    const denied = [...new Set([...(await this.stateFile.read()).disabledMcp, ...(off?.mcp ?? [])])];
+    const skills = off?.skills ? await installedSkills('claude-code', this.ctx.cwd(), this.env()) : [];
     return {
-      ...(off.mcp.length ? { deniedMcpServers: off.mcp.map((serverName) => ({ serverName })) } : {}),
+      ...(denied.length ? { deniedMcpServers: denied.map((serverName) => ({ serverName })) } : {}),
       ...(skills.length ? { skillOverrides: Object.fromEntries(skills.flatMap((s) => [[s.folder, 'off'], [s.name, 'off']])) } : {}),
     };
   }
@@ -570,7 +570,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   /* ------------------------------------------------------------------ turn */
 
   /** What a `claude` process for this message is started with, apart from which conversation it continues. */
-  private async launchSpec(input: Pick<PromptInput, 'model' | 'effort'>, cwd: string | undefined = this.ctx.cwd()): Promise<{ spec: LaunchSpec; servers: McpDefs; strict: boolean; mode: string }> {
+  private async launchSpec(input: Pick<PromptInput, 'model' | 'effort'>, cwd: string | undefined = this.ctx.cwd()): Promise<{ spec: LaunchSpec; servers: McpDefs; mode: string }> {
     // `--replay-user-messages` makes the CLI report the id it gave the prompt, which is the
     // restore point for "Rewind code to here".
     const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages'];
@@ -581,12 +581,10 @@ export class ClaudeCodeEngine extends LocalEngine {
     const env = checkpointEnv(await this.runEnv());
     // A prompt waits for the user; don't let Claude Code time it out.
     env.MCP_TOOL_TIMEOUT ??= String(24 * 3600_000);
-    const state = await this.stateFile.read();
+    // A server that is switched off is denied by name (`settingsArgs`). Not `--strict-mcp-config` with
+    // the others listed: that also leaves out every plugin's servers and the account's connectors.
     const servers: McpDefs = {};
-    const strict = state.disabledMcp.length > 0;
     const { defs } = await this.mcpDefinitions();
-    if (strict) Object.assign(servers, Object.fromEntries(Object.entries(defs).filter(([name]) => !state.disabledMcp.includes(name))));
-    if (strict) args.push('--strict-mcp-config');
     args.push(...(await this.settingsArgs()));
     args.push('--permission-prompt-tool', APPROVER_TOOL);
     // OpenHub's own tool server (saved secrets, the editor's tools). OpenHub asks the user itself
@@ -596,8 +594,8 @@ export class ClaudeCodeEngine extends LocalEngine {
       servers[VAULT_SERVER] = { type: 'stdio', command: vault.command, args: vault.args, env: vault.env };
       args.push('--allowedTools', ...(vault.tools ?? [VAULT_TOOL, VAULT_LIST_TOOL]).map((t) => `mcp__${VAULT_SERVER}__${t}`));
     }
-    // `defs` is what the CLI reads itself when nothing is switched off: a server added or changed there counts too.
-    return { spec: { exe: this.exe!, args, cwd: cwd ?? this.ctx.storageDir, env, mcp: { strict, servers: strict ? servers : { ...defs, ...(vault ? { [VAULT_SERVER]: servers[VAULT_SERVER] } : {}) } } }, servers, strict, mode };
+    // `defs` is what the CLI reads itself: a server added or changed there counts too.
+    return { spec: { exe: this.exe!, args, cwd: cwd ?? this.ctx.storageDir, env, mcp: { ...defs, ...servers } }, servers, mode };
   }
 
   /** The arguments that pick the conversation: none for a new one, `--resume` (and the fork's) otherwise. */

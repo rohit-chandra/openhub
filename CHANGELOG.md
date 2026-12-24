@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.42.1 - 2026-12-23
+
+Codex answers again for everyone who has the Codex desktop app's plugin, and the card of running agents stays where it is.
+
+### Fixed
+
+- **Codex refused every message** with "Error loading config.toml: invalid transport in `mcp_servers.codex_app`". It was neither the sign-in nor your `config.toml`: OpenHub passed an on/off switch for every MCP server Codex lists, and for a server that a Codex plugin brings, Codex takes that switch for a new server without a command. Now only a server you switched in OpenHub is mentioned, and a plugin's server is switched where the plugin has it.
+- **Claude Code lost the MCP servers of all plugins, and the account's connectors,** as soon as one server was switched off in OpenHub. Only that server is off now.
+- **The card of running agents came and went** each time the reply ran a command of its own. It now stays in one place over the message box for as long as agents or commands run; only the line above it changes. "Stop ends the turn and its agents" stays too.
+- Signing in to opencode from the chat failed in the terminal when `opencode` was not on its PATH, or when its path has a space on Windows. The path OpenHub found is used, in the form PowerShell takes.
+- "Use /login to sign in" was added to Codex errors that had nothing to do with signing in.
+
+### Changed
+
+- **Agents are on the same folding card as background commands**: "Agents · 1 of 3 done". Open it for a line per agent with what it does right now; click one for its steps. It stays open or folded as you left it. It takes the place of the box under the last message and its **Details** window.
+
 ## v0.42.0 - 2026-12-23
 
 A design canvas that you watch being drawn, on every engine. The agents of a reply as a picture you can click. And a quieter start screen.

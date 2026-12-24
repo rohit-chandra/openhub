@@ -171,7 +171,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     const edges = () =>
       t.page.evaluate(() => {
         const box = document.querySelector('.input-box').getBoundingClientRect();
-        const list = ['.day-line', '.msg.user', '.msg.assistant', '.change-card', '.bg-tray', '.queue', '.status-line', '.waiting-strip', '.steps'];
+        const list = ['.day-line', '.msg.user', '.msg.assistant', '.change-card', '.bg-tray', '.queue', '.status-line', '.steps'];
         const off = [];
         let n = 0;
         for (const sel of list)

@@ -26,9 +26,8 @@ import { GitSheet } from './components/GitAttribution';
 import { AgentSetupOffer, AgentSetupSheet } from './components/AgentSetup';
 import { PromptSizeSheet } from './components/PromptSize';
 import { commandInFront } from '../../src/shared/background';
-import { BackgroundPanel, WaitingStrip } from './components/Waiting';
 import { Snow, useWinter } from './components/Snow';
-import { BackgroundTray, CARD_AFTER_MS } from './components/Background';
+import { BackgroundTray, CARD_AFTER_MS, useTrayAgents } from './components/Background';
 import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
 import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
@@ -244,7 +243,7 @@ export function App() {
   const startingUp = s.loading && s.trusted && s.messages.length > 0 && s.activity === 'idle';
   const status = startingUp ? undefined : statusLine(info, s);
   const now = Date.now();
-  // The turn only waits for a background command or its agents: a strip says so in place of the bare line.
+  // The turn only waits for a background command or its agents: the line says that, and the card over the message box what for.
   const waitingFor = info.status && isWaitingKind(info.status.kind) ? info.status : undefined;
   // Timed moods (celebrating, listening, dozing off) end on their own: re-render exactly then.
   useEffect(() => {
@@ -316,6 +315,7 @@ export function App() {
   const frontCard = useDue(front?.startedAt && front.startedAt + CARD_AFTER_MS);
   const winter = useWinter(s.winterLook);
   const agents = useAgents(s);
+  const trayAgents = useTrayAgents(agents);
   // The message box shows how many there are and how many still run, not what each is doing.
   const pill = useMemo(() => agents, [agents.running, agents.agents.length]);
   // Lists that say "5m ago" are drawn again when that can have changed.
@@ -504,11 +504,7 @@ export function App() {
         {!needsAccount(s) && <SignInEndsSoon s={s} />}
         {!empty && !busy && <OpenElsewhere s={s} />}
 
-        {waitingFor ? (
-          <WaitingStrip s={s} status={waitingFor} agents={agents} now={now} onDetails={() => (setDetail(undefined), setPanel('background'))} />
-        ) : (
-          status &&
-          !frontCard && (
+        {status && !frontCard && (
             <div class={`status-line ${mood === 'sad' ? 'bad' : ''} ${info.status?.note ? 'with-note' : ''}`} data-kind={info.status?.kind}>
               {/* One icon per state: only what is being computed spins. */}
               {info.status ? (
@@ -525,9 +521,9 @@ export function App() {
                 busy && mood !== 'waiting' && <span class="spinner" />
               )}
               <span class="status-text" aria-live="polite">
-                {info.status ? info.status.text : status}
+                {waitingFor ? (waitingFor.kind === 'agents' ? 'Waiting for agents' : waitingFor.text) : info.status ? info.status.text : status}
               </span>
-              {info.status?.code && <code class="status-code">{info.status.code}</code>}
+              {info.status?.code && !waitingFor && <code class="status-code">{info.status.code}</code>}
               {info.status?.detail && <span class="status-detail">· {info.status.detail}</span>}
               {/* Counts from when this state began. It changes every second, so it is not read out. */}
               {info.status && statusElapsed(info.status, now) && (
@@ -537,10 +533,7 @@ export function App() {
               )}
               {info.status?.note && <span class="status-note">{info.status.note}</span>}
             </div>
-          )
         )}
-
-        {panel === 'background' && <BackgroundPanel s={s} agents={agents} now={now} onClose={() => setPanel('none')} />}
 
         {panel === 'sessions' && <Slice.Sessions s={s} minute={minute} onClose={() => setPanel('none')} />}
         {detail && <ModelDetailsSheet s={s} model={detail} onClose={() => setDetail(undefined)} onBack={() => (setDetail(undefined), setOpenModels((n) => n + 1))} />}
@@ -579,8 +572,8 @@ export function App() {
       {panel === 'none' && !detail && <Slice.AttentionLine s={s} onShowAll={showSessions} />}
       <Slice.Scheduled s={s} />
       <Slice.Queue s={s} />
-      <Slice.BackgroundTray s={s} />
-      <Slice.Composer s={s} agents={pill} waiting={waitingFor?.kind} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
+      <Slice.BackgroundTray s={s} agents={trayAgents} waiting={!!waitingFor} />
+      <Slice.Composer s={s} agents={pill} waiting={waitingFor?.kind} teamRuns={busy && agents.running > 0} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );
 }
