@@ -60,21 +60,21 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await sleep(400);
   };
 
-  await test('agent setup: the welcome line offers it with NEW, Choose opens the sheet and clears the tag', async () => {
+  await test('agent setup: the welcome line offers it with NEW, Set up opens the sheet and clears the tag', async () => {
     const t = await open();
     await t.host({ type: 'state', state: base({ offer: true }) });
     await t.page.waitForSelector('.as-offer');
-    assert.equal(await t.text('.as-offer .dict-offer-title'), 'Set up your agentsoptionalNEW');
+    assert.equal(await t.text('.as-offer .small-line-text'), 'Skills and MCP servers NEW');
     await t.shot('as-a-welcome-offer');
-    await t.page.$$eval('.as-offer button', (els) => els.find((b) => b.textContent === 'Choose…').click());
+    await t.page.$$eval('.as-offer button', (els) => els.find((b) => b.textContent === 'Set up').click());
     assert.deepEqual(await actions(t), [{ kind: 'open', view: 'setup' }]);
     assert.deepEqual((await t.posted('seenFeature')).map((m) => m.id), ['agentSetup']);
     await t.clearPosted();
-    await t.page.$$eval('.as-offer button', (els) => els.find((b) => b.textContent === 'Not now').click());
-    assert.deepEqual(await actions(t), [{ kind: 'offer', answer: 'later' }]);
+    await t.page.click('.as-offer .small-close');
+    assert.deepEqual(await actions(t), [{ kind: 'offer', answer: 'never' }]);
     // Once seen, the tag is gone.
     await t.host({ type: 'patch', patch: { newFeatures: [] } });
-    assert.equal(await t.text('.as-offer .dict-offer-title'), 'Set up your agentsoptional');
+    assert.equal((await t.text('.as-offer .small-line-text')).trim(), 'Skills and MCP servers');
     await t.host({ type: 'patch', patch: { agentSetup: { ...base().agentSetup, offer: false } } });
     assert.equal(await t.page.$('.as-offer'), null);
     assert.deepEqual(t.consoleErrors, []);

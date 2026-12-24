@@ -397,14 +397,14 @@ export abstract class LocalEngine implements Engine {
     return this.state;
   }
 
-  protected setStatus(state: EngineStatus['state'], detail?: string, version?: string): EngineStatus {
-    this.state = { engine: this.id, state, detail, version: version ?? this.state.version };
+  protected setStatus(state: EngineStatus['state'], detail?: string, version?: string, missing?: EngineStatus['missing']): EngineStatus {
+    this.state = { engine: this.id, state, detail, version: version ?? this.state.version, ...(missing ? { missing } : {}) };
     this.emit({ type: 'engine.status', status: this.state });
     return this.state;
   }
 
   /** Decide whether the engine can be used (CLI present, provider configured, …). */
-  protected abstract checkAvailability(): Promise<{ ok: boolean; detail?: string; version?: string }>;
+  protected abstract checkAvailability(): Promise<{ ok: boolean; detail?: string; version?: string; missing?: EngineStatus['missing'] }>;
   protected abstract runTurn(turn: Turn): Promise<void>;
 
   /**
@@ -420,7 +420,7 @@ export abstract class LocalEngine implements Engine {
     this.setStatus('starting');
     try {
       const r = await this.checkAvailability();
-      return this.setStatus(r.ok ? 'ready' : 'unavailable', r.detail, r.version);
+      return this.setStatus(r.ok ? 'ready' : 'unavailable', r.detail, r.version, r.missing);
     } catch (err) {
       return this.setStatus('unavailable', errorMessage(err));
     }

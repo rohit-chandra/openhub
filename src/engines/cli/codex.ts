@@ -175,13 +175,18 @@ export class CodexEngine extends LocalEngine {
     logoutCommand: () => `${shellExe(this.ctx.config<string>('codex.path', ''), terminalCommand('codex', this.exe, this.env()))} logout`,
   };
 
-  protected async checkAvailability(): Promise<{ ok: boolean; detail?: string; version?: string }> {
+  /** Where the CLI is now, if it is anywhere: asked while it is being installed. */
+  findCli(): Promise<string | undefined> {
+    return findExecutable('codex', this.ctx.config<string>('codex.path', ''), this.env());
+  }
+
+  protected async checkAvailability(): Promise<{ ok: boolean; detail?: string; version?: string; missing?: 'cli' | 'path' }> {
     this.modelList.invalidate();
     this.serverOff = undefined;
     this.server?.retire();
-    this.exe = await findExecutable('codex', this.ctx.config<string>('codex.path', ''), this.env());
+    this.exe = await this.findCli();
     if (!this.exe) {
-      return { ok: false, detail: 'Codex CLI not found. Install it (npm i -g @openai/codex) or set "opencodeHub.codex.path", then sign in with your ChatGPT account.' };
+      return { ok: false, missing: this.ctx.config<string>('codex.path', '').trim() ? 'path' : 'cli', detail: 'Codex CLI not found. Install it (npm i -g @openai/codex) or set "opencodeHub.codex.path", then sign in with your ChatGPT account.' };
     }
     const v = await runCapture(this.exe, ['--version'], { env: this.env(), timeoutMs: 15_000 });
     const version = v.stdout.trim().split(/\s+/).pop() || undefined;

@@ -55,11 +55,12 @@ import type { AgentSetupAction, AgentSetupView, CatalogEntry, CollectionSort, En
 import { engineBrand } from '../../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { EngineId } from '../../../src/shared/types';
-import { IconCheck, IconChevron, IconClose, IconSearch, IconShield, IconSpark, IconStar, IconUser, IconWarn } from '../icons';
+import { IconCheck, IconChevron, IconClose, IconSearch, IconShield, IconStar, IconUser, IconWarn } from '../icons';
 import { send } from '../store';
 import { NewTag, seenFeature } from './NewTag';
 import { OPEN_PROTECTED } from './Guard';
 import { Sheet } from './Panels';
+import { SmallLine } from './SmallCard';
 import '../styles/agentSetup.css';
 
 const act = (action: AgentSetupAction) => send({ type: 'agentSetup', action });
@@ -79,26 +80,17 @@ export function openAgentSetup(s: ViewState, view?: 'setup' | 'manage'): void {
 export function AgentSetupOffer({ s }: { s: ViewState }) {
   if (!s.agentSetup.offer) return null;
   return (
-    <div class="dict-offer as-offer" role="region" aria-label="Set up your agents">
-      <div class="dict-offer-title">
-        <IconSpark size={13} />
-        <span>Set up your agents</span>
-        <span class="dict-optional">optional</span>
-        <NewTag id="agentSetup" />
-      </div>
-      <p>Skills and MCP servers for opencode, Claude Code, Codex and Copilot, from a checked list. Nothing is installed unless you choose.</p>
-      <div class="dict-offer-actions">
-        <button type="button" class="btn small primary" onClick={() => openAgentSetup(s, 'setup')}>
-          Choose…
-        </button>
-        <button type="button" class="btn small quiet" title="Ask again in a week" onClick={() => act({ kind: 'offer', answer: 'later' })}>
-          Not now
-        </button>
-        <button type="button" class="btn small quiet" title="The / menu still has it under Customize" onClick={() => act({ kind: 'offer', answer: 'never' })}>
-          Don’t show again
-        </button>
-      </div>
-    </div>
+    <SmallLine
+      label="Set up your agents"
+      cls="as-offer"
+      text={
+        <>
+          Skills and MCP servers <NewTag id="agentSetup" />
+        </>
+      }
+      main={{ label: 'Set up', title: 'For opencode, Claude Code, Codex and Copilot, from a checked list. Nothing is installed unless you choose.', on: () => openAgentSetup(s, 'setup') }}
+      close={{ title: 'Don’t show this again. The / menu still has it under Customize', on: () => act({ kind: 'offer', answer: 'never' }) }}
+    />
   );
 }
 

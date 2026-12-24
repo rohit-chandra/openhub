@@ -77,7 +77,20 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
       return pick();
     }, type);
   const clearPosted = () => page.evaluate(() => (window.__posted.length = 0));
-  const shot = (name) => page.screenshot({ path: path.join(outDir, `${name}.png`) });
+  const shot = async (name) => {
+    // Wherever a notice is on the picture: small while it is folded, and nothing of it cut off.
+    const bad = await page.evaluate(() =>
+      [...document.querySelectorAll('.small-card')].flatMap((c) => {
+        const w = c.offsetWidth;
+        const long = c.querySelector('code')?.textContent.length > 60;
+        const max = (w >= 340 ? 108 : 136) + (long ? 40 : 0);
+        const cut = [...c.querySelectorAll('.small-title, .small-note, .small-links, .small-acts, button')].some((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline') || c.scrollWidth > c.clientWidth + 1;
+        return w && ((!c.querySelector('.small-detail') && c.offsetHeight > max) || cut) ? [`${c.getAttribute('aria-label')}: ${w}×${c.offsetHeight}${cut ? ', cut' : ''}`] : [];
+      }),
+    );
+    await page.screenshot({ path: path.join(outDir, `${name}.png`) });
+    assert.deepEqual(bad, [], `notices on ${name} (at most 108 px, 136 in a narrow view)`);
+  };
   const text = (sel) => page.$eval(sel, (el) => el.textContent);
   lastOpened = { page, consoleErrors };
   return { page, host, posted, clearPosted, shot, text, consoleErrors };
@@ -1317,8 +1330,8 @@ await test('sessions panel: all projects, a session of another project to read, 
   ];
   await t.host({ type: 'patch', patch: { peek: { session: elsewhere[0], messages: peeked } } });
   await t.page.waitForSelector('.app.peek .peek-banner');
-  assert.equal(await t.text('.peek-title'), 'From another project: docs-site');
-  assert.match(await t.text('.peek-path'), /^\/work\/docs-site · opencode, /);
+  assert.equal(await t.text('.peek-banner .small-title'), 'Read only, from docs-site');
+  assert.match(await t.text('.peek-banner .small-note'), /^\/work\/docs-site · opencode, /);
   assert.equal(await t.text('.peek-session'), 'Quick check-in on the build');
   assert.deepEqual(await t.page.$$eval('.app.peek .msg', (els) => els.map((e) => e.classList.contains('user') ? 'user' : 'assistant')), ['user', 'assistant']);
   assert.match(await t.text('.app.peek .msg.user .bubble'), /docs build green/);
@@ -1333,7 +1346,7 @@ await test('sessions panel: all projects, a session of another project to read, 
   await t.clearPosted();
   await t.page.click('.peek-banner .btn.primary');
   assert.deepEqual(await t.posted('openSessionFolder'), [{ type: 'openSessionFolder', sessionId: 'ses_docs1', engine: 'opencode' }]);
-  await t.page.click('.peek-banner .btn:not(.primary)');
+  await t.page.click('.peek-banner .small-link');
   assert.deepEqual(await t.posted('attachSession'), [{ type: 'attachSession', sessionId: 'ses_docs1', engine: 'opencode' }]);
   assert.deepEqual(await t.posted('peekClose'), [{ type: 'peekClose' }]);
   // Escape and Back close it too; closing brings the chat back as it was.
@@ -2235,32 +2248,32 @@ await test('copy button on every response', async () => {
 
 await test('Claude Code and Codex ask to sign in with the account first, API key second', async () => {
   const t = await open();
-  const claude = { ...base, engine: 'claude-code', sessions: [], model: { providerId: 'claude-code', modelId: 'default' }, auth: { engine: 'claude-code', mode: 'subscription', signedIn: false } };
+  const claude = { ...base, engine: 'claude-code', sessions: [], model: { providerId: 'claude-code', modelId: 'default' }, auth: { engine: 'claude-code', mode: 'subscription', signedIn: false }, setup: { loginCommand: 'claude auth login --claudeai' } };
   await t.host({ type: 'state', state: claude });
-  await t.page.waitForSelector('.callout.account');
-  assert.equal(await t.text('.callout.account .callout-title'), 'Sign in to Claude Code with your Claude account');
-  assert.match(await t.text('.callout.account'), /Claude Pro or Max plan: no API key and no per-token charges/);
-  assert.equal(await t.text('.callout.account .btn.primary'), 'Sign in with Claude');
+  await t.page.waitForSelector('[data-setup="signIn"]');
+  assert.equal(await t.text('.setup-card .small-title'), 'Sign in to Claude Code');
+  assert.equal(await t.text('.setup-card code'), 'claude auth login --claudeai');
+  assert.equal(await t.text('.setup-card .btn.primary'), 'Sign in');
   assert.equal(await t.page.$('.recent'), null);
   await t.shot('20-sign-in-claude-dark');
   await t.clearPosted();
-  await t.page.click('.callout.account .btn.primary');
+  await t.page.click('.setup-card .btn.primary');
   assert.deepEqual(await t.posted('signIn'), [{ type: 'signIn' }]);
-  const [apiKey] = await t.page.$$('xpath/.//button[contains(., "Use an API key instead")]');
+  const [apiKey] = await t.page.$$('xpath/.//button[contains(., "Use an API key")]');
   await apiKey.click();
   assert.deepEqual(await t.posted('useApiKey'), [{ type: 'useApiKey' }]);
 
   // Waiting for the browser sign-in.
   await t.host({ type: 'patch', patch: { auth: { ...claude.auth, pending: true } } });
-  await t.page.waitForFunction(() => /Waiting for your Claude sign-in/.test(document.querySelector('.callout.account')?.textContent ?? ''));
-  assert.ok(await t.page.$('.callout.account .spinner'));
+  await t.page.waitForSelector('[data-setup="pending"] .spinner');
+  assert.match(await t.text('.setup-card'), /Finish in your browser.*Open again/);
 
   // Signed in: the welcome comes back, with the account shown.
   await t.host({ type: 'patch', patch: { auth: { engine: 'claude-code', mode: 'subscription', signedIn: true, billing: 'subscription', label: 'Claude account · Max · me@example.com' } } });
   await t.page.waitForSelector('.account-chip');
   assert.match(await t.text('.account-chip'), /Claude account · Max · me@example\.com.*Change/);
   assert.ok(await t.page.$('.welcome .brand-mark'));
-  assert.equal(await t.page.$('.callout'), null);
+  assert.equal(await t.page.$('.setup-card'), null);
   await t.clearPosted();
   await t.page.click('.account-chip');
   assert.deepEqual(await t.posted('accountMenu'), [{ type: 'accountMenu' }]);
@@ -2268,19 +2281,19 @@ await test('Claude Code and Codex ask to sign in with the account first, API key
   // Codex: ChatGPT account, with a device-code option; and a warning when it is billing an API key.
   const codex = { ...base, engine: 'codex', engines: base.engines.map((e) => (e.engine === 'codex' ? { engine: 'codex', state: 'ready', version: '0.170.0' } : e)), sessions: [], model: { providerId: 'codex', modelId: 'default' }, auth: { engine: 'codex', mode: 'subscription', signedIn: true, billing: 'apiKey', label: 'API key (saved by `codex login`)' } };
   await t.host({ type: 'state', state: codex });
-  await t.page.waitForFunction(() => /Codex \(ChatGPT\) is using an API key/.test(document.querySelector('.callout.account')?.textContent ?? ''));
-  assert.match(await t.text('.callout.account'), /ChatGPT Plus or Pro plan instead/);
+  await t.page.waitForSelector('[data-setup="billing"]');
+  assert.match(await t.text('.setup-card'), /Codex is using an API key.*Billed per token\./);
   await t.clearPosted();
-  const [device] = await t.page.$$('xpath/.//button[contains(., "Use a device code")]');
+  const [device] = await t.page.$$('xpath/.//button[contains(., "Device code")]');
   await device.click();
   assert.deepEqual(await t.posted('signIn'), [{ type: 'signIn', deviceCode: true }]);
 
   // API-key mode without a key, inside a conversation: a bar above the composer.
   await t.host({ type: 'state', state: { ...conversation, engine: 'claude-code', auth: { engine: 'claude-code', mode: 'apiKey', signedIn: false } } });
-  await t.page.waitForSelector('.callout.auth-bar');
-  assert.equal(await t.text('.auth-bar .callout-title'), 'Add an API key for Claude Code');
+  await t.page.waitForSelector('.app > .setup-card');
+  assert.equal(await t.text('.setup-card .small-title'), 'Add an API key for Claude Code');
   await t.clearPosted();
-  await t.page.click('.auth-bar .btn.primary');
+  await t.page.click('.setup-card .btn.primary');
   assert.deepEqual(await t.posted('useApiKey'), [{ type: 'useApiKey' }]);
   await t.shot('21-api-key-bar-dark');
   assert.deepEqual(t.consoleErrors, []);
@@ -2715,21 +2728,24 @@ await test('engine not available, untrusted workspace and toasts', async () => {
   const t = await open();
   const down = { ...base, engine: 'codex', model: undefined, providers: [], mcp: [], agents: [] };
   await t.host({ type: 'state', state: down });
-  await t.page.waitForSelector('.callout');
-  assert.match(await t.text('.callout'), /Codex \(ChatGPT\) is not available.*Codex CLI not found\./s);
+  await t.page.waitForSelector('.setup-card');
+  assert.match(await t.text('.setup-card'), /Codex is not available.*Codex CLI not found\./s);
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'sad');
   // The notice says it; the line above the message box would only repeat it. In a conversation, where there is no notice, the line says it.
   assert.equal(await t.page.$('.status-line'), null);
   await t.host({ type: 'patch', patch: { sessionId: 'ses_1', messages: conversation.messages } });
   await t.page.waitForFunction(() => document.querySelector('.status-line.bad .status-text')?.textContent === 'Engine not available');
   await t.host({ type: 'patch', patch: { sessionId: null, messages: [] } });
-  await t.page.waitForSelector('.callout');
+  await t.page.waitForSelector('.setup-card');
   await sleep(500);
   await t.shot('14-engine-unavailable-dark');
-  await t.page.click('.callout .btn.primary');
+  await t.page.click('.setup-card .btn.primary');
   assert.equal((await t.posted('restartEngine')).length, 1);
   await t.host({ type: 'state', state: { ...base, trusted: false } });
-  await t.page.waitForFunction(() => /Workspace not trusted/.test(document.querySelector('.callout')?.textContent ?? ''));
+  await t.page.waitForFunction(() => /Workspace not trusted/.test(document.querySelector('.welcome > .small-card')?.textContent ?? ''));
+  await t.clearPosted();
+  await t.page.click('.welcome > .small-card .btn');
+  assert.deepEqual(await t.posted('hostPage'), [{ type: 'hostPage', page: 'trust' }]);
   assert.match(await t.page.$eval('textarea', (el) => el.placeholder), /Trust this workspace/);
   await t.host({ type: 'patch', patch: { trusted: true, notice: { level: 'error', text: 'Chat request failed (401): invalid x-api-key. Check the API key for this provider.', nonce: 1 } } });
   await t.page.waitForSelector('.toast.error');

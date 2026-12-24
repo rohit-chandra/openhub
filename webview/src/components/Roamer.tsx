@@ -47,8 +47,10 @@ function savedSpot(): number {
   return typeof state?.roamerX === 'number' && state.roamerX >= 0 && state.roamerX <= 1 ? state.roamerX : 1;
 }
 
-/** What he stands on: the card of what runs in the background while there is one, else the message box. */
-const standsOn = (app: Element | null | undefined): Element | null | undefined => app?.querySelector(':scope > .bg-tray') ?? app?.querySelector('.input-box');
+/** The cards over the message box he can stand on, the upper one first: a notice, what runs in the background. */
+const CARDS = ':scope > :is(.small-card, .bg-tray)';
+/** What he stands on: the upper card while there is one, else the message box. */
+const standsOn = (app: Element | null | undefined): Element | null | undefined => app?.querySelector(CARDS) ?? app?.querySelector('.input-box');
 
 /**
  * Agent Smith, small, standing on the top edge of the message box. He strolls along the edge
@@ -292,7 +294,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     let tray: Element | null = null;
     let line: Element | null = null;
     const look = () => {
-      const now = app.querySelector(':scope > .bg-tray');
+      const now = app.querySelector(CARDS);
       const words = app.querySelector(':scope > .att-line-row');
       if (words !== line) {
         if (line) inLine.disconnect();

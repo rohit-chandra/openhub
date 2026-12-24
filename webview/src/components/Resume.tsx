@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { keepsPartialTurn, markKey, stoppedLine, stoppedTime } from '../../../src/shared/sessionStates';
 import type { SessionMark } from '../../../src/shared/sessionStates';
-import { IconAsked, IconResume } from '../sessionIcons';
+import { IconAsked } from '../sessionIcons';
 import { send, store } from '../store';
+import { SmallCard } from './SmallCard';
 import '../styles/sessions.css';
 
 /** The open session's mark; re-renders only when it changes, not with every streamed token. */
@@ -48,33 +49,18 @@ export function ResumeCard({ busy }: { busy: boolean }) {
   if (!stopped || busy) return null;
   const engine = store.state.engine;
   const keeps = keepsPartialTurn(engine);
+  const retry = () => send({ type: 'resumeTurn', action: 'retry' });
   return (
-    <section class="resume-card" aria-label="Reply cut off by a reload">
-      <div class="resume-head">
-        <IconResume size={14} />
-        <span>Stopped when VS Code reloaded at {stoppedTime(stopped.at)}</span>
-      </div>
-      <div class="resume-line">{stoppedLine(engine, stopped.files)}</div>
-      <div class="resume-actions">
-        {keeps ? (
-          <>
-            <button type="button" class="btn primary small" title="Ask the agent to pick up where it stopped" onClick={() => send({ type: 'resumeTurn', action: 'continue' })}>
-              Continue
-            </button>
-            <button type="button" class="btn small" title="Send your last message again" onClick={() => send({ type: 'resumeTurn', action: 'retry' })}>
-              Try again from start
-            </button>
-          </>
-        ) : (
-          <button type="button" class="btn primary small" title="Send your last message again" onClick={() => send({ type: 'resumeTurn', action: 'retry' })}>
-            Try again
-          </button>
-        )}
-        <button type="button" class="btn small" onClick={() => send({ type: 'resumeTurn', action: 'dismiss' })}>
-          Dismiss
-        </button>
-      </div>
-      {keeps && <div class="resume-note">A step that was cut off may run again.</div>}
-    </section>
+    <SmallCard
+      label="Reply cut off by a reload"
+      cls="resume-card"
+      id={`resume-${stopped.at}`}
+      title={`Stopped when VS Code reloaded at ${stoppedTime(stopped.at)}`}
+      note={keeps ? 'A step that was cut off may run again.' : "It can't be continued."}
+      primary={keeps ? { label: 'Continue', title: 'Ask the agent to pick up where it stopped', on: () => send({ type: 'resumeTurn', action: 'continue' }) } : { label: 'Try again', title: 'Send your last message again', on: retry }}
+      links={[keeps && { label: 'Start over', title: 'Send your last message again', on: retry }]}
+      close={{ on: () => send({ type: 'resumeTurn', action: 'dismiss' }) }}
+      detail={stoppedLine(engine, stopped.files)}
+    />
   );
 }

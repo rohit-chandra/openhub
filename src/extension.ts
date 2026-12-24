@@ -351,6 +351,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const doc = await vscode.workspace.openTextDocument({ content });
       await vscode.window.showTextDocument(doc, { preview: true });
     },
+    openPage: async (page) => {
+      if (page === 'trust') return void (await vscode.commands.executeCommand('workbench.trust.manage'));
+      // VS Code's own Copilot set-up where this version has it; else its chat, or the extension to install.
+      const known = new Set(await vscode.commands.getCommands(true));
+      if (known.has('workbench.action.chat.triggerSetup')) return void (await vscode.commands.executeCommand('workbench.action.chat.triggerSetup'));
+      if (known.has('workbench.action.chat.open')) return void (await vscode.commands.executeCommand('workbench.action.chat.open'));
+      await vscode.commands.executeCommand('workbench.extensions.search', 'GitHub.copilot-chat');
+    },
     openSourceControl: async () => void (await vscode.commands.executeCommand('workbench.view.scm')),
     openSettings: async (query, scope) => void (await vscode.commands.executeCommand(scope === 'workspace' ? 'workbench.action.openWorkspaceSettings' : 'workbench.action.openSettings', scope === 'workspace' ? { query } : query)),
     editorSetting: (key) => {

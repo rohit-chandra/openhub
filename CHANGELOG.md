@@ -1,8 +1,14 @@
 # Changelog
 
-## v0.42.1 - 2026-12-23
+## v0.43.0 - 2026-12-23
 
-Codex answers again for everyone who has the Codex desktop app's plugin, and the card of running agents stays where it is.
+Codex answers again for everyone who has the Codex desktop app's plugin. The first start shows the exact command for the engine you picked. And every notice in the chat is now the same small card.
+
+### Added
+
+- **Install and sign in from one small card, on every engine.** It shows the exact command, such as `npm install -g @openai/codex` or `codex login`, with **Copy**, and a button that runs it in a terminal. After an install the engine starts by itself. Copilot opens VS Code's own sign-in, Direct BYOK asks for a provider, and opencode without a sign-in says in one line that it uses the free models. Before, a missing engine was a red box with a long sentence, and no card showed a command.
+- A path in the settings that leads to no file is said as such, with **Open setting**.
+- **Trust…** on the start screen of an untrusted folder opens VS Code's page for it.
 
 ### Fixed
 
@@ -14,6 +20,9 @@ Codex answers again for everyone who has the Codex desktop app's plugin, and the
 
 ### Changed
 
+- **Every notice is small and looks alike.** 26 of them, from the budget warning to a stopped command, are now two lines: what happened with one button, then one short fact and the other choices as links. A longer explanation is behind the arrow. What you should know before choosing, such as "It may already have run", is always in view. The border says the kind: your engine's colour for something to do, amber for a warning, red for a stop, grey for information. Offers are one line without a box. Approvals, questions and plans stay as they were.
+- Notices about the whole chat (sign-in, a session that is open in a terminal, dictation) stand over the message box and no longer scroll away.
+- × on "Talk instead of typing" and "Skills and MCP servers" hides the line for good. Both stay in the `/` menu.
 - **Agents are on the same folding card as background commands**: "Agents · 1 of 3 done". Open it for a line per agent with what it does right now; click one for its steps. It stays open or folded as you left it. It takes the place of the box under the last message and its **Details** window.
 
 ## v0.42.0 - 2026-12-23

@@ -117,19 +117,18 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       await t.page.$eval('.git-card', (el) => el.scrollIntoView({ block: 'end' }));
       await sleep(550);
       assert.match(await t.text('[data-git-note="commit"]'), /Commit 3f2a91c · removed Co-Authored-By: Claude Sonnet 5\.5/);
-      assert.equal(await t.text('.git-card-title'), 'Pull request #42 has an AI line');
-      assert.equal(await t.text('.git-card .git-strike'), AI);
+      assert.equal(await t.text('.git-card .small-title'), 'Pull request #42 has an AI line');
+      assert.equal(await t.text('.git-card .small-code.strike'), AI);
       const fits = await t.page.$eval('.git-card', (el) => el.scrollWidth <= el.clientWidth + 1 && [...el.querySelectorAll('button')].every((b) => b.getBoundingClientRect().right <= el.getBoundingClientRect().right + 0.5));
       assert.ok(fits, `the card fits at ${width} px`);
       await t.shot(`ga-04-chat-card-${width}-${theme}`);
       await t.clearPosted();
-      await t.page.click('.git-actions .btn.primary');
-      await t.page.click('.git-actions .btn:not(.primary)');
-      await t.page.click('.git-actions .git-link');
+      await t.page.click('.git-card .btn.primary');
+      await t.page.$$eval('.git-card .small-link', (els) => els.forEach((b) => b.click()));
       assert.deepEqual(await actions(t), [{ kind: 'prRemove', id: 'git_2' }, { kind: 'prKeep', id: 'git_2' }, { kind: 'checkPullRequests', on: false }]);
       // Working, failed (with the reason and what to do), then done: a quiet line.
       await t.host({ type: 'patch', patch: { git: git({ notes: [commitNote, prNote('working')] }) } });
-      assert.equal(await t.text('.git-actions .btn.primary'), 'Removing…');
+      assert.equal(await t.text('.git-card .btn.primary'), 'Removing…');
       await t.host({ type: 'patch', patch: { git: git({ notes: [commitNote, prNote('failed', 'gh pr edit failed: not signed in. Check that gh is signed in (gh auth status), then try again.')] }) } });
       assert.match(await t.text('.git-error'), /gh auth status/);
       await t.host({ type: 'patch', patch: { git: git({ notes: [commitNote, prNote('removed')] }) } });

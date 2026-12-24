@@ -482,6 +482,8 @@ export interface EngineStatus {
   state: EngineState;
   detail?: string;
   version?: string;
+  /** Why it is unavailable: its CLI is not on this computer (`cli`), or not where the setting says (`path`). */
+  missing?: 'cli' | 'path';
 }
 
 /** How an engine that has its own account (Claude Code, Codex) is signed in. */

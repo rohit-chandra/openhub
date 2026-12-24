@@ -4,9 +4,10 @@ import type { GitAction, GitNote } from '../../../src/shared/gitAttribution';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { EngineId } from '../../../src/shared/types';
 import { useStore } from '../hooks';
-import { IconBranch, IconClose, IconGithub } from '../icons';
+import { IconBranch, IconGithub } from '../icons';
 import { send } from '../store';
 import { Sheet } from './Panels';
+import { SmallCard } from './SmallCard';
 import '../styles/guard.css';
 import '../styles/git.css';
 
@@ -212,45 +213,29 @@ function PrCard({ note }: { note: GitNote }) {
       </div>
     );
   }
+  const working = pr.state === 'working';
   return (
-    <div class="git-card" data-git-note="pr" data-state={pr.state} role="group" aria-label={`${name} has an AI line`}>
-      <div class="git-card-head">
-        <span class="git-card-title">{name} has an AI line</span>
-        <span class="spacer" />
-        <button type="button" class="icon-btn" aria-label="Close" title="Close" onClick={() => act({ kind: 'dismiss', id: note.id })}>
-          <IconClose size={11} />
-        </button>
-      </div>
-      <div class="git-sub">The agent's pull request text {note.lines.length > 1 ? 'has these lines' : 'ends with'}:</div>
-      <pre class="git-pre">
-        {note.lines.map((l, i) => (
-          <span key={i}>
-            {i > 0 && '\n'}
-            <s class="git-strike">{l}</s>
+    <SmallCard
+      label={`${name} has an AI line`}
+      role="group"
+      cls="git-card"
+      data={{ 'data-git-note': 'pr', 'data-state': pr.state }}
+      title={`${name} has an AI line`}
+      code={note.lines.join('\n')}
+      strike
+      note={
+        pr.state === 'failed' && pr.error ? (
+          <span class="git-error" role="alert">
+            {pr.error}
           </span>
-        ))}
-      </pre>
-      <div class="git-actions">
-        <button type="button" class="btn primary small" disabled={pr.state === 'working'} onClick={() => act({ kind: 'prRemove', id: note.id })}>
-          {pr.state === 'working' ? 'Removing…' : 'Remove it'}
-        </button>
-        <button type="button" class="btn small" disabled={pr.state === 'working'} onClick={() => act({ kind: 'prKeep', id: note.id })}>
-          Keep it
-        </button>
-        <span class="spacer" />
-        <button type="button" class="git-link" onClick={() => act({ kind: 'checkPullRequests', on: false })}>
-          Don't check pull requests
-        </button>
-      </div>
-      {pr.state === 'failed' && pr.error ? (
-        <div class="git-sub git-error" role="alert">
-          {pr.error}
-        </div>
-      ) : (
-        <div class="git-sub git-foot">
-          Remove edits the pull request with <code>gh pr edit</code>; nothing else changes.
-        </div>
-      )}
-    </div>
+        ) : undefined
+      }
+      primary={{ label: working ? 'Removing…' : 'Remove', title: 'Edits the pull request text with gh pr edit; nothing else changes', disabled: working, on: () => act({ kind: 'prRemove', id: note.id }) }}
+      links={[
+        { label: 'Keep it', disabled: working, on: () => act({ kind: 'prKeep', id: note.id }) },
+        { label: 'Don’t check PRs', title: "Don't check the agent's pull requests for AI lines", on: () => act({ kind: 'checkPullRequests', on: false }) },
+      ]}
+      close={{ title: 'Close', on: () => act({ kind: 'dismiss', id: note.id }) }}
+    />
   );
 }

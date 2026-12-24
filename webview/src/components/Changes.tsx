@@ -5,6 +5,7 @@ import type { ViewState } from '../../../src/shared/protocol';
 import { IconCheck, IconChevron, IconFile, IconPencil, IconRewind, IconTrash } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
+import { SmallCard } from './SmallCard';
 
 /** The changes of the open session; re-renders only when they change, not with every streamed token. */
 function useChanges(): ViewState['changes'] {
@@ -225,15 +226,16 @@ export function TurnChangesCard({ replyId, userId }: { replyId: string; userId?:
 /** A turn that began before the file snapshot was ready: no list and no Undo, which could take back the wrong lines. */
 function UntrackedCard({ turnId, git }: { turnId: string; git: boolean }) {
   return (
-    <div class="change-card untracked" data-turn-changes={turnId}>
-      <div class="change-title">Changes not tracked for this turn</div>
-      <div class="change-foot-text muted">The agent began before the snapshot was ready, so Undo could remove the wrong lines.{git ? ' Git still shows every change.' : ''}</div>
-      {git && (
-        <button type="button" class="btn small" onClick={() => send({ type: 'openSourceControl' })}>
-          Open Source Control
-        </button>
-      )}
-    </div>
+    <SmallCard
+      label="Changes not tracked for this turn"
+      cls="untracked"
+      tone="quiet"
+      id={`untracked-${turnId}`}
+      data={{ 'data-turn-changes': turnId }}
+      title="Changes not tracked for this turn"
+      primary={git ? { label: 'Source Control', soft: true, on: () => send({ type: 'openSourceControl' }) } : undefined}
+      detail={`The agent began before the snapshot was ready, so Undo could remove the wrong lines.${git ? ' Git still shows every change.' : ''}`}
+    />
   );
 }
 

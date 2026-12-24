@@ -1,11 +1,4 @@
-/* The "Local models" sheet, the sign-in reminder and the read-only switch of an MCP server. */
-.ends-soon .ends-soon-text {
-  flex: 1;
-  min-width: 0;
-}
-.ends-soon > .icon-btn {
-  align-self: flex-start;
-}
+/* The "Local models" sheet and the read-only switch of an MCP server. */
 .option-label,
 .option-desc {
   text-align: start;

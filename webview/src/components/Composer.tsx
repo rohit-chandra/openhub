@@ -27,7 +27,7 @@ import { NextMessageButton, NextMessageSheet } from './NextMessage';
 import { moveFocus } from './Pickers';
 import { askStopAndSend, sendNowTip } from './Queue';
 import { SecretCard, SecretMirror, findSecrets } from './Secrets';
-import { DictationCard, DictationLineView, DictationLoading, DictationMirror, DictationPill, DownloadBar, MicButton, useDictation } from './Dictation';
+import { DictationLineView, DictationLoading, DictationMirror, DictationPill, DownloadBar, MicButton, useDictation } from './Dictation';
 import type { OutboundMatch } from '../../../src/shared/secretCheck';
 import type { Word } from '../../../src/shared/spelling';
 import type { SecretDecision } from '../../../src/shared/vault';
@@ -630,7 +630,6 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
           }}
         />
       )}
-      <DictationCard s={s} />
       <div class={`input-box ${menu === 'commands' || menu === 'model' || menu === 'options' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck || dict.interim ? 'has-mirror' : ''} ${dict.recording ? 'dictating' : ''}`} ref={box}>
         {dict.recording && <span class="dict-edge" aria-hidden="true" />}
         {secretCheck && <SecretMirror input={input} text={text} s={s} width={inputWidth} />}

@@ -99,6 +99,7 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
     throw new EngineError(
       'opencode is not installed (or not on PATH).',
       'Install it from https://opencode.ai (or `npm i -g @opencode/cli`; `npm i -g opencode-ai` for OpenCode 1), or set "opencodeHub.opencode.path". You can also switch to another engine with /engine.',
+      ctx.config<string>('opencode.path', '').trim() ? 'path' : 'cli',
     );
   }
   // Without secrets that opencode does not sign in with (see `src/core/cleanEnv.ts`), and with the

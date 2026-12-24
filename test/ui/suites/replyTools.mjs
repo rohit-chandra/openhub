@@ -239,8 +239,8 @@ export default async function ({ test, open, sleep, slashMenu, nextMessage, asse
       await t.page.waitForSelector('[data-backup="offer"]');
       const text = await t.text('[data-backup]');
       assert.match(text, /Claude plan limit reached/);
-      assert.match(text, /Continue with GPT-6 on Codex/);
-      assert.match(text, /Included in your ChatGPT plan/);
+      assert.match(text, /Use GPT-6/);
+      assert.match(text, /Resets .*GPT-6: included in your ChatGPT plan\./);
       assert.ok(await fits(t));
       await sleep(300);
       await t.shot(`rt-06-backup-${theme}-${width}`);
@@ -248,12 +248,12 @@ export default async function ({ test, open, sleep, slashMenu, nextMessage, asse
       assert.equal((await acts(t, 'backupContinue')).length, 1);
       await t.host({ type: 'patch', patch: { replyTools: withCard({ billing: 'billed', resetAt: undefined }) } });
       await sleep(50);
-      assert.match(await t.text('[data-backup]'), /Billed per token/);
-      assert.equal((await t.page.$$('[data-backup] .btn')).length, 1, 'no waiting for a reset nobody knows');
+      assert.match(await t.text('[data-backup]'), /billed per token/);
+      assert.equal((await t.page.$$('[data-backup] :is(.btn, .small-link)')).length, 1, 'no waiting for a reset nobody knows');
       await t.host({ type: 'patch', patch: { replyTools: withCard({ status: 'moved', title: 'Continuing with GPT-6 on Codex', from: { engine: 'claude-code', sessionId: 'x', name: 'Claude' } }) } });
       await sleep(50);
       assert.match(await t.text('[data-backup]'), /Back to Claude/);
-      await click(t, '[data-backup] [aria-label="Close"]');
+      await click(t, '[data-backup] .small-close');
       assert.equal((await acts(t, 'backupDismiss')).length, 1);
       assert.deepEqual(t.consoleErrors, []);
       await t.page.close();

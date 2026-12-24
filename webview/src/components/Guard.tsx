@@ -7,10 +7,11 @@ import { DEFAULT_PROTECTED } from '../../../src/shared/protectedFiles';
 import type { ViewState } from '../../../src/shared/protocol';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { EngineId, PermissionRequest, ToolPart } from '../../../src/shared/types';
-import { IconClose, IconInfo, IconShield, IconStop, IconWarn } from '../icons';
+import { IconClose, IconInfo, IconShield, IconWarn } from '../icons';
 import { send, store } from '../store';
 import { useStore } from '../hooks';
 import { Sheet } from './Panels';
+import { SmallCard, SmallLine } from './SmallCard';
 import '../styles/guard.css';
 
 const act = (guard: GuardAction) => send({ type: 'guard', guard });
@@ -109,23 +110,18 @@ export function EnvHintCard() {
   const hint = s.guard.hint;
   if (!hint || hint.sessionId !== s.sessionId || hint.engine !== s.engine) return null;
   return (
-    <section class="guard-card env-hint info" aria-label="Missing variable">
-      <div class="guard-head">
-        <IconInfo size={13} />
-        <span class="guard-text strong">
-          {hint.cli === hint.name ? 'The command' : hint.cli} needs <code>{hint.name}</code>, which OpenHub kept from the agent.
-        </span>
-      </div>
-      <div class="guard-actions">
-        <button type="button" class="btn primary" onClick={() => act({ action: 'allowEnv', name: hint.name })}>
-          Allow for this project
-        </button>
-        <button type="button" class="btn" onClick={() => act({ action: 'dismissHint' })}>
-          Not now
-        </button>
-      </div>
-      <p class="guard-foot">Allowing lets the agent read the token too.</p>
-    </section>
+    <SmallCard
+      label="Missing variable"
+      cls="env-hint"
+      title={
+        <>
+          {hint.cli === hint.name ? 'The command' : hint.cli} needs <code>{hint.name}</code>
+        </>
+      }
+      note="OpenHub kept it from the agent. If you allow it for this project, the agent can read it too."
+      primary={{ label: 'Allow', soft: true, title: `Start the agent with ${hint.name} in this project`, on: () => act({ action: 'allowEnv', name: hint.name }) }}
+      close={{ title: 'Not now', on: () => act({ action: 'dismissHint' }) }}
+    />
   );
 }
 
@@ -138,39 +134,22 @@ export function blockedOf(part: ToolPart): { path: string; short: string } | und
   return blockedFile(part, g.patterns, { cwd: store.state.folder, home: g.home });
 }
 
-/** The green line in place of a refused file step, and the card under it. */
+/** The line in place of a refused file step, with what can be done about it. */
 export function BlockedStep({ part, short, path }: { part: ToolPart; short: string; path: string }) {
   // Its own subscription: whether one read can be allowed follows the engine and the activity.
   const s = useStore();
   const allowOnce = s.guard.engines[s.engine]?.allowOnce && s.activity === 'idle';
   return (
-    <div class="blocked-wrap" data-part={part.id}>
-      <div class="step blocked-step" role="note">
-        <span class="step-icon" aria-hidden="true">
-          <IconShield size={13} />
-        </span>
-        <span class="blocked-text">
-          Blocked: {blockedVerb(part.tool)} {short} (protected file)
-        </span>
-      </div>
-      <section class="guard-card blocked-card ok" aria-label={`Kept ${short} from the agent`}>
-        <div class="guard-head">
-          <IconShield size={13} />
-          <span class="guard-title">Kept {short} from the agent</span>
-        </div>
-        <p class="guard-text">It's a protected file. The agent was told it can't open it.</p>
-        <div class="guard-actions">
-          {allowOnce && (
-            <button type="button" class="btn" title="Let the agent open this file one time, and tell it so" onClick={() => act({ action: 'allowOnce', path })}>
-              Allow once
-            </button>
-          )}
-          <button type="button" class="btn" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_PROTECTED))}>
-            Protected files…
-          </button>
-        </div>
-      </section>
-    </div>
+    <SmallLine
+      label={`Kept ${short} from the agent`}
+      role="note"
+      cls="blocked-step"
+      data={{ 'data-part': part.id }}
+      icon={<IconShield size={13} />}
+      text={<span title="The agent was told it can't open it.">{`Blocked: ${blockedVerb(part.tool)} ${short} (protected file)`}</span>}
+      main={allowOnce ? { label: 'Allow once', title: 'Let the agent open this file one time, and tell it so', on: () => act({ action: 'allowOnce', path }) } : undefined}
+      links={[{ label: 'Protected files', on: () => window.dispatchEvent(new CustomEvent(OPEN_PROTECTED)) }]}
+    />
   );
 }
 
@@ -318,53 +297,32 @@ export function GuardStopCards() {
 
 function StopCard({ stop, busy }: { stop: GuardStop; busy: boolean }) {
   const codex = stop.engine === 'codex';
+  const choose = (choice: 'stopped' | 'continued') => act({ action: 'stopChoice', sessionId: stop.sessionId, choice });
   return (
-    <section class="guard-card stop-card bad" role="alert" aria-label="Reply stopped: dangerous command">
-      <div class="guard-head">
-        <IconStop size={13} />
-        <span class="guard-title">Reply stopped: dangerous command</span>
-      </div>
-      <pre class="danger-command">{stop.command}</pre>
-      <p class="guard-text">
-        {codex ? 'Codex runs commands without asking OpenHub' : 'Claude Code ran this without asking OpenHub (your Claude settings allow it)'}, so this was stopped as it started. <b>It may already have run.</b> <Emphasized text={stop.reason} emphasis={undefined} />
-      </p>
-      {!stop.settled ? (
-        <div class="guard-actions">
-          <button type="button" class="btn deny" onClick={() => act({ action: 'stopChoice', sessionId: stop.sessionId, choice: 'stopped' })}>
-            Leave stopped
-          </button>
-          <button type="button" class="btn" disabled={busy} title="Send a short message asking it to go on; the command is let through this once" onClick={() => act({ action: 'stopChoice', sessionId: stop.sessionId, choice: 'continued' })}>
-            Let it continue
-          </button>
-        </div>
-      ) : (
-        <p class="guard-foot">{stop.settled === 'continued' ? 'You let it continue.' : 'Left stopped.'}</p>
-      )}
-    </section>
+    <SmallCard
+      label="Reply stopped: dangerous command"
+      role="alert"
+      cls="stop-card"
+      tone="bad"
+      id={`stop-${stop.sessionId}`}
+      title="Stopped: dangerous command"
+      code={stop.command}
+      note={stop.settled ? (stop.settled === 'continued' ? 'You let it continue.' : 'Left stopped.') : <b>It may already have run.</b>}
+      primary={stop.settled ? undefined : { label: 'Leave stopped', soft: true, on: () => choose('stopped') }}
+      links={[!stop.settled && { label: 'Let it continue', disabled: busy, title: 'Send a short message asking it to go on; the command is let through this once', on: () => choose('continued') }]}
+      detail={
+        <>
+          {stop.reason} {codex ? 'Codex runs commands without asking OpenHub' : 'Claude Code ran this without asking OpenHub (your Claude settings allow it)'}, so this was stopped as it started.
+        </>
+      }
+    />
   );
 }
 
 function CodexInfo({ sessionId, sandbox }: { sessionId: string; sandbox: string }) {
   const full = sandbox === 'danger-full-access';
   useEffect(() => () => act({ action: 'codexInfoSeen', sessionId }), [sessionId]);
-  return (
-    <section class={`guard-card codex-info ${full ? 'warn' : 'info'}`} aria-label="Command guard with Codex">
-      <div class="guard-head">
-        {full ? <IconWarn size={13} /> : <IconInfo size={13} />}
-        <span class="guard-text">
-          With Codex the guard can only <b>stop</b>, not <b>ask first</b>.{' '}
-          {full ? (
-            <>
-              Its sandbox is set to “danger-full-access”, so it can touch files outside the project.{' '}
-              <button type="button" class="link-btn" onClick={() => act({ action: 'openSettings', query: 'opencodeHub.codex.sandbox' })}>
-                Change it
-              </button>
-            </>
-          ) : (
-            <>Keep its sandbox on “workspace-write” (the default) so it cannot touch files outside the project.</>
-          )}
-        </span>
-      </div>
-    </section>
-  );
+  if (full)
+    return <SmallCard label="Command guard with Codex" cls="codex-info" tone="warn" title="Codex can change files outside the project" note="Its sandbox is off, and OpenHub can only stop a dangerous command, not ask first." primary={{ label: 'Change', soft: true, title: 'Open the setting opencodeHub.codex.sandbox', on: () => act({ action: 'openSettings', query: 'opencodeHub.codex.sandbox' }) }} />;
+  return <SmallLine label="Command guard with Codex" cls="codex-info" icon={<IconInfo size={12} />} text="Codex: dangerous commands are stopped, not asked first." more="Why" detail="Codex runs commands without asking OpenHub, so the guard can only stop one as it starts. Keep its sandbox on “workspace-write” (the default) so it cannot touch files outside the project." />;
 }

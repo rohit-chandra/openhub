@@ -13,17 +13,17 @@ describe('what the card says', () => {
   const none = { draft: false, waiting: false };
   it('Codex: sends later only when there is something to send, and says when a message waits', () => {
     expect(elsewhereCard('codex', held, { draft: true, waiting: false }, NOW)).toMatchObject({ title: 'Not sent: open in a terminal', later: 'Send when free' });
-    expect(elsewhereCard('codex', held, none, NOW)).toEqual({ title: 'Open in a terminal', text: expect.any(String) });
-    expect(elsewhereCard('codex', held, { draft: false, waiting: true }, NOW)).toEqual({ title: 'Waiting for the terminal', text: expect.any(String) });
+    expect(elsewhereCard('codex', held, none, NOW)).toEqual({ title: 'Open in a terminal', note: 'Codex lets one side use a session at a time.', text: expect.any(String) });
+    expect(elsewhereCard('codex', held, { draft: false, waiting: true }, NOW)).toEqual({ title: 'Waiting for the terminal', note: 'Your message goes out by itself.', text: expect.any(String) });
     expect(elsewhereCard('codex', held, { draft: true, waiting: true }, NOW).later).toBe('Send when free');
   });
   it('Claude Code, open and idle: how long, and what happens when both go on', () => {
     const card = elsewhereCard('claude-code', { sessionId: 's', state: 'open', since: NOW - 12 * 60_000, by: 'terminal' }, none, NOW);
-    expect(card).toEqual({ title: 'Also open in a terminal', text: "Claude Code has this session open in a terminal, idle for 12 min. The terminal won't see what you write here, and going on in both splits the conversation.", here: 'Continue here' });
+    expect(card).toEqual({ title: 'Also open in a terminal', note: 'Going on in both splits the chat.', text: "Claude Code has this session open in a terminal, idle for 12 min. The terminal won't see what you write here, and going on in both splits the conversation.", here: 'Continue here' });
   });
   it('Claude Code, working: the buttons that send need something to send', () => {
     const busy = { sessionId: 's', state: 'busy', since: NOW - 40_000 } as const;
-    expect(elsewhereCard('claude-code', busy, { draft: true, waiting: false }, NOW)).toEqual({ title: 'Working in a terminal right now', text: 'Claude Code has been replying to this session in a terminal for 40 s. Two agents at once can change the same files.', later: 'Send when done', here: 'Send now' });
+    expect(elsewhereCard('claude-code', busy, { draft: true, waiting: false }, NOW)).toEqual({ title: 'Working in a terminal', note: 'Both can change the same files.', text: 'Claude Code has been replying to this session in a terminal for 40 s. Two agents at once can change the same files.', later: 'Send when done', here: 'Send now' });
     expect(elsewhereCard('claude-code', busy, none, NOW)).not.toHaveProperty('later');
     expect(elsewhereCard('claude-code', busy, { draft: false, waiting: true }, NOW)).toMatchObject({ title: 'Waiting for the terminal', here: 'Send now' });
   });

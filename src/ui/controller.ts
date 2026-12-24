@@ -1,3 +1,4 @@
+import { INSTALL_COMMANDS } from '../shared/setup';
 import { KEEP_ON_KEY, keptOpencodeProviders } from '../shared/promptCache';
 import { Advice } from './advice';
 import { Elsewhere } from './elsewhere';
@@ -173,6 +174,8 @@ export interface ControllerHost {
   openText(content: string): Promise<void>;
   /** Open the Settings editor filtered by `query`; `workspace`: on the Workspace tab, to set it for this workspace only. */
   openSettings(query: string, scope?: 'workspace'): Promise<void>;
+  /** VS Code's own page for trusting this workspace, or for signing in to GitHub Copilot. */
+  openPage(page: 'trust' | 'copilot'): Promise<void>;
   /** Show VS Code's Source Control view. */
   openSourceControl(): Promise<void>;
   /** A setting of VS Code or another extension (`git.addAICoAuthor`), read only. */
@@ -570,6 +573,7 @@ export class ChatController {
       modelList: { state: 'loading' },
       attention: [],
       notify: readNotify(host),
+      setup: {},
       keepAwake: this.awakeSetting(),
       steering: [],
       steered: [],
@@ -1260,6 +1264,7 @@ export class ChatController {
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     this.host.awakeStatus(undefined);
     this.stopSignInWait();
+    this.stopInstallWait();
     this.cancelProviderSignIn();
     this.tools.dispose();
   }
@@ -1744,6 +1749,8 @@ export class ChatController {
   /** Ask the active engine's CLI whether it is signed in (Claude Code, Codex). */
   private async refreshAuth(): Promise<AuthStatus | undefined> {
     const engine = this.engine;
+    const loginCommand = engine.status().state === 'ready' ? this.loginCommand(engine) : undefined;
+    if (loginCommand !== this.state.setup.loginCommand) this.set({ setup: { ...this.state.setup, loginCommand } });
     const account = engine.account;
     if (!account || engine.status().state !== 'ready') {
       if (this.state.auth) this.set({ auth: undefined });
@@ -2510,6 +2517,7 @@ export class ChatController {
     this.othersFor = undefined;
     this.set({ otherSessions: others.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300), engine, capabilities: this.engines.get(engine)!.capabilities, sessions: [], sessionId: undefined, messages: [], permissions: [], questions: [], providers: [], agents: [], mcp: [], modelList: { state: 'loading' }, model: undefined, effort: undefined, agent: undefined, activity: 'idle', sessionUsage: undefined, commands: mergeCommands([]), canRetry: false, recentModels: [], auth: undefined });
     this.stopSignInWait();
+    this.stopInstallWait();
     await this.host.state.update('engine', engine);
     await this.activate();
     this.tools.prompt.engineChanged();
@@ -4512,6 +4520,54 @@ export class ChatController {
     this.waitForSignIn(engine.id);
   }
 
+  /* ----------------------------------------------- installing an engine's CLI */
+
+  /** How often an install under way is looked for, and for how long. */
+  installCheckMs = 3000;
+  private installTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Install the active engine's CLI with npm in a terminal, where the user sees what happens, and
+   * start the engine by itself once the CLI is there. Only after a click on the card.
+   */
+  async installEngine(): Promise<void> {
+    const engine = this.engine;
+    const command = INSTALL_COMMANDS[engine.id];
+    if (!command || !this.host.workspaceTrusted()) return;
+    this.stopInstallWait();
+    this.host.runInTerminal(`Install ${ENGINE_LABELS[engine.id]}`, command);
+    this.set({ setup: { ...this.state.setup, installing: engine.id } });
+    const started = Date.now();
+    const look = async (): Promise<void> => {
+      this.installTimer = undefined;
+      const exe = await engine.findCli?.().catch(() => undefined);
+      if (this.state.setup.installing !== engine.id || this.engine !== engine) return;
+      if (exe) {
+        this.host.log.info(`${ENGINE_LABELS[engine.id]} was installed: ${exe}`);
+        await this.restartEngine();
+        if (this.state.setup.installing === engine.id) this.stopInstallWait();
+        return;
+      }
+      // Ten minutes: the terminal was closed, or npm said no. The card offers it again.
+      if (Date.now() - started > 10 * 60_000) return this.stopInstallWait();
+      this.installTimer = setTimeout(() => void look(), this.installCheckMs);
+    };
+    this.installTimer = setTimeout(() => void look(), this.installCheckMs);
+  }
+
+  private stopInstallWait(): void {
+    if (this.installTimer) clearTimeout(this.installTimer);
+    this.installTimer = undefined;
+    if (this.state.setup.installing) this.set({ setup: { ...this.state.setup, installing: undefined } });
+  }
+
+  /** The exact command that signs in to the active engine, for the card. */
+  private loginCommand(engine: Engine): string | undefined {
+    if (engine.account) return engine.account.loginCommand();
+    if (engine.id !== 'opencode') return undefined;
+    return [engine.terminalExe?.() ?? 'opencode', ...(engine.terminalLoginArgs?.() ?? ['auth', 'login'])].join(' ');
+  }
+
   /** Store an API key for the active engine and switch it to API-key mode. */
   async useApiKey(): Promise<void> {
     const engine = this.engine;
@@ -5093,7 +5149,12 @@ export class ChatController {
         return this.accountMenu();
       case 'setApprovals':
         return this.setApprovals(msg.mode === 'auto' ? 'auto' : 'ask');
+      case 'installEngine':
+        return this.installEngine();
+      case 'hostPage':
+        return this.host.openPage(msg.page === 'trust' ? 'trust' : 'copilot');
       case 'restartEngine':
+        this.stopInstallWait();
         return this.restartEngine();
       case 'guard':
         return this.guardKeeper.handle(msg.guard);

@@ -3,8 +3,8 @@ import { billingLine } from '../../../src/shared/backup';
 import type { BackupCard as Card } from '../../../src/shared/backup';
 import type { ReplyToolsAction } from '../../../src/shared/replyTools';
 import { ENGINE_LABELS } from '../../../src/shared/types';
-import { IconClose } from '../icons';
 import { send, store } from '../store';
+import { SmallCard } from './SmallCard';
 import '../styles/replyTools.css';
 
 const act = (action: ReplyToolsAction) => send({ type: 'replyTools', action });
@@ -27,65 +27,35 @@ export function BackupCard() {
   if (!card) return null;
   const t = card.target;
   const reset = card.resetAt ? resetLabel(card.resetAt) : undefined;
-  const close = (
-    <button type="button" class="icon-btn" aria-label="Close" title="Close" onClick={() => act({ kind: 'backupDismiss', id: card.id })}>
-      <IconClose size={12} />
-    </button>
-  );
-  if (card.status === 'waiting')
-    return (
-      <section class="tool-card" aria-label="Plan limit" data-backup="waiting">
-        <div class="tool-head">
-          <strong>Waiting until {reset}</strong>
-          {close}
-        </div>
-        <div class="tool-sub">Your message is sent when the limit resets. VS Code has to be open then.</div>
-      </section>
-    );
+  const close = { title: 'Close', on: () => act({ kind: 'backupDismiss', id: card.id }) };
+  if (card.status === 'waiting') return <SmallCard label="Plan limit" data={{ 'data-backup': 'waiting' }} title={`Waiting until ${reset}`} note="Your message goes out then, if VS Code is open." close={close} />;
   if (card.status === 'moved')
     return (
-      <section class="tool-card" aria-label="Backup model" data-backup="moved">
-        <div class="tool-head">
-          <strong>{card.title}</strong>
-          {close}
-        </div>
-        <div class="tool-sub">A condensed copy of your chat came along.</div>
-        {card.from && (
-          <div class="tool-actions">
-            <button type="button" class="btn small" onClick={() => act({ kind: 'backupBack', id: card.id })}>
-              Back to {card.from.name}
-            </button>
-            {reset && <span class="tool-sub">Its limit resets at {reset}</span>}
-          </div>
-        )}
-      </section>
+      <SmallCard
+        label="Backup model"
+        data={{ 'data-backup': 'moved' }}
+        title={card.title}
+        note={`A condensed copy of your chat came along.${reset && card.from ? ` The limit resets at ${reset}.` : ''}`}
+        primary={card.from ? { label: `Back to ${card.from.name}`, soft: true, on: () => act({ kind: 'backupBack', id: card.id }) } : undefined}
+        close={close}
+      />
     );
+  const moving = card.status === 'moving';
   return (
-    <section class="tool-card" aria-label={card.title} data-backup={card.status}>
-      <div class="tool-head">
-        <strong>{card.title}</strong>
-        {close}
-      </div>
-      <div class="tool-sub">
-        {reset ? `Resets at ${reset}. ` : card.kind === 'limit' ? 'The provider did not say when it resets. ' : ''}Your message is kept.
-      </div>
-      <div class="tool-actions">
-        {t ? (
-          <button type="button" class="btn small primary" disabled={card.status === 'moving'} onClick={() => act({ kind: 'backupContinue', id: card.id })}>
-            {card.status === 'moving' ? 'Moving…' : `Continue with ${t.name} on ${engineName(t.engine)}`}
-          </button>
-        ) : (
-          <button type="button" class="btn small primary" onClick={() => act({ kind: 'backupPick' })}>
-            Choose a backup model
-          </button>
-        )}
-        {reset && (
-          <button type="button" class="btn small" disabled={card.status === 'moving'} onClick={() => act({ kind: 'backupWait', id: card.id })}>
-            Wait for the reset
-          </button>
-        )}
-      </div>
-      {t && <div class={`tool-sub ${card.billing === 'billed' ? 'warn' : ''}`}>{billingLine(t, card.billing)}</div>}
-    </section>
+    <SmallCard
+      label={card.title}
+      tone="warn"
+      data={{ 'data-backup': card.status }}
+      title={card.title}
+      primary={t ? { label: moving ? 'Moving…' : `Use ${t.name}`, title: `Continue with ${t.name} on ${engineName(t.engine)}. Your message is kept.`, disabled: moving, on: () => act({ kind: 'backupContinue', id: card.id }) } : { label: 'Choose a model', title: 'Choose a backup model. Your message is kept.', on: () => act({ kind: 'backupPick' }) }}
+      links={[!!reset && { label: 'Wait', title: 'Send the message by itself when the limit resets', disabled: moving, on: () => act({ kind: 'backupWait', id: card.id }) }]}
+      note={
+        <>
+          {reset ? `Resets ${reset}. ` : card.kind === 'limit' ? 'No reset time given. ' : ''}
+          {t && <span class={card.billing === 'billed' ? 'warn' : undefined}>{`${t.name}: ${billingLine(t, card.billing).replace(/^./, (c) => c.toLowerCase())}.`}</span>}
+        </>
+      }
+      close={close}
+    />
   );
 }

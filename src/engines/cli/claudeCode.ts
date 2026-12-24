@@ -274,11 +274,16 @@ export class ClaudeCodeEngine extends LocalEngine {
     logoutCommand: () => `${shellExe(this.ctx.config<string>('claudeCode.path', ''), terminalCommand('claude', this.exe, this.env()))} auth logout`,
   };
 
-  protected async checkAvailability(): Promise<{ ok: boolean; detail?: string; version?: string }> {
+  /** Where the CLI is now, if it is anywhere: asked while it is being installed. */
+  findCli(): Promise<string | undefined> {
+    return findExecutable('claude', this.ctx.config<string>('claudeCode.path', ''), this.env());
+  }
+
+  protected async checkAvailability(): Promise<{ ok: boolean; detail?: string; version?: string; missing?: 'cli' | 'path' }> {
     this.models.invalidate();
-    this.exe = await findExecutable('claude', this.ctx.config<string>('claudeCode.path', ''), this.env());
+    this.exe = await this.findCli();
     if (!this.exe) {
-      return { ok: false, detail: 'Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) or set "opencodeHub.claudeCode.path", then sign in with your Claude account.' };
+      return { ok: false, missing: this.ctx.config<string>('claudeCode.path', '').trim() ? 'path' : 'cli', detail: 'Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) or set "opencodeHub.claudeCode.path", then sign in with your Claude account.' };
     }
     const v = await runCapture(this.exe, ['--version'], { env: this.env(), timeoutMs: 15_000 });
     return { ok: true, version: v.stdout.trim().split(/\s+/)[0] || undefined };

@@ -1,0 +1,262 @@
+/* Every notice (see SmallCard.tsx): two lines, one button, the rest folded. */
+.small-card {
+  --tone: var(--oh-accent);
+  flex: none;
+  width: 100%;
+  max-width: 880px;
+  margin: 4px auto;
+  box-sizing: border-box;
+  padding: 6px 8px 7px 11px;
+  border: 1px solid var(--tone);
+  border-radius: 8px;
+  background: var(--oh-surface);
+  text-align: left;
+  container-type: inline-size;
+}
+.small-card.warn {
+  --tone: var(--oh-warn);
+}
+.small-card.bad {
+  --tone: var(--oh-bad);
+}
+.small-card.quiet {
+  --tone: var(--oh-border);
+}
+/* Over the message box, one after the other; Agent Smith stands on the upper one. */
+.app > .small-card,
+.app .peek-banner {
+  position: relative;
+  z-index: 1;
+  width: calc(100% - 20px);
+  margin-block: 0 6px;
+}
+.small-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+.app .peek-banner {
+  margin-top: 8px;
+}
+.small-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.small-card.quiet .small-dot {
+  background: var(--oh-muted);
+}
+.small-head > .spinner {
+  flex: none;
+  color: var(--oh-accent);
+}
+.small-title {
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.small-title code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+}
+.small-meta {
+  flex: none;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+.small-acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.btn.small.soft {
+  background: transparent;
+  color: var(--tone);
+  border: 1px solid var(--tone);
+}
+.small-card.quiet .btn.small.soft {
+  color: var(--vscode-foreground);
+}
+.btn.small.soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+.small-fold {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  margin: 0 -4px;
+  color: var(--oh-muted);
+  cursor: pointer;
+}
+.small-fold .icon {
+  transform: rotate(-90deg);
+}
+.small-fold .icon.down {
+  transform: none;
+}
+.small-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 4px;
+  padding-left: 15px;
+  font-size: 0.92em;
+  color: var(--oh-muted);
+}
+.small-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.small-note .warn {
+  color: var(--oh-warn);
+}
+.small-note b {
+  color: var(--vscode-foreground);
+}
+.small-code {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 22px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--oh-muted) 14%, transparent);
+}
+/* The whole command is always readable, on a second line where it has to be. */
+.small-code code {
+  min-width: 0;
+  max-height: 7.5em;
+  overflow-y: auto;
+  padding: 2px 8px;
+  background: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  color: var(--vscode-foreground);
+}
+.small-code.strike code {
+  text-decoration: line-through;
+  color: var(--oh-bad);
+}
+.small-copy {
+  flex: none;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-left: 1px solid var(--oh-border);
+  color: var(--oh-muted);
+  cursor: pointer;
+}
+.small-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-left: auto;
+}
+.small-link {
+  padding: 0;
+  color: var(--oh-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--oh-muted) 45%, transparent);
+  text-underline-offset: 3px;
+}
+.small-link.main {
+  color: var(--oh-accent);
+  text-decoration: none;
+}
+.small-link.main:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.small-copy:hover,
+.small-link:not(.main):hover:not(:disabled) {
+  color: var(--vscode-foreground);
+}
+.small-link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.small-detail {
+  margin: 6px -8px -1px -11px;
+  padding: 6px 11px 0;
+  border-top: 1px solid var(--oh-border);
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.small-detail code {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.small-detail ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@container (max-width: 430px) {
+  .small-links {
+    margin-left: 0;
+  }
+  .small-copy {
+    padding: 0 6px;
+  }
+  .small-copy > span {
+    display: none;
+  }
+}
+@container (max-width: 330px) {
+  /* A long button goes under the title instead of squeezing it to one word a line. */
+  .small-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .small-title {
+    flex: 1 1 96px;
+  }
+  .small-row {
+    padding-left: 0;
+  }
+}
+
+/* Offers and plain information. */
+.small-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 9px;
+  min-height: 22px;
+  margin: 2px 0;
+  font-size: 0.92em;
+  color: var(--oh-muted);
+}
+.small-line-text > .icon {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.small-line-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.small-line .icon-btn {
+  color: var(--oh-muted);
+}
+.small-line-detail {
+  flex-basis: 100%;
+  line-height: 1.45;
+}
+.welcome > .small-line {
+  justify-content: center;
+}

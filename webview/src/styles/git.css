@@ -157,34 +157,6 @@
 .git-strike {
   text-decoration-color: var(--oh-bad);
 }
-.git-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px;
-  border: 1px solid var(--oh-border);
-  border-radius: 8px;
-}
-.git-card-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.git-card-head .spacer {
-  flex: 1;
-}
-.git-card-title {
-  font-weight: 600;
-}
-.git-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-}
-.git-actions .spacer {
-  flex: 1;
-}
 .git-error {
   color: var(--oh-bad);
 }

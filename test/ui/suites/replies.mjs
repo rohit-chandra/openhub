@@ -59,17 +59,19 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       const t = await open(theme, width, 640);
       const changes = (untracked) => ({ turns: [{ turnId: 'ru1', files: [], review: {}, at: now, untracked }], session: [] });
       await t.host({ type: 'state', state: chat({ changes: changes('git') }) });
-      await t.page.waitForSelector('.change-card.untracked');
-      assert.match(await t.text('.change-card'), /Changes not tracked for this turn\s*The agent began before the snapshot was ready, so Undo could remove the wrong lines\. Git still shows every change\.\s*Open Source Control/);
-      assert.deepEqual(await t.page.$$eval('.change-card button', (els) => els.map((e) => e.innerText.trim())), ['Open Source Control']);
-      assert.ok(await inside(t, '.change-card'));
+      await t.page.waitForSelector('.untracked');
+      assert.equal(await t.text('.untracked'), 'Changes not tracked for this turnSource Control');
+      assert.ok((await t.page.$eval('.untracked', (e) => e.offsetHeight)) < 72, 'one line, two in a narrow view');
+      await t.page.click('.untracked .small-fold');
+      assert.equal(await t.text('.untracked .small-detail'), 'The agent began before the snapshot was ready, so Undo could remove the wrong lines. Git still shows every change.');
+      assert.ok(await inside(t, '.untracked'));
       await t.shot(`r-02-untracked-${theme}-${width}`);
-      await t.page.click('.change-card button');
+      await t.page.click('.untracked .btn');
       assert.deepEqual(await t.posted('openSourceControl'), [{ type: 'openSourceControl' }]);
       // A folder without git: nothing to open, and no promise that git shows it.
       await t.host({ type: 'patch', patch: { changes: changes('folder') } });
-      await t.page.waitForFunction(() => !document.querySelector('.change-card button'));
-      assert.doesNotMatch(await t.text('.change-card'), /Git/);
+      await t.page.waitForFunction(() => !document.querySelector('.untracked .btn'));
+      assert.doesNotMatch(await t.text('.untracked'), /Git/);
       assert.deepEqual(t.consoleErrors, []);
       await t.page.close();
     }

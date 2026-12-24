@@ -155,8 +155,8 @@ You need one engine. Use the plan you already pay for; an API key is always the 
 | Engine | Works with | Install | Sign in |
 |---|---|---|---|
 | **opencode** (default) | An OpenCode account, ChatGPT Plus or Pro, GitHub Copilot, or API keys | `npm i -g @opencode/cli` (OpenCode 2) or `npm i -g opencode-ai` (OpenCode 1) | Nothing to do after `opencode auth login`. Otherwise `/providers` → **Sign in with a subscription** |
-| **Claude Code** | Claude Pro or Max, or an API key | `npm i -g @anthropic-ai/claude-code` | **Sign in with Claude** |
-| **Codex** | ChatGPT Plus, Pro or Team, or an API key | `npm i -g @openai/codex` | **Sign in with ChatGPT** |
+| **Claude Code** | Claude Pro or Max, or an API key | `npm i -g @anthropic-ai/claude-code` | **Sign in** on the card (`claude auth login --claudeai`) |
+| **Codex** | ChatGPT Plus, Pro or Team, or an API key | `npm i -g @openai/codex` | **Sign in** on the card (`codex login`) |
 | **GitHub Copilot** | Your Copilot plan | The Copilot Chat extension | **Allow** on the first message |
 | **Direct BYOK** | OpenAI, Anthropic, OpenRouter, Gemini, Hugging Face and more with your own key; Ollama and LM Studio with none | Nothing | `/providers`, then paste a key |
 
