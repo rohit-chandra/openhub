@@ -327,6 +327,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     copy: async (text) => vscode.env.clipboard.writeText(text),
     readClipboard: async () => vscode.env.clipboard.readText(),
     globalState: context.globalState,
+    syncKeys: (keys) => context.globalState.setKeysForSync(keys),
     insertIntoEditor: async (text) => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) {

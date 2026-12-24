@@ -1,0 +1,96 @@
+/* The offer to remember a correction, the list in "Agent helpers", and a check made weaker. */
+.lesson-offer > .small-line-text {
+  flex: 1 1 calc(100% - 40px);
+}
+.lesson-offer .small-close {
+  align-self: flex-start;
+}
+.lesson-offer b {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+.lesson-offer .card-edit {
+  margin: 0 0 4px;
+}
+.lesson-for {
+  padding-left: 18px;
+}
+.lesson-offer .card-edit ~ .lesson-for {
+  padding-left: 0;
+}
+.lesson-error {
+  color: var(--oh-warn);
+}
+
+.lesson {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 0;
+}
+.lesson + .lesson,
+.lesson + .lesson-editor,
+.lesson-editor + .lesson {
+  border-top: 1px solid var(--oh-border);
+}
+.lesson > div {
+  flex: 1;
+  min-width: 0;
+  padding-right: 6px;
+  overflow-wrap: anywhere;
+}
+.lesson .tool-sub,
+.lessons .tool-card > .tool-sub {
+  display: block;
+}
+.lesson .icon-btn {
+  flex: none;
+  color: var(--oh-muted);
+}
+.lesson-where {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+}
+.lesson-where button {
+  padding: 2px 9px;
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+.lesson-where .on {
+  background: color-mix(in srgb, var(--oh-accent) 22%, transparent);
+  color: var(--vscode-foreground);
+}
+.lesson-diff {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vscode-testing-iconPassed, #3fb27f) 12%, transparent);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.92em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.weak-check {
+  padding: 5px 0;
+}
+.weak-check + .weak-check {
+  border-top: 1px solid var(--oh-border);
+}
+.weak-check .small-link {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.weak-check code {
+  display: block;
+  color: var(--vscode-foreground);
+  white-space: pre-wrap;
+}
+.weak-check code.gone {
+  color: var(--oh-bad);
+  text-decoration: line-through;
+}

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.44.0 - 2026-12-24
+
+Correct an agent once, and every engine knows it from then on. And OpenHub tells you when a reply passes only because a test or a check was switched off.
+
+### Added
+
+- **Lessons.** After you correct an agent ("No, this project uses pnpm"), one quiet line offers to remember it, for this project or for all of them. What you save goes with the first message of every new chat, on every engine. The same offer comes when the same failure is fixed the same way a second time. Nothing is saved without your click, × is a no for good, and a lesson that holds a secret is refused.
+- **The list of your lessons** in **/ → Agent helpers**: add, edit, move between this project and all projects, or remove. A lesson you have not touched for 60 days asks once whether it is still right.
+- **Copy to AGENTS.md** puts this project's lessons in the file your team shares. You see the lines first, and OpenHub commits nothing. An engine that reads the file does not get them a second time.
+- **Lessons are shared by Windows and WSL** on one computer, and stay when OpenHub is uninstalled (**Remove all** deletes them). **Sync to my other computers** is off until you switch it on: it uses VS Code's own Settings Sync, so the lessons are then stored with your Microsoft or GitHub account.
+- **Weakened checks.** After a reply, OpenHub reads the changed lines for tests that were switched off or removed, silenced lint rules and type checks, and loosened settings, and shows them on a card. **Restore it** has the agent put them back and fix the cause; **Skip** leaves them. It only warns, and asks no model.
+
+Both are on, with a switch each in **Agent helpers**. Lessons cost one small request to a low-cost model, only after a message that looks like a correction. It knows the usual English ways to correct someone; in other languages, add a lesson yourself.
+
 ## v0.43.1 - 2026-12-24
 
 Two more skills in **Set up your agents**, for pull requests a reviewer understands at a glance and for finding bugs in a running app.

@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.43.1",
+  "version": "0.44.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1214,6 +1214,21 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Send the project card (how to test, build and run, and what lives where) with the first message of every new chat. Write the card from the `/` menu, **Agent helpers**; without one, nothing is sent."
+        },
+        "opencodeHub.agentHelpers.weakenedChecks": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After a reply, read the lines it changed for checks made weaker (a test switched off or removed, a lint rule or type check silenced, a setting loosened) and show a card. No model is asked, nothing is blocked, and nothing is restored without your click."
+        },
+        "opencodeHub.agentHelpers.lessons": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Lessons: when you correct an agent, or the same failure is fixed the same way twice, offer to remember it for this project or for all projects, and send what you saved with the first message of every new chat on any engine. After a message that looks like a correction, a low-cost model of the same provider is asked once whether it holds for later. Nothing is saved without your click."
+        },
+        "opencodeHub.lessons.sync": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Take your lessons to your other computers through VS Code's own Settings Sync. They are then stored with the Microsoft or GitHub account you use for it. Needs Settings Sync switched on with **Extensions** included, and the same OpenHub version on both computers. Lessons of a folder without a git remote stay on this computer."
         },
         "opencodeHub.agentTools.code": {
           "type": "boolean",
