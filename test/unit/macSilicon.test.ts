@@ -11,7 +11,7 @@ const steps = [{ name: 'Unit tests', conclusion: 'failure' }];
 const passed = (name: string) => ({ name, conclusion: 'success', steps: [{}] });
 const broken = (name: string) => ({ name, conclusion: 'failure', steps, html_url: `https://github.com/o/r/job/${name}` });
 /** As GitHub reports a job that waited 15 minutes for a machine. */
-const without = (name: string) => ({ name, conclusion: 'cancelled', steps: [] });
+const without = (name: string) => ({ id: 99, name, conclusion: 'cancelled', steps: [], noMachine: true });
 const stopped = (name: string) => ({ name, conclusion: 'cancelled', steps: [{}] });
 
 describe('after a night on Apple silicon', () => {
@@ -48,7 +48,7 @@ describe('what it does on GitHub', () => {
         const at = req.url!.replace('/repos/o/r/', '');
         if (req.method !== 'GET') changed.push({ what: `${req.method} ${at}`, ...(body ? { body: JSON.parse(body) as Record<string, unknown> } : {}) });
         const n = /attempts\/(\d+)\/jobs/.exec(at)?.[1];
-        const answer = n ? { jobs: attempts[Number(n)] } : at.startsWith('issues?') ? issues : at === 'actions/runs/7' ? { html_url: 'https://github.com/o/r/actions/runs/7' } : undefined;
+        const answer = n ? { jobs: attempts[Number(n)] } : at === 'check-runs/99/annotations' ? [{ message: 'The job was not acquired by Runner of type hosted even after multiple attempts' }] : at.startsWith('issues?') ? issues : at === 'actions/runs/7' ? { html_url: 'https://github.com/o/r/actions/runs/7' } : undefined;
         res.writeHead(refuse ? 403 : req.method === 'GET' ? 200 : 201, { 'content-type': 'application/json' });
         res.end(answer ? JSON.stringify(answer) : '');
       });

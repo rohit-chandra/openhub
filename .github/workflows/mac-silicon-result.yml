@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  checks: read # why a job was cancelled
   actions: write # run the failed jobs again
   issues: write # open and close the issue
 
