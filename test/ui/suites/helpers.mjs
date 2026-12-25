@@ -49,8 +49,8 @@ export default async function ({ test, open, slashMenu, menuRow, modelPopup, ass
       const circle = { engine: fixtures.base.engine, sessionId: 'ses_hp', title: 'Same command failed 3 times', detail: 'npx vitest run test/very/long/path/to/login.test.ts --reporter=verbose', told: true };
       await t.host({ type: 'state', state: chat({ activity: 'busy', aids: aids({ circle }) }) });
       await t.page.waitForSelector('[data-circle="told"]');
-      assert.match(await t.text('[data-circle]'), /npx vitest run test\/very\/long\/path\/to\/login\.test\.ts --reporter=verbose/, 'the whole command');
       await t.page.click('[data-circle] .small-fold');
+      assert.match(await t.text('[data-circle]'), /npx vitest run test\/very\/long\/path\/to\/login\.test\.ts --reporter=verbose/, 'the whole command');
       assert.match(await t.text('[data-circle] .small-detail'), /question its first idea/);
       assert.ok(await fits(t));
       await t.shot(`hp-02-circle-${theme}-${width}`);

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChatController } from '../../src/ui/controller';
@@ -102,10 +102,17 @@ for (const e of EVERY_ENGINE) {
       const key = `sk-ant-api03-${'Qx7Zp2Lm9Kd4Vt8'.repeat(6)}`;
       await chat.handleMessage({ type: 'addFiles', files: [file('keys.csv', Buffer.from(`\ufeffname,value\nmain,${key}\nMARK_AFTER,1`, 'utf16le'))] });
       expect(host.view!.attachments[1].text).toContain(key);
+      const copy = host.view!.attachments[1].path!;
+      expect(existsSync(copy)).toBe(true);
+      await host.until((v) => v.attachments[1]?.check?.state === 'found', 20_000, 'the secret check of the file');
+      expect(host.view!.attachments[0].check).toEqual({ state: 'clean' });
       const sent = await say('and these');
       expect(sent).toContain('MARK_WORD');
       expect(sent).toContain('MARK_AFTER');
       expect(sent).not.toContain(key);
+      // Nor where the file with the secret is: an agent could open it. OpenHub's own copy of it is gone.
+      expect(sent).not.toContain(path.basename(path.dirname(copy)));
+      expect(existsSync(copy)).toBe(false);
     }, 240_000);
 
     it.runIf(e.id === 'claude-code')('Claude Code reads an attached PDF itself, without asking for a file the user has just handed over', async () => {

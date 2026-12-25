@@ -1,3 +1,4 @@
+import { commandOfCall } from '../../core/outputCheck';
 import { VAULT_SERVER } from '../../shared/vault';
 import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { signInVars } from '../../core/cleanEnv';
@@ -130,6 +131,8 @@ export class CodexEngine extends LocalEngine {
   }
 
   private exe: string | undefined;
+  /** The replies being written, by session. */
+  private readonly writing = new Map<string, Turn>();
   private version = '0';
   /** The account's models as the CLI reports them; kept fresh in the background (see FreshList). */
   private modelList = new FreshList<{ models: ModelInfo[]; defaultName?: string }>(() => this.fetchAccountModels(), { isEmpty: (v) => v.models.length === 0, onChange: () => this.emit({ type: 'catalog.changed' }) });
@@ -138,6 +141,13 @@ export class CodexEngine extends LocalEngine {
   constructor(ctx: EngineContext) {
     super(ctx, 'codex');
     rememberHeads(ctx.storageDir);
+    // Codex says nothing of a call its hook refused: the chat gets the step from here.
+    if (ctx.outputs)
+      ctx.outputs.onDeny = (call, reason) => {
+        const turn = [...this.writing.values()].find((t) => t.session.meta.codexThreadId === call.session) ?? (this.writing.size === 1 ? [...this.writing.values()][0] : undefined);
+        const command = commandOfCall(call.input);
+        turn?.assistant.tool(call.id ?? `stopped_${Date.now()}`, { tool: 'shell', title: command ?? call.tool, input: command ? { command } : call.input, status: 'error', error: reason });
+      };
     this.stateFile = new StateFile<CodexState>(path.join(ctx.storageDir, 'codex.json'), { disabledMcp: [] });
   }
 
@@ -150,7 +160,12 @@ export class CodexEngine extends LocalEngine {
     const mode = this.account.mode();
     const env = codexEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
     // Without secrets Codex does not sign in with (see `src/core/cleanEnv.ts`).
-    return this.ctx.safety ? this.ctx.safety.env('codex', env, { signIn: { ...(await configVars('codex', env, this.ctx.cwd())), ...signInVars('codex', env, mode) } }) : env;
+    const clean = this.ctx.safety ? this.ctx.safety.env('codex', env, { signIn: { ...(await configVars('codex', env, this.ctx.cwd())), ...signInVars('codex', env, mode) } }) : env;
+    const check = this.ctx.outputs;
+    if (!check?.on) return clean;
+    // Where the hooks of the secret check find OpenHub (`checkHooks` starts it, and says so when it cannot).
+    const address = await check.start().catch(() => undefined);
+    return address ? { ...clean, OPENHUB_CHECK_URL: address, ...check.hookEnv(), ...check.filterEnv() } : clean;
   }
 
   readonly account: EngineAccount = {
@@ -449,7 +464,7 @@ export class CodexEngine extends LocalEngine {
     config.push(...(await this.mcpSwitches(mcp, (s) => codexMcpOn(s, state, off?.mcp ?? []))));
     // Turned off for this project: the list of skills is left out (the servers are above).
     if (off?.skills) config.push('-c', 'skills.include_instructions=false');
-    config.push(...vaultArgs(this.ctx.vaultServer?.('codex')));
+    config.push(...vaultArgs(this.ctx.vaultServer?.('codex')), ...(await this.checkHooks()));
     // No AI attribution (`opencodeHub.git.aiAttribution` off): one instruction line. Codex has no
     // setting of its own for it (0.179 refuses `commit_attribution`), and `-c developer_instructions`
     // would replace the user's own, so it is left out when config.toml sets them. No quotes, as
@@ -457,6 +472,77 @@ export class CodexEngine extends LocalEngine {
     if (attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' && !(await this.ownSetting('developer_instructions'))) config.push('-c', `developer_instructions=${ATTRIBUTION_INSTRUCTION}`);
 
     return config;
+  }
+
+  /** Codex ran a command and its hooks said nothing: it goes on without them when they cannot start. */
+  private silent = false;
+  /** The hooks of the secret check, and what makes Codex trust them, per command and version. */
+  private hookTrust = new Map<string, Promise<string[] | undefined>>();
+
+  /**
+   * The hooks that hand every tool call and its result to the secret check. Codex runs a hook only
+   * once its content is trusted: it names the hash itself (`hooks/list`), and only OpenHub's own two
+   * are trusted, for this run. A repository's hooks stay as they are.
+   */
+  private async checkHooks(): Promise<string[]> {
+    const check = this.ctx.outputs;
+    if (!check?.on) return [];
+    try {
+      await check.start();
+      if (process.platform !== 'win32') check.filterScript();
+      const command = check.hookCommand();
+      const key = `${this.version}|${command}`;
+      let trusted = this.hookTrust.get(key);
+      if (!trusted) {
+        trusted = this.trustHooks(hookArgs(command));
+        this.hookTrust.set(key, trusted);
+        void trusted.then((t) => !t && this.hookTrust.delete(key));
+      }
+      const args = await trusted;
+      if (!args) {
+        check.noteCoverage('codex', { level: 'none', note: 'This Codex has no hooks. Update it (npm i -g @openai/codex@latest)' });
+        return [];
+      }
+      if (this.silent) check.noteCoverage('codex', { level: 'failed', note: 'Codex ran a command without the check' });
+      else check.noteCoverage('codex', process.platform === 'win32' ? { level: 'partly', note: 'Not a command that is still running' } : { level: 'partly', note: 'Commands, MCP tools. Not pictures it opens' });
+      return args;
+    } catch (err) {
+      this.ctx.log.warn(`Secret check: ${err instanceof Error ? err.message : String(err)}`);
+      check.noteCoverage('codex', { level: 'failed', note: 'The hooks could not be set up' });
+      return [];
+    }
+  }
+
+  /** After a reply: when commands ran, their hooks must have called. The next message then asks Stop or Continue. */
+  private noteSilence(turn: Turn, heardBefore: number): void {
+    const check = this.ctx.outputs;
+    if (!check?.on || check.coverageOf('codex')?.level === 'none') return;
+    if (check.heard > heardBefore) {
+      this.silent = false;
+      return;
+    }
+    const ran = turn.assistant.message.parts.some((p) => p.type === 'tool' && p.tool === 'shell' && (p.status === 'completed' || /\(exit code \d+\)$/.test(p.error ?? '')));
+    if (!ran) return;
+    this.silent = true;
+    this.ctx.log.warn('Secret check: Codex ran a command without asking the check first, so what it printed was not checked.');
+    check.noteCoverage('codex', { level: 'failed', note: 'Codex ran a command without the check' });
+  }
+
+  private async trustHooks(args: string[]): Promise<string[] | undefined> {
+    const { spec } = await this.serverSpec(args, await this.runEnv());
+    const server = new CodexServer(spec, { version: this.version, log: () => undefined });
+    try {
+      await server.ready;
+      const r = await server.request<{ data?: { hooks?: { key?: string; currentHash?: string }[] }[] }>('hooks/list', { cwds: [spec.cwd ?? this.ctx.storageDir] }, 10_000);
+      const ours = (r.data ?? []).flatMap((d) => d.hooks ?? []).filter((h) => h.key && h.currentHash && /session-flags/.test(h.key));
+      if (!ours.length) return undefined;
+      return [...args, '-c', `hooks.state={${ours.map((h) => `${tomlArg(h.key!)}={trusted_hash=${tomlArg(h.currentHash!)}}`).join(',')}}`];
+    } catch (err) {
+      this.ctx.log.info(`Codex: no hooks for the secret check (${err instanceof Error ? err.message : String(err)}).`);
+      return undefined;
+    } finally {
+      void server.end();
+    }
   }
 
   /** A message as Codex takes it: its text, and its images as files (`temp`: written for this, to be removed). */
@@ -499,6 +585,18 @@ export class CodexEngine extends LocalEngine {
       images: files,
     };
     const startedAt = Date.now();
+    const check = this.ctx.outputs;
+    const heard = check?.heard ?? 0;
+    // Elsewhere the filter around a command does this. Windows has none, and Codex shows what a command printed as it came.
+    if (check?.on && process.platform === 'win32')
+      turn.assistant.clean = (shown) => {
+        try {
+          return check.mask(shown);
+        } catch {
+          return 'Not shown: it could not be checked for secrets.';
+        }
+      };
+    this.writing.set(turn.session.info.id, turn);
     try {
       // A copy is made by the app-server, whatever the setting says: `codex exec` cannot make one.
       const copy = typeof turn.session.meta.codexForkOf === 'string';
@@ -510,6 +608,8 @@ export class CodexEngine extends LocalEngine {
       const made = codexGeneratedImages(codexHome(launch.env), turn.session.meta.codexThreadId as string | undefined, startedAt);
       if (made.length) turn.assistant.tool(`images_${startedAt}`, { tool: 'image_generation', title: made.length === 1 ? '1 picture' : `${made.length} pictures`, status: 'completed', images: made });
     } finally {
+      this.writing.delete(turn.session.info.id);
+      this.noteSilence(turn, heard);
       await Promise.all(temp.map((f) => fs.rm(f, { force: true }).catch(() => undefined)));
     }
   }
@@ -913,6 +1013,20 @@ export function smallRequestArgs(instructionsFile: string): string[] {
 const PLAN_NOTE = 'With a ChatGPT plan Codex is not billed per token: this is what the same tokens cost through the API.';
 function priced<T extends object>(info: T): T | (T & { pricingNote: string }) {
   return 'pricing' in info ? { ...info, pricingNote: PLAN_NOTE } : info;
+}
+
+/**
+ * A TOML string for a `-c` override. On Windows npm's `codex.cmd` hands its arguments through cmd,
+ * which reads `<session-flags>` (Codex's name for these hooks) as a file to open, and Codex then does
+ * not start at all. So what cmd takes for itself is written as `\uXXXX`, which TOML reads back.
+ */
+export function tomlArg(value: string): string {
+  return JSON.stringify(value).replace(/[<>&|^%!]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
+/** OpenHub's program before and after every tool call, as `-c` overrides. */
+export function hookArgs(command: string): string[] {
+  return ['PreToolUse', 'PostToolUse'].flatMap((event) => ['-c', `hooks.${event}=[{matcher=".*",hooks=[{type="command",command=${tomlArg(command)},timeout=86400}]}]`]);
 }
 
 /**

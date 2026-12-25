@@ -101,18 +101,37 @@ describe('the snow on the message box', () => {
     expect(Math.max(...p.h)).toBeLessThan(PEAK * 1.3);
   });
 
-  it('a click clears that spot and leaves the rest as it was', () => {
+  it('a press breaks that spot off and leaves the rest as it was', () => {
     const p = pile();
     p.already(10);
     const before = [...p.h];
-    const flying = p.swipe(300);
+    const flying = p.crack(300);
     expect(p.at(300)).toBe(0);
     expect(flying.length).toBeGreaterThan(8);
+    // About as much falls as was there.
+    const gone = before.reduce((n, h, i) => n + (h - p.h[i]) * COL, 0), lumps = flying.filter((t) => t.lump).reduce((n, t) => n + t.r * t.r * 3.4, 0);
+    expect(lumps).toBeGreaterThan(gone * 0.7);
+    expect(lumps).toBeLessThan(gone * 1.2);
     before.forEach((h, i) => Math.abs(i * COL - 300) > 30 && expect(p.h[i]).toBe(h));
     // The sides slide in a little; far away nothing moves.
     for (let i = 0; i < 100; i++) p.slide(1 / 60);
     for (const x of [100, 200, 400, 500]) expect(p.at(x)).toBe(before[x / COL]);
     expect(p.sliding).toBeGreaterThanOrEqual(0);
+  });
+
+  it('a held press crumbles a little wider, and no further than it reaches', () => {
+    const p = pile();
+    p.already(10);
+    const before = [...p.h];
+    const wide = () => p.h.filter((h, i) => h < 1 && before[i] > 5).length * COL;
+    p.crack(300);
+    const once = wide();
+    for (let i = 0; i < 180; i++) {
+      p.slide(1 / 60);
+      if (i % 4 === 0) p.crack(300, 24 + Math.min(26, i / 3));
+    }
+    expect(wide()).toBeGreaterThan(once + 10);
+    for (const x of [100, 200, 400, 500]) expect(p.at(x)).toBeCloseTo(before[x / COL], 0);
   });
 
   it('a landing leaves a hollow with a rim, deeper the faster he falls', () => {

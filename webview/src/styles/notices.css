@@ -1,0 +1,228 @@
+/* The one line over the message box (components/NoticeStack.tsx), in the measures of the line for another session (attention.css). */
+.app > .notice-line,
+.app > .notice-rows {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  width: calc(100% - 20px);
+  max-width: 880px;
+  margin: 0 auto 5px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  font-size: 0.94em;
+  color: var(--oh-muted);
+}
+/*
+ * Drawn over Agent Smith, on the panel's own ground: he stands behind and looks over it, wherever he
+ * was put, and never covers a word.
+ */
+.app.with-avatar > :is(.notice-line, .notice-rows, .att-line-row) {
+  z-index: 6;
+  margin-bottom: 0;
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+.app.with-avatar > :is(.notice-line, .att-line-row) {
+  padding-bottom: 5px;
+}
+.app.with-avatar > .att-line-row {
+  height: 31px;
+}
+.app.with-avatar:has(> .notice-line) .messages-list {
+  padding-bottom: 36px;
+}
+.notice-line {
+  --tone: var(--oh-accent);
+  /* The line itself comes first for a screen reader and the Tab key; what it opens is drawn over it. */
+  display: flex;
+  flex-direction: column-reverse;
+}
+.notice-line.warn {
+  --tone: var(--oh-warn);
+}
+.notice-line.bad {
+  --tone: var(--oh-bad);
+}
+.notice-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  min-height: 26px;
+  white-space: nowrap;
+}
+/* Side by side with the name; under it, all together, where the panel is too narrow for both. */
+.notice-main > .small-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+.notice-main .small-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0;
+  background: var(--tone);
+}
+.notice-main > .small-title {
+  flex: 0 1 auto;
+  max-width: calc(100% - 14px);
+  /* Too long even for a line of its own: two lines, then an ellipsis. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: var(--vscode-foreground);
+}
+.notice-main .btn.small {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+}
+.notice-main .btn.small.soft {
+  border-color: var(--tone);
+  color: var(--tone);
+  font-weight: 600;
+  background: transparent;
+}
+.notice-main .btn.small.soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.notice-main .btn.small.even {
+  border-color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+  color: var(--vscode-foreground);
+}
+.notice-main .small-fold {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  margin: 0 -3px;
+  color: var(--oh-muted);
+}
+.notice-main .small-fold .icon {
+  transform: rotate(-90deg);
+}
+.notice-main .small-fold .icon.down {
+  transform: rotate(90deg);
+}
+.notice-main .small-close {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.notice-more {
+  padding-left: 14px;
+  line-height: 20px;
+}
+.notice-more .small-row {
+  padding: 0;
+  gap: 1px 12px;
+}
+.notice-more .small-detail {
+  max-height: 34vh;
+  margin: 0;
+  padding: 0 0 2px;
+  overflow-y: auto;
+  border: 0;
+}
+.notice-plus {
+  flex: none;
+}
+.app > .notice-rows {
+  margin-bottom: 1px;
+  padding-left: 18px;
+}
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 24px;
+  white-space: nowrap;
+}
+.notice-row-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notice-row .small-close {
+  width: 18px;
+  height: 18px;
+}
+/* A secret in the message (components/SecretLine.tsx). */
+.secret-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 12px;
+}
+.secret-form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: center;
+  padding: 2px 0 4px;
+}
+.secret-form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 7px;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 4px;
+  background: var(--vscode-input-background, transparent);
+  color: var(--vscode-input-foreground, inherit);
+  font: inherit;
+}
+.secret-form input:focus {
+  outline: 1px solid var(--vscode-focusBorder, var(--oh-accent));
+  outline-offset: -1px;
+}
+.secret-form .secret-problem {
+  grid-column: 2;
+}
+.secret-picture {
+  position: relative;
+  width: min(290px, 100%);
+  max-height: 40vh;
+  margin: 2px 0 4px;
+  overflow: auto;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+}
+.secret-picture > div {
+  position: relative;
+}
+.secret-picture img {
+  display: block;
+  width: 100%;
+}
+.secret-box {
+  position: absolute;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.secret-box:hover,
+.secret-box:focus-visible {
+  border-color: var(--oh-accent);
+}
+.secret-box.open {
+  border: 1px dashed var(--oh-warn);
+}
+.check-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.check-group .check-row {
+  align-items: flex-start;
+}
+.check-group .row-sub {
+  display: block;
+}

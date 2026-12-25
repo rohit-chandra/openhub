@@ -29,6 +29,7 @@ import type {
 } from '../shared/types';
 import type { Disposable } from './emitter';
 import type { Safety } from './safety';
+import type { OutputCheck } from './outputCheck';
 
 export interface Logger {
   debug(message: string): void;
@@ -72,6 +73,11 @@ export interface EngineContext {
    * do not exercise it: then nothing is removed or refused.
    */
   safety?: Safety;
+  /**
+   * The check of what agents read (`src/core/outputCheck.ts`): engines hand it every tool call and
+   * result. Absent in tests that do not exercise it: then nothing is masked.
+   */
+  outputs?: OutputCheck;
   /**
    * MCP servers and skills the user turned off for this project ("What is slowing my replies").
    * Engines apply it with what they start or send, never by writing the user's config files.

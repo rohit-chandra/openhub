@@ -62,6 +62,11 @@ export class AttachedFiles {
     return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
   }
 
+  /** Removes one copy: what went out instead of it had its secrets taken out. Files of the user are never touched. */
+  async drop(file: string): Promise<void> {
+    if (this.has(file)) await fs.rm(path.dirname(file), { recursive: true, force: true }).catch(() => undefined);
+  }
+
   /** Copies that were not used for 60 days go, and the oldest ones while there is more than 1 GB. */
   async prune(now = Date.now()): Promise<void> {
     const found: { folder: string; at: number; size: number }[] = [];

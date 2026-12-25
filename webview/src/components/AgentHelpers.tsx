@@ -58,6 +58,7 @@ export function CircleCard() {
   const carryOn = () => act({ kind: 'circleCarryOn' });
   return (
     <SmallCard
+      notice="warn"
       label="The agent may be going in circles"
       tone="warn"
       data={{ 'data-circle': c.told ? 'told' : 'seen' }}

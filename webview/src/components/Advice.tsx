@@ -15,6 +15,7 @@ export function CacheOffNotice() {
   const engine = ENGINE_LABELS[card.engine];
   return (
     <SmallCard
+      notice="warn"
       label="Prompt caching"
       cls="cache-off"
       tone="warn"
@@ -23,7 +24,7 @@ export function CacheOffNotice() {
       note={card.partly ? 'Long chats can cost more.' : card.plan ? 'Your plan’s limits run out faster.' : 'Every step pays full price.'}
       primary={card.keepOn ? { label: 'Turn on', title: 'Turn prompt caching on in OpenHub', on: () => send({ type: 'advice', action: 'cacheOn' }) } : undefined}
       links={[{ label: card.seen ? "Don't tell me again" : 'Keep it off', on: () => send({ type: 'advice', action: 'cacheKeep' }) }]}
-      close={{ title: 'Hide until VS Code starts again', on: () => send({ type: 'advice', action: 'cacheDismiss' }) }}
+      close={{ title: 'Not again today; closing it twice keeps it away', on: () => send({ type: 'advice', action: 'cacheDismiss' }) }}
       detail={
         <>
           {card.seen ? (
@@ -57,5 +58,5 @@ export function SignInEndsSoon({ s }: { s: ViewState }) {
   const d = new Date(at);
   const later = () => send({ type: 'advice', action: 'signInLater' });
   const when = `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  return <SmallCard label="Sign-in" cls="ends-soon" title={<span title={`On ${when}. Signing in again now keeps it from ending in the middle of your work.`}>Claude sign-in expires {endsIn(at, now)}</span>} primary={{ label: 'Sign in again', on: () => send({ type: 'signIn' }) }} close={{ title: 'Remind me tomorrow', on: later }} />;
+  return <SmallCard notice="warn" label="Sign-in" cls="ends-soon" title={<span title={`On ${when}. Signing in again now keeps it from ending in the middle of your work.`}>Claude sign-in expires {endsIn(at, now)}</span>} primary={{ label: 'Sign in again', on: () => send({ type: 'signIn' }) }} close={{ title: 'Remind me tomorrow', on: later }} />;
 }

@@ -1,4 +1,5 @@
 import type { HashedValues } from './secretCheck';
+import type { EngineId } from './types';
 
 /**
  * Shared shapes of the secret check and the saved secrets (vault), for the host and the
@@ -32,6 +33,33 @@ export interface SecretDecision {
   name?: string;
   site?: string;
   keep?: 'session' | 'forever';
+  /** A file attached by its path: what happens to every secret in it (`value` is empty; the chat never has the values). */
+  attachment?: string;
+}
+
+/** What was found in an attached file or picture. Never the values. */
+export interface AttachmentCheck {
+  /** `convert`: a kind of picture the reader does not know; the chat turns it into PNG. `covered`: `dataUrl` is the copy with black boxes. */
+  state: 'running' | 'convert' | 'found' | 'covered' | 'unreadable' | 'clean';
+  /** Secrets in it, and what they are. */
+  count?: number;
+  kinds?: string[];
+  /** Every find may be something else. */
+  uncertain?: boolean;
+  /** A picture: its size and the boxes, with those the user uncovered. */
+  width?: number;
+  height?: number;
+  boxes?: { x: number; y: number; w: number; h: number; open?: boolean }[];
+}
+
+/** "Masked 1 password, like last time": what the check did with a message without asking. */
+export interface SecretNote {
+  id: string;
+  /** The message it belongs to is the first one of the user's after this. */
+  at: number;
+  text: string;
+  /** Offer "Ask me again". */
+  again?: boolean;
 }
 
 /** An agent's request with a saved secret that waits for the user (board A3). */
@@ -52,6 +80,25 @@ export interface VaultAsk {
   readAllowed?: boolean;
 }
 
+/** What the user chose while the check of what agents read could not run. */
+export type OutputChoice = 'stop' | 'continue';
+
+/** What an engine's agents read is checked how far, as the panel says it. */
+export interface OutputCoverage {
+  /** `failed`: it should work here and does not; the user is asked. `none`: it cannot, and the chat says so once. */
+  level: 'checked' | 'partly' | 'none' | 'failed';
+  note: string;
+}
+
+/** The check could not run: Stop or Continue. */
+export interface UncheckedAsk {
+  id: string;
+  engine: EngineId;
+  sessionId?: string;
+  /** The command or file that waits. */
+  what: string;
+}
+
 /** Everything the secret card, the Saved secrets panel and the approval cards need. */
 export interface SecretsView {
   /** `opencodeHub.secrets.check`. */
@@ -67,9 +114,40 @@ export interface SecretsView {
   save: { ok: boolean; why?: string };
   saved: VaultEntryView[];
   asks: VaultAsk[];
+  /** `opencodeHub.secrets.checkPictures` and `checkOutput`. */
+  pictures: boolean;
+  output: boolean;
+  /** `opencodeHub.secrets.whenUnchecked` and `whenSending`. */
+  whenUnchecked: 'ask' | OutputChoice;
+  /** `once`: after "Mask and send" was chosen once, later sure finds are masked without asking. */
+  whenSending: 'once' | 'always';
+  /** "Mask and send" was chosen before, in this project. */
+  maskFromNow: boolean;
+  coverage: Partial<Record<EngineId, OutputCoverage>>;
+  unchecked: UncheckedAsk[];
+  /** Conversations that go on without the check (`engine:session`). */
+  goingOn: string[];
+  /** Hashes of what was masked in this window: the same value is not asked about twice. */
+  maskedBefore?: HashedValues;
+  notes: SecretNote[];
+  /** The engine in use cannot be checked, and the chat has not said so yet. */
+  uncheckedEngine?: string;
 }
 
-export const NO_SECRETS: SecretsView = { check: true, extraPatterns: [], ignore: [], local: false, save: { ok: true }, saved: [], asks: [] };
+export const NO_SECRETS: SecretsView = { check: true, extraPatterns: [], ignore: [], local: false, save: { ok: true }, saved: [], asks: [], pictures: true, output: true, whenUnchecked: 'ask', whenSending: 'once', maskFromNow: false, coverage: {}, unchecked: [], goingOn: [], notes: [] };
+
+/** "password", "token", "key" or "secret": the short word for what was found. */
+export function secretWord(kind: string): string {
+  const k = kind.toLowerCase();
+  return /password|passphrase|passcode/.test(k) ? 'password' : /token|\bpat\b/.test(k) ? 'token' : /key/.test(k) && !/key or/.test(k) ? 'key' : 'secret';
+}
+
+/** "1 password", "3 tokens", "4 secrets". */
+export function countSecrets(kinds: readonly string[]): string {
+  const words = new Set(kinds.map(secretWord));
+  const word = words.size === 1 ? [...words][0] : 'secret';
+  return `${kinds.length} ${word}${kinds.length === 1 ? '' : 's'}`;
+}
 
 /** The tool's name, as agents see it (Claude Code shows `mcp__openhub_vault__openhub_request`). */
 export const VAULT_SERVER = 'openhub_vault';

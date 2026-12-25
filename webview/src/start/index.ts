@@ -12,7 +12,7 @@ import { ShootingStars } from './stars';
 import { Storm, clouds } from './storm';
 import { Weather } from './weather';
 
-export type StartEvent = { type: 'strike'; near: boolean; delay: number } | { type: 'star'; dir: 1 | -1; ms: number } | { type: 'landed'; on: 'snow' | 'rain'; speed: number } | { type: 'plain' };
+export type StartEvent = { type: 'strike'; near: boolean; delay: number } | { type: 'star'; dir: 1 | -1; ms: number } | { type: 'landed'; on: 'snow' | 'rain'; speed: number } | { type: 'plain' } | { type: 'falling' };
 export interface StartOptions {
   /** Behind the words, inside the view's body. */
   back: HTMLElement;
@@ -155,7 +155,7 @@ function mount(o: StartOptions): StartHandle {
           o.on({ type: 'plain' });
         };
         try {
-          weather = new Weather(next.weather, layer, { range: next.storm ? [0.35, 1] : [0.08, 0.78], flash: (t) => storm.light(t), light: isLight, lost: plain });
+          weather = new Weather(next.weather, layer, { range: next.storm ? [0.35, 1] : [0.08, 0.78], flash: (t) => storm.light(t), light: isLight, lost: plain, falling: () => o.on({ type: 'falling' }) });
         } catch {
           plain();
         }
@@ -207,7 +207,7 @@ function mount(o: StartOptions): StartHandle {
   // For the UI tests: what runs, and a storm or a star without waiting for one.
   (o.back as unknown as { __start: unknown }).__start = {
     get state() {
-      return { weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film };
+      return { bits: ground?.flying, clock: weather?.time, weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film };
     },
     fall: (minutes: number) => ground?.pile.fall(minutes * 60),
     strike: () => storm.strike(true),

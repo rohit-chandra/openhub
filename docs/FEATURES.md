@@ -49,7 +49,7 @@ A small card shows the exact sign-in command with **Copy**, and **Sign in** runs
 
 <img src="images/features/sign-in.png" alt="A small card: Sign in to Claude Code, the command claude auth login --claudeai with Copy, a Sign in button and Use an API key">
 
-<img src="images/features/api-key.png" alt="A small card over the message box: Add an API key for Claude Code, with Add API key and Use my Claude plan">
+<img src="images/features/api-key.png" alt="One line over the message box: Add an API key for Claude Code, with Add API key and Use my Claude plan">
 
 </td>
 </tr>
@@ -543,7 +543,7 @@ The same command failed three times: OpenHub asks the agent to question its firs
 
 Correct an agent once. One click saves it for this project or for all of them, and every engine gets it with every new chat.
 
-<img src="images/features/lessons.png" alt="Under the reply: Remember: Use pnpm, never npm. Save for This project, All projects, Edit">
+<img src="images/features/lessons.png" alt="One line over the message box: Remember: Use pnpm, never npm, with Save">
 
 </td>
 <td width="50%" valign="top">
@@ -795,11 +795,11 @@ The prompt it was given, then every step it took with its output, exactly like a
 #### A secret check before sending
 <sub>Since v0.28 · <a href="GUIDE.md#tokens-and-passwords-in-messages">In the guide</a></sub>
 
-When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**; **×** or `Esc` closes it without sending. Since v0.40 it finds keys of any format and length, and passwords you name in words; for those it offers **Not a secret** and remembers it. The check runs on your computer.
+When a message or an attached file holds a token, key or password, one line opens before anything is sent, with the value marked in the message box: **Mask and send**, or **Save and send** for a token the agent should use without seeing it. The arrow has the other choices. After the first **Mask and send**, later sure finds are masked without a question. The check runs on your computer.
 
-<img src="images/features/secret-card.png" alt="Your message has a personal access token, with a close button: Save for the agent to use, Recommended, with a name, the one site it is for and how long to keep it; Mask it; Send anyway. The token is marked in the message box">
+<img src="images/features/secret-card.png" alt="One line over the message box: Password in message, Mask and send, and behind the arrow Save it for the agent, Not a secret and Send anyway. The password is marked in the message box">
 
-<img src="images/features/secret-any-format.png" alt="This looks like a key or password: a random value in a sentence is marked, with Save for the agent to use, Mask it and Not a secret">
+<img src="images/features/secret-any-format.png" alt="Token in message, Save and send, with the name, the one site it is for and how long to keep it">
 
 </td>
 <td width="50%" valign="top">
@@ -807,9 +807,31 @@ When a message or its attachments hold a token, key or password, a card opens be
 #### Send anyway, knowing what it means
 <sub>Since v0.28 · <a href="GUIDE.md#tokens-and-passwords-in-messages">In the guide</a></sub>
 
-**Send anyway** says plainly where the token ends up: in the model's context, this chat's history and the CLI's history files. Rotate it once you're done.
+**Send anyway** asks once more and says where the secret ends up: the model sees it, and it stays in the chat history. Rotate it once you're done.
 
-<img src="images/features/send-anyway.png" alt="Send anyway chosen: the model will see the token, and it stays in the chat history and the CLI&#x27;s history files, with a tip to revoke or rotate it">
+<img src="images/features/send-anyway.png" alt="Send it as it is? in red, with Send anyway: the model sees it, and it stays in the chat history">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Secrets in pictures
+<sub>Since v0.46 · <a href="GUIDE.md#secrets-in-pictures">In the guide</a></sub>
+
+A screenshot is read on your computer before it is sent, and what looks like a key or password is covered. Click a black box to uncover it. The reader is part of OpenHub: nothing is downloaded.
+
+<img src="images/features/secret-picture.png" alt="2 secrets in picture, Cover and send, with the picture as it goes out: two black boxes over a key and a password">
+
+</td>
+<td width="50%" valign="top">
+
+#### What agents read is checked too
+<sub>Since v0.46 · <a href="GUIDE.md#what-agents-read">In the guide</a></sub>
+
+Files, command output and MCP answers lose their secrets before the model gets them, and files keep theirs when the agent writes them. When the check can't run, you choose Stop or Continue.
+
+<img src="images/features/secret-kept.png" alt="Grey lines under a reply: Kept 2 secrets from the agent, with their names and files; Stopped psql: it needs a secret the agent can't see; Did not run ./deploy.sh, Run it">
 
 </td>
 </tr>
@@ -1034,6 +1056,13 @@ Run several sessions at once. A thin line over the message box names the one wai
 <img src="images/features/attention-line.png" alt="A thin line over the message box: Why is the CI job flaky? asked a question, with Answer">
 
 <img src="images/features/attention-history.png" alt="History with Needs you, Working and Recent sections">
+
+#### One notice at a time
+<sub>Since v0.46</sub>
+
+A weakened test, a sign-in that ends soon, a budget: only the most important one shows, in one line, with the others behind **+3**. **×** hides one for the day, a second time for good. Offers come once a day at most, never while an agent works.
+
+<img src="images/features/notices.png" alt="Over the message box: A test was switched off, with Restore it, and three more opened as rows: the budget, a sign-in that ends in 2 days, and a lesson to save">
 
 </td>
 </tr>

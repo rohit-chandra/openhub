@@ -23,6 +23,10 @@ const MAY_REQUEST = [
   'src/core/localRuntimes.ts',
   // Claude Code's permission prompts: a request to the extension's own listener on 127.0.0.1.
   'src/engines/cli/claudeApprover.ts',
+  // The check of what agents read: opencode's plugin and Codex's hook program ask the extension's own listener on 127.0.0.1.
+  'src/engines/opencode/checkPlugin.ts',
+  'src/filter/hook.ts',
+  'src/filter/run.ts',
   // Agent setup, only when the user clicks Install or Update: GitHub's archive of a commit pinned in
   // the shipped catalog (codeload.github.com). No account, no token, nothing about the user.
   'src/core/skillDownload.ts',
@@ -77,9 +81,9 @@ describe('privacy: where the extension can make a network request', () => {
     expect([...new Set([...made, ...used])].filter((f) => !shipped.has(f))).toEqual([]);
   });
 
-  // KaTeX's fonts (woff2) are the one kind of file besides code: math in replies is drawn with them.
+  // Besides code: KaTeX's fonts (woff2), with which math in replies is drawn, and the picture reader's recogniser and its English data.
   it('the package ships code and documentation only', () => {
     const allowed = readFileSync('.vscodeignore', 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('!'));
-    for (const line of allowed) expect(line).toMatch(/^!(package\.json|README\.md|CHANGELOG\.md|LICENSE|dist\/[\w.]+\.(js|css|txt)|dist\/katex-fonts\/\*\.woff2|media\/[\w/*.-]+\.(png|svg|md))$/);
+    for (const line of allowed) expect(line).toMatch(/^!(package\.json|README\.md|CHANGELOG\.md|LICENSE|dist\/[\w.]+\.(js|css|txt)|dist\/reader\.wasm|dist\/reader-eng\.gz|dist\/katex-fonts\/\*\.woff2|media\/[\w/*.-]+\.(png|svg|md))$/);
   });
 });

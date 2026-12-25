@@ -32,13 +32,13 @@ export function useWinter(on: boolean): boolean {
   return on && inWinter();
 }
 
-/** Snow behind the empty start screen (see `snow.css`). */
-export function Snow() {
+/** Snow behind the empty start screen (see `snow.css`). `early`: only the small flakes, until the drawn weather takes over. */
+export function Snow({ early }: { early?: 'on' | 'leaving' }) {
   return (
-    <div class="snow" aria-hidden="true">
+    <div class={`snow ${early ? `early ${early}` : ''}`} aria-hidden="true">
       <i class="far" />
       <i class="mid" />
-      {FLAKES.map(([x, size, fall, ahead, sway]) => (
+      {!early && FLAKES.map(([x, size, fall, ahead, sway]) => (
         <i class="one" key={x} style={{ left: `${x}%`, width: `${size}px`, animationDuration: `${fall}s`, animationDelay: `-${ahead}s` }}>
           <b style={{ height: `${size}px`, animationDuration: `${sway}s` }}>
             <svg viewBox="-12 -12 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">

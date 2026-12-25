@@ -142,6 +142,101 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.page.close();
   });
 
+  await test('start: the button held on the snow breaks it off under the pointer, and it falls out of the view', async () => {
+    for (const theme of ['dark', 'light']) {
+      const t = await show('snow', { theme });
+      await call(t, 'fall', 12);
+      await sleep(700);
+      await t.page.click('textarea');
+      const was = await scene(t), at = (share) => Math.round(was.heights.length * share), px = (col) => was.origin.x + col * 2, py = (col) => was.origin.y - was.heights[col] / 2;
+      const a = at(0.2);
+      await t.page.mouse.move(px(a), py(a));
+      await t.page.mouse.down();
+      // At once, not when the button is let go.
+      await t.page.waitForFunction((c) => document.querySelector('.start-back').__start.state.heights[c] < 1, { timeout: 1500 }, a);
+      const lumps = (await scene(t)).bits.filter((b) => b.lump);
+      assert.ok(lumps.length > 4, `${lumps.length} lumps`);
+      assert.ok(lumps.every((b) => Math.abs(b.x - px(a)) < 45), 'only where the pointer is');
+      await sleep(130);
+      await t.shot(`start-02-hold-${theme}`);
+      const width = async () => (await scene(t)).heights.filter((h, i) => h < 1 && was.heights[i] > 6).length * 2;
+      const early = await width();
+      await sleep(1200);
+      const held = await width();
+      assert.ok(held > early, `held still it goes on (${early} → ${held} px)`);
+      assert.ok(held < 170, `and stays there (${held} px)`);
+      // Drawn along the snow with the button held, also in one quick move: nothing is left standing on the way.
+      const b = at(0.55);
+      await t.page.mouse.move(px(b), py(b), { steps: 4 });
+      await t.shot(`start-02-along-${theme}`);
+      const now = await scene(t);
+      assert.ok(now.heights.slice(a, b).every((h) => h < 6), `a clear way: ${Math.max(...now.heights.slice(a, b))}`);
+      assert.ok(now.heights[at(0.8)] > was.heights[at(0.8)] - 2.5, 'the rest is as it was');
+      const low = Math.max(...now.bits.filter((x) => x.lump).map((x) => x.y));
+      assert.ok(low > was.origin.y - 40);
+      await t.page.mouse.up();
+      // Let go: moving on breaks nothing more, everything has fallen out of the view, and the loop stops.
+      const c = at(0.8);
+      await t.page.mouse.move(px(c), py(c), { steps: 5 });
+      await t.page.waitForFunction(() => !document.querySelector('.start-back').__start.state.bits.length, { timeout: 4000 });
+      assert.ok((await scene(t)).heights[c] > was.heights[c] - 2.5);
+      assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA', 'the cursor stays in the message box');
+      assert.equal(await t.page.evaluate(() => String(window.getSelection())), '');
+      // Pressed on the free sky and drawn over the snow: that breaks it too.
+      await t.page.mouse.move(px(c), was.origin.y - 90);
+      await t.page.mouse.down();
+      await t.page.mouse.move(px(c), py(c), { steps: 6 });
+      await t.page.waitForFunction((i) => document.querySelector('.start-back').__start.state.heights[i] < 1, { timeout: 1500 }, c);
+      await t.page.mouse.up();
+      // Text that is being selected in the message box is not a press on the snow.
+      const d = at(0.9);
+      await t.page.mouse.move(px(d), was.origin.y + 24);
+      await t.page.mouse.down();
+      await t.page.mouse.move(px(d), py(d), { steps: 6 });
+      await sleep(300);
+      await t.page.mouse.up();
+      assert.ok((await scene(t)).heights[d] > 5);
+      await t.page.close();
+    }
+  });
+
+  await test('start: snow falls from the first moment: before the scene is loaded, on a slow start, and under a window that is not active', async () => {
+    const t = await open('dark', 760, 620);
+    await day(t, `${DAY.snow}T14:10:00`);
+    // What is on screen at every frame, and few frames, like VS Code while it starts.
+    await t.page.evaluate(() => {
+      const real = window.requestAnimationFrame.bind(window);
+      window.__bare = 0;
+      new window.MutationObserver(() => {
+        const root = document.querySelector('.start-back');
+        if (root && !root.querySelector('.early') && !(root.__start?.state.drawn > 0)) window.__bare++;
+      }).observe(document.getElementById('root'), { childList: true, subtree: true });
+      window.requestAnimationFrame = (f) => setTimeout(() => real(f), 400);
+    });
+    await t.host({ type: 'state', state: start() });
+    await t.page.waitForSelector('.start-back > .snow.early');
+    assert.ok(await t.page.$eval('.start-back > .early .mid', (e) => getComputedStyle(e).animationName === 'snow-mid' && e.getBoundingClientRect().height > 300));
+    await t.page.waitForSelector('.weather', { timeout: 15_000 });
+    const from = await t.page.evaluate(() => ({ clock: document.querySelector('.start-back').__start.state.clock, at: performance.now() }));
+    await sleep(3000);
+    const to = await t.page.evaluate(() => ({ clock: document.querySelector('.start-back').__start.state.clock, at: performance.now() }));
+    const speed = (to.clock - from.clock) / ((to.at - from.at) / 1000);
+    assert.ok(speed > 0.7, `with two pictures a second it falls at ${speed.toFixed(2)} of its speed`);
+    await t.page.waitForFunction(() => !document.querySelector('.start-back > .early'), { timeout: 8000 });
+    assert.equal(await t.page.evaluate(() => window.__bare), 0, 'the sky was never empty');
+    await t.page.close();
+
+    const u = await open('dark', 760, 620);
+    await day(u, `${DAY.snow}T14:10:00`);
+    await u.host({ type: 'state', state: start({ windowFocused: false }) });
+    await u.page.waitForFunction(() => document.querySelector('.start-back')?.__start?.state.drawn === 1, { timeout: 15_000 });
+    await sleep(500);
+    assert.equal((await scene(u)).drawn, 1, 'one picture, and it holds still');
+    await u.host({ type: 'patch', patch: { windowFocused: true } });
+    await u.page.waitForFunction(() => document.querySelector('.start-back').__start.state.drawn > 3, { timeout: 3000 });
+    await u.page.close();
+  });
+
   await test('start: he stands on the snow, leaves a hollow where he lands, and splashes in the rain', async () => {
     const t = await show('snow');
     await sleep(900);
@@ -436,4 +531,31 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       await t.page.close();
     }
   });
+
+  for (const [name, width] of [['snow', 760], ['snow', 440], ['rain', 440]])
+    await test(`start: a notice on the ${name} screen at ${width} is readable, and nobody stands or snows on its words`, async () => {
+      const soon = { engine: 'claude-code', mode: 'subscription', signedIn: true, billing: 'subscription', label: 'Claude account', expiresAt: new Date(`${DAY[name]}T14:10:00`).getTime() + 2 * 86_400_000 };
+      const t = await show(name, { width, over: { engine: 'claude-code' } });
+      await sleep(1500);
+      await t.host({ type: 'state', state: start({ engine: 'claude-code', auth: soon }) });
+      await t.page.waitForSelector('.notice-line');
+      await sleep(1500);
+      await t.shot(`start-12-notice-${name}-${width}`);
+      const facts = await t.page.evaluate(() => {
+        const line = document.querySelector('.notice-line');
+        const r = line.getBoundingClientRect();
+        const box = document.querySelector('.input-box').getBoundingClientRect();
+        const smith = document.querySelector('canvas.oki').getBoundingClientRect();
+        const over = [...line.querySelectorAll('.small-title, button')].filter((e) => {
+          const b = e.getBoundingClientRect();
+          const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          return !top || !(e.contains(top) || top.contains(e));
+        });
+        return { covered: over.map((e) => e.textContent), above: r.bottom <= box.top + 1, inside: r.left >= 0 && r.right <= window.innerWidth, smith: { x: smith.x, right: smith.right, bottom: smith.bottom }, line: { top: r.top, z: getComputedStyle(line).zIndex } };
+      });
+      assert.deepEqual(facts.covered, []);
+      assert.ok(facts.above && facts.inside, JSON.stringify(facts));
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    });
 }

@@ -53,8 +53,11 @@ function savedSpot(): number {
   return typeof state?.roamerX === 'number' && state.roamerX >= 0 && state.roamerX <= 1 ? state.roamerX : 1;
 }
 
-/** The cards over the message box he can stand on, the upper one first: a notice, what runs in the background. */
-const CARDS = ':scope > :is(.small-card, .bg-tray)';
+/** What is over the message box, the upper one first: he stands on a card or on what runs in the background, and behind a line. */
+const CARDS = ':scope > :is(.small-card, .bg-tray, .notice-rows, .att-line-row)';
+const LINE = '.notice-line, .notice-rows, .att-line-row';
+/** How deep he stands behind a line: his eyes look over it. */
+const BEHIND_PX = 10;
 /** What he stands on: the upper card while there is one, else the message box. */
 const standsOn = (app: Element | null | undefined): Element | null | undefined => app?.querySelector(CARDS) ?? app?.querySelector('.input-box');
 
@@ -96,19 +99,19 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
 
   /**
    * The edge he stands on, in the layer's coordinates: how far left and right he may go, and where
-   * his feet touch. While a line says that another session waits (`beside`), he keeps to its right,
-   * and goes back to his own spot when it is gone.
+   * his feet touch. A line over the message box (a notice, another session that waits) is drawn over
+   * him, wherever he stands (`styles/notices.css`): he only stands still while it is there (`still`).
    */
   const edge = () => {
     const frame = layer.current?.getBoundingClientRect();
-    const box = standsOn(layer.current?.parentElement)?.getBoundingClientRect();
+    const on = standsOn(layer.current?.parentElement);
+    const box = on?.getBoundingClientRect();
     if (!frame || !box) return undefined;
     const left = box.left - frame.left;
     const max = Math.max(left, box.right - frame.left - SIZE - RIGHT_GAP);
-    const words = layer.current?.parentElement?.querySelector(':scope > .att-line-row > .att-hide')?.getBoundingClientRect();
-    const min = words ? Math.min(max, Math.max(left, words.right - frame.left)) : left;
-    const ground = box.top - frame.top - (info().layout?.footline ?? FOOTLINE) * SIZE;
-    return { min, max, left, beside: !!words, ground, width: frame.width, height: frame.height };
+    const still = !!on?.matches(LINE);
+    const ground = box.top + (still ? BEHIND_PX : 0) - frame.top - (info().layout?.footline ?? FOOTLINE) * SIZE;
+    return { min: left, max, still, ground, width: frame.width, height: frame.height };
   };
   const draw = () => {
     const node = el.current;
@@ -123,7 +126,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     const e = edge();
     const a = at.current;
     if (!e || a.mode === 'carried' || a.mode === 'fall') return;
-    if (a.mode === 'stand') a.x = e.beside ? Math.max(e.min, e.left + a.spot * (e.max - e.left)) : e.min + a.spot * (e.max - e.min);
+    if (a.mode === 'stand') a.x = e.min + a.spot * (e.max - e.min);
     a.x = Math.min(e.max, Math.max(e.min, a.x));
     a.y = e.ground;
     draw();
@@ -131,7 +134,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
   const remember = () => {
     const e = edge();
     const a = at.current;
-    if (!e || e.beside) return;
+    if (!e) return;
     a.spot = e.max > e.min ? Math.min(1, Math.max(0, (a.x - e.min) / (e.max - e.min))) : 1;
     vscode.setState({ ...((vscode.getState() as object | undefined) ?? {}), roamerX: Number(a.spot.toFixed(3)) });
   };
@@ -206,7 +209,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     const wait = strollAfter();
     timer.current = setTimeout(() => {
       const a = at.current;
-      if (!idle.current || a.mode !== 'stand' || document.hidden || edge()?.beside) return stroll();
+      if (!idle.current || a.mode !== 'stand' || document.hidden || edge()?.still) return stroll();
       const home = a.spot;
       // Somewhere else: at least a quarter of the edge away.
       const far = home > 0.5 ? Math.random() * (home - 0.25) : home + 0.25 + Math.random() * (0.75 - home);
@@ -336,7 +339,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     let line: Element | null = null;
     const look = () => {
       const now = app.querySelector(CARDS);
-      const words = app.querySelector(':scope > .att-line-row');
+      const words = app.querySelector(':scope > :is(.att-line-row, .notice-line)');
       if (words !== line) {
         if (line) inLine.disconnect();
         if (words) inLine.observe(words, { childList: true, subtree: true, characterData: true });

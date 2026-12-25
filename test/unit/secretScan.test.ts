@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostOfUrl, isLocalHost, looksRandom, maskSecrets, nearestHost, scanSecrets, secretsTitle, siteOf, suggestName } from '../../src/shared/secretScan';
+import { hostOfUrl, isLocalHost, looksRandom, maskSecrets, nearestHost, scanSecrets, siteOf, suggestName } from '../../src/shared/secretScan';
 import { scanOutbound } from '../../src/shared/secretCheck';
 
 // Fake values are put together at run time so no scanner of this repository flags the file.
@@ -88,7 +88,6 @@ describe('secret scanner: labelled values', () => {
     expect(m.site).toBe('wiki.example.com');
     expect(m.name).toBe('wiki-pat');
     expect(m.saveable).toBe(true);
-    expect(secretsTitle([m])).toBe('Your message has a personal access token');
   });
 
   it('reads KEY=, key: and JSON', () => {
@@ -183,7 +182,5 @@ describe('secret scanner: helpers', () => {
     expect(isLocalHost('api.openai.com')).toBe(false);
     expect(hostOfUrl('http://localhost:11434/v1')).toBe('localhost');
     expect(looksRandom('aaaaaaaaaaaaaaaa')).toBe(false);
-    expect(secretsTitle([{ kind: 'a' }, { kind: 'b' }, { kind: 'c' }])).toBe('This looks like 3 secrets');
-    expect(secretsTitle([{ kind: 'API key' }])).toBe('Your message has an API key');
   });
 });

@@ -1,4 +1,5 @@
 import type { Engine, Logger } from '../core/engine';
+import type { NoticeMemory } from './noticeMemory';
 import { errorMessage } from '../core/engine';
 import { KEEP_ON_KEY, SEEN_REPLIES, cacheLooksOff, cacheOffKey } from '../shared/promptCache';
 import type { AdviceAction, AdviceView, CacheOffCard } from '../shared/promptCache';
@@ -11,6 +12,7 @@ const DAY = 86_400_000;
 
 export interface AdviceHost {
   log: Logger;
+  memory: NoticeMemory;
   state: { get<T>(key: string): T | undefined; update(key: string, value: unknown): unknown };
   config<T>(key: string, fallback: T): T;
   updateConfig(key: string, value: unknown): Promise<void>;
@@ -28,8 +30,6 @@ export interface AdviceHost {
  * tomorrow" for a sign-in that ends soon.
  */
 export class Advice {
-  /** Closed with ✕: gone until VS Code starts again. "Keep it off" is remembered. */
-  private closed = new Set<string>();
   private run = 0;
 
   constructor(private readonly c: AdviceHost) {}
@@ -53,7 +53,7 @@ export class Advice {
       }
     }
     if (run !== this.run) return;
-    if (card && (this.closed.has(cacheOffKey(card)) || (this.c.state.get<string[]>(KEEP_KEY) ?? []).includes(cacheOffKey(card)))) card = undefined;
+    if (card && (this.c.memory.closed(`cache:${cacheOffKey(card)}`) || (this.c.state.get<string[]>(KEEP_KEY) ?? []).includes(cacheOffKey(card)))) card = undefined;
     if (JSON.stringify(card) !== JSON.stringify(this.c.view().cacheOff)) this.c.set({ cacheOff: card });
   }
 
@@ -77,7 +77,7 @@ export class Advice {
       this.c.changed();
       return this.c.notify('info', `Prompt caching is on for ${ENGINE_LABELS[card.engine]} from your next message (setting opencodeHub.${KEEP_ON_KEY}).`);
     }
-    this.closed.add(cacheOffKey(card));
+    this.c.memory.close(`cache:${cacheOffKey(card)}`);
     if (action === 'cacheKeep') await this.c.state.update(KEEP_KEY, [...new Set([...(this.c.state.get<string[]>(KEEP_KEY) ?? []), cacheOffKey(card)])]);
     this.c.set({ cacheOff: undefined });
   }

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.46.0 - 2026-12-24
+## v0.47.0 - 2026-12-25
 
 Attach any file, from any folder of your computer, and every engine can work with it. Click it to see what is in it.
 
@@ -10,17 +10,49 @@ Attach any file, from any folder of your computer, and every engine can work wit
 - **Click an attached file to see it**, before you send it and in the sent message: a picture, an Excel sheet as a table, a document with its headings, the text of anything else. Close it with ×, `Esc` or a click elsewhere.
 - **The file window of your own computer.** **Attach file** and `/attach` open it, also in a WSL, SSH or container window, where VS Code's dialog shows only the other machine and stays open when you click elsewhere. In WSL you go straight to your Windows folders.
 - **The message box says how to drop files**: "Ask OpenHub, or Shift + drop files". The frame says how many you are about to attach. A drag that enters the chat straight from another window needs no `Shift`.
+- **Hold the mouse button on the snow** of the start screen and it breaks off under the pointer and falls out of the view. Hold it still and the hole crumbles wider, or draw it along the snow to clear a way.
 
 ### Changed
 
 - The **+** menu has three choices instead of eight: **Attach file**, **Terminal output** and **GitHub issue or PR**, plus **Debug session** and **Failed tests** while there is one. **Terminal output** takes what you selected in the terminal, else the last command. A PDF is attached like any other file; `@` finds the files of your project.
 - A file may hold 50 MB, up from 5 MB. A picture larger than 5 MB is attached by its name.
 - What you attach from outside the project is copied into OpenHub's own folder, where the engine can open it. Copies you have not used for 60 days are removed.
+- The secret check reads these files too: a password in a Word file is found, and when you mask it the engine gets the masked text and not the file.
+- Diagrams in replies are drawn by Mermaid 13. They look a little different, and the part of the extension that draws them is half the size.
 
 ### Fixed
 
+- On a snow day the message box had snow on it while none was falling yet, for some seconds after OpenHub opened. Flakes now fall from the first moment, also while VS Code is still busy starting.
 - A dropped file with `#` in its name could be attached under a shortened name.
 - An SVG was sent as a picture, which no model takes. It goes as text.
+
+## v0.46.0 - 2026-12-25
+
+The secret check now covers attached files, pictures and what agents read, not only what you type. It asks in one line instead of a card, and mostly once. And the whole app shows one notice at a time.
+
+### Added
+
+- **What agents read is checked.** A file, a command's output or an MCP tool's answer goes through the check on your computer before the model gets it. A secret becomes a name such as `[SECRET password-7f3a: kept by OpenHub]`; when the agent writes the file again, the value is put back. A grey line says "Kept 1 secret from the agent". Works with Claude Code (2.1.295 or newer), Codex, OpenCode 1 and 2, Copilot and Direct BYOK; **/ → Secret check** says how far with each.
+- **Pictures are read before they are sent.** A small reader inside OpenHub finds keys and passwords in screenshots and covers them with black boxes. Click a box to uncover it. Nothing is downloaded and no picture leaves your computer for it.
+- **Files attached by their path**, also with `@`, are checked too.
+- **When the check can't run, you choose** Stop or Continue, once per chat.
+- **Secret check** in the **/** menu: a switch for messages and files, pictures, and what agents read, and how often to ask.
+
+### Changed
+
+- **One line instead of a card.** "Password in message · **Mask and send**", with the other choices behind the arrow. **Send anyway** asks once more. With several secrets, click a marked value to leave it as it is.
+- **It asks once.** After **Mask and send**, later sure finds in this project are masked without a question, and a grey line says so with **Ask me again**. A doubtful find is still asked about.
+- **It finds more in what you send:** passwords in commands (`mysql -p…`, `curl -u`), config files, tables and other languages, keys broken over two lines, and values in base64.
+- **One notice at a time** over the message box, the most important first, the others behind "+3". They wait while an approval is open. Agent Smith stands behind them and looks over the edge, wherever you put him, so he never covers one. **×** hides a notice for the day; a second time, for good. At most one offer a day, and none while an agent works.
+
+### Fixed
+
+- The Codex line about its command guard came in every new Codex chat. It now comes once.
+- "Secrets kept from the engine", "Prompt caching is off" and the failed tests notice came back after you closed them.
+- A file name with "key" or "token" in it could make the words after it in a JSON text count as a secret.
+- With a secret only in an attachment, the message in the box could not be read while OpenHub asked.
+
+It finds most secrets, not all. The extension is about 6 MB larger, for the picture reader.
 
 ## v0.45.0 - 2026-12-24
 

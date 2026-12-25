@@ -90,6 +90,8 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
   const [ready, setReady] = useState(false);
   /** The graphics card cannot draw the weather: the plain snow of the winter look falls instead. */
   const [plain, setPlain] = useState(false);
+  /** Until the graphics card has its first picture, light flakes fall without it: no snow on the box under an empty sky. */
+  const [early, setEarly] = useState<'on' | 'leaving' | undefined>('on');
   const [resting, setResting] = useState(false);
   const on = !!start && !start.still;
   const latest = useRef({ start, talks, covered, on });
@@ -107,6 +109,7 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
   const heard = useRef<(e: StartEvent) => void>(() => undefined);
   heard.current = (e) => {
     if (e.type === 'plain') return setPlain(true);
+    if (e.type === 'falling') return setEarly((v) => v && 'leaving');
     if (e.type === 'strike') return void (e.near && setTimeout(() => void say('strike'), e.delay));
     if (e.type === 'landed') return void (e.speed > 250 && setTimeout(() => void say(e.on === 'snow' ? 'landSnow' : 'landRain'), 700));
     link.glance?.(e.dir, e.ms);
@@ -140,9 +143,15 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
       h.leave();
       hush();
       setPlain(false);
+      setEarly('on');
     }
   }, [ready, on, look]);
   useEffect(() => handle.current?.pause(covered || !focused || resting), [ready, on, covered, focused, resting]);
+  useEffect(() => {
+    if (early !== 'leaving') return;
+    const t = setTimeout(() => setEarly(undefined), 900);
+    return () => clearTimeout(t);
+  }, [early]);
   useEffect(() => {
     if (covered || !talks) hush();
   }, [covered, talks]);
@@ -209,7 +218,7 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
   return (
     <>
       <div class="start-back" ref={back} aria-hidden="true">
-        {plain && start?.scene.weather === 'snow' && <Snow />}
+        {on && start.scene.weather === 'snow' && (plain ? <Snow /> : early && <Snow early={early} />)}
       </div>
       <div class={`start-front ${covered ? 'hidden' : ''}`} ref={front} aria-hidden="true" />
     </>

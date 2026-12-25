@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -19,6 +19,8 @@ import { DirectEngine } from './engines/direct/engine';
 import { OpencodeEngine } from './engines/opencode/engine';
 import { VscodeLmEngine } from './engines/vscodeLm/engine';
 import { Safety } from './core/safety';
+import { OutputCheck } from './core/outputCheck';
+import { PictureCheck } from './core/pictureCheck';
 import { McpManager } from './mcp/manager';
 import { SKILLS_SERVER, SkillLoader } from './core/skillLoader';
 import { downloadArchive } from './core/skillDownload';
@@ -45,6 +47,8 @@ import { ReviewSurfaces } from './ui/reviewSurfaces';
 import { ChatController } from './ui/controller';
 import type { ControllerHost, PickItem } from './ui/controller';
 
+/** The key placeholders are made with (Secret Storage). */
+const PLACEHOLDER_KEY = 'opencodeHub.secrets.placeholderKey';
 const SECTION = 'opencodeHub';
 /** Global state: the session a folder is being opened for (see `ControllerHost.openFolder`). */
 const PENDING_SESSION = 'pendingSession';
@@ -104,8 +108,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   const projectState = folderScopedState(largeState, context.workspaceState, cwd);
   const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd, storageDir: context.globalStorageUri.fsPath, pushCheck: { script: path.join(context.extensionUri.fsPath, 'dist', 'prePush.js') } });
 
+  const ref: { controller?: ChatController } = {};
+  // The check of what agents read (files, command output, MCP tools): see `src/core/outputCheck.ts`.
+  // Placeholders are made with a random key of this computer's own, so their four digits say nothing about the value.
+  let placeholderKey = randomBytes(16).toString('hex');
+  void Promise.resolve(context.secrets.get(PLACEHOLDER_KEY))
+    .then((k) => (k ? void (placeholderKey = k) : context.secrets.store(PLACEHOLDER_KEY, placeholderKey)))
+    .then(undefined, (err) => log.warn(`Secret check: ${String(err)}`));
+  const distDir = path.join(context.extensionUri.fsPath, 'dist');
+  const outputs = new OutputCheck({
+    log,
+    storageDir: context.globalStorageUri.fsPath,
+    distDir,
+    key: () => placeholderKey,
+    enabled: () => cfg().get<boolean>('secrets.checkOutput', true) !== false,
+    whenUnchecked: () => {
+      const v = cfg().get<string>('secrets.whenUnchecked', 'ask');
+      return v === 'stop' || v === 'continue' ? v : 'ask';
+    },
+    options: () => ref.controller?.checkOptions() ?? {},
+    ask: (q) => (ref.controller ? ref.controller.keeper.ask(q) : Promise.resolve(undefined)),
+    covered: () => ref.controller?.onOutputCheckChanged(),
+  });
+  // The two engines OpenHub runs itself hand every answer of a tool to the check.
+  for (const e of ['direct', 'vscode-lm'] as const) outputs.noteCoverage(e, { level: 'checked', note: 'MCP tools' });
+  const pictures = new PictureCheck(distDir, log);
+  context.subscriptions.push({ dispose: () => (outputs.dispose(), pictures.dispose()) });
+
   const engineContext: EngineContext = {
     safety,
+    outputs,
     log,
     cwd,
     config: (key, fallback) => cfg().get(key, fallback),
@@ -125,7 +157,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
 
   // OpenHub's own tools (saved secrets, the editor's language servers, a look at the running app):
   // the tool server each engine starts talks to this window over a local channel.
-  const ref: { controller?: ChatController } = {};
   const vaultBridge = new VaultBridge({
     log,
     script: path.join(context.extensionUri.fsPath, 'dist', 'vaultServer.js'),
@@ -265,6 +296,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     state: projectState,
     safety,
     storageDir: engineContext.storageDir,
+    outputs,
+    pictures,
     secrets: engineContext.secrets,
     config: engineContext.config,
     updateConfig,

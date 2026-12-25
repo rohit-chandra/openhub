@@ -53,7 +53,7 @@ export interface GuardState {
   /** Stopped replies, by session. */
   stops: GuardStop[];
   /** Sessions in which the Codex guard's explanation was shown already. */
-  codexInfoSeen: string[];
+  codexInfoSeen: boolean;
   /** `opencodeHub.codex.sandbox`. */
   codexSandbox: string;
 }
@@ -75,7 +75,7 @@ export const GUARD_DEFAULT: GuardState = {
   },
   guardOn: true,
   stops: [],
-  codexInfoSeen: [],
+  codexInfoSeen: false,
   codexSandbox: 'workspace-write',
 };
 
@@ -92,7 +92,7 @@ export type GuardAction =
   | { action: 'addPattern' }
   | { action: 'resetPatterns' }
   | { action: 'stopChoice'; sessionId: string; choice: 'stopped' | 'continued' }
-  | { action: 'codexInfoSeen'; sessionId: string }
+  | { action: 'codexInfoSeen' }
   | { action: 'openSettings'; query: string };
 
 /** Which variables a command-line tool needs to sign in. */
