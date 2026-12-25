@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
 import { ATTENTION_EVENTS, NOTIFY_LEVELS, counted } from '../../../src/shared/attention';
 import type { AttentionEvent, AttentionItem, NotifyLevel } from '../../../src/shared/attention';
@@ -7,6 +8,7 @@ import { notHeld } from '../../../src/shared/sessionStates';
 import { relativeTime } from '../format';
 import { IconClose, IconHourglass } from '../icons';
 import { send, store } from '../store';
+import { useNotice } from '../notices';
 import { Sheet } from './Panels';
 import '../styles/attention.css';
 
@@ -88,9 +90,19 @@ export function AttentionLine({ s, onShowAll }: { s: ViewState; onShowAll: () =>
   useEffect(() => {
     if (dismissed && !signature.split(',').every((k) => dismissed.split(',').includes(k))) setDismissed('');
   }, [signature]);
-  if (!s.messages.length || !items.length || dismissed === signature) return null;
-  const i = items[0];
-  const more = items.length - 1;
+  const i = s.messages.length && dismissed !== signature ? items[0] : undefined;
+  const hide = () => setDismissed(signature);
+  useNotice(
+    i && {
+      rank: 'waits',
+      card: { label: 'Sessions that need you', title: i.title, primary: { label: 'Open', on: () => open(i) }, close: { on: hide } },
+      line: (more) => <WaitingLine i={i} count={items.length - 1} signature={signature} onShowAll={onShowAll} onHide={hide} others={more} />,
+    },
+  );
+  return null;
+}
+
+function WaitingLine({ i, count: more, signature, onShowAll, onHide, others }: { i: AttentionItem; count: number; signature: string; onShowAll: () => void; onHide: () => void; others: ComponentChildren }) {
   const view = i.event === 'question' ? 'Answer' : 'Review';
   return (
     <section class="att-line-row" aria-label="Sessions that need you" aria-live="polite">
@@ -123,7 +135,8 @@ export function AttentionLine({ s, onShowAll }: { s: ViewState; onShowAll: () =>
           </button>
         </>
       )}
-      <button type="button" class="icon-btn att-hide" title="Hide until another session needs you" aria-label="Hide until another session needs you" onClick={() => setDismissed(signature)}>
+      {others}
+      <button type="button" class="icon-btn att-hide" title="Hide until another session needs you" aria-label="Hide until another session needs you" onClick={onHide}>
         <IconClose size={10} />
       </button>
     </section>

@@ -10,6 +10,7 @@ import type { CommandDanger } from './commandGuard';
 
 import type { Pricing } from './pricing';
 import type { ShellRun } from './shell';
+import type { AttachmentCheck } from './vault';
 import type { FormRequest } from './elicitation';
 import type { EndedTask } from './background';
 import type { BackgroundTask } from './turnStatus';
@@ -328,6 +329,8 @@ export interface Attachment {
   size?: number;
   /** Terminal output, a GitHub issue or pull request, a PDF: the chip's icon (see `context.ts`). */
   context?: 'terminal' | 'github' | 'pdf' | 'debug' | 'tests';
+  /** What the secret check found in the file or picture (see `vault.ts`). */
+  check?: AttachmentCheck;
   /** What the chip says, when it is not `name` ("npm run build · exit 2 · 38 lines"). */
   label?: string;
 }

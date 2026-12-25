@@ -26,9 +26,10 @@ import type { PanelName } from './Panels';
 import { NextMessageButton, NextMessageSheet } from './NextMessage';
 import { moveFocus } from './Pickers';
 import { askStopAndSend, sendNowTip } from './Queue';
-import { SecretCard, SecretMirror, findSecrets } from './Secrets';
+import { SecretMirror, findAll, mustAsk } from './Secrets';
+import { SecretLine, useConvertedPictures } from './SecretLine';
+import type { Found } from './SecretLine';
 import { DictationLineView, DictationLoading, DictationMirror, DictationPill, DownloadBar, MicButton, useDictation } from './Dictation';
-import type { OutboundMatch } from '../../../src/shared/secretCheck';
 import type { Word } from '../../../src/shared/spelling';
 import type { SecretDecision } from '../../../src/shared/vault';
 import { useRunOptions } from './RunOptions';
@@ -85,6 +86,9 @@ export function droppedPaths(dt: DataTransfer): string[] {
   return [...out];
 }
 
+/** A picture that is being read for secrets. */
+const beingRead = (a: Attachment) => a.check?.state === 'running' || a.check?.state === 'convert';
+
 type Menu = 'plus' | 'commands' | 'model' | 'options' | undefined;
 
 /**
@@ -120,7 +124,13 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
   /** The restored draft had a secret taken out when it was kept. */
   const [draftMasked, setDraftMasked] = useState(false);
   /** Send found secrets: the card asks what to do with each before anything leaves (boards 2, A4). */
-  const [secretCheck, setSecretCheck] = useState<{ matches: OutboundMatch[]; go: (d: SecretDecision[]) => void }>();
+  const [secretCheck, setSecretCheck] = useState<{ found: Found; nonce: number; go: (d: SecretDecision[]) => void }>();
+  const checks = useRef(0);
+  /** Marked values the user clicked: they stay in the message as they are. */
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  /** Send was pressed while a picture was still being read: it goes on once that is done. */
+  const held = useRef<{ value: string; go: () => void }>(undefined);
+  useConvertedPictures(s.attachments);
   const draftAsked = useRef(false);
   const draftSaved = useRef('');
   useEffect(() => {
@@ -280,12 +290,36 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
   };
   /** Run `go` now, or once the user has decided on the card what happens to each secret in the message. */
   const checked = (value: string, go: (secrets?: SecretDecision[]) => void) => {
-    const found = findSecrets(s, value, store.quote);
-    if (!found.length) return go();
+    // A picture is still being read: Send waits for it (its chip says so), and comes back here.
+    if (store.state.attachments.some(beingRead)) {
+      held.current = { value, go: () => checked(value, go) };
+      return;
+    }
+    const found = findAll(store.state, value, store.quote);
+    if (!mustAsk(store.state, found)) return go();
     setMenu(undefined);
     setPopup(undefined);
-    setSecretCheck({ matches: found, go: (d) => (setSecretCheck(undefined), go(d)) });
+    setLeft(new Set());
+    let gone = false;
+    // A second click before the line has gone must not send the message twice.
+    setSecretCheck({ found, nonce: ++checks.current, go: (d) => !gone && ((gone = true), setSecretCheck(undefined), go(d)) });
   };
+  const reading = s.attachments.some(beingRead);
+  useEffect(() => {
+    const h = held.current;
+    if (reading || !h) return;
+    held.current = undefined;
+    // Written on meanwhile: the user sends it when it is done.
+    if ((input.current?.value ?? '') === h.value) h.go();
+  }, [reading]);
+  // A box of the picture was uncovered, or an attachment taken out: the line follows.
+  useEffect(() => {
+    if (!secretCheck) return;
+    const now = findAll(s, text, store.quote);
+    const count = now.matches.length + now.files.length + now.pictures.length + now.unread.length;
+    if (count) setSecretCheck({ ...secretCheck, found: now });
+    else if (!s.attachments.some((a) => a.check?.state === 'covered')) setSecretCheck(undefined);
+  }, [s.attachments]);
   /**
    * Empty the box. The element too: typed and sent before the next drawing, the text went from ''
    * to '' as far as the state knows, and nothing would be drawn again.
@@ -373,6 +407,8 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
     if (!document.execCommand('insertText', false, fix)) setText(el.value.slice(0, w.start) + fix + el.value.slice(w.end));
   };
   const quote = store.quote;
+  /** How many secrets are in the text itself, and so marked in the box. */
+  const marked = secretCheck?.found.matches.filter((m) => m.where === 'text' && text.includes(m.value)).length ?? 0;
 
   /** "Mention file": an @ at the end of the message, with the file list open as if it had been typed. */
   const mention = () => {
@@ -584,8 +620,8 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
           )}
           {s.attachments.map((a) => (
             <span class={`chip ${a.context ? `context-chip ${a.context}` : ''}`} key={a.id} title={a.path ?? a.name}>
-              {a.kind === 'image' && a.dataUrl ? <img class="thumb" src={a.dataUrl} alt="" /> : a.kind === 'image' ? <IconImage size={13} /> : <ChipIcon a={a} />}
-              <span>{a.label ?? a.name}</span>
+              {beingRead(a) ? <span class="spinner" /> : a.kind === 'image' && a.dataUrl ? <img class="thumb" src={a.dataUrl} alt="" /> : a.kind === 'image' ? <IconImage size={13} /> : <ChipIcon a={a} />}
+              <span>{beingRead(a) ? `Checking ${a.label ?? a.name}` : (a.label ?? a.name)}</span>
               <button type="button" class="chip-x" aria-label={`Remove ${a.name}`} onClick={() => send({ type: 'removeAttachment', id: a.id })}>
                 <IconClose size={11} />
               </button>
@@ -613,15 +649,16 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
         </div>
       )}
       {secretCheck && (
-        <SecretCard
-          key={secretCheck.matches.map((m) => m.value).join('|')}
+        <SecretLine
           s={s}
-          matches={secretCheck.matches}
+          found={secretCheck.found}
+          nonce={secretCheck.nonce}
+          left={left}
           onSend={secretCheck.go}
           onEdit={() => {
             setSecretCheck(undefined);
             const el = input.current;
-            const first = secretCheck.matches.find((m) => m.where === 'text' && text.includes(m.value));
+            const first = secretCheck.found.matches.find((m) => m.where === 'text' && text.includes(m.value));
             el?.focus();
             if (el && first) {
               const at = text.indexOf(first.value);
@@ -630,9 +667,9 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
           }}
         />
       )}
-      <div class={`input-box ${menu === 'commands' || menu === 'model' || menu === 'options' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck || dict.interim ? 'has-mirror' : ''} ${dict.recording ? 'dictating' : ''}`} ref={box}>
+      <div class={`input-box ${menu === 'commands' || menu === 'model' || menu === 'options' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${marked > 0 || dict.interim ? 'has-mirror' : ''} ${dict.recording ? 'dictating' : ''}`} ref={box}>
         {dict.recording && <span class="dict-edge" aria-hidden="true" />}
-        {secretCheck && <SecretMirror input={input} text={text} s={s} width={inputWidth} />}
+        {marked > 0 && <SecretMirror input={input} text={text} s={s} width={inputWidth} left={left} onLeave={marked > 1 ? (v) => setLeft((l) => (l.has(v) ? new Set([...l].filter((x) => x !== v)) : new Set([...l, v]))) : undefined} />}
         {!secretCheck && dict.interim && <DictationMirror input={input} text={text} range={dict.interim} />}
         {shellMode && (
           <div class="shell-hint">
@@ -678,6 +715,8 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
               send({ type: 'composing' });
             }
             setText(el.value);
+            // Written on: what was found belongs to the message as it was.
+            if (secretCheck) setSecretCheck(undefined);
             refreshPopup(el.value, el.selectionStart ?? el.value.length);
           }}
           onKeyDown={onKeyDown}

@@ -11,6 +11,7 @@ import { EngineError } from '../../core/engine';
 import { signInVars } from '../../core/cleanEnv';
 import { configVars } from '../../core/configVars';
 import { VersionCache } from '../../core/versionCache';
+import { addCheckPlugin } from './checkPlugin';
 import { findExecutable, killTree, runCapture, spawnCli } from '../../core/process';
 import { opencodeV1Permission, opencodeV2Rules } from '../../shared/protectedFiles';
 import type { OpencodeConnection } from './client';
@@ -26,6 +27,8 @@ export interface RunningServer {
   api: OpencodeApi;
   /** Started with OpenHub's saved-secrets tool server in its config (`OPENCODE_CONFIG_CONTENT`). */
   vault?: boolean;
+  /** Started with OpenHub's plugin for the secret check; its id. */
+  check?: string;
   stop(): void;
   onExit(listener: (reason: string) => void): void;
 }
@@ -89,6 +92,7 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
     // Not ours: its environment and permission rules are whatever it was started with.
     ctx.safety?.external('opencode');
     ctx.safety?.noteProtection('opencode', { level: 'none', note: "OpenHub didn't start this opencode server, so its rules are its own", allowOnce: false });
+    ctx.outputs?.noteCoverage('opencode', { level: 'none', note: 'Not on a server you started yourself' });
     ctx.log.info(`Attached to opencode server ${attachUrl} (v${version ?? '?'}, ${api} API)`);
     return { connection, owned: false, version, api, stop: () => undefined, onExit: () => undefined };
   }
@@ -116,6 +120,7 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
   // (OpenCode 1 and 2 both read OPENCODE_CONFIG_CONTENT), only while a secret is saved.
   await turnOff(ctx, exe, env);
   await cacheKeyOn(ctx, exe, env);
+  const plugin = await checkPlugin(ctx, exe, directory, env, versions, prepared);
   const vault = ctx.vaultServer?.('opencode');
   const config = vault ? withVaultServer(env.OPENCODE_CONFIG_CONTENT, vault) : undefined;
   if (config) env.OPENCODE_CONFIG_CONTENT = config;
@@ -185,12 +190,23 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
     exe,
     version,
     api,
+    ...(plugin ? { check: plugin.id } : {}),
     vault: !!config && (!vault?.tools || vault.tools.includes(VAULT_TOOL)),
     stop: () => {
       if (!exited) killTree(child as ChildProcessWithoutNullStreams);
     },
     onExit: (l) => exitListeners.push(l),
   };
+}
+
+/** OpenHub's plugin for the secret check. The two versions load it differently, so the version has to be known first. */
+async function checkPlugin(ctx: EngineContext, exe: string, directory: string, env: NodeJS.ProcessEnv, versions: VersionCache, prepared: Prepared): Promise<{ id: string } | undefined> {
+  if (!ctx.outputs?.on) return undefined;
+  prepared.exe = exe;
+  prepared.guess ??= await versions.get(exe);
+  let version = prepared.guess;
+  if (!version) version = (await runCapture(exe, ['--version'], { env, timeoutMs: 15_000 }).catch(() => undefined))?.stdout.trim().split(/\s+/).pop()?.replace(/^v/, '');
+  return addCheckPlugin(ctx, env, directory, majorOf(version ?? ''), version);
 }
 
 /**

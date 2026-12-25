@@ -62,6 +62,8 @@ export class AssistantWriter {
   private owners = new Map<string, ChatMessage>();
   usage: TokenUsage = emptyUsage();
   private hasUsage = false;
+  /** What a tool printed as the chat may show it: without secrets, where the engine reports it before the secret check has seen it. */
+  clean: ((text: string) => string) | undefined;
 
   constructor(
     /** The message being written; `continueIn` moves on to the next one. */
@@ -116,8 +118,9 @@ export class AssistantWriter {
     const owner = this.owners.get(callId) ?? this.message;
     const { sub, ...rest } = patch;
     Object.assign(part, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
-    if (rest.output) part.output = clipOutput(rest.output);
-    if (rest.error) part.error = clipOutput(rest.error);
+    const shown = (text: string) => clipOutput(this.clean ? this.clean(text) : text);
+    if (rest.output) part.output = shown(rest.output);
+    if (rest.error) part.error = shown(rest.error);
     // A fresh object every time: the copies already handed out must not change under their readers.
     if (sub) part.sub = { status: 'running', ...part.sub, ...Object.fromEntries(Object.entries(sub).filter(([, v]) => v !== undefined)) };
     if ((part.status === 'completed' || part.status === 'error') && !part.endedAt) part.endedAt = Date.now();

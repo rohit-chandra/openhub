@@ -221,9 +221,9 @@ This session, this month against a budget, and each model.
 <td valign="top">
 
 **Secrets are caught**<br>
-Paste a key by mistake and a card stops it before it is sent.
+A key you paste, a password in a screenshot or in a file the agent reads: kept from the model.
 
-<img src="docs/images/readme/secrets.png" alt="A card over the message box: Your message has a personal access token, with Save for the agent to use (recommended), Mask it and Send anyway">
+<img src="docs/images/readme/secrets.png" alt="One line over the message box: Password in message, Mask and send, with the password marked in the message">
 
 </td>
 <td valign="top">
@@ -361,7 +361,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
 - **Context:** `@` file mentions, image paste, PDFs, terminal output, GitHub issues, failing tests, the debugger.
-- **Safety:** protected files, a command guard, saved secrets an agent uses without seeing them, a secret check before an agent pushes, no AI co-author on commits and pull requests.
+- **Safety:** protected files, a command guard, saved secrets an agent uses without seeing them, a secret check on messages, pictures and what agents read, another before an agent pushes, no AI co-author on commits and pull requests.
 - **Writing:** misspelled words are marked as you type, with a fix on click; nothing leaves your computer for it.
 - **Tools:** MCP servers with a switch each that stays as you set it, forms for MCP servers that need details, Explain / Fix Selection and a lightbulb fix.
 - **Reading:** HTML previews, LaTeX math, pictures from tools, bookmarks, the chat on the left, the right or in an editor tab.
@@ -426,11 +426,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.46** | The secret check covers attached files, screenshots and what agents read. It asks in one line, mostly once. One notice at a time in the whole app. |
 | **v0.45** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
 | **v0.44** | Lessons: correct an agent once, and every engine knows it in every new chat. A card when a reply switched off a test, a lint rule or a type check. |
 | **v0.43** | Codex works again with the desktop app's plugins. Install and sign in from one small card on every engine, and every notice in the same small style. Two skills: before/after pictures for pull requests, and finding bugs in a running app. |
 | **v0.42** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
-| **v0.41** | A session that is also open in a terminal: OpenHub says so, waits while the terminal is working, and offers to go on in a copy. Works with Claude Code, Codex and OpenCode 2. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

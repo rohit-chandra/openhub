@@ -24,6 +24,8 @@ export interface GateHost {
   allow(value: string): Promise<void>;
   /** Whether a model runs on this computer (its messages are not checked). */
   isLocal(engine: EngineId, model: ModelRef | undefined): boolean;
+  /** The placeholder a masked value becomes. It is made from the value, so the same value has the same one in a file or a command's output. */
+  placeholder?(m: SecretMatch): string;
 }
 
 /** A message after the check: what goes on, and what happened on the way. */
@@ -59,6 +61,11 @@ export class SecretGate {
 
   constructor(private readonly host: GateHost) {}
 
+  /** What a masked value becomes in a text for a model. */
+  private mask(m: SecretMatch): string {
+    return this.host.placeholder?.(m) ?? maskText(m);
+  }
+
   private active(engine: EngineId, model: ModelRef | undefined): boolean {
     return this.host.options().check !== false && !this.host.isLocal(engine, model);
   }
@@ -89,7 +96,7 @@ export class SecretGate {
     const out: Prepared = { text, attachments, saved: [], masked: [], problems: [] };
     if (!this.active(engine, model)) return out;
     await this.host.vault.values().catch(() => undefined);
-    const byValue = new Map((decisions ?? []).filter((d) => d && typeof d.value === 'string').map((d) => [d.value, d]));
+    const byValue = new Map((decisions ?? []).filter((d) => d && typeof d.value === 'string' && d.value).map((d) => [d.value, d]));
     const kept: Record<string, string> = {};
     let marks = 0;
     const savedNames = new Map<string, string>();
@@ -113,8 +120,8 @@ export class SecretGate {
               out.problems.push(`${d.name ?? m.name}: ${err instanceof Error ? err.message : String(err)}`);
             }
           }
-          parts.push({ m, to: name ? savedText(name) : maskText(m) });
-        } else if (d?.action === 'mask') parts.push({ m, to: maskText(m) });
+          parts.push({ m, to: name ? savedText(name) : this.mask(m) });
+        } else if (d?.action === 'mask') parts.push({ m, to: this.mask(m) });
         else if (d?.action === 'send') {
           if (ctx.store) {
             const mark = MARK(++marks);
@@ -126,7 +133,7 @@ export class SecretGate {
           }
         } else {
           out.masked.push(m);
-          parts.push({ m, to: maskText(m) });
+          parts.push({ m, to: this.mask(m) });
         }
       }
       let next = input;
@@ -168,7 +175,7 @@ export class SecretGate {
   last(engine: EngineId, model: ModelRef | undefined, text: string): string {
     if (!text || !this.active(engine, model)) return text;
     const found = checkText(text, this.host.options()).filter((m) => !this.wasSentAnyway(m));
-    const masked = found.length ? replaceMatches(text, found, maskText) : text;
+    const masked = found.length ? replaceMatches(text, found, (m) => this.mask(m)) : text;
     if (found.length) this.host.log.info(`Secret check: masked ${found.length} secret(s) (${[...new Set(found.map((m) => m.kind))].join(', ')}) in a request to ${ENGINE_LABELS[engine]}.`);
     return this.replaceSaved(masked);
   }

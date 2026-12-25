@@ -14,6 +14,7 @@ import type { DebugSnapshot } from '../../src/core/debugContext';
 import { applyPatch } from '../../src/shared/patch';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
+import type { PictureCheck } from '../../src/core/pictureCheck';
 import { MemoryStore } from './context';
 import { FakeVoice } from './fakeVoice';
 import type { TestContext } from './context';
@@ -78,6 +79,12 @@ export class FakeHost implements ControllerHost {
   get storageDir() {
     return this.ctx.storageDir;
   }
+
+  /** The check of what agents read, when the test's context has one; the picture reader, when the test sets it. */
+  get outputs() {
+    return this.ctx.outputs;
+  }
+  pictures: PictureCheck | undefined;
 
   get log() {
     return this.ctx.log;

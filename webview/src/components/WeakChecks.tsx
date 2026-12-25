@@ -35,6 +35,7 @@ export function WeakCard() {
   const open = (c: WeakCheck) => () => send({ type: 'reviewChanges', turnId, path: c.file });
   return (
     <SmallCard
+      notice="warn"
       id={`weak:${turnId}`}
       label="The reply made a check weaker"
       tone="warn"
@@ -48,6 +49,7 @@ export function WeakCard() {
         { label: 'Show change', title: 'Opens the change as a diff', on: open(checks[0]) },
         { label: 'Skip', title: 'Leave it as it is', on: () => act({ kind: 'weakSkip' }) },
       ]}
+      close={{ title: 'Leave it as it is', on: () => act({ kind: 'weakSkip' }) }}
       detail={
         !one && (
           <ul>

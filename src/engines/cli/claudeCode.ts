@@ -51,6 +51,14 @@ interface ClaudeState {
 
 type McpDefs = Record<string, { command?: string; args?: string[]; url?: string; type?: string; [k: string]: unknown }>;
 
+/** The first Claude Code whose hooks can be asked over HTTP and stop a call when nobody answers. */
+const HOOKS_SINCE = '2.1.295';
+export function olderThan(version: string, than: string): boolean {
+  const [a, b] = [version, than].map((v) => v.split(/[.-]/).map((n) => Number(n) || 0));
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  return false;
+}
+
 /** The model families Claude Code always has an alias for (it resolves each to the newest version it knows). */
 const FAMILY_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'];
 
@@ -234,7 +242,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const patterns = this.ctx.safety?.activePatterns() ?? [];
     const noAttribution = attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off';
     const settings: Record<string, unknown> = {};
-    Object.assign(settings, await this.projectOffSettings());
+    Object.assign(settings, await this.projectOffSettings(), await this.checkHooks());
     if (patterns.length) settings.permissions = { deny: claudeDenyRules(patterns) };
     if (this.cacheAlways()) {
       const on = [...(await this.cacheSwitches()).keys()];
@@ -246,11 +254,44 @@ export class ClaudeCodeEngine extends LocalEngine {
       const body = JSON.stringify(settings);
       const file = path.join(this.ctx.storageDir, `claude-settings-${createHash('sha256').update(body).digest('hex').slice(0, 12)}.json`);
       await fs.mkdir(this.ctx.storageDir, { recursive: true });
-      if ((await fs.readFile(file, 'utf8').catch(() => '')) !== body) await fs.writeFile(file, body, 'utf8');
+      if ((await fs.readFile(file, 'utf8').catch(() => '')) !== body) await fs.writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
       args.push('--settings', file);
     }
     if (noAttribution) args.push('--append-system-prompt', ATTRIBUTION_INSTRUCTION);
     return args;
+  }
+
+  /** The hooks that hand every tool call and its result to the secret check. A CLI without them gets none, and the chat says so. */
+  private async checkHooks(): Promise<Record<string, unknown>> {
+    const check = this.ctx.outputs;
+    if (!check?.on) return {};
+    const version = this.status().version;
+    if (version && olderThan(version, HOOKS_SINCE)) {
+      check.noteCoverage('claude-code', { level: 'none', note: `Needs Claude Code ${HOOKS_SINCE} or newer` });
+      return {};
+    }
+    try {
+      const hook = { type: 'http', url: `${await check.start()}/claude`, onFailure: 'block', timeout: 24 * 3600 };
+      check.noteCoverage('claude-code', { level: 'checked', note: 'Files, commands, MCP tools' });
+      return { hooks: { PreToolUse: [{ matcher: '*', hooks: [hook] }], PostToolUse: [{ matcher: '*', hooks: [hook] }] } };
+    } catch (err) {
+      this.ctx.log.warn(`Secret check: ${err instanceof Error ? err.message : String(err)}`);
+      check.noteCoverage('claude-code', { level: 'failed', note: 'The local address for the check could not be opened' });
+      return {};
+    }
+  }
+
+  /** Commands run inside the output filter: a hook cannot change what a failed command printed. The user's own prefix stays. */
+  private async filterCommands(env: NodeJS.ProcessEnv): Promise<void> {
+    const check = this.ctx.outputs;
+    if (!check?.on || env.CLAUDE_CODE_SHELL_PREFIX) return;
+    try {
+      env.CLAUDE_CODE_SHELL_PREFIX = check.filterScript();
+      Object.assign(env, check.filterEnv(), { OPENHUB_CHECK_URL: await check.start() });
+    } catch (err) {
+      this.ctx.log.warn(`Secret check: could not write the output filter (${err instanceof Error ? err.message : String(err)}). What a failed command prints is not checked.`);
+      check.noteCoverage('claude-code', { level: 'partly', note: 'Not the output of failed commands' });
+    }
   }
 
   readonly account: EngineAccount = {
@@ -586,6 +627,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const env = checkpointEnv(await this.runEnv());
     // A prompt waits for the user; don't let Claude Code time it out.
     env.MCP_TOOL_TIMEOUT ??= String(24 * 3600_000);
+    await this.filterCommands(env);
     // A server that is switched off is denied by name (`settingsArgs`). Not `--strict-mcp-config` with
     // the others listed: that also leaves out every plugin's servers and the account's connectors.
     const servers: McpDefs = {};

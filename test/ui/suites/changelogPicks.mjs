@@ -52,7 +52,7 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, m
     const cacheOff = { engine: 'claude-code', names: ['DISABLE_PROMPT_CACHING_OPUS'], where: 'where Claude Code starts', keepOn: 'claude-code', model: 'Opus 5.6', plan: false, price: { input: 4, cacheRead: 0.2 } };
     for (const theme of ['light', 'dark']) {
       const t = await show(claude({ advice: { cacheOff, signInSnoozedUntil: undefined } }), theme);
-      assert.match(await t.text('.cache-off'), /Prompt caching is off.*Every step pays full price\./);
+      assert.match(await t.text('.cache-off'), /Prompt caching is off.*Turn on/);
       await t.shot(`cp-caching-off-folded-${theme}`);
       await t.page.click('.cache-off .small-fold');
       const text = await t.text('.cache-off .small-detail');
@@ -212,7 +212,7 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, m
 
   await test('picks: Codex shows the picture it looked at, a hook and what an MCP server is doing', async () => {
     const parts = [step('c1', 'view_image', '/work/app/design.png', { input: { path: '/work/app/design.png' }, output: '' }), step('c2', 'shell', 'npm run build', { input: { command: 'npm run build' } }), step('c3', 'hook', 'Your hook added instructions'), step('c4', 'figma › get_file', 'Reading frame 12 of 40', { status: 'running', output: undefined, endedAt: undefined })];
-    const t = await show(claude({ engine: 'codex', model: ref('gpt-6.3-astra', 'codex'), providers: [{ id: 'codex', name: 'Codex', connected: true, models: [{ ...ref('gpt-6.3-astra', 'codex'), name: 'GPT-6.3 Astra' }] }], sessions: [{ id: 's1', engine: 'codex', title: 'Match the settings page to the design', createdAt: now, updatedAt: now }], guard: { ...fixtures.base.guard, codexInfoSeen: ['s1'] }, activity: 'busy', messages: [user('Match the settings page to design.png'), reply(parts, ref('gpt-6.3-astra', 'codex'), { completedAt: undefined, usage: undefined })] }));
+    const t = await show(claude({ engine: 'codex', model: ref('gpt-6.3-astra', 'codex'), providers: [{ id: 'codex', name: 'Codex', connected: true, models: [{ ...ref('gpt-6.3-astra', 'codex'), name: 'GPT-6.3 Astra' }] }], sessions: [{ id: 's1', engine: 'codex', title: 'Match the settings page to the design', createdAt: now, updatedAt: now }], guard: { ...fixtures.base.guard, codexInfoSeen: true }, activity: 'busy', messages: [user('Match the settings page to design.png'), reply(parts, ref('gpt-6.3-astra', 'codex'), { completedAt: undefined, usage: undefined })] }));
     const steps = await t.page.$$eval('.step-head', (els) => els.map((e) => e.textContent));
     assert.match(steps[0], /Looked at an image.*design\.png/);
     assert.match(steps.join('\n'), /Hook.*Your hook added instructions/);

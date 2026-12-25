@@ -61,6 +61,7 @@ import { NewTag, seenFeature } from './NewTag';
 import { OPEN_PROTECTED } from './Guard';
 import { Sheet } from './Panels';
 import { SmallLine } from './SmallCard';
+import { useOffer } from './NoticeStack';
 import '../styles/agentSetup.css';
 
 const act = (action: AgentSetupAction) => send({ type: 'agentSetup', action });
@@ -78,7 +79,8 @@ export function openAgentSetup(s: ViewState, view?: 'setup' | 'manage'): void {
 
 /** The welcome screen's offer, until the user answers it (same pattern as dictation's). */
 export function AgentSetupOffer({ s }: { s: ViewState }) {
-  if (!s.agentSetup.offer) return null;
+  const show = useOffer(s, 'agent-setup', s.agentSetup.offer);
+  if (!show) return null;
   return (
     <SmallLine
       label="Set up your agents"

@@ -52,6 +52,8 @@ export function ResumeCard({ busy }: { busy: boolean }) {
   const retry = () => send({ type: 'resumeTurn', action: 'retry' });
   return (
     <SmallCard
+      notice="broke"
+      keep
       label="Reply cut off by a reload"
       cls="resume-card"
       id={`resume-${stopped.at}`}

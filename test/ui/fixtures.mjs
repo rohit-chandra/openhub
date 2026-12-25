@@ -101,7 +101,7 @@ export const base = {
   fileLinks: 'side',
   changesCardOpen: false,
   replyTimings: [],
-  secrets: { check: true, extraPatterns: [], ignore: [], local: false, save: { ok: true }, saved: [], asks: [] },
+  secrets: { check: true, extraPatterns: [], ignore: [], local: false, save: { ok: true }, saved: [], asks: [], pictures: true, output: true, whenUnchecked: 'ask', whenSending: 'once', maskFromNow: false, coverage: {}, unchecked: [], goingOn: [], notes: [] },
   guard: {
     envClean: true, notices: {}, hint: undefined, allowed: [], protectedOn: true,
     patterns: ['.env', '.env.*', '*.pem', '*.key', 'id_rsa*', 'id_ed25519*', '~/.ssh/*', '~/.aws/credentials', '~/.config/gh/hosts.yml', '.npmrc', '.netrc', '.pypirc'],
@@ -113,7 +113,7 @@ export const base = {
       direct: { level: 'blocked', note: 'Through MCP tools, refused', allowOnce: true },
       codex: { level: 'none', note: "Codex doesn't ask OpenHub. Keep its sandbox on.", allowOnce: false },
     },
-    guardOn: true, stops: [], codexInfoSeen: [], codexSandbox: 'workspace-write',
+    guardOn: true, stops: [], codexInfoSeen: false, codexSandbox: 'workspace-write',
   },
   dictation: {
     addon: 'absent', addonError: undefined,
@@ -129,6 +129,7 @@ export const base = {
   workspaceChanges: undefined,
   menuUse: {},
   advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
+  notices: {},
   elsewhere: { sessions: [], closed: [], copied: undefined },
   localModels: { state: 'idle', machine: undefined, runtimes: [], models: [], busy: undefined, error: undefined, remote: undefined },
 };

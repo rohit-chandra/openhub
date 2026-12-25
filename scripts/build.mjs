@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bundles the extension host (Node, CommonJS) and the two webview bundles (browser, IIFE).
 import { build, context } from 'esbuild';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const production = process.argv.includes('--production');
@@ -45,6 +45,24 @@ const targets = [
     platform: 'node',
     format: 'cjs',
     target: 'node18',
+  },
+  {
+    // The check of what an agent's commands print (see src/filter/run.ts), and the program an engine starts as a hook (src/filter/hook.ts). Plain Node, no vscode.
+    ...common,
+    entryPoints: { outputFilter: 'src/filter/run.ts', outputHook: 'src/filter/hook.ts' },
+    outdir: 'dist',
+    platform: 'node',
+    format: 'cjs',
+    target: 'node18',
+  },
+  {
+    // The picture reader (see src/pictures/worker.ts): a thread of its own, with Tesseract's recogniser and its English data beside it.
+    ...common,
+    entryPoints: ['src/pictures/worker.ts'],
+    outfile: 'dist/pictureReader.js',
+    platform: 'node',
+    format: 'cjs',
+    target: 'node20',
   },
   {
     ...common,
@@ -165,6 +183,8 @@ function woff2Only() {
 }
 
 mkdirSync('dist', { recursive: true });
+copyFileSync('node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm', 'dist/reader.wasm');
+copyFileSync('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'dist/reader-eng.gz');
 if (watch) {
   for (const t of targets) await (await context(t)).watch();
   console.log('watching…');
@@ -192,6 +212,8 @@ function writeNotices(results) {
       packages.set(dir, { name: pkg.name, version: pkg.version, license: typeof pkg.license === 'string' ? pkg.license : (pkg.license?.type ?? 'see package'), text: licenceFile ? readFileSync(path.join(dir, licenceFile), 'utf8').trim() : '' });
     }
   }
+  const data = path.resolve('node_modules/@tesseract.js-data/eng');
+  packages.set(data, { name: '@tesseract.js-data/eng', version: JSON.parse(readFileSync(path.join(data, 'package.json'), 'utf8')).version, license: 'Apache-2.0', text: 'Trained data of Tesseract OCR (https://github.com/tesseract-ocr/tessdata_best), Apache License 2.0. The licence text is the one under tesseract.js-core.' });
   // Not a package: the key formats of the secret check are made from its rules (src/shared/secretFormats.json).
   packages.set('betterleaks', { name: 'betterleaks', version: 'rules', license: 'MIT', text: readFileSync('scripts/licences/betterleaks.txt', 'utf8').trim() });
   const list = [...packages.values()].sort((a, b) => a.name.localeCompare(b.name));

@@ -298,10 +298,20 @@ export class VscodeLmEngine extends LocalEngine {
             }
             if (answer === 'always' && !dangerous) this.allowed.add(tool.name);
           }
+          // The secret check of what the agent reads: a placeholder in the call, and later the answer.
+          const checked = { engine: 'vscode-lm' as const, session: session.info.id, tool: tool.name, input: call.input, cwd: this.cwdOf(session) };
+          const before = await this.ctx.outputs?.before(checked);
+          if (signal.aborted) return;
+          if (before?.deny) {
+            done(before.deny, true);
+            continue;
+          }
           assistant.tool(call.id, { status: 'running' });
           try {
-            const r = await this.mcp.call(tool, call.input, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'vscode-lm', sessionId: session.info.id });
-            done(r.text, r.isError, r.images);
+            const r = await this.mcp.call(tool, (before?.input ?? call.input) as Record<string, unknown>, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'vscode-lm', sessionId: session.info.id });
+            const clean = await this.ctx.outputs?.after(checked, r.text);
+            if (signal.aborted) return;
+            done(clean ? String(clean.result) : r.text, r.isError, r.images);
           } catch (err) {
             if (signal.aborted) return;
             done(err instanceof Error ? err.message : String(err), true);

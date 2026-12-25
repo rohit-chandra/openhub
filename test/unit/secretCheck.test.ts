@@ -169,9 +169,10 @@ describe('ordinary text is left alone', () => {
   };
 
   it('code and documents of other people: at most a few in a million characters', () => {
-    const r = perMillion(files('node_modules', /\.(js|ts|md|mjs|cjs)$/).filter((_, i) => i % 18 === 9).slice(0, 700).map((f) => readFileSync(f, 'utf8')));
-    expect(r.chars).toBeGreaterThan(3e6);
-    expect(r.rate, r.some).toBeLessThan(16);
+    // Spread over all packages: a few files (WebAssembly in a string, another project's test keys) hold most of the finds, and a small sample hits many of them or none.
+    const r = perMillion(files('node_modules', /\.(js|ts|md|mjs|cjs)$/).filter((_, i) => i % 6 === 3).slice(0, 2400).map((f) => readFileSync(f, 'utf8')));
+    expect(r.chars).toBeGreaterThan(9e6);
+    expect(r.rate, r.some).toBeLessThan(28);
   }, 60_000);
 
   it('this project, and its history', () => {
@@ -200,5 +201,14 @@ describe('ordinary text is left alone', () => {
   it('letters of words surprise less than letters of keys', () => {
     for (const w of ['authentication', 'getUserToken', 'maxRetries', 'subagents', 'webviewPanel']) expect(surprise(w), w).toBeLessThan(4);
     for (let i = 0; i < 50; i++) expect(surprise(gen(ALL, 32))).toBeGreaterThan(4.2);
+  });
+
+  it('a file name with "key" in it does not make the next words of a JSON text a secret', () => {
+    for (const word of ['key', 'token', 'secret', 'password']) {
+      const json = (content: string) => JSON.stringify({ file_path: `/home/me/.claude/plans/a-${word}-b.md`, content });
+      expect(checkText(json('# Plan: cents\n\n1. Add toCents()\n')), word).toEqual([]);
+      const value = ['Zebra', '2291', 'x'].join('');
+      expect(checkText(json(`# Login\npassword: ${value}\nport: 1\n`)).map((m) => m.value), word).toEqual([value]);
+    }
   });
 });

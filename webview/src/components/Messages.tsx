@@ -26,6 +26,7 @@ import { readNote } from '../../../src/shared/agentNote';
 import { CircleCard, NoteLine } from './AgentHelpers';
 import { LessonLine } from './Lessons';
 import { WeakCard } from './WeakChecks';
+import { KeptLines, MaskedNotes, UncheckedLine } from './SecretCheck';
 import { SecondOpinionCard } from './SecondOpinion';
 import { BackupCard } from './Backup';
 import { CacheOffNotice } from './Advice';
@@ -1149,12 +1150,14 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
         const item = !turn ? (
           <Fragment key={row[0].id}>
             <Message message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} />
+            {row[0].role === 'user' && <MaskedNotes message={row[0]} next={rows.slice(i + 1).find((r) => r[0].role === 'user')?.[0].createdAt} />}
             <MarksAfter ids={[row[0].id]} />
             {copied?.upTo === row[0].id && <DayLine label={copiedLine(copied.by)} />}
           </Fragment>
         ) : (
           <Fragment key={row[0].id}>
             <Turn replies={row} liveId={liveId} />
+            <KeptLines replies={row} last={!next && !row.some((m) => m.id === liveId)} />
             {endOfTurn && !row.some((m) => m.id === liveId) && <TurnChangesCard replyId={row[0].id} userId={start?.id} />}
             {endOfTurn && start && !row.some((m) => m.id === liveId) && <SecondOpinionCard turnId={start.id} />}
             {endOfTurn && !row.some((m) => m.id === liveId) && <GitTurnNotes replyIds={row.map((m) => m.id)} />}
@@ -1448,6 +1451,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           <WorkflowCards />
           <GuardStopCards />
           <EnvHintCard />
+          <UncheckedLine />
           </div>
         </SteeredContext.Provider>
         </CopiedContext.Provider>

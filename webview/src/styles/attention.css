@@ -14,12 +14,8 @@
   font-size: 0.94em;
   color: var(--oh-muted);
 }
-/* Agent Smith keeps his place at the right end (see `edge` in Roamer.tsx). */
-.app.with-avatar > .att-line-row {
-  padding-right: 94px;
-}
 .app.with-avatar:has(> .att-line-row) .messages-list {
-  padding-bottom: 22px;
+  padding-bottom: 36px;
 }
 .att-dot {
   flex: none;

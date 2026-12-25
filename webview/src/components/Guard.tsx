@@ -111,6 +111,8 @@ export function EnvHintCard() {
   if (!hint || hint.sessionId !== s.sessionId || hint.engine !== s.engine) return null;
   return (
     <SmallCard
+      notice="warn"
+      keep
       label="Missing variable"
       cls="env-hint"
       title={
@@ -286,11 +288,11 @@ function commandText(p: PermissionRequest): string {
 export function GuardStopCards() {
   const s = useStore();
   const stop = s.guard.stops.find((x) => x.sessionId === s.sessionId && x.engine === s.engine);
-  const codexInfo = s.engine === 'codex' && !!s.sessionId && !s.guard.codexInfoSeen.includes(s.sessionId);
+  const codexInfo = s.engine === 'codex' && !!s.sessionId && !s.guard.codexInfoSeen;
   return (
     <>
       {stop && <StopCard stop={stop} busy={s.activity !== 'idle'} />}
-      {codexInfo && <CodexInfo sessionId={s.sessionId!} sandbox={s.guard.codexSandbox} />}
+      {codexInfo && <CodexInfo key={s.sessionId} sandbox={s.guard.codexSandbox} />}
     </>
   );
 }
@@ -319,10 +321,11 @@ function StopCard({ stop, busy }: { stop: GuardStop; busy: boolean }) {
   );
 }
 
-function CodexInfo({ sessionId, sandbox }: { sessionId: string; sandbox: string }) {
+function CodexInfo({ sandbox }: { sandbox: string }) {
   const full = sandbox === 'danger-full-access';
-  useEffect(() => () => act({ action: 'codexInfoSeen', sessionId }), [sessionId]);
+  // Said once, not in every new chat: this chat's end is the end of it.
+  useEffect(() => () => act({ action: 'codexInfoSeen' }), []);
   if (full)
-    return <SmallCard label="Command guard with Codex" cls="codex-info" tone="warn" title="Codex can change files outside the project" note="Its sandbox is off, and OpenHub can only stop a dangerous command, not ask first." primary={{ label: 'Change', soft: true, title: 'Open the setting opencodeHub.codex.sandbox', on: () => act({ action: 'openSettings', query: 'opencodeHub.codex.sandbox' }) }} />;
+    return <SmallCard notice="warn" keep label="Command guard with Codex" cls="codex-info" tone="warn" title="Codex can change files outside the project" note="Its sandbox is off, and OpenHub can only stop a dangerous command, not ask first." primary={{ label: 'Change', soft: true, title: 'Open the setting opencodeHub.codex.sandbox', on: () => act({ action: 'openSettings', query: 'opencodeHub.codex.sandbox' }) }} />;
   return <SmallLine label="Command guard with Codex" cls="codex-info" icon={<IconInfo size={12} />} text="Codex: dangerous commands are stopped, not asked first." more="Why" detail="Codex runs commands without asking OpenHub, so the guard can only stop one as it starts. Keep its sandbox on “workspace-write” (the default) so it cannot touch files outside the project." />;
 }

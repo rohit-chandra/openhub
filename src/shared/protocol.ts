@@ -22,7 +22,8 @@ import type { ModelListState } from './modelList';
 import type { PlanDoc } from './plan';
 import type { WorkflowAction, WorkflowState } from './workflow';
 import type { MarkAction, SessionMark } from './sessionStates';
-import type { SecretDecision, SecretsView } from './vault';
+import type { NoticesView } from './noticeRules';
+import type { OutputChoice, SecretDecision, SecretsView } from './vault';
 import type { BackgroundState } from './turnStatus';
 import type { DictationAction, DictationView, VoiceEvent } from './voice';
 import type { ReplyTiming } from './replyTiming';
@@ -184,6 +185,8 @@ export interface ViewState {
   replyTimings: ReplyTiming[];
   /** The secret check, saved secrets and the agent's requests with them that wait for the user (see `src/shared/vault.ts`). */
   secrets: SecretsView;
+  /** What limits how often notices come (see `noticeRules.ts`). */
+  notices: NoticesView;
   /** The clean environment, protected files and the command guard (see `src/shared/guard.ts`). */
   guard: GuardState;
   /** Dictation through the OpenHub Voice add-on: whether it is there, the settings, a recording (see `src/shared/voice.ts`). */
@@ -476,7 +479,19 @@ export type WebviewToHost =
   /** Saved secrets panel: Copy (after the webview's confirm), Replace… and Add secret… (VS Code input boxes), Remove. */
   | { type: 'vaultAction'; action: 'copy' | 'replace' | 'remove' | 'add'; name?: string }
   /** An agent's request with a saved secret: Allow once, Deny, or See change (opens the body or a diff). */
-  | { type: 'vaultAnswer'; id: string; answer: 'once' | 'deny' | 'see' };
+  | { type: 'vaultAnswer'; id: string; answer: 'once' | 'deny' | 'see' }
+  /** The day's one offer was shown. */
+  | { type: 'offerShown'; key: string }
+  /** A click on a black box of a covered picture: uncover it, or cover it again. */
+  | { type: 'pictureBox'; id: string; index: number }
+  /** A picture of a kind the reader does not know, drawn as PNG by the chat; empty when it could not. */
+  | { type: 'picturePng'; id: string; dataUrl: string }
+  /** What an agent reads cannot be checked: Stop or Continue (`uncheckedAnswer`), or another choice for this conversation. */
+  | { type: 'uncheckedAnswer'; id: string; choice: OutputChoice }
+  | { type: 'outputChoice'; choice?: OutputChoice; run?: string }
+  /** "Ask me again": secrets are not masked without asking any more. */
+  | { type: 'secretsAskAgain' }
+  | { type: 'setSecrets'; check?: boolean; pictures?: boolean; output?: boolean; whenUnchecked?: 'ask' | OutputChoice; whenSending?: 'once' | 'always' };
 
 /**
  * Webview messages travel as JSON, which drops keys whose value is `undefined`. A patch that

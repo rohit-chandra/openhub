@@ -37,6 +37,7 @@ import { Sheet } from './Panels';
 import { voiceLevel } from '../voiceLevel';
 import { useRest } from '../useRest';
 import { SmallCard, SmallLine } from './SmallCard';
+import { useOffer } from './NoticeStack';
 import '../styles/dictation.css';
 
 export const act = (action: DictationAction): void => send({ type: 'dictation', action });
@@ -335,7 +336,8 @@ const DICT_CARD = { cls: 'dict-card', id: 'dictation', role: 'dialog' as const }
 /** The welcome screen's one line about dictation, until the user takes it or closes it. */
 export function DictationOffer({ s }: { s: ViewState }) {
   const d = s.dictation;
-  if (!d.welcome || !d.settings.showButton || d.card) return null;
+  const show = useOffer(s, 'dictation', d.welcome && d.settings.showButton && !d.card);
+  if (!show) return null;
   return <SmallLine label="Dictation" cls="dict-offer" text="Talk instead of typing" main={{ label: 'Add dictation', title: 'Needs the free OpenHub Voice add-on. Nothing is installed unless you choose.', on: () => act({ kind: 'offer', answer: 'show' }) }} close={{ title: 'Don’t show this again. The mic and the / menu still have it', on: () => act({ kind: 'offer', answer: 'never' }) }} />;
 }
 
