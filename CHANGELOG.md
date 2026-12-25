@@ -13,6 +13,7 @@ OpenHub suggests a skill when one fits what you asked, and turns a task you repe
 ### Fixed
 
 - A skill you installed was not seen by Codex or OpenCode 1 until they started again. They now read the skills again after every install, update and removal.
+- OpenCode 1: a message sent in the moment OpenHub started its server again could get no answer. It now waits for the server.
 
 OpenHub recognises requests in English only for now.
 

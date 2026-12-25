@@ -161,7 +161,8 @@ export class OpencodeEngine implements Engine {
         this.teardown();
         this.setStatus('unavailable', reason);
       });
-      this.listen();
+      // A message may be waiting for this start: what the server says about it is heard only once the stream is open.
+      const heard = this.listen();
       if (this.server.owned) {
         const v2 = this.v2;
         // OpenCode 2 may still be reading its logins: what is connected is noted once it has.
@@ -169,6 +170,7 @@ export class OpencodeEngine implements Engine {
         else await this.watchCredentials();
         if (v2) await this.v2Switches();
       }
+      await Promise.race([heard, new Promise<void>((r) => void setTimeout(r, 2000))]);
       this.awaitCheckPlugin();
       return this.setStatus('ready');
     } catch (err) {
@@ -206,9 +208,7 @@ export class OpencodeEngine implements Engine {
     const until = Date.now() + 10 * 60_000;
     const look = async () => {
       if (this.disposed || this.server !== server || Date.now() > until) return;
-      const busy = async () => Object.values((await this.client?.get<Record<string, { type?: string }>>('session/status').catch(() => undefined)) ?? {}).some((s) => s?.type && s.type !== 'idle');
-      if (pluginReady(env, this.ctx.cwd() ?? this.ctx.storageDir, server.version) && !(await busy())) {
-        if (this.server !== server) return;
+      if (pluginReady(env, this.ctx.cwd() ?? this.ctx.storageDir, server.version) && (await this.quiet(server))) {
         this.ctx.log.info('Secret check: starting opencode again, now with the plugin that checks what its agent reads.');
         return void this.restart();
       }
@@ -226,9 +226,7 @@ export class OpencodeEngine implements Engine {
     const until = Date.now() + 30 * 60_000;
     try {
       while (!this.disposed && this.server === server && Date.now() < until) {
-        const running = await this.client?.get<Record<string, { type?: string }>>('session/status').catch(() => undefined);
-        if (running && !Object.values(running).some((s) => s?.type && s.type !== 'idle')) {
-          if (this.server !== server) return;
+        if (await this.quiet(server)) {
           this.ctx.log.info('Skills changed: starting opencode again so its agent sees them.');
           await this.restart();
           return;
@@ -238,6 +236,29 @@ export class OpencodeEngine implements Engine {
     } finally {
       this.readingSkills = false;
     }
+  }
+
+  /** Messages on their way to the server, and when the last one had arrived: the server says a moment later that it works on it. */
+  private handing = 0;
+  private handedAt = 0;
+
+  /** Hand something to the server: a server that starts again is waited for, and none is started again meanwhile (`quiet`). */
+  private async hand<T>(give: () => Promise<T>): Promise<T> {
+    await this.starting;
+    this.handing++;
+    try {
+      return await give();
+    } finally {
+      this.handing--;
+      this.handedAt = Date.now();
+    }
+  }
+
+  /** Whether this server can be started again now without losing anything: nothing runs and nothing is on its way. Call `restart` right after, with no `await` between. */
+  private async quiet(server: RunningServer): Promise<boolean> {
+    const running = await this.client?.get<Record<string, { type?: string }>>('session/status').catch(() => undefined);
+    if (!running || Object.values(running).some((s) => s?.type && s.type !== 'idle')) return false;
+    return this.server === server && this.state.state === 'ready' && !this.handing && Date.now() - this.handedAt > 3000;
   }
 
   async restart(): Promise<EngineStatus> {
@@ -403,14 +424,16 @@ export class OpencodeEngine implements Engine {
 
   /* ------------------------------------------------------------------ events */
 
-  private listen(): void {
+  /** Resolves once the project's own event stream is open. */
+  private listen(): Promise<void> {
     const client = this.api();
-    this.sseAbort = this.stream(this.v2 ? this.v2.eventsUrl() : client.url('event'), true);
+    const opened = new Promise<void>((open) => (this.sseAbort = this.stream(this.v2 ? this.v2.eventsUrl() : client.url('event'), true, open)));
     this.syncDirStreams();
+    return opened;
   }
 
   /** Read one event stream until it is aborted, reconnecting with a growing delay. `main`: the project's own, whose reconnect re-syncs the chat. */
-  private stream(url: string, main: boolean): AbortController {
+  private stream(url: string, main: boolean, open?: () => void): AbortController {
     const client = this.api();
     const abort = new AbortController();
     void (async () => {
@@ -421,6 +444,7 @@ export class OpencodeEngine implements Engine {
           const res = await fetch(url, { headers: client.headers({ accept: 'text/event-stream' }), signal: abort.signal });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           delay = 500;
+          open?.();
           if (!first && main) this.setStatus('ready'); // tells the controller to re-sync after a reconnect
           first = false;
           for await (const msg of readSse(res, abort.signal)) {
@@ -600,10 +624,11 @@ export class OpencodeEngine implements Engine {
   }
 
   async createSession(title?: string, options?: { directory?: string }): Promise<SessionInfo> {
+    await this.starting; // which of the two servers it is, is known after that
     if (this.v2) return this.v2.createSession(title, options);
     const dir = options?.directory;
     if (dir && !this.extraDirs.includes(dir)) this.useDirectories([...this.extraDirs, dir]);
-    const created = await this.api().post<OcSession>('session', title ? { title } : {}, dir ? { query: { directory: dir } } : {});
+    const created = await this.hand(() => this.api().post<OcSession>('session', title ? { title } : {}, dir ? { query: { directory: dir } } : {}));
     if (dir && created?.id) this.sessionDirs.set(created.id, dir);
     return mapSession(created);
   }
@@ -628,8 +653,8 @@ export class OpencodeEngine implements Engine {
   async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string; system?: string; apart?: boolean }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     if (this.v2) return this.v2.suggestTitle(sessionId, request, signal);
     // Not a name: the read-only plan agent answers, with the instruction in front of the request.
-    if (request.system) return this.askInScratch(sessionId, `${request.system}\n\n${request.text}`, 'plan', request.model, 5 * 60_000, signal, request.apart);
-    return this.askInScratch(sessionId, request.text, 'title', request.model, 60_000, signal);
+    if (request.system) return this.hand(() => this.askInScratch(sessionId, `${request.system}\n\n${request.text}`, 'plan', request.model, 5 * 60_000, signal, request.apart));
+    return this.hand(() => this.askInScratch(sessionId, request.text, 'title', request.model, 60_000, signal));
   }
 
   /**
@@ -641,7 +666,7 @@ export class OpencodeEngine implements Engine {
   async askAside(sessionId: string, request: { model?: ModelRef; text: string; transcript?: string }, signal?: AbortSignal): Promise<AsideAnswer | undefined> {
     if (this.v2) return this.v2.askAside(sessionId, request, signal);
     if (request.transcript === undefined) return undefined;
-    const answer = await this.askInScratch(sessionId, request.transcript, 'plan', request.model, 5 * 60_000, signal);
+    const answer = await this.hand(() => this.askInScratch(sessionId, request.transcript!, 'plan', request.model, 5 * 60_000, signal));
     return answer && { ...answer, branched: false };
   }
 
@@ -892,28 +917,32 @@ export class OpencodeEngine implements Engine {
   }
 
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
+    await this.starting; // which of the two servers it is, is known after that
     if (this.v2) return this.v2.sendPrompt(sessionId, input);
     const parts: unknown[] = [];
     if (input.text) parts.push({ type: 'text', text: input.text });
     parts.push(...(await this.fileParts(input.attachments)));
     if (parts.length === 0) return;
-    await this.api(sessionId).post(`session/${sessionId}/prompt_async`, {
-      parts,
-      model: input.model ? { providerID: input.model.providerId, modelID: input.model.modelId } : undefined,
-      agent: input.agent,
-      // opencode's name for a model's thinking level.
-      variant: input.effort,
-    });
+    await this.hand(() =>
+      this.api(sessionId).post(`session/${sessionId}/prompt_async`, {
+        parts,
+        model: input.model ? { providerID: input.model.providerId, modelID: input.model.modelId } : undefined,
+        agent: input.agent,
+        // opencode's name for a model's thinking level.
+        variant: input.effort,
+      }),
+    );
   }
 
   async runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void> {
+    await this.starting; // which of the two servers it is, is known after that
     if (this.v2) return this.v2.runCommand(sessionId, name, args, input);
     const files = await this.fileParts(input.attachments);
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
     // This call only returns once the command's turn has finished, so do not block on it;
     // progress arrives through the event stream.
-    this.api(sessionId)
-      .post(
+    this.hand(() =>
+      this.api(sessionId).post(
         `session/${sessionId}/command`,
         {
           command: name,
@@ -924,7 +953,8 @@ export class OpencodeEngine implements Engine {
           parts: files.length ? files : undefined,
         },
         { timeoutMs: 0 },
-      )
+      ),
+    )
       .catch((err) => {
         this.emitter.fire({ type: 'error', sessionId, message: errorMessage(err) });
         this.emitter.fire({ type: 'session.status', sessionId, activity: 'idle' });

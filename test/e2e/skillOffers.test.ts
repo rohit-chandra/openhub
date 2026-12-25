@@ -186,6 +186,24 @@ for (const e of EVERY_ENGINE) {
       expect(skills().offer).toBeUndefined();
     }, 300_000);
 
+    it.runIf(e.id === 'opencode')('loses no message that is sent while the server starts again for a skill', async () => {
+      const started = () => (r.engine as unknown as { server?: { connection: { baseUrl: string } } }).server;
+      let restarts = 0;
+      // At once, while OpenHub asks whether something runs, while the old server goes, while the new one comes.
+      for (const [i, wait] of [0, 2, 5, 10, 20, 40, 80, 200, 600, 1200].entries()) {
+        await sleep(3200);
+        await host.until((v) => !v.loading && r.engine.status().state === 'ready', 60_000, 'the engine');
+        const was = started();
+        const going = r.engine.skillsChanged!();
+        await sleep(wait);
+        const from = await say(i % 2 ? `Which files are here, number ${i}` : '/release-version now');
+        expect(since(from, i % 2 ? `number ${i}` : 'OWN-BODY'), `sent ${wait} ms after`).toBeGreaterThan(0);
+        await going;
+        if (started() !== was) restarts++;
+      }
+      if (e.name === 'OpenCode 1') expect(restarts, 'it did start again each time').toBe(10);
+    }, 300_000);
+
     it('changes its name and removes it, on disk too', async () => {
       const id = skills().own[0].id;
       writeFileSync(file('.agents', 'skills', 'release-version', 'check.sh'), 'npm test\n');
