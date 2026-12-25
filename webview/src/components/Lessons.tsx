@@ -5,10 +5,10 @@ import type { LessonFrom, LessonOffer, LessonView, LessonsState } from '../../..
 import type { ViewState } from '../../../src/shared/protocol';
 import { roughTokens } from '../../../src/shared/shell';
 import { shortDate } from '../format';
-import { IconBrain, IconCheck, IconClose, IconPencil, IconTrash } from '../icons';
+import { IconCheck, IconPencil, IconTrash } from '../icons';
 import { send, store } from '../store';
 import { NewTag } from './NewTag';
-import { SmallLine } from './SmallCard';
+import { SmallCard, SmallLine } from './SmallCard';
 import { Switch } from './Switch';
 import '../styles/lessons.css';
 
@@ -92,35 +92,29 @@ function Offer({ offer, error }: { offer: LessonOffer; error: string | undefined
   const [draft, setDraft] = useState<string>();
   const text = draft ?? offer.text;
   const save = (all: boolean) => text.trim() && act({ kind: 'lessonSave', text, all });
+  const editing = draft !== undefined;
   return (
-    <div class="small-line lesson-offer" role="region" aria-label="Remember this for later chats?" data-lesson="offer">
-      <span class="small-line-text">
-        <IconBrain size={12} />
-        {draft === undefined ? (
-          <>
-            {offer.before !== undefined && `${sameFix(offer.before, Date.now())} `}
-            Remember: <b>{offer.text}</b>
-          </>
-        ) : (
-          'Remember'
-        )}
-      </span>
-      <button type="button" class="icon-btn small-close" aria-label="Do not remember" title="Do not remember this, and do not offer it again" onClick={() => act({ kind: 'lessonNo' })}>
-        <IconClose size={11} />
-      </button>
-      {draft !== undefined && <LessonText value={draft} onInput={setDraft} onSave={() => save(false)} onCancel={() => setDraft(undefined)} />}
-      <span class="lesson-for">Save for</span>
-      <button type="button" class="small-link main" title="Sent with every new chat in this project, on every engine" disabled={!text.trim()} onClick={() => save(false)}>
-        This project
-      </button>
-      <button type="button" class="small-link main" title="Sent with every new chat in every project, on every engine" disabled={!text.trim()} onClick={() => save(true)}>
-        All projects
-      </button>
-      <button type="button" class="small-link" onClick={() => setDraft(draft === undefined ? offer.text : undefined)}>
-        {draft === undefined ? 'Edit' : 'Cancel'}
-      </button>
-      {error && <span class="small-line-detail lesson-error">{error}</span>}
-    </div>
+    <SmallCard
+      notice="offer"
+      keep={editing}
+      id={`lesson-${offer.sessionId}|${offer.text}`}
+      label="Remember this for later chats?"
+      cls="lesson-offer"
+      data={{ 'data-lesson': 'offer' }}
+      title={
+        <>
+          {offer.before !== undefined && `${sameFix(offer.before, Date.now())} `}
+          Remember: <span title={offer.text}>{offer.text}</span>
+        </>
+      }
+      primary={{ label: 'Save', title: 'Sent with every new chat in this project, on every engine', disabled: !text.trim(), on: () => save(false) }}
+      note={editing || error ? <>{editing && <LessonText value={draft} onInput={setDraft} onSave={() => save(false)} onCancel={() => setDraft(undefined)} />}{error && <span class="lesson-error">{error}</span>}</> : undefined}
+      links={[
+        { label: 'Save for all projects', title: 'Sent with every new chat in every project, on every engine', disabled: !text.trim(), on: () => save(true) },
+        { label: editing ? 'Cancel' : 'Edit', on: () => setDraft(editing ? undefined : offer.text) },
+      ]}
+      close={{ title: 'Do not remember this, and do not offer it again', on: () => act({ kind: 'lessonNo' }) }}
+    />
   );
 }
 

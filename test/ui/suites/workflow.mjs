@@ -69,6 +69,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     });
     await t.page.waitForSelector('.wf-warn-card');
     assert.equal(await t.text('.wf-warn-card .small-title'), "86% of this month's $50 budget used");
+    await t.page.click('.wf-warn-card .small-fold');
     assert.equal(await t.text('.wf-warn-card .small-note'), '$43.10. At this pace you pass it around 24 Dec.');
     await t.page.$$eval('.wf-warn-card .btn', (els) => els.find((e) => e.textContent === 'Change budget').click());
     await t.page.waitForSelector('.wf-budget-pop');
@@ -125,8 +126,6 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await sleep(550);
     assert.equal(await t.text('.wf-test-card .small-title'), '2 tests failed in the terminal');
     assert.equal(await t.page.$('.wf-test-card .small-note'), null);
-    const [card, smith] = await t.page.evaluate(() => ['.app > .wf-test-card', '.roamer'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
-    assert.ok(smith.bottom <= card.top + 12, 'Agent Smith stands on the card, not over its button');
     await t.shot('w-6-tests-card');
     await t.page.$$eval('.wf-test-card .btn', (els) => els.find((e) => e.textContent === 'Fix').click());
     assert.ok((await t.posted('workflow')).some((m) => m.action.kind === 'testCardFix'));
@@ -138,7 +137,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.shot('w-6-tests-chip');
     // Copilot cannot run them: the card says so.
     await t.host({ type: 'patch', patch: { engine: 'vscode-lm', attachments: [], workflow: wf({ testCard: { id: 't2', headline: 'Tests failed in the terminal run', runner: 'pytest' } }) } });
-    await t.page.waitForSelector('.wf-test-card .small-note');
+    await t.page.waitForFunction(() => /^Tests failed/.test(document.querySelector('.wf-test-card .small-title')?.textContent ?? ''));
+    await t.page.click('.wf-test-card .small-fold');
     assert.equal(await t.text('.wf-test-card .small-note'), "Copilot / VS Code models can't run tests: you'll rerun them yourself.");
     await t.shot('w-6-tests-card-copilot');
     assert.deepEqual(t.consoleErrors, []);

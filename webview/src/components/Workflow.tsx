@@ -238,6 +238,7 @@ function BudgetCard({ s }: { s: ViewState }) {
   const spent = / \((\$[\d.,]+)\)$/.exec(lead);
   return (
     <SmallCard
+      notice="warn"
       label="Monthly budget"
       role="status"
       cls="wf-warn-card"
@@ -255,7 +256,7 @@ function TestCard({ s }: { s: ViewState }) {
   const c = s.workflow.testCard;
   if (!c) return null;
   const note = rerunNote(s.engine);
-  return <SmallCard label="Failed tests" role="status" cls="wf-test-card" title={c.headline.replace(/ run$/, '')} note={note} primary={{ label: 'Fix', title: 'Ask OpenHub to fix them', on: () => act({ kind: 'testCardFix' }) }} close={{ on: () => act({ kind: 'testCardDismiss' }) }} />;
+  return <SmallCard notice="warn" label="Failed tests" role="status" cls="wf-test-card" title={c.headline.replace(/ run$/, '')} note={note} primary={{ label: 'Fix', title: 'Ask OpenHub to fix them', on: () => act({ kind: 'testCardFix' }) }} close={{ on: () => act({ kind: 'testCardDismiss' }) }} />;
 }
 
 function RoundIcon({ status }: { status: GoalRun['rounds'][number]['status'] }) {

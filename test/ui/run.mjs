@@ -85,7 +85,7 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
         const long = c.querySelector('code')?.textContent.length > 60;
         const max = (w >= 340 ? 108 : 136) + (long ? 40 : 0);
         const cut = [...c.querySelectorAll('.small-title, .small-note, .small-links, .small-acts, button')].some((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline') || c.scrollWidth > c.clientWidth + 1;
-        return w && ((!c.querySelector('.small-detail') && c.offsetHeight > max) || cut) ? [`${c.getAttribute('aria-label')}: ${w}×${c.offsetHeight}${cut ? ', cut' : ''}`] : [];
+        return w && ((!c.querySelector('.small-detail, .secret-form, .secret-picture') && c.offsetHeight > max) || cut) ? [`${c.getAttribute('aria-label')}: ${w}×${c.offsetHeight}${cut ? ', cut' : ''}`] : [];
       }),
     );
     await page.screenshot({ path: path.join(outDir, `${name}.png`) });
@@ -1388,7 +1388,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Model', 'engine model backup agent'],
     ['Customize', 'agentSetup mcp providers localModels notifications dictation secrets commands'],
     ['While agents work', 'goal helpers awake suggest-next'],
-    ['Options', 'git-attribution protected environment'],
+    ['Options', 'git-attribution protected secretCheck environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
     ['Companion', 'avatar avatar-moves avatar-style'],

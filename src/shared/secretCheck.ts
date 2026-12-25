@@ -12,6 +12,7 @@
  * like `secretScan.ts`: the webview runs it before a message leaves the message box, and the
  * gate (`src/ui/secrets.ts`) runs it again right before a text leaves for a model.
  */
+import { MAX_DEEP, decoded, reads, views } from './secretReaders';
 import pairs from './letterPairs.json';
 import table from './secretFormats.json';
 import { entropy, isIgnored, isPlaceholder, labelKind, maskText, nearestHost, replaceMatches, scanSecrets, suggestName } from './secretScan';
@@ -32,6 +33,8 @@ export interface CheckOptions extends ScanOptions {
   known?: HashedValues;
   /** Values the user said are not secrets, on the card. */
   allowed?: HashedValues;
+  /** Look also in the ways of `secretReaders.ts`: for what the user sends, who can say that it is no secret. */
+  deep?: boolean;
 }
 
 export const hashValue = (salt: string, value: string): string => sha256(`${salt}\n${value}`).slice(0, 24);
@@ -45,6 +48,9 @@ export const hashValues = (salt: string, values: readonly string[]): HashedValue
 });
 
 const setOf = new WeakMap<readonly string[], Set<string>>();
+/** Whether `value` is one of those hashed. */
+export const isHashed = (h: HashedValues | undefined, value: string): boolean => holds(h, value);
+
 function holds(h: HashedValues | undefined, value: string): boolean {
   if (!h?.hashes.length || (h.len && !h.len.includes(value.length))) return false;
   let set = setOf.get(h.hashes);
@@ -185,7 +191,7 @@ const shortOf = (kind: string) => (/password/i.test(kind) ? 'password' : /key/i.
 function* namedValues(text: string): Generator<Found> {
   for (const m of text.matchAll(NAMED)) {
     const at = m.index + m[0].length - m[2].length;
-    const value = (IN_ADDRESS.test(text.slice(Math.max(0, at - 40), at)) ? m[2].split(/[&#]/)[0] : m[2]).replace(/[.!?]+$/, '');
+    const value = (IN_ADDRESS.test(text.slice(Math.max(0, at - 40), at)) ? m[2].split(/[&#]/)[0] : m[2]).replace(/^pass|pwd/i.test(m[1]) && /\d!$/.test(m[2]) ? /[.?]+$/ : /[.!?]+$/, '');
     if (!isNamedSecret(value, m[1])) continue;
     // "pass arg1 to the function": there it is a verb.
     if (/^pass$/i.test(m[1].trim()) && /^pass\s+\S+$/i.test(m[0].slice(m[0].length - m[2].length - 5).trim()) && !/\b(?:log ?in|sign ?in|user(?:name)?|admin|root)\b/i.test(lineBefore(text, m.index + m[0].length - m[2].length))) continue;
@@ -295,6 +301,24 @@ export function checkText(text: string, options: CheckOptions = {}): SecretMatch
   for (const f of knownFormats(text, text.toLowerCase())) add(f);
   for (const f of namedValues(text)) add(f);
   for (const f of randomValues(text)) add(f);
+  if (options.deep && text.length <= MAX_DEEP) {
+    for (const r of reads(text)) add({ start: r.start, end: r.start + r.value.length, value: r.value, kind: r.kind, short: shortOf(r.kind), saveable: /password|token|key/i.test(r.kind) });
+    const again = { ...options, deep: false };
+    for (const v of views(text))
+      for (const m of checkText(v.text, again)) {
+        const start = v.map[m.start];
+        const end = v.map[m.end - 1] + 1;
+        // What is found in the text as it is has been found already.
+        if (end - start === m.end - m.start) continue;
+        // A half of it may have been found already: the whole takes its place.
+        for (let i = out.length - 1; i >= 0; i--) if (out[i].start >= start && out[i].end <= end) out.splice(i, 1);
+        add({ start, end, value: text.slice(start, end), kind: m.kind, short: shortOf(m.kind), saveable: false, ...(m.uncertain ? { uncertain: true } : {}) });
+      }
+    for (const d of decoded(text)) {
+      const hit = checkText(d.text, again).find((m) => !m.uncertain || m.value.length >= 20)?.kind ?? [...reads(d.text)][0]?.kind;
+      if (hit) add({ start: d.start, end: d.end, value: text.slice(d.start, d.end), kind: hit, short: shortOf(hit), saveable: false });
+    }
+  }
   return out.sort((a, b) => a.start - b.start);
 }
 

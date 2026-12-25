@@ -80,7 +80,7 @@ describe('secret check: no path skips the gate (ChatController + Direct BYOK)', 
     await say(`deploy with ${TOKEN} please`);
     expect(seen()).not.toContain(TOKEN);
     expect(seen()).toContain('[SECRET: GitHub personal access token removed]');
-    expect(host.posted.some((m) => m.type === 'patch' && /Took a GitHub personal access token out of the message/.test(m.patch.notice?.text ?? ''))).toBe(true);
+    expect(host.view!.secrets.notes.map((n) => n.text)).toEqual(['Masked 1 token']);
   });
 
   it("applies the card's choices: save (the model gets the name), mask, and send anyway", async () => {

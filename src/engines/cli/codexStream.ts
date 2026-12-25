@@ -1,3 +1,4 @@
+import { unfiltered } from '../../core/outputCheck';
 import { toolImages } from '../../core/toolImages';
 import type { TurnSink } from './claudeStream';
 import { codexTotals, codexTurnUsage } from './usageRepair';
@@ -115,8 +116,8 @@ export class CodexStreamTranslator {
         const ok = completed && !failed && (item.exit_code === 0 || item.exit_code === null || item.exit_code === undefined);
         this.sink.tool(item.id, {
           tool: 'shell',
-          title: oneLine(item.command),
-          input: { command: item.command },
+          title: oneLine(asWritten(item.command)),
+          input: { command: asWritten(item.command) },
           status: !completed ? 'running' : ok ? 'completed' : 'error',
           output: completed && ok ? (item.aggregated_output ?? '') : undefined,
           error: completed && !ok ? `${item.aggregated_output ?? ''}\n(exit code ${item.exit_code ?? '?'}${item.status === 'declined' ? ', declined by sandbox policy' : ''})`.trim() : undefined,
@@ -221,4 +222,18 @@ function oneLine(text: string | undefined): string | undefined {
   if (!text) return undefined;
   const s = text.replace(/\s+/g, ' ').trim();
   return s.length > 120 ? s.slice(0, 119) + '…' : s;
+}
+
+/** What a shell reads as one word: `'…'`, `"…"`, `\\x` and plain letters, joined. */
+function unquoted(word: string): string {
+  return word.replace(/'([^']*)'|"((?:[^"\\]|\\[^])*)"|\\([^])/g, (_, single?: string, double?: string, one?: string) => single ?? (double !== undefined ? double.replace(/\\([\\"$`])/g, '$1') : (one ?? '')));
+}
+
+/** A command without the output filter around it (`OutputCheck`): the chat, the command guard and the history show what the agent wrote. */
+export function asWritten(command: string | undefined): string | undefined {
+  if (!command?.includes('OPENHUB_FILTER_SHELL=')) return command;
+  const m = /^(\S+ -l?c )([^]+)$/.exec(command);
+  if (!m) return unfiltered(command);
+  const own = unfiltered(unquoted(m[2]));
+  return `${m[1]}'${own.replace(/'/g, `'\\''`)}'`;
 }

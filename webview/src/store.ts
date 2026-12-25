@@ -97,6 +97,7 @@ const EMPTY: ViewState = {
   changesCardOpen: false,
   replyTimings: [],
   secrets: NO_SECRETS,
+  notices: {},
   guard: GUARD_DEFAULT,
   dictation: NO_DICTATION,
   newFeatures: [],

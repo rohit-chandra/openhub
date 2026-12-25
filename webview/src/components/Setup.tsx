@@ -20,11 +20,11 @@ const apiKey = { label: 'Use an API key', title: 'Billed per token, not to your 
 const signIn = () => send({ type: 'signIn' });
 
 /** What is missing before the first message, the same small card for every engine: its command, Copy, and the button that runs it. */
-export function SetupCard({ s, need }: { s: ViewState; need: SetupNeed }) {
+export function SetupCard({ s, need, inChat }: { s: ViewState; need: SetupNeed; /** Over the message box of a chat, not on the start screen. */ inChat?: boolean }) {
   const name = ENGINE_SHORT[s.engine];
   const plan = PLAN[s.engine];
   const device = s.engine === 'codex' && { label: 'Device code', title: 'For remote, SSH, WSL or container setups', on: () => send({ type: 'signIn', deviceCode: true }) };
-  const card = { label: 'Setup', cls: 'setup-card', data: { 'data-setup': need.kind } };
+  const card = { label: 'Setup', cls: 'setup-card', data: { 'data-setup': need.kind }, ...(inChat ? { notice: 'broke' as const, keep: true } : {}) };
   switch (need.kind) {
     case 'install':
       return <SmallCard {...card} title={`${name} is not installed`} command={need.command} primary={{ label: 'Install', title: 'Runs this command in a terminal', on: () => send({ type: 'installEngine' }) }} links={[again, others]} />;

@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.44.0",
+  "version": "0.46.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -635,7 +635,45 @@
         "opencodeHub.secrets.check": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Check every message for tokens, keys and passwords before it is sent to a model, on this computer. When one is found, a card offers to save it for the agent to use (the agent never sees it), mask it, or send it anyway. Messages to models that run on this computer (a localhost address) are not checked."
+          "markdownDescription": "Check every message for tokens, keys and passwords before it is sent to a model, on this computer. When one is found, a line over the message box offers to save it for the agent to use (the agent never sees it), mask it, or send it anyway. Messages to models that run on this computer (a localhost address) are not checked."
+        },
+        "opencodeHub.secrets.checkPictures": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Read attached pictures (PNG, JPEG, WebP…) for secrets on this computer before they are sent, and cover what is found with black boxes. The reader is part of OpenHub: nothing is downloaded and no picture leaves the computer for it."
+        },
+        "opencodeHub.secrets.checkOutput": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check what an agent reads (files, command output, answers of MCP tools) for secrets, on this computer, before the model gets it. A secret becomes a placeholder like `[SECRET password-7f3a: kept by OpenHub]`; when the agent writes the file again, the value is put back. The `/` menu → *Secret check* says how far this goes with each engine. Applies when the engine starts next."
+        },
+        "opencodeHub.secrets.whenUnchecked": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "stop",
+            "continue"
+          ],
+          "enumDescriptions": [
+            "Ask once per chat: Stop or Continue",
+            "Do not run what cannot be checked",
+            "Go on; the model may see a secret"
+          ],
+          "default": "ask",
+          "markdownDescription": "What happens when what an agent is about to read cannot be checked for secrets."
+        },
+        "opencodeHub.secrets.whenSending": {
+          "type": "string",
+          "enum": [
+            "once",
+            "always"
+          ],
+          "enumDescriptions": [
+            "Ask once per project; after *Mask and send*, later sure finds are masked and a grey line says so",
+            "Ask every time"
+          ],
+          "default": "once",
+          "markdownDescription": "Whether OpenHub asks again when a message, file or picture holds a secret. A find that may be something else is always asked about."
         },
         "opencodeHub.secrets.extraPatterns": {
           "type": "array",
@@ -1547,9 +1585,11 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.8",
     "@types/nspell": "^2.1.6",
+    "@types/pngjs": "^6.0.5",
     "@types/three": "^0.187.0",
     "@types/vscode": "1.98",
     "@vscode/test-electron": "^3.1.0",
@@ -1560,15 +1600,18 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "highlight.js": "^11.12.0",
+    "jpeg-js": "^0.4.4",
     "jsonc-parser": "^3.3.1",
     "katex": "^0.18.10",
     "marked": "^18.4.1",
     "mocha": "^11.8.0",
     "nspell": "^2.1.5",
+    "pngjs": "^7.0.0",
     "preact": "^11.3.0",
     "puppeteer-core": "^26.1.0",
     "randexp": "^0.5.3",
     "smol-toml": "^1.9.1",
+    "tesseract.js-core": "^7.0.0",
     "three": "^0.187.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",

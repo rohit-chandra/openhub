@@ -1,6 +1,8 @@
 import type { AriaRole, ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { IconCheck, IconChevron, IconClose, IconCopy } from '../icons';
+import { useNotice } from '../notices';
+import type { NoticeRank } from '../notices';
 import { send } from '../store';
 import '../styles/smallCard.css';
 
@@ -12,8 +14,9 @@ import '../styles/smallCard.css';
  *    choosing (a command may already have run, the agent can then read a token) is never folded;
  *  - the border says what kind it is: the engine's colour for something to do, `warn`, `bad`, or
  *    `quiet` for plain information.
- * What only offers or informs is a `SmallLine`, without a box. What the user has to decide from
- * its full text (approvals, questions, plans, secrets) is not a notice and has its own card.
+ * With `notice` it is one line over the message box, one at a time (`NoticeStack.tsx`).
+ * What only informs is a `SmallLine`, without a box. What the user has to decide from its full
+ * text (approvals, questions, plans) is not a notice and has its own card.
  */
 export interface CardAction {
   label: string;
@@ -46,6 +49,10 @@ export interface SmallCardProps {
   cls?: string;
   role?: AriaRole;
   data?: Record<string, string | undefined>;
+  /** A notice: shown as one line over the message box when its turn comes (`NoticeStack.tsx`), not where it stands. */
+  notice?: NoticeRank;
+  /** As a line, `note`, `links` and `command` are always in view: the user has to know them before choosing. */
+  keep?: boolean;
 }
 
 const opened = new Set<string>();
@@ -71,7 +78,39 @@ const Link = ({ a, main }: { a: CardAction; main?: boolean }) => (
   </button>
 );
 
+/** The second row: a command or code, one fact, and the other choices. */
+export function CardRest({ p }: { p: SmallCardProps }) {
+  const links = (p.links ?? []).filter((l): l is CardAction => !!l);
+  return (
+    <div class="small-row">
+      {(p.command || p.code) && (
+        <span class={`small-code ${p.strike ? 'strike' : ''}`}>
+          <code>{p.command ?? p.code}</code>
+          {p.command && <CopyButton text={p.command} />}
+        </span>
+      )}
+      {p.note && <span class="small-note">{p.note}</span>}
+      {links.length > 0 && (
+        <span class="small-links">
+          {links.map((l) => (
+            <Link key={l.label} a={l} />
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function SmallCard(p: SmallCardProps) {
+  return p.notice ? <InLine {...p} /> : <Card {...p} />;
+}
+
+function InLine(p: SmallCardProps) {
+  useNotice({ rank: p.notice!, card: p });
+  return null;
+}
+
+function Card(p: SmallCardProps) {
   const [, again] = useState(0);
   const [own, setOwn] = useState(false);
   const open = p.id ? opened.has(p.id) : own;
@@ -106,24 +145,7 @@ export function SmallCard(p: SmallCardProps) {
           )}
         </span>
       </div>
-      {second && (
-        <div class="small-row">
-          {(p.command || p.code) && (
-            <span class={`small-code ${p.strike ? 'strike' : ''}`}>
-              <code>{p.command ?? p.code}</code>
-              {p.command && <CopyButton text={p.command} />}
-            </span>
-          )}
-          {p.note && <span class="small-note">{p.note}</span>}
-          {links.length > 0 && (
-            <span class="small-links">
-              {links.map((l) => (
-                <Link key={l.label} a={l} />
-              ))}
-            </span>
-          )}
-        </div>
-      )}
+      {second && <CardRest p={p} />}
       {p.detail && open && <div class="small-detail">{p.detail}</div>}
     </section>
   );

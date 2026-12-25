@@ -440,10 +440,20 @@ export class DirectEngine extends LocalEngine {
           }
           if (reply === 'always' && !dangerous) this.allowed.add(tool.name);
         }
+        // The secret check of what the agent reads: a placeholder in the call, and later the answer.
+        const checked = { engine: 'direct' as const, session: session.info.id, tool: tool.name, input: args, cwd: this.cwdOf(session) };
+        const before = await this.ctx.outputs?.before(checked);
+        if (signal.aborted) return;
+        if (before?.deny) {
+          done(before.deny, true);
+          continue;
+        }
         assistant.tool(call.id, { status: 'running' });
         try {
-          const r = await this.mcp.call(tool, args, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'direct', sessionId: session.info.id });
-          done(r.text, r.isError, r.images);
+          const r = await this.mcp.call(tool, (before?.input ?? args) as Record<string, unknown>, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'direct', sessionId: session.info.id });
+          const clean = await this.ctx.outputs?.after(checked, r.text);
+          if (signal.aborted) return;
+          done(clean ? String(clean.result) : r.text, r.isError, r.images);
           if (r.picture && (provider.type === 'anthropic' || SEES_IMAGES.test(input.model.modelId))) pictures.push({ type: 'image', mime: r.picture.mime, data: r.picture.data });
         } catch (err) {
           if (signal.aborted) return;

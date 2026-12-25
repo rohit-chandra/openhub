@@ -19,6 +19,7 @@ import type { PanelName } from './components/Panels';
 import { AttentionLine, AttentionMark, NotificationsPanel, historyCount, useChime, waitingElsewhere } from './components/Attention';
 import { Requests } from './components/Requests';
 import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
+import { SecretCheckPanel, UncheckedAsks } from './components/SecretCheck';
 import { EnvNoticeLine, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
 import { Roamer } from './components/Roamer';
 import { DictationCard, DictationOffer, DictationSheet } from './components/Dictation';
@@ -28,6 +29,7 @@ import { PromptSizeSheet } from './components/PromptSize';
 import { commandInFront } from '../../src/shared/background';
 import { SetupCard, needOf } from './components/Setup';
 import { SmallCard } from './components/SmallCard';
+import { NoticeStack } from './components/NoticeStack';
 import { Snow, useWinter } from './components/Snow';
 import { BackgroundTray, CARD_AFTER_MS, useTrayAgents } from './components/Background';
 import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
@@ -53,6 +55,8 @@ const Slice = {
   Aside: sliced(AsideSheet, () => [store.asides, store.asideQuote]),
   VaultAsks: sliced(VaultAsks),
   AttentionLine: sliced(AttentionLine),
+  Notices: sliced(NoticeStack),
+  Unchecked: sliced(UncheckedAsks),
   Scheduled: sliced(Scheduled),
   Queue: sliced(Queue),
   BackgroundTray: sliced(BackgroundTray),
@@ -398,7 +402,6 @@ export function App() {
               <>
                 {need && <SetupCard s={s} need={need} />}
                 <EnvNoticeLine />
-                <CacheOffNotice />
                 <Recent s={s} onShowAll={showSessions} />
                 <DictationOffer s={s} />
                 <AgentSetupOffer s={s} />
@@ -450,6 +453,7 @@ export function App() {
         {panel === 'notifications' && <Slice.Notifications s={s} onClose={() => setPanel('none')} />}
         {panel === 'changes' && <ChangesPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'secrets' && <Slice.Secrets s={s} minute={minute} onClose={() => setPanel('none')} />}
+        {panel === 'secretCheck' && <SecretCheckPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'protected' && <Slice.Protected s={s} onClose={() => setPanel('none')} />}
         {panel === 'dictation' && <Slice.Dictation s={s} onClose={() => setPanel('none')} />}
         {panel === 'git' && <Slice.Git s={s} onClose={() => setPanel('none')} />}
@@ -477,12 +481,15 @@ export function App() {
       {panel === 'none' && !detail && <Slice.AttentionLine s={s} onShowAll={showSessions} />}
       <Slice.Scheduled s={s} />
       <Slice.Queue s={s} />
-      {!empty && s.trusted && need && need.kind !== 'free' && need.kind !== 'failed' && <SetupCard s={s} need={need} />}
+      {!empty && s.trusted && need && need.kind !== 'free' && need.kind !== 'failed' && <SetupCard s={s} need={need} inChat />}
       {!need && <SignInEndsSoon s={s} />}
       {!empty && !busy && <OpenElsewhere s={s} />}
       {empty && (s.workflow.testCard || s.workflow.budgetCard) && <WorkflowCards />}
+      {empty && <CacheOffNotice />}
       <Slice.DictationCard s={s} />
+      <Slice.Unchecked s={s} />
       <Slice.BackgroundTray s={s} agents={trayAgents} waiting={!!waitingFor} />
+      {panel === 'none' && !detail && <Slice.Notices s={s} />}
       <Slice.Composer s={s} agents={pill} waiting={waitingFor?.kind} teamRuns={busy && agents.running > 0} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );

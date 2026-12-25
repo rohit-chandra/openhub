@@ -322,16 +322,6 @@ export function maskSecrets(text: string, options: ScanOptions = {}, replacement
   return { text: matches.length ? replaceMatches(text, matches, replacement ?? maskText) : text, matches };
 }
 
-/** How the card names what it found: "a personal access token", "3 secrets". */
-export function secretsTitle(matches: readonly Pick<SecretMatch, 'kind' | 'uncertain'>[]): string {
-  if (matches.length === 1) {
-    if (matches[0].uncertain) return 'This looks like a key or password';
-    const k = matches[0].kind;
-    return `Your message has ${/^[aeiouAEIOU]/.test(k) && !/^(?:one|use)/i.test(k) ? 'an' : 'a'} ${k}`;
-  }
-  return `This looks like ${matches.length} secrets`;
-}
-
 /** A valid "Only for" site: a host name, or an https address whose host is taken. */
 export function siteOf(input: string): string | undefined {
   const s = input.trim().toLowerCase();

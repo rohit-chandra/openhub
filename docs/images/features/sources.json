@@ -127,8 +127,8 @@
   },
   "backup-model": {
     "screenshot": "rt-06-backup-dark-460",
-    "from": 0.1,
-    "to": 0.5
+    "from": 0.7,
+    "to": 1
   },
   "bookmarks": {
     "screenshot": "49-bookmarks-panel",
@@ -142,8 +142,8 @@
   },
   "caching-off": {
     "screenshot": "cp-caching-off-dark",
-    "from": 0.4,
-    "to": 0.7
+    "from": 0.62,
+    "to": 1
   },
   "carried": {
     "screenshot": "71-roamer-carried",
@@ -177,8 +177,8 @@
   },
   "circles": {
     "screenshot": "hp-02-circle-dark-440",
-    "from": 0.45,
-    "to": 0.75
+    "from": 0.5,
+    "to": 1
   },
   "claude-models": {
     "screenshot": "18-claude-models",
@@ -188,7 +188,7 @@
   "clean-env": {
     "screenshot": "g-env-notice",
     "from": 0.05,
-    "to": 0.5
+    "to": 0.34
   },
   "codex-steps": {
     "screenshot": "cp-codex-steps",
@@ -383,8 +383,8 @@
   },
   "lessons": {
     "screenshot": "ls-01-offer-dark-440",
-    "from": 0.34,
-    "to": 0.73
+    "from": 0.62,
+    "to": 1
   },
   "light-theme": {
     "screenshot": "15-conversation-light-narrow",
@@ -484,6 +484,11 @@
   "next-message": {
     "screenshot": "calm-options",
     "from": 0.55,
+    "to": 1
+  },
+  "notices": {
+    "screenshot": "no-all-dark-440",
+    "from": 0.4,
     "to": 1
   },
   "notifications": {
@@ -588,8 +593,8 @@
   },
   "resume-reload": {
     "screenshot": "r-resume-claude-code",
-    "from": 0.05,
-    "to": 0.45
+    "from": 0.62,
+    "to": 1
   },
   "retry": {
     "screenshot": "22-retry-dark",
@@ -652,13 +657,23 @@
     "to": 0.69
   },
   "secret-any-format": {
-    "screenshot": "s-secret-uncertain-440",
-    "from": 0,
+    "screenshot": "s-secret-line-save",
+    "from": 0.42,
     "to": 1
   },
   "secret-card": {
-    "screenshot": "s-secret-card",
-    "from": 0.237,
+    "screenshot": "s-secret-line-open-dark-440",
+    "from": 0.47,
+    "to": 1
+  },
+  "secret-kept": {
+    "screenshot": "s-kept-lines",
+    "from": 0.1,
+    "to": 0.61
+  },
+  "secret-picture": {
+    "screenshot": "s-secret-picture",
+    "from": 0.53,
     "to": 1
   },
   "selection": {
@@ -668,7 +683,7 @@
   },
   "send-anyway": {
     "screenshot": "s-send-anyway",
-    "from": 0.32,
+    "from": 0.47,
     "to": 1
   },
   "send-later": {
@@ -753,7 +768,7 @@
   },
   "tests-card": {
     "screenshot": "w-6-tests-card",
-    "from": 0.74,
+    "from": 0.78,
     "to": 1
   },
   "token-board": {
@@ -793,8 +808,8 @@
   },
   "weakened-checks": {
     "screenshot": "ls-08-weak-open-dark-440",
-    "from": 0.36,
-    "to": 0.8
+    "from": 0.4,
+    "to": 1
   },
   "welcome": {
     "screenshot": "01-empty-dark",
