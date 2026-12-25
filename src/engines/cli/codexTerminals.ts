@@ -1,3 +1,4 @@
+import { asWritten } from './codexStream';
 import { MARK_OUTPUT, isServerCommand } from '../../shared/background';
 import type { EndedTask } from '../../shared/background';
 import { NO_BACKGROUND } from '../../shared/turnStatus';
@@ -228,7 +229,7 @@ export class CodexTerminals {
     for (const t of list) {
       if (h.tasks.has(t.itemId)) continue;
       const k = known?.get(t.itemId);
-      const command = t.command || k?.command;
+      const command = asWritten(t.command || k?.command);
       h.tasks.set(t.itemId, { id: t.itemId, processId: t.processId, kind: 'command', label: command ?? 'Command', command, callId: t.itemId, startedAt: k?.startedAt ?? Date.now(), canStop: true, ...(k?.output ? { output: k.output.slice(-KEEP) } : {}) });
       changed = true;
     }

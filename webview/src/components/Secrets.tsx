@@ -1,19 +1,19 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
 import { isBuiltin, parseSlash } from '../../../src/core/slashCommands';
 import { shellCommand } from '../../../src/shared/shell';
-import { checkText, scanOutbound } from '../../../src/shared/secretCheck';
+import { checkText, isHashed, scanOutbound } from '../../../src/shared/secretCheck';
 import type { CheckOptions, OutboundMatch } from '../../../src/shared/secretCheck';
-import { maskValue, secretsTitle, siteOf } from '../../../src/shared/secretScan';
-import { VAULT_NAME, agoText } from '../../../src/shared/vault';
-import type { SecretDecision, VaultAsk } from '../../../src/shared/vault';
-import { IconClose, IconCopy, IconKey, IconShield, IconWarn } from '../icons';
+import { agoText } from '../../../src/shared/vault';
+import type { VaultAsk } from '../../../src/shared/vault';
+import { IconCopy, IconKey, IconShield, IconWarn } from '../icons';
 import { send } from '../store';
 import { Sheet } from './Panels';
+import type { Found } from './SecretLine';
 import '../styles/secrets.css';
 
-const optionsOf = (s: ViewState): CheckOptions => ({ extraPatterns: s.secrets.extraPatterns, ignore: s.secrets.ignore, known: s.secrets.known, allowed: s.secrets.allowed });
+const optionsOf = (s: ViewState): CheckOptions => ({ deep: true, extraPatterns: s.secrets.extraPatterns, ignore: s.secrets.ignore, known: s.secrets.known, allowed: s.secrets.allowed });
 
 /** Secrets in what Send would send now (the text, a quote, attachments' text); none when the check does not apply. */
 export function findSecrets(s: ViewState, text: string, quote?: string): OutboundMatch[] {
@@ -27,200 +27,23 @@ export function findSecrets(s: ViewState, text: string, quote?: string): Outboun
   return all.filter((m) => (seen.has(m.value) ? false : (seen.add(m.value), true)));
 }
 
-type Choice = 'save' | 'mask' | 'send' | 'allow';
-interface Row {
-  choice: Choice;
-  name: string;
-  site: string;
-  keep: 'session' | 'forever';
+/** The attachments the host looked at: files read by their path, and pictures. */
+export function findAll(s: ViewState, text: string, quote?: string): Found {
+  const matches = findSecrets(s, text, quote);
+  const on = s.secrets.check && !s.secrets.local && !(shellCommand(text) !== undefined);
+  const with_ = (...states: string[]) => (on ? s.attachments.filter((a) => a.check && states.includes(a.check.state)) : []);
+  // A covered picture whose boxes are all open again has nothing left to ask about.
+  return { matches, files: with_('found'), pictures: with_('covered').filter((a) => a.check!.boxes?.some((b) => !b.open)), unread: with_('unreadable') };
 }
 
-/** Why "Save" cannot be chosen for this secret, or undefined. */
-function saveBlocked(s: ViewState, m: OutboundMatch): string | undefined {
-  if (!s.secrets.save.ok) return s.secrets.save.why ?? 'This engine cannot use saved secrets.';
-  if (!m.saveable) return m.why ?? 'This kind of secret cannot be added to a web request.';
-  return undefined;
-}
-
-function rowProblem(s: ViewState, row: Row, rows: Row[]): string | undefined {
-  if (row.choice !== 'save') return undefined;
-  if (!VAULT_NAME.test(row.name)) return 'Name: lowercase letters, digits and dashes.';
-  if (s.secrets.saved.some((e) => e.name === row.name) || rows.filter((r) => r.choice === 'save' && r.name === row.name).length > 1) return `${row.name} is taken. Pick another name.`;
-  if (/^http:\/\//i.test(row.site.trim())) return 'Only https sites can be used.';
-  if (!siteOf(row.site)) return 'Only for: a site like wiki.example.com.';
-  return undefined;
-}
-
-/**
- * The card above the message box when Send finds secrets (boards 2 and A4): for each one, save
- * it for the agent to use (Recommended), mask it, or send it anyway.
- */
-export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; matches: OutboundMatch[]; onSend: (decisions: SecretDecision[]) => void; onEdit: () => void }) {
-  const [rows, setRows] = useState<Row[]>(() => matches.map((m) => ({ choice: saveBlocked(s, m) ? 'mask' : 'save', name: uniqueName(m.name, s), site: m.site ?? '', keep: 'session' })));
-  const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  const problems = rows.map((r) => rowProblem(s, r, rows));
-  const choices = new Set(rows.map((r) => r.choice));
-  const danger = choices.has('send');
-  const label = choices.size > 1 ? (danger ? 'Send anyway' : 'Send') : rows[0].choice === 'save' ? 'Save and send' : rows[0].choice === 'mask' ? 'Mask and send' : rows[0].choice === 'allow' ? 'Send' : 'Send anyway';
-  const go = () => onSend(matches.map((m, i) => ({ value: m.value, action: rows[i].choice, ...(rows[i].choice === 'save' ? { name: rows[i].name, site: siteOf(rows[i].site) ?? rows[i].site, keep: rows[i].keep } : {}) })));
-  const many = matches.length > 1;
-  // Esc closes the card like Edit message, wherever the focus is: before the message box sees it, where Esc would stop a reply.
-  // A layout effect, so the listener is there from the first frame the card shows (a plain effect runs after paint, and an Esc
-  // in that gap reached the message box).
-  useLayoutEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      onEdit();
-    };
-    window.addEventListener('keydown', esc, true);
-    return () => window.removeEventListener('keydown', esc, true);
-  }, [onEdit]);
-  return (
-    <div class="secret-card" role="dialog" aria-label={secretsTitle(matches)}>
-      <div class="secret-title">
-        <IconKey size={15} />
-        <span>{secretsTitle(matches)}</span>
-        <button type="button" class="icon-btn secret-close" aria-label="Close" title="Close (Esc): nothing is sent or saved" onClick={onEdit}>
-          <IconClose />
-        </button>
-      </div>
-      {matches.map((m, i) => (
-        <div class={`secret-match ${many ? 'many' : ''}`} key={m.value}>
-          {many && (
-            <div class="secret-which">
-              <span class="secret-kind">{m.kind}</span>
-              <span class="secret-where">{m.where === 'text' ? `…${maskValue(m.value)}` : `in ${m.whereLabel ?? 'an attachment'}`}</span>
-            </div>
-          )}
-          {!many && m.where !== 'text' && <div class="secret-where single">In {m.whereLabel ?? 'an attachment'}</div>}
-          <SecretOptions s={s} m={m} row={rows[i]} problem={problems[i]} onChange={(p) => set(i, p)} compact={many} />
-        </div>
-      ))}
-      <div class="secret-foot">{matches.every((m) => m.uncertain) ? `Found because ${many ? 'they look' : 'it looks'} like a key or is named as one, not by a known format. Checked on this computer; nothing was sent.` : 'Checked on this computer before anything is sent. Local models skip this check.'}</div>
-      <div class="secret-actions">
-        <button type="button" class={`btn ${danger ? 'danger-outline' : 'safe'}`} disabled={problems.some(Boolean)} onClick={go}>
-          {label}
-        </button>
-        <button type="button" class="btn" onClick={onEdit}>
-          Edit message
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function uniqueName(name: string, s: ViewState): string {
-  if (!s.secrets.saved.some((e) => e.name === name)) return name;
-  for (let n = 2; n < 100; n++) if (!s.secrets.saved.some((e) => e.name === `${name}-${n}`)) return `${name}-${n}`;
-  return name;
-}
-
-function SecretOptions({ s, m, row, problem, onChange, compact }: { s: ViewState; m: OutboundMatch; row: Row; problem?: string; onChange: (p: Partial<Row>) => void; compact: boolean }) {
-  const blocked = saveBlocked(s, m);
-  const where = row.site.trim() ? siteOf(row.site) ?? row.site.trim() : 'the site you name';
-  const word = m.kind === 'key or password' ? 'value' : /password/i.test(m.kind) ? 'password' : /key/i.test(m.kind) ? 'key' : 'token';
-  const fields = (
-        <span class="secret-fields" onClick={(e) => e.stopPropagation()}>
-            <label>
-              <span>Name</span>
-              <input type="text" value={row.name} aria-label="Name" spellcheck={false} onInput={(e) => onChange({ name: e.currentTarget.value.toLowerCase() })} />
-            </label>
-            <label>
-              <span>Only for</span>
-              <input type="text" value={row.site} aria-label="Only for" placeholder="wiki.example.com" spellcheck={false} onInput={(e) => onChange({ site: e.currentTarget.value })} />
-            </label>
-            <span class="secret-keep">
-              <span>Keep</span>
-              <span class="secret-seg" role="radiogroup" aria-label="Keep">
-                <button type="button" role="radio" aria-checked={row.keep === 'session'} class={row.keep === 'session' ? 'on' : ''} onClick={() => onChange({ keep: 'session' })}>
-                  This session
-                </button>
-                <button type="button" role="radio" aria-checked={row.keep === 'forever'} class={row.keep === 'forever' ? 'on' : ''} onClick={() => onChange({ keep: 'forever' })}>
-                  Until I remove it
-                </button>
-              </span>
-            </span>
-            {problem && <span class="secret-problem">{problem}</span>}
-          </span>
-  );
-  const opt = (choice: Choice, title: string, body: preact.ComponentChildren, extra?: preact.ComponentChildren) => {
-    const on = row.choice === choice;
-    const disabled = choice === 'save' && !!blocked;
-    return (
-      <div class={`secret-opt opt-${choice} ${on ? 'on' : ''} ${disabled ? 'disabled' : ''}`} role="radio" aria-checked={on} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={() => !disabled && onChange({ choice })} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && !disabled && (e.preventDefault(), onChange({ choice }))}>
-        <span class="secret-radio" aria-hidden="true">
-          <span />
-        </span>
-        <span class="secret-opt-body">
-          <span class="secret-opt-title">
-            {title}
-            {choice === 'save' && !disabled && <span class="secret-badge">Recommended</span>}
-          </span>
-          {body}
-          {on && extra}
-        </span>
-      </div>
-    );
-  };
-  if (compact) {
-    // Several secrets: one row of three choices each, and only the chosen one's words and fields.
-    const seg = (choice: Choice, label: string) => {
-      const disabled = choice === 'save' && !!blocked;
-      return (
-        <button type="button" role="radio" aria-checked={row.choice === choice} disabled={disabled} title={disabled ? blocked : undefined} class={`opt-${choice} ${row.choice === choice ? 'on' : ''}`} onClick={() => onChange({ choice })}>
-          {label}
-        </button>
-      );
-    };
-    return (
-      <div class="secret-compact">
-        <div class="secret-choices" role="radiogroup" aria-label={m.kind}>
-          {seg('save', 'Save for the agent')}
-          {seg('mask', 'Mask it')}
-          {m.uncertain ? seg('allow', 'Not a secret') : seg('send', 'Send anyway')}
-        </div>
-        {row.choice === 'save' && <span class="secret-opt-text">The agent can use it on {where} but never sees it.</span>}
-        {row.choice === 'save' && fields}
-        {row.choice === 'mask' && <span class="secret-opt-text">{blocked ? `Save is not available: ${blocked}` : "Removed from the message. The agent can't use it."}</span>}
-        {row.choice === 'allow' && <span class="secret-opt-text">Sent as it is. OpenHub will not ask about this value again.</span>}
-        {row.choice === 'send' && <span class="secret-opt-text warn">The model will see the {word}. It stays in this chat's history and the CLI's own history files, where later agents can read it.</span>}
-      </div>
-    );
-  }
-  return (
-    <div class="secret-opts" role="radiogroup" aria-label={m.kind}>
-      {opt(
-        'save',
-        'Save for the agent to use',
-        blocked ? (
-          <span class="secret-opt-text">Not available: {blocked}</span>
-        ) : row.choice === 'save' ? (
-          <span class="secret-safe">
-            <IconShield size={13} />
-            <span>
-              <b>Safe to use.</b> The agent can use this {word} on {where}, but it never sees it. Kept encrypted by VS Code on this computer, never in .env or the chat.
-            </span>
-          </span>
-        ) : (
-          <span class="secret-opt-text">The agent can use it on {where} but never sees it.</span>
-        ),
-        fields,
-      )}
-      {opt('mask', 'Mask it', <span class="secret-opt-text">Removed from the message. The agent can't use it.</span>)}
-      {m.uncertain && opt('allow', 'Not a secret', <span class="secret-opt-text">Send it as it is. OpenHub will not ask about this value again.</span>)}
-      {!m.uncertain && opt(
-        'send',
-        'Send anyway',
-        <span class="secret-opt-text">The model will see the {word}.</span>,
-        <>
-          <span class="secret-opt-text warn">It stays in this chat's history on your computer, and in the CLI's own history files. Agents in later sessions can read it there.</span>
-          <span class="secret-opt-text tip">Tip: revoke or rotate the {word} once you're done.</span>
-        </>,
-      )}
-    </div>
-  );
+/** Whether Send has to ask. After "Mask and send" was chosen once, sure finds are masked without a question, and so is a value that was masked before. */
+export function mustAsk(s: ViewState, f: Found): boolean {
+  if (f.unread.length) return true;
+  if (!f.matches.length && !f.files.length && !f.pictures.length) return false;
+  if (s.secrets.whenSending === 'always') return true;
+  const before = (v: string) => isHashed(s.secrets.maskedBefore, v);
+  if (!s.secrets.maskFromNow) return f.files.length > 0 || f.pictures.length > 0 || f.matches.some((m) => !before(m.value));
+  return f.matches.some((m) => m.uncertain && !before(m.value)) || f.files.some((a) => a.check!.uncertain);
 }
 
 /**
@@ -228,7 +51,7 @@ function SecretOptions({ s, m, row, problem, onChange, compact }: { s: ViewState
  * colour a part of its text): a copy of the text in the same box is shown, and the textarea's
  * own text is made transparent until the card closes.
  */
-export function SecretMirror({ input, text, s, width }: { input: RefObject<HTMLTextAreaElement | null>; text: string; s: ViewState; width: number }) {
+export function SecretMirror({ input, text, s, width, left, onLeave }: { input: RefObject<HTMLTextAreaElement | null>; text: string; s: ViewState; width: number; /** Values that stay as they are, and a click on a marked one. */ left: ReadonlySet<string>; onLeave?: (value: string) => void }) {
   const [box, setBox] = useState<{ top: number; left: number; width: number; height: number; style: Record<string, string> }>();
   const matches = useMemo(() => checkText(text, optionsOf(s)), [text]);
   // After the message box has sized itself to the text (its own layout effect runs after this one).
@@ -246,12 +69,12 @@ export function SecretMirror({ input, text, s, width }: { input: RefObject<HTMLT
   let at = 0;
   for (const m of matches) {
     parts.push(text.slice(at, m.start));
-    parts.push(<mark key={m.start}>{text.slice(m.start, m.end)}</mark>);
+    parts.push(<mark key={m.start} class={`${left.has(m.value) ? 'left' : ''} ${onLeave ? 'can' : ''}`} title={onLeave ? (left.has(m.value) ? 'Mask it' : 'Leave it as it is') : undefined} onClick={onLeave && (() => onLeave(m.value))}>{text.slice(m.start, m.end)}</mark>);
     at = m.end;
   }
   parts.push(text.slice(at));
   return (
-    <div class="secret-mirror" aria-hidden="true" style={{ top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px`, ...box.style, borderStyle: 'solid', borderColor: 'transparent' }}>
+    <div class="secret-mirror" aria-hidden={onLeave ? undefined : 'true'} style={{ top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px`, ...box.style, borderStyle: 'solid', borderColor: 'transparent' }}>
       {parts}
     </div>
   );

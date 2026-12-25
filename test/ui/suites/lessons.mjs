@@ -33,11 +33,12 @@ export default async function ({ test, open, assert, fixtures }) {
       const offer = { ...at, text: 'Use pnpm, never npm', from: 'said' };
       await t.host({ type: 'state', state: chat({ aids: aids({ lessons: lessons({ offer }) }) }) });
       await t.page.waitForSelector('[data-lesson="offer"]');
-      assert.match((await t.text('[data-lesson="offer"]')).replace(/\s+/g, ' '), /Remember: Use pnpm, never npm ?Save for ?This project ?All projects ?Edit/);
+      assert.match((await t.text('[data-lesson="offer"]')).replace(/\s+/g, ' '), /Remember: Use pnpm, never npm ?Save$/);
       assert.ok(await fits(t));
       await t.shot(`ls-01-offer-${theme}-${width}`);
-      await press(t, '[data-lesson="offer"]', 'All projects');
-      await press(t, '[data-lesson="offer"]', 'Do not remember');
+      await t.page.click('[data-lesson="offer"] .small-fold');
+      await press(t, '[data-lesson="offer"]', 'Save for all projects');
+      await t.page.click('[data-lesson="offer"] .small-close');
       assert.deepEqual(await acts(t), [{ kind: 'lessonSave', text: 'Use pnpm, never npm', all: true }, { kind: 'lessonNo' }]);
       // Edited in place, saved with the keyboard.
       await t.clearPosted();
@@ -133,6 +134,7 @@ export default async function ({ test, open, assert, fixtures }) {
       assert.equal(await t.page.$('[data-weak]'), null, 'not while the agent may still be at it');
       await t.host({ type: 'patch', patch: { activity: 'idle' } });
       await t.page.waitForSelector('[data-weak="1"]');
+      await t.page.click('[data-weak] .small-fold');
       assert.match((await t.text('[data-weak]')).replace(/\s+/g, ' '), /A test was switched off.*it\.skip\('refunds part of an order'.*test\/refund\.test\.ts/);
       assert.ok(await fits(t));
       await t.shot(`ls-07-weak-${theme}-${width}`);
@@ -140,8 +142,8 @@ export default async function ({ test, open, assert, fixtures }) {
       await t.host({ type: 'patch', patch: weak(three) });
       await t.page.waitForSelector('[data-weak="3"]');
       assert.match(await t.text('[data-weak]'), /3 checks were weakened/);
+      // The same card, opened before: it stays open.
       assert.match(await t.text('[data-weak]'), /2 tests, 1 lint rule/);
-      await t.page.click('[data-weak] .small-fold');
       assert.equal((await t.page.$$('.weak-check')).length, 3);
       assert.ok(await fits(t));
       await t.shot(`ls-08-weak-open-${theme}-${width}`);

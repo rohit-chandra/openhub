@@ -49,6 +49,7 @@ import type { OcApiModel, OcMessageInfo, OcPart, OcProvider, OcSession } from '.
 import { LiveOutput } from './liveOutput';
 import { SubAgentTracker, hydrateAgents } from './subagents';
 import { OpencodeV2 } from './v2';
+import { pluginReady } from './checkPlugin';
 import { opencodeMcpChoices, startOpencodeServer } from './server';
 import type { RunningServer } from './server';
 
@@ -168,6 +169,7 @@ export class OpencodeEngine implements Engine {
         else await this.watchCredentials();
         if (v2) await this.v2Switches();
       }
+      this.awaitCheckPlugin();
       return this.setStatus('ready');
     } catch (err) {
       this.teardown();
@@ -194,6 +196,25 @@ export class OpencodeEngine implements Engine {
     if (!offered || (offered.tools && !offered.tools.includes(VAULT_TOOL))) return;
     this.ctx.log.info('Saved secrets: starting opencode again so its agent gets the openhub_request tool.');
     await this.restart();
+  }
+
+  /** OpenCode 1 on its first start: the secret check's plugin has to wait for a download of opencode's own. Once that is there and nothing runs, the server starts again with it. */
+  private awaitCheckPlugin(): void {
+    const server = this.server;
+    if (!this.ctx.outputs?.on || !server?.owned || server.check || server.api === 'v2') return;
+    const env = this.ctx.env ?? process.env;
+    const until = Date.now() + 10 * 60_000;
+    const look = async () => {
+      if (this.disposed || this.server !== server || Date.now() > until) return;
+      const busy = async () => Object.values((await this.client?.get<Record<string, { type?: string }>>('session/status').catch(() => undefined)) ?? {}).some((s) => s?.type && s.type !== 'idle');
+      if (pluginReady(env, this.ctx.cwd() ?? this.ctx.storageDir, server.version) && !(await busy())) {
+        if (this.server !== server) return;
+        this.ctx.log.info('Secret check: starting opencode again, now with the plugin that checks what its agent reads.');
+        return void this.restart();
+      }
+      setTimeout(look, 3000).unref?.();
+    };
+    setTimeout(look, 3000).unref?.();
   }
 
   async restart(): Promise<EngineStatus> {

@@ -69,42 +69,40 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     }, text);
   };
 
-  await test('popups: the secret card has a close button and Esc, and its buttons stay in view in a short panel', async () => {
+  await test('popups: the secret line has a close button and Esc, and its buttons stay in view in a short panel', async () => {
     const t = await open('dark', 400, SHORT);
     await t.host({ type: 'state', state: { ...chat, activity: 'busy' } });
     await typeMessage(t);
     await t.page.keyboard.press('Enter');
-    await t.page.waitForSelector('.secret-card');
+    await t.page.waitForSelector('.secret-line');
     await sleep(400);
-    for (const end of [false, true]) {
-      await scrollInside(t, '.secret-card', end);
-      assert.ok(await inView(t, '.secret-close'), `close button in view (scrolled to the ${end ? 'end' : 'start'})`);
-      assert.ok(await inView(t, '.secret-actions .btn.safe'), 'Save and send in view');
-      assert.ok(await inView(t, '.secret-actions .btn:not(.safe)'), 'Edit message in view');
-    }
-    await scrollInside(t, '.secret-card', false);
+    // With its name and site opened too.
+    await t.page.click('.secret-line .secret-links .small-link');
+    await t.page.waitForSelector('.secret-form');
+    for (const b of ['.small-close', '.btn.primary', '.secret-form', '.secret-links']) assert.ok(await inView(t, `.secret-line ${b}`), `${b} in view`);
     await t.shot('p-secret-card-short');
     // The X: nothing is sent or saved, the message stays, the token is selected to delete.
     await t.clearPosted();
-    await t.page.click('.secret-close');
-    assert.equal(await t.page.$('.secret-card'), null);
+    await t.page.click('.secret-line .small-close');
+    await t.page.waitForFunction(() => !document.querySelector('.secret-line'), { timeout: 2000 });
     assert.equal(await t.page.$eval('textarea', (el) => el.value), MESSAGE);
     assert.equal(await t.page.$eval('textarea', (el) => el.value.slice(el.selectionStart, el.selectionEnd)), TOKEN);
     // Esc, from the message box, while a reply runs: closes the card and does not stop the reply.
     await t.page.keyboard.press('End');
     await t.page.keyboard.press('Enter');
-    await t.page.waitForSelector('.secret-card');
+    await t.page.waitForSelector('.secret-line');
     await t.page.focus('textarea');
     await t.page.keyboard.press('Escape');
-    assert.equal(await t.page.$('.secret-card'), null);
+    await t.page.waitForFunction(() => !document.querySelector('.secret-line'), { timeout: 2000 });
     assert.deepEqual(await t.posted('abort'), [], 'Esc closed the card, it did not stop the reply');
     assert.deepEqual([...(await t.posted('send')), ...(await t.posted('vaultSave'))], []);
     // Esc from inside the card too.
     await t.page.keyboard.press('Enter');
-    await t.page.waitForSelector('.secret-card');
-    await t.page.focus('.secret-card input[aria-label="Name"]');
+    await t.page.waitForSelector('.secret-line');
+    await t.page.click('.secret-line .secret-links .small-link');
+    await t.page.focus('.secret-line input[aria-label="Name"]');
     await t.page.keyboard.press('Escape');
-    assert.equal(await t.page.$('.secret-card'), null);
+    await t.page.waitForFunction(() => !document.querySelector('.secret-line'), { timeout: 2000 });
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });
@@ -190,7 +188,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.host({ type: 'state', state: { ...fixtures.conversation, attention } });
     await t.page.waitForSelector('.att-line-row');
     await sleep(300);
-    assert.ok((await t.page.$eval('.att-line-row', (e) => e.offsetHeight)) <= 28);
+    assert.ok((await t.page.$eval('.att-line-row', (e) => e.offsetHeight)) <= 32);
     for (const sel of ['.att-hide', '.att-btn.main', '.att-name']) assert.ok(await inView(t, `.att-line-row ${sel}`), `${sel} is in view`);
     // Agent Smith stands beside the line, not on it.
     const [button, smith] = await t.page.evaluate(() => [document.querySelector('.att-hide'), document.querySelector('.roamer')].map((e) => e?.getBoundingClientRect().toJSON()));

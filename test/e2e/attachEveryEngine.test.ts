@@ -26,6 +26,13 @@ const file = (name: string, data?: Buffer): UploadedFile => {
   return { name, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer };
 };
 
+/** A one-page PDF with these lines, not compressed. */
+function pdfOf(lines: string[]): Buffer {
+  const text = `BT /F1 12 Tf 50 700 Td ${lines.map((l) => `(${l}) Tj 0 -20 Td`).join(' ')} ET`;
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${text.length} >>\nstream\n${text}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  return Buffer.from(`%PDF-1.4\n${objects.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join('')}trailer << /Root 1 0 R /Size 6 >>\n%%EOF\n`, 'latin1');
+}
+
 for (const e of EVERY_ENGINE) {
   describe.skipIf(!e.bin)(`attached files with ${e.name}`, () => {
     let mock: Mock;
@@ -106,6 +113,22 @@ for (const e of EVERY_ENGINE) {
       expect(sent).toContain('MARK_WORD');
       expect(sent).toContain('MARK_AFTER');
       expect(sent).not.toContain(key);
+    }, 240_000);
+
+    it('a PDF with a password in it goes as its masked text: not the file, and not its place', async () => {
+      const password = ['Harbor', '4821', 'q'].join('');
+      const pdf = pdfOf(['MARK_PDF deploy notes', `password: ${password}`]);
+      await chat.handleMessage({ type: 'addFiles', files: [file('deploy.pdf', pdf)] });
+      const { path: at, text, fileType } = host.view!.attachments[0];
+      expect(fileType).toBe('pdf');
+      expect(text).toContain(password);
+      const sent = await say('what does it say');
+      expect(sent).toContain('MARK_PDF');
+      expect(sent).toMatch(/SECRET/);
+      expect(sent).not.toContain(password);
+      expect(sent).not.toContain(pdf.toString('base64').slice(0, 60));
+      expect(sent).not.toContain(path.basename(path.dirname(at!)) + '/deploy.pdf');
+      expect(sent).not.toContain(JSON.stringify(at).slice(1, -1));
     }, 240_000);
 
     it.runIf(e.id === 'claude-code')('Claude Code reads an attached PDF itself, without asking for a file the user has just handed over', async () => {

@@ -28,10 +28,12 @@ export function BackupCard() {
   const t = card.target;
   const reset = card.resetAt ? resetLabel(card.resetAt) : undefined;
   const close = { title: 'Close', on: () => act({ kind: 'backupDismiss', id: card.id }) };
-  if (card.status === 'waiting') return <SmallCard label="Plan limit" data={{ 'data-backup': 'waiting' }} title={`Waiting until ${reset}`} note="Your message goes out then, if VS Code is open." close={close} />;
+  if (card.status === 'waiting') return <SmallCard notice="broke" keep label="Plan limit" data={{ 'data-backup': 'waiting' }} title={`Waiting until ${reset}`} note="Your message goes out then, if VS Code is open." close={close} />;
   if (card.status === 'moved')
     return (
       <SmallCard
+        notice="broke"
+        keep
         label="Backup model"
         data={{ 'data-backup': 'moved' }}
         title={card.title}
@@ -43,6 +45,8 @@ export function BackupCard() {
   const moving = card.status === 'moving';
   return (
     <SmallCard
+      notice="broke"
+      keep
       label={card.title}
       tone="warn"
       data={{ 'data-backup': card.status }}

@@ -91,6 +91,7 @@ try {
 }
 
 const env = {
+  OCHUB_TEST_FIXTURES: path.join(root, 'test/fixtures'),
   OCHUB_TEST_MOCK_PORT: String(port),
   OCHUB_TEST_HAS_OPENCODE: opencodeBin ? '1' : '',
   XDG_DATA_HOME: path.join(tmp, 'xdg', 'data'),
@@ -114,8 +115,8 @@ try {
   await runTests({
     vscodeExecutablePath: process.env.VSCODE_BIN || undefined,
     version: process.env.VSCODE_BIN ? undefined : process.env.VSCODE_VERSION || 'stable',
-    // OpenHub, and a stand-in for the Voice add-on that starts only when its command runs.
-    extensionDevelopmentPath: [process.env.EXTENSION_PATH ? path.resolve(process.env.EXTENSION_PATH) : root, path.join(root, 'test/fixtures/lazy-voice')],
+    // OpenHub, and stand-ins for the Voice add-on (starts only when its command runs) and for Copilot's models.
+    extensionDevelopmentPath: [process.env.EXTENSION_PATH ? path.resolve(process.env.EXTENSION_PATH) : root, path.join(root, 'test/fixtures/lazy-voice'), path.join(root, 'test/fixtures/stand-in-models')],
     extensionTestsPath: process.env.OCHUB_TESTS_PATH || path.join(out, 'index.js'),
     extensionTestsEnv: env,
     launchArgs,

@@ -141,7 +141,26 @@ export function makeOpencodeV2Project(mockPort: number): { dir: string; env: Nod
  * the background is slow, which fails whatever test happens to be running.
  */
 function offline(env: NodeJS.ProcessEnv): void {
-  for (const k of Object.keys(env)) if (/^(https?|all|no)_proxy$/i.test(k)) delete env[k];
+  for (const k of Object.keys(env)) if (/^(npm_config_)?((https?|all|no)_)?(no)?proxy$/i.test(k)) delete env[k];
   env.HTTP_PROXY = env.HTTPS_PROXY = env.http_proxy = env.https_proxy = 'http://127.0.0.1:9';
   env.NO_PROXY = env.no_proxy = 'localhost,127.0.0.1,::1';
+}
+
+/**
+ * OpenCode 1 downloads its plugin package before it loads any plugin, OpenHub's too, and the tests
+ * keep it off the internet. So npm fetches that package once here: opencode then finds it in npm's
+ * cache, as on a computer that has used it before.
+ */
+export function cachePluginPackage(opencodeBin: string): void {
+  const shell = process.platform === 'win32';
+  const quoted = shell ? `"${opencodeBin}"` : opencodeBin;
+  const version = execFileSync(quoted, ['--version'], { shell, encoding: 'utf8', timeout: 60_000 }).trim().replace(/^v/, '');
+  if (!/^\d+\.\d+\.\d+[\w.-]*$/.test(version)) throw new Error(`opencode --version said ${JSON.stringify(version)}`);
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ochub-plugin-'));
+  try {
+    writeFileSync(path.join(dir, 'package.json'), '{"private":true}');
+    execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', `@opencode-ai/plugin@${version}`], { cwd: dir, shell, stdio: 'pipe', timeout: 180_000 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
 }

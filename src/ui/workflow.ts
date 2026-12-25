@@ -1,3 +1,4 @@
+import type { NoticeMemory } from './noticeMemory';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { debugContext } from '../core/debugContext';
@@ -23,6 +24,7 @@ import type { ControllerHost } from './controller';
 /** What the workflow features need from the chat controller. */
 export interface WorkflowHost {
   host: ControllerHost;
+  memory: NoticeMemory;
   ledger: UsageLedger;
   state(): Readonly<ViewState>;
   set(patch: Partial<WorkflowState>): void;
@@ -122,6 +124,7 @@ export class Workflow {
         this.c.insertText(fixPrompt(this.c.state().engine));
         return this.c.focusInput();
       case 'testCardDismiss':
+        this.c.memory.close('tests');
         return this.c.set({ testCard: undefined });
       case 'goalPrepare':
         return this.refreshGoalDefaults();
@@ -253,7 +256,7 @@ export class Workflow {
     this.lastRun = run;
     const summary = summarizeTestRun(run);
     const patch: Partial<WorkflowState> = { lastTests: { label: summary.chip, at: run.endedAt } };
-    if (this.c.host.config('tests.offerFix', true) && this.c.host.presence().visible && this.c.host.workspaceTrusted()) patch.testCard = { id: newId('tests'), headline: summary.headline, runner: summary.runner };
+    if (this.c.host.config('tests.offerFix', true) && !this.c.memory.closed('tests') && this.c.host.presence().visible && this.c.host.workspaceTrusted()) patch.testCard = { id: newId('tests'), headline: summary.headline, runner: summary.runner };
     this.c.set(patch);
   }
 

@@ -1,0 +1,12 @@
+{
+  "name": "openhub-models-fixture",
+  "displayName": "Chat models (test stand-in)",
+  "description": "Offers VS Code a chat model through the interface GitHub Copilot uses. For test/integration only.",
+  "publisher": "openhub-tests",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "vscode": "^1.98.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": { "languageModelChatProviders": [{ "vendor": "openhub-tests", "displayName": "OpenHub tests" }] }
+}

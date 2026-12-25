@@ -109,6 +109,7 @@ export function PromptOffer() {
   if (!offer) return null;
   return (
     <SmallCard
+      notice="offer"
       label="Large first request"
       data={{ 'data-card': 'prompt-offer' }}
       title={<span title="What goes out before your message: servers, instruction files and skills. The model reads all of it first.">This chat started with about {shortTokens(offer.tokens)} tokens</span>}

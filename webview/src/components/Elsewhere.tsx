@@ -44,6 +44,8 @@ export function OpenElsewhere({ s }: { s: ViewState }) {
   const close = () => send({ type: 'elsewhere', action: { do: 'close' } });
   return (
     <SmallCard
+      notice="stops"
+      keep
       label={card.title}
       cls="elsewhere"
       id={`elsewhere-${at.sessionId}`}

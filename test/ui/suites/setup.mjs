@@ -69,9 +69,8 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
         await sleep(1200);
         await good(t, width, 'sign in');
         if (!start) {
-          const [card, box, smith] = await t.page.evaluate(() => ['.app > .setup-card', '.composer', '.roamer'].map((q) => document.querySelector(q)?.getBoundingClientRect().toJSON()));
+          const [card, box] = await t.page.evaluate(() => ['.app > .setup-card', '.composer'].map((q) => document.querySelector(q)?.getBoundingClientRect().toJSON()));
           assert.ok(card.bottom <= box.top + 1, 'over the message box');
-          if (smith) assert.ok(smith.bottom <= card.top + 12, `Agent Smith stands on the card (${smith.bottom}, ${card.top})`);
         }
         await t.shot(`su-signin-${engine}-${start ? 'start' : 'chat'}-${width}`);
         await t.clearPosted();

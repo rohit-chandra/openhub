@@ -114,6 +114,10 @@ import type { ToolAnswer, VaultCaller, VaultTool } from '../core/vaultBridge';
 import { isAgentTool } from '../shared/agentTools';
 import type { AgentTool } from '../shared/agentTools';
 import { SecretGate, VaultBroker } from './secrets';
+import { SecretKeeper } from './secretKeeper';
+import { NoticeMemory } from './noticeMemory';
+import type { OutputCheck } from '../core/outputCheck';
+import type { PictureCheck } from '../core/pictureCheck';
 import { DRAFT_MASK } from '../shared/secretScan';
 import { checkText, hashValues, maskChecked } from '../shared/secretCheck';
 import type { CheckOptions, HashedValues } from '../shared/secretCheck';
@@ -143,6 +147,9 @@ export interface ControllerHost {
   state: KeyValueStore;
   /** A folder for the extension's own files (the saved model lists). */
   storageDir: string | undefined;
+  /** The check of what agents read, and the picture reader; absent in a host without them. */
+  outputs?: OutputCheck;
+  pictures?: PictureCheck;
   secrets: { get(key: string): Promise<string | undefined>; set(key: string, value: string): Promise<void>; delete(key: string): Promise<void> };
   config<T>(key: string, fallback: T): T;
   updateConfig(key: string, value: unknown): Promise<void>;
@@ -366,6 +373,10 @@ export class ChatController {
   readonly vault: Vault;
   /** The check every model-bound text goes through (see `src/ui/secrets.ts`). */
   readonly gate: SecretGate;
+  /** What was closed with ×, and the day's one offer. */
+  private readonly noticeMemory: NoticeMemory;
+  /** Attached files and pictures, "mask from now on", and the question when the check cannot run (see `src/ui/secretKeeper.ts`). */
+  readonly keeper: SecretKeeper;
   private readonly known = new KnownSecrets();
   private knownNow: HashedValues | undefined;
   private knownAt = 0;
@@ -379,10 +390,26 @@ export class ChatController {
   private pendingBind: string[] = [];
 
   constructor(rawEngines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
+    this.noticeMemory = new NoticeMemory(host.globalState ?? host.state);
     this.vault = new Vault(host.secrets, host.globalState ?? host.state, newId('win'));
     const allowed = (host.globalState ?? host.state).get<HashedValues>(NOT_SECRET_KEY);
     if (allowed && typeof allowed.salt === 'string' && Array.isArray(allowed.hashes)) this.allowedValues = allowed;
-    this.gate = new SecretGate({ log: host.log, secrets: host.secrets, vault: this.vault, options: () => this.secretOptions(), allow: (v) => this.allowValue(v), isLocal: (e, m) => this.isLocalModel(e, m) });
+    this.gate = new SecretGate({ log: host.log, secrets: host.secrets, vault: this.vault, options: () => this.secretOptions(), allow: (v) => this.allowValue(v), isLocal: (e, m) => this.isLocalModel(e, m), ...(host.outputs ? { placeholder: (m) => host.outputs!.nameOf(m) } : {}) });
+    this.keeper = new SecretKeeper({
+      log: host.log,
+      state: host.state,
+      global: host.globalState ?? host.state,
+      config: (key, fallback) => host.config(key, fallback),
+      outputs: host.outputs,
+      pictures: host.pictures,
+      options: () => this.secretOptions(),
+      engine: () => this.state.engine,
+      sessionId: () => this.state.sessionId,
+      local: () => this.isLocalModel(this.state.engine, this.state.model),
+      attachments: () => this.state.attachments,
+      setAttachments: (attachments) => this.set({ attachments }),
+      refresh: () => this.state && this.set({ secrets: this.secretsView() }),
+    });
     // Every engine is used through the gate: no text reaches a model without the last check.
     this.engines = new Map([...rawEngines].map(([id, e]) => [id, this.gate.guard(e)]));
     const engines = this.engines;
@@ -438,6 +465,7 @@ export class ChatController {
     });
     this.workflow = new Workflow({
       host,
+      memory: this.noticeMemory,
       ledger,
       state: () => this.state,
       set: (patch) => this.set({ workflow: { ...this.state.workflow, ...patch } }),
@@ -474,6 +502,7 @@ export class ChatController {
     this.tools = this.makeReplyTools(host);
     this.advice = new Advice({
       log: host.log,
+      memory: this.noticeMemory,
       state: host.state,
       updateConfig: (k, v) => host.updateConfig(k, v),
       config: (k, f) => host.config(k, f),
@@ -600,6 +629,7 @@ export class ChatController {
       changesCardOpen: host.config<boolean>('changes.cardStartsOpen', false) === true,
       replyTimings: [],
       secrets: NO_SECRETS,
+      notices: this.noticeMemory.view(),
       guard: GUARD_DEFAULT,
       dictation: this.dictation.initial(),
       agentSetup: this.agentSetup.initial(),
@@ -674,6 +704,7 @@ export class ChatController {
     const safety = host.safety ?? new Safety({ log: host.log, config: (k, f) => host.config(k, f), state: host.state, cwd: () => host.cwd() });
     (this as { guardKeeper: GuardKeeper }).guardKeeper = new GuardKeeper({
       log: host.log,
+      memory: this.noticeMemory,
       safety,
       engines: this.engines,
       config: (k, f) => host.config(k, f),
@@ -1266,6 +1297,7 @@ export class ChatController {
     if (this.scheduleTimer) clearTimeout(this.scheduleTimer);
     this.scheduleTimer = undefined;
     this.disposed = true;
+    this.keeper.drop();
     this.marks.dispose();
     this.namer.dispose();
     this.elsewhere.dispose();
@@ -1347,6 +1379,8 @@ export class ChatController {
     if (otherSession && !('plan' in patch)) patch = { ...patch, plan: this.planOf(patch.engine ?? this.state.engine, 'sessionId' in patch ? patch.sessionId : this.state.sessionId) };
     if (('engine' in patch || 'model' in patch || 'providers' in patch) && !('secrets' in patch) && this.gate) patch = { ...patch, secrets: this.secretsView({ ...this.state, ...patch }) };
     this.state = { ...this.state, ...patch };
+    // Once this change is with the webview: what looking finds is the next one.
+    if (('attachments' in patch || 'model' in patch) && this.keeper && this.state.attachments.length) queueMicrotask(() => !this.disposed && this.keeper.look());
     if (this.tasks && ('activity' in patch || 'messages' in patch || otherSession)) this.tasks.watch();
     // Comparisons belong to a conversation too.
     if (otherSession && this.comparer && !('compare' in patch)) {
@@ -2863,7 +2897,12 @@ export class ChatController {
   /** `opencodeHub.secrets.*` now. */
   private secretOptions(): CheckOptions & { check: boolean } {
     const list = (k: string) => (this.host.config<unknown>(k, []) as unknown[]).filter((x): x is string => typeof x === 'string' && x.length > 0);
-    return { check: this.host.config<boolean>('secrets.check', true) !== false, extraPatterns: Array.isArray(this.host.config<unknown>('secrets.extraPatterns', [])) ? list('secrets.extraPatterns') : [], ignore: Array.isArray(this.host.config<unknown>('secrets.ignore', [])) ? list('secrets.ignore') : [], known: this.knownNow, allowed: this.allowedValues };
+    return { deep: true, check: this.host.config<boolean>('secrets.check', true) !== false, extraPatterns: Array.isArray(this.host.config<unknown>('secrets.extraPatterns', [])) ? list('secrets.extraPatterns') : [], ignore: Array.isArray(this.host.config<unknown>('secrets.ignore', [])) ? list('secrets.ignore') : [], known: this.knownNow, allowed: this.allowedValues };
+  }
+
+  /** The same, for the check of what agents read: also when the check of messages is off. */
+  checkOptions(): CheckOptions {
+    return this.secretOptions();
   }
 
   /** Look again for secrets in the project's `.env` files (and the environment, once). */
@@ -2887,6 +2926,7 @@ export class ChatController {
     if (this.allowedValues.hashes.includes(add.hashes[0])) return;
     const join = (a: readonly number[] | undefined, b: readonly number[] | undefined) => [...new Set([...(a ?? []), ...(b ?? [])])];
     this.allowedValues = { salt, hashes: [...this.allowedValues.hashes, ...add.hashes].slice(-1000), len: join(this.allowedValues.len, add.len), tags: join(this.allowedValues.tags, add.tags) };
+    this.host.outputs?.forget(value);
     await (this.host.globalState ?? this.host.state).update(NOT_SECRET_KEY, this.allowedValues);
     this.set({ secrets: this.secretsView() });
   }
@@ -2910,7 +2950,13 @@ export class ChatController {
       save: engine?.vaultSupport?.() ?? { ok: true },
       saved: this.vault.view(),
       asks: [...this.vaultWaits.values()].map((w) => w.ask),
+      ...this.keeper.view(),
     };
+  }
+
+  /** What the check of what agents read covers has changed, or a conversation's choice. */
+  onOutputCheckChanged(): void {
+    this.set({ secrets: this.secretsView() });
   }
 
   /** The secret settings changed. */
@@ -2922,9 +2968,18 @@ export class ChatController {
   /** The check of a message that is sent now: the card's choices applied, the rest masked, saved secrets made ready. */
   private async checkOutbound(text: string, decisions: SecretDecision[] | undefined): Promise<string> {
     this.refreshKnown();
-    const prepared = await this.checkPrepared(await this.gate.prepare(this.state.engine, this.state.model, text, this.state.attachments, decisions, { session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined }));
+    const prepared = await this.prepare(text, decisions);
     if (prepared.attachments !== this.state.attachments) this.set({ attachments: prepared.attachments });
     return prepared.text;
+  }
+
+  /** A message of the box through the gate, with its attachments as they go out. `store`: see `SecretGate.prepare`. */
+  private async prepare(text: string, chosen: SecretDecision[] | undefined, store?: string): Promise<{ text: string; attachments: Attachment[] }> {
+    const { attachments, decisions, covered } = await this.keeper.outgoing(this.state.attachments, chosen);
+    const p = await this.gate.prepare(this.state.engine, this.state.model, text, attachments, decisions, { ...(store ? { store } : {}), session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined });
+    const masked = [...p.masked.map((m) => m.value), ...(decisions ?? []).filter((d) => d.action === 'mask' && d.value).map((d) => d.value)];
+    if (p.masked.length || covered || chosen?.length || masked.length) this.keeper.sent({ masked: p.masked, covered }, chosen, masked);
+    return this.checkPrepared({ ...p, masked: [] });
   }
 
   /** Tell what the check did that the user did not choose; get the engine ready for a secret just saved. */
@@ -3116,6 +3171,11 @@ export class ChatController {
     const go = await this.workflow.budgetGate();
     this.turnTimer.stage('checks');
     if (!go) return { level: 'warn', text: 'Not sent: this month\'s budget is used up. Change the budget in Usage, or send anyway when asked.' };
+    // What this engine's agent reads should be checked for secrets, and cannot be: the user says whether it goes on.
+    this.turnTimer.stage('user');
+    const unchecked = await this.keeper.mayGo();
+    this.turnTimer.stage('checks');
+    if (!unchecked) return { level: 'warn', text: 'Not sent: what the agent reads cannot be checked for secrets now. Send it again to try once more.' };
     this.handing = true;
     try {
       return await this.handOver(text, slash);
@@ -3153,6 +3213,7 @@ export class ChatController {
     this.turnTimer.stage('checks');
     if (!sessionId) return { level: 'error', text: 'Could not create a session.' };
     if (this.pendingBind.length) void this.vault.bind(this.pendingBind.splice(0), `${engine.id}:${sessionId}`).catch(() => undefined);
+    if (fresh) this.keeper.started(engine.id, sessionId);
     // Only a session that starts here, with this message, may be named automatically (once).
     const created = fresh ? this.state.sessions.find((s) => s.id === sessionId) : undefined;
     if (created) this.namer.watch(engine.id, created);
@@ -3444,19 +3505,18 @@ export class ChatController {
    * being written, that queues the message behind it.
    */
   async schedule(rawText: string, at: number, decisions?: SecretDecision[]): Promise<void> {
-    let text = rawText.trim();
-    if (!text && this.state.attachments.length === 0) return;
+    const raw = rawText.trim();
+    if (!raw && this.state.attachments.length === 0) return;
     if (!this.host.workspaceTrusted()) return this.notify('warn', 'Chat is disabled in untrusted workspaces. Trust the workspace to schedule messages.');
     const now = Date.now();
     if (!Number.isFinite(at)) return this.notify('warn', 'Pick a time to send the message.');
     if (at - now > MAX_AHEAD) return this.notify('warn', 'That is more than 60 days away. Pick a time closer to now.');
     if (this.state.scheduled.length >= MAX_SCHEDULED) return this.notify('warn', `There are already ${MAX_SCHEDULED} scheduled messages. Send or cancel some first.`);
-    let attachments = this.state.attachments;
     const id = newId('later');
     // Checked now, when it is kept: no raw secret is written to disk ("send anyway" values wait in Secret Storage).
-    ({ text, attachments } = await this.checkPrepared(await this.gate.prepare(this.state.engine, this.state.model, text, attachments, decisions, { store: id, session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined })));
+    const { text, attachments: checked } = await this.prepare(raw, decisions, id);
     // Pasted content travels with the message; large pastes would bloat VS Code's own storage. A picture that is a file is read again then.
-    attachments = attachments.map((a) => (a.path && a.dataUrl ? { ...a, dataUrl: undefined } : a));
+    const attachments = checked.map((a) => (a.path && a.dataUrl ? { ...a, dataUrl: undefined } : a));
     const inline = attachments.reduce((n, a) => n + (a.dataUrl?.length ?? 0) + (a.path ? 0 : (a.text?.length ?? 0)), 0);
     if (inline > MAX_SCHEDULED_INLINE) return this.notify('warn', 'The pasted content is too large to keep for later (over 1 MB). Save it as a file and attach the file instead.');
     const session = this.state.sessions.find((s) => s.id === this.state.sessionId);
@@ -3565,14 +3625,13 @@ export class ChatController {
    * engines that cannot take a message mid-reply: the reply is stopped and the message goes first.
    */
   async steer(rawText: string, stop = false, decisions?: SecretDecision[]): Promise<void> {
-    let text = unescapeBang(rawText).trim();
-    if (!text && this.state.attachments.length === 0) return;
+    const raw = unescapeBang(rawText).trim();
+    if (!raw && this.state.attachments.length === 0) return;
     if (this.state.activity === 'idle' && !this.handing) return this.send(rawText, decisions);
     const session = this.state.sessions.find((x) => x.id === this.state.sessionId);
     const now = Date.now();
     const id = newId('later');
-    let attachments = this.state.attachments;
-    ({ text, attachments } = await this.checkPrepared(await this.gate.prepare(this.state.engine, this.state.model, text, attachments, decisions, { store: id, session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined })));
+    const { text, attachments } = await this.prepare(raw, decisions, id);
     const item: ScheduledMessage = { id, engine: this.state.engine, sessionId: this.state.sessionId, sessionTitle: session?.title, text, attachments, model: this.state.model, agent: this.state.agent, effort: this.state.effort, sendAt: now, createdAt: now, queued: true };
     this.set({ attachments: [] });
     await this.steerItem(item, stop);
@@ -3749,6 +3808,7 @@ export class ChatController {
     this.saveScheduled(this.state.scheduled.filter((m) => m.id !== item.id));
     // "Send anyway" values come back from Secret Storage only now.
     const back = await this.gate.restore(item.id, item.text, item.attachments);
+    this.keeper.pass(back.attachments);
     this.set({ attachments: back.attachments });
     this.deliveringItem = { ...item, sessionId: this.state.sessionId ?? item.sessionId };
     const failed = await this.trySend(back.text).finally(() => (this.deliveringItem = undefined));
@@ -3764,6 +3824,7 @@ export class ChatController {
   async abort(): Promise<void> {
     if (!this.state.sessionId) return;
     if (this.state.activity !== 'idle') this.stopRequested = true;
+    this.keeper.drop(this.state.engine, this.state.sessionId);
     const waiting = this.waitingForAgents === this.state.sessionId;
     await this.guard('Could not stop', () => this.engine.abort(this.state.sessionId!));
     // Only agents were left of the turn, and the engine said idle long ago: it will not say it again.
@@ -5021,6 +5082,30 @@ export class ChatController {
         return this.vaultAction(msg.action, typeof msg.name === 'string' ? msg.name : undefined);
       case 'vaultAnswer':
         return this.answerVault(String(msg.id), msg.answer);
+      case 'offerShown':
+        this.noticeMemory.offered(String(msg.key).slice(0, 60));
+        return this.set({ notices: this.noticeMemory.view() });
+      case 'pictureBox':
+        return this.keeper.toggleBox(String(msg.id), Number(msg.index));
+      case 'picturePng':
+        return this.keeper.converted(String(msg.id), String(msg.dataUrl ?? ''));
+      case 'uncheckedAnswer':
+        return this.keeper.answer(String(msg.id), msg.choice);
+      case 'outputChoice':
+        this.keeper.choose(msg.choice === 'continue' ? 'continue' : msg.choice === 'stop' ? 'stop' : undefined);
+        if (typeof msg.run === 'string' && msg.run) return this.send(`Run it now: \`${msg.run.replace(/`/g, '')}\``);
+        return;
+      case 'secretsAskAgain':
+        return this.keeper.askAgain();
+      case 'setSecrets': {
+        const set = (key: string, value: unknown) => this.host.updateConfig(`secrets.${key}`, value);
+        if (typeof msg.check === 'boolean') await set('check', msg.check);
+        if (typeof msg.pictures === 'boolean') await set('checkPictures', msg.pictures);
+        if (typeof msg.output === 'boolean') await set('checkOutput', msg.output);
+        if (msg.whenUnchecked && ['ask', 'stop', 'continue'].includes(msg.whenUnchecked)) await set('whenUnchecked', msg.whenUnchecked);
+        if (msg.whenSending && ['once', 'always'].includes(msg.whenSending)) await set('whenSending', msg.whenSending);
+        return this.onSecretsConfigChanged();
+      }
       case 'aside':
         return this.askAside(Number(msg.requestId), String(msg.text ?? ''), typeof msg.quote === 'string' ? msg.quote : undefined);
       case 'asideStop':
@@ -5399,5 +5484,5 @@ function decisionsOf(raw: unknown): SecretDecision[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   return raw
     .filter((d): d is SecretDecision => !!d && typeof d === 'object' && typeof (d as SecretDecision).value === 'string' && ['save', 'mask', 'send', 'allow'].includes((d as SecretDecision).action))
-    .map((d) => ({ value: d.value, action: d.action, name: typeof d.name === 'string' ? d.name : undefined, site: typeof d.site === 'string' ? d.site : undefined, keep: d.keep === 'forever' ? 'forever' : d.keep === 'session' ? 'session' : undefined }));
+    .map((d) => ({ value: d.value, action: d.action, name: typeof d.name === 'string' ? d.name : undefined, site: typeof d.site === 'string' ? d.site : undefined, keep: d.keep === 'forever' ? 'forever' : d.keep === 'session' ? 'session' : undefined, ...(typeof d.attachment === 'string' ? { attachment: d.attachment } : {}) }));
 }

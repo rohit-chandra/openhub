@@ -436,4 +436,31 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       await t.page.close();
     }
   });
+
+  for (const [name, width] of [['snow', 760], ['snow', 440], ['rain', 440]])
+    await test(`start: a notice on the ${name} screen at ${width} is readable, and nobody stands or snows on its words`, async () => {
+      const soon = { engine: 'claude-code', mode: 'subscription', signedIn: true, billing: 'subscription', label: 'Claude account', expiresAt: new Date(`${DAY[name]}T14:10:00`).getTime() + 2 * 86_400_000 };
+      const t = await show(name, { width, over: { engine: 'claude-code' } });
+      await sleep(1500);
+      await t.host({ type: 'state', state: start({ engine: 'claude-code', auth: soon }) });
+      await t.page.waitForSelector('.notice-line');
+      await sleep(1500);
+      await t.shot(`start-12-notice-${name}-${width}`);
+      const facts = await t.page.evaluate(() => {
+        const line = document.querySelector('.notice-line');
+        const r = line.getBoundingClientRect();
+        const box = document.querySelector('.input-box').getBoundingClientRect();
+        const smith = document.querySelector('canvas.oki').getBoundingClientRect();
+        const over = [...line.querySelectorAll('.small-title, button')].filter((e) => {
+          const b = e.getBoundingClientRect();
+          const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          return !top || !(e.contains(top) || top.contains(e));
+        });
+        return { covered: over.map((e) => e.textContent), above: r.bottom <= box.top + 1, inside: r.left >= 0 && r.right <= window.innerWidth, smith: { x: smith.x, right: smith.right, bottom: smith.bottom }, line: { top: r.top, z: getComputedStyle(line).zIndex } };
+      });
+      assert.deepEqual(facts.covered, []);
+      assert.ok(facts.above && facts.inside, JSON.stringify(facts));
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    });
 }

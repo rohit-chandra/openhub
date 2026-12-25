@@ -424,32 +424,68 @@ A very long file is cut at about 200,000 characters, and the model is told. Docu
 
 ### Tokens and passwords in messages
 
-When you press Send, OpenHub looks for tokens, keys and passwords of any format and length in the message, in quoted text and in everything attached to it (terminal output, a selection, a GitHub issue, a PDF's text, `!` command output). This happens on your computer, before anything is sent. When it finds one, a card opens above the message box and the message stays where it is, with the token marked:
+When you press Send, OpenHub looks for tokens, keys and passwords of any format and length in the message, in quoted text, in everything attached to it (files, also with `@`, terminal output, a selection, a GitHub issue, a PDF's text, `!` command output) and in [pictures](#secrets-in-pictures). This happens on your computer, before anything is sent. When it finds one, one line opens over the message box, the message stays where it is, and the value is marked in it:
 
-- **Save for the agent to use** (Recommended). The token is kept encrypted by VS Code on this computer, never in `.env` or the chat. The message is sent with `[saved as wiki-pat: use the openhub_request tool]` in its place. The agent can then make HTTPS requests to the one site you name in **Only for**, and OpenHub adds the token to each request itself: the agent never sees it. **Keep**: *This session* (removed when the session is deleted or VS Code starts again) or *Until I remove it*.
-- **Mask it.** The token is replaced with `[SECRET: <kind> removed]`. The agent can't use it.
-- **Send anyway.** The model sees the token. It stays in this chat's history on your computer and in the CLI's own history files, where agents in later sessions can read it. Revoke or rotate it once you're done.
-- **Not a secret** takes the place of *Send anyway* when the value was found by how it looks or by what the message calls it, not by a known format (the card then says "This looks like a key or password"). It is sent as it is, and OpenHub does not ask about that value again, in any project. Only a salted hash of it is remembered, never the value.
+> ● **Password in message**  `Mask and send`
 
-**Edit message**, the **×** at the top of the card, or `Esc` closes the card without sending or saving anything, and selects the token in the message box so you can delete it. `Esc` here only closes the card: it doesn't stop a reply that is running. With several secrets each gets its own row of choices. In a short panel the choices scroll, and the card's title and buttons stay in view.
+- **Mask and send.** The model gets a name such as `[SECRET password-7f3a: kept by OpenHub]` in its place.
+- **Save and send** is offered instead for a token whose site the message names. The token is kept encrypted by VS Code on this computer, never in `.env` or the chat, and the message goes out with `[saved as wiki-pat: use the openhub_request tool]` in its place. The agent can then make HTTPS requests to that one site, and OpenHub adds the token to each request itself: the agent never sees it. Click **wiki.example.com only** to change the name, the site or how long it is kept: *This session* (removed when the session is deleted or VS Code starts again) or *Until I remove it*. For other secrets this is **Save it for the agent** behind the arrow.
 
-Save is greyed, with the reason, when it can't work: for private keys, AWS keys and Azure storage keys (they sign requests rather than travel as a header), database passwords (not web requests), webhook addresses (the secret is the address), and on opencode when OpenHub is attached to a server it did not start (`opencodeHub.opencode.serverUrl`).
+The arrow opens the other choices:
 
-**What is found**, in five ways, all on this computer:
+- **Not a secret** sends it as it is, and OpenHub does not ask about that value again, in any project. Only a salted hash of it is remembered, never the value.
+- **Send anyway** asks once more, in red: the model sees the secret, and it stays in this chat's history on your computer and in the CLI's own history files, where agents in later sessions can read it. Revoke or rotate it once you're done.
+
+**×** or `Esc` closes the line without sending or saving anything, and selects the value in the message box so you can delete it. `Esc` here does not stop a reply that is running. With several secrets it is still one line ("3 secrets in message"): click a marked value to leave that one as it is.
+
+**It asks once.** After you chose **Mask and send**, later sure finds in this project are masked without a question, and a grey line under your message says "Masked 1 password, like last time" with **Ask me again**. What may be something else is still asked about, and OpenHub never sends a secret unmasked by itself. To be asked every time: **/ → Secret check**.
+
+Save is not offered where it can't work: for private keys, AWS keys and Azure storage keys (they sign requests rather than travel as a header), database passwords (not web requests), webhook addresses (the secret is the address), and on opencode when OpenHub is attached to a server it did not start (`opencodeHub.opencode.serverUrl`).
+
+**What is found**, in six ways, all on this computer:
 
 1. **Secrets this computer already has:** the values in your project's `.env*` files (up to three folders deep, not the `.example` ones) and in environment variables whose name says token, key, password or secret. They are found whatever they look like. OpenHub reads them, keeps only salted hashes in memory, and writes nothing down.
 2. **Known formats:** GitHub, GitLab, OpenAI, Anthropic, Google, Slack, Stripe, AWS, Azure, JWTs, PEM private keys, passwords in connection strings and more, and over 400 formats taken from [Betterleaks](https://github.com/betterleaks/betterleaks), refreshed every week.
 3. **What the message calls a key or password:** `token: …`, `DB_PASSWORD=…`, "the password is hunter2", "log in with admin and pass …", short ones too.
 4. **What looks made by a computer:** letters and digits in an order that words and names in code do not have.
 5. **A message that is nothing but a code.**
+6. **Where commands and files keep a password** that has no shape of its own: `mysql -p…`, `curl -u name:…`, `.pgpass`, `define('DB_PASSWORD', …)`, SQL, XML, a table with a password column, "Passwort ist …" in other languages; also a key broken over two lines, one with invisible letters in it, and one in base64.
 
 Placeholders (`<your-key>`, `xxxx`, `changeme`, `${TOKEN}`), git commits, checksums, session ids, versions, paths and AWS's documented example keys are left alone. `opencodeHub.secrets.extraPatterns` adds a format of your own, `opencodeHub.secrets.ignore` leaves a value or pattern alone.
 
-**What can still pass.** In the project's own test about 96 of 100 random keys are found, written seven ways in 28 shapes. The ones that pass are mostly: a key that looks exactly like a git commit (40 hex digits) or a UUID in the middle of a sentence with no word such as *key* near it, a random value under 12 characters that nothing names, and a password made of plain words that is not in your `.env` files. And now and then an ordinary value is taken for a key: say **Not a secret**.
+**What can still pass.** In the project's own test about 96 of 100 random keys are found, written seven ways in 28 shapes. Passwords in unusual places are harder: of the 600 examples it was tuned with, about 9 in 10 are found. The ones that pass are mostly: a key that looks exactly like a git commit (40 hex digits) or a UUID in the middle of a sentence with no word such as *key* near it, a random value under 12 characters that nothing names, and a password made of plain words that is not in your `.env` files. And now and then an ordinary value is taken for a key: say **Not a secret**.
 
-**Every way out is checked.** Messages that are not sent from the message box are checked too: queued and Send later messages (when they are queued or scheduled, so no token is written to disk; a "Send anyway" token waits in VS Code's secret storage until the message goes), steering messages, side questions, comparisons, session names, next steps and plan comments. Where there is no card (an edit of a queued message, a side question), a secret is masked and the chat says so. Unsent drafts are kept with `[SECRET]` instead of the value, and a restored draft says "A token was removed from this draft".
+**Every way out is checked.** Messages that are not sent from the message box are checked too: queued and Send later messages (when they are queued or scheduled, so no token is written to disk; a "Send anyway" token waits in VS Code's secret storage until the message goes), steering messages, side questions, comparisons, session names, next steps and plan comments. Where nobody is asked (an edit of a queued message, a side question), a secret is masked and the chat says so. Unsent drafts are kept with `[SECRET]` instead of the value, and a restored draft says "A token was removed from this draft".
 
-**What is not checked:** messages to models that run on this computer (a provider at `localhost`, `127.0.0.1` or `::1`, or opencode's Ollama, LM Studio and llama.cpp providers); a text file of the project, which the engine reads itself; and files the agent opens with its own tools (see [Protected files](#protected-files)).
+**What is not checked:** messages to models that run on this computer (a provider at `localhost`, `127.0.0.1` or `::1`, or opencode's Ollama, LM Studio and llama.cpp providers), and an attached file over 2 MB, which the agent reads in parts (those are checked, see below).
+
+A Word, Excel, PowerPoint or PDF file is checked by its text. When something in it is masked, only the masked text goes to the model, not the file or its place. Pictures inside such a file are not read.
+
+#### Secrets in pictures
+
+A picture you paste, drop or attach is read on this computer while you write; its chip says "Checking settings-page.png". When it shows a key or password, the picture is covered with black boxes at once, and Send asks: "2 secrets in picture · **Cover and send**". The arrow opens the picture as it would go out. Click a black box to uncover what is under it, or choose **Not secrets** or **Send anyway** to send it as it was. What is sent is a new picture: there is nothing under the boxes.
+
+The reader is part of OpenHub (Tesseract, about 6 MB): nothing is downloaded, and no picture leaves your computer for it. It starts with the first picture and leaves the memory again after a minute and a half. A picture usually takes a second or two. It reads printed text in Latin letters. Long keys are found beside labels in any script, but a password whose label is in another script (Пароль, 密码) is not, since the reader cannot read the label. Of neat handwriting it finds about two in three; that and a photo of a screen can pass. When a picture clearly has text that is too blurred to read, the line says "Picture not readable" and you decide. Pictures an agent opens by itself are not read.
+
+#### What agents read
+
+An agent reads far more than you send: files, the output of commands, answers of MCP tools. Before the model gets any of it, OpenHub checks it on this computer. A secret becomes a name, and a grey line under the reply says "Kept 1 secret from the agent"; **Details** lists the names and where they were.
+
+- **The name is made from the value**, so the same password has the same name in a message, a file and a command's output, and the agent can still tell that two files use the same one.
+- **Files stay whole.** When the agent writes or edits a file with a name in it, OpenHub puts the value back. If the value is not in that file, the step is refused and the agent is told why.
+- **A command that holds a name is stopped** ("Stopped psql: it needs a secret the agent can't see"): the program should read the value from its own config or an environment variable, or you save the secret for the agent.
+- Here nobody can be asked, and a wrong mask would damage the agent's work, so only sure finds count: known formats, `password: …` lines of config files, values from your `.env` files, and secrets seen before in this window. Code is not searched for `name: value` lines.
+
+| Engine | What is checked |
+|---|---|
+| Claude Code | Files, commands, MCP tools. Needs version 2.1.295 or newer. On Windows, not the output of a failed command |
+| opencode (1 and 2) | Files, commands, MCP tools. Not on a server you started yourself. OpenCode 1 first downloads its own plugin package (about a minute, once per project); until then you are asked |
+| Codex | Commands and MCP tools. Not pictures it opens; on Windows, not the output of a command that is still running |
+| Copilot / VS Code models, Direct BYOK | MCP tools (they have no others) |
+
+**When the check can't run**, OpenHub tries again by itself. If that fails, one line asks, once per chat: "Can't check for secrets · **Stop** · **Continue**", while the command waits. Continue goes on without the check in this chat; a grey line says so, with **Turn on**. Stop does not run it and tells the agent; **Run it** is there if you change your mind.
+
+**/ → Secret check** has a switch for each part, how often to ask, what to do when the check can't run, and what is checked with each engine.
 
 #### Saved secrets
 
@@ -474,7 +510,7 @@ A saved secret lets the agent do whatever that token allows on that one site, wi
 
 The tool is added to an engine only while at least one secret is saved, so sessions without saved secrets start exactly as before. Saving the first secret restarts Claude Code's kept process (with `--resume`) or opencode's own server (once, when it is idle; sessions are kept). opencode keeps the tool after the last secret is removed until it next starts; it then lists nothing.
 
-| Engine | Secret check | Save / `openhub_request` |
+| Engine | Messages checked | Save / `openhub_request` |
 |---|---|---|
 | opencode (OpenCode 1 and 2) | Yes | Yes when OpenHub started the server. Not when attached to a server you started (`opencodeHub.opencode.serverUrl`): Save is greyed with the reason |
 | Claude Code | Yes | Yes (OpenHub asks itself, so Claude Code does not ask twice) |
@@ -793,15 +829,15 @@ What OpenHub tells the agent is an ordinary message, drawn as one quiet line; cl
 
 **Your app** has to be running already. The browser has an empty profile that is deleted afterwards, so none of your sign-ins are in it. Only `localhost` and other addresses of this computer can be opened, also when the page redirects; add a host to `opencodeHub.agentTools.appHosts` to allow it. A model without vision gets the list of errors and elements instead of the picture; Copilot always does.
 
-**Weakened checks.** A card names what changed: **Restore it** asks the agent to put it back and to fix the cause instead, **Show change** opens the diff, **Skip** leaves it. OpenHub only warns; it restores nothing by itself. When the check is back, the line in the chat says so. It knows the common tools: skipped, focused and deleted tests (JavaScript, Python, Go, Java, C#, Rust and others), `eslint-disable`, `@ts-ignore`, `# type: ignore`, `//nolint` and the like, `strict` in a `tsconfig.json`, lint rules and coverage limits in their settings files, and a build step that may fail. A new test that is still skipped, code that only moved, and tests that went together with their code do not count.
+**Weakened checks.** One line names what changed: **Restore it** asks the agent to put it back and to fix the cause instead; behind the arrow **Show change** opens the diff and **Skip** leaves it. OpenHub only warns; it restores nothing by itself. When the check is back, the line in the chat says so. It knows the common tools: skipped, focused and deleted tests (JavaScript, Python, Go, Java, C#, Rust and others), `eslint-disable`, `@ts-ignore`, `# type: ignore`, `//nolint` and the like, `strict` in a `tsconfig.json`, lint rules and coverage limits in their settings files, and a build step that may fail. A new test that is still skipped, code that only moved, and tests that went together with their code do not count.
 
 #### Lessons
 
-![A line under the reply: Remember: Use pnpm, never npm. Save for This project, All projects, Edit](images/features/lessons.png)
+![One line over the message box: Remember: Use pnpm, never npm, with Save](images/features/lessons.png)
 
 Correct an agent once, and every engine knows it in every later chat.
 
-- **When it offers.** After a message that looks like a correction ("No, this project uses pnpm"), a low-cost model of the same provider is asked once whether it holds for later. If so, one line appears under the reply. It also appears when the same failing command was made to work by the same other command as before; no model is asked for that. OpenHub knows the usual English ways to correct someone. In other languages, use **Add a lesson**.
+- **When it offers.** After a message that looks like a correction ("No, this project uses pnpm"), a low-cost model of the same provider is asked once whether it holds for later. If so, one line appears over the message box: **Save** keeps it for this project; the arrow has **Save for all projects** and **Edit**. It also appears when the same failing command was made to work by the same other command as before; no model is asked for that. OpenHub knows the usual English ways to correct someone. In other languages, use **Add a lesson**.
 - **You decide.** **This project** or **All projects** saves it, **Edit** lets you change it first, and × is a no: it is not offered again. Nothing is saved without a click. A lesson that holds a token or password is refused.
 - **What agents get.** Your lessons go with the first message of a new chat, as a chip like *4 lessons*: this project's first, then those for all projects, 10 at most. A lesson the engine reads in the project's own `AGENTS.md` or `CLAUDE.md` is left out.
 - **The list** is in **/ → Agent helpers**: add, edit, move, remove. A lesson you have not touched for 60 days asks whether it is still right.
@@ -953,7 +989,7 @@ The `+` in the message box also adds these, each as a chip above the message box
 - **Set budget…**: the monthly amount in dollars, the percentages to warn at, whether subscription value counts too (off by default: that money is already paid), and whether to ask before each send once the budget is used up. Per-provider limits are set in `opencodeHub.budget.perProvider` ("edit" opens it).
 - **Export CSV**: every month kept (this one and the twelve before it), one row per month, engine, provider, model and billing kind, with tokens and dollars.
 
-When a reply takes the month past a warning level, a card appears under it: "86% of this month's $50 budget used", "$43.10. At this pace you pass it around 24 Dec.", with **Change budget** and **Usage**. Each level warns once a month; while the chat is hidden, a VS Code notification says the same. Past 100% (or a provider's own limit) the chat asks "You're over this month's $50 budget. Send anyway?" before each message, unless you turned that off. With no budget set, nothing warns or asks: the totals are still there.
+When a reply takes the month past a warning level, one line appears over the message box: "86% of this month's $50 budget used", with **Change budget**; the arrow says when you pass it at this pace, and has **Usage**. Each level warns once a month; while the chat is hidden, a VS Code notification says the same. Past 100% (or a provider's own limit) the chat asks "You're over this month's $50 budget. Send anyway?" before each message, unless you turned that off. With no budget set, nothing warns or asks: the totals are still there.
 
 All of this is an estimate from token counts and list prices (see *Where the dollars come from*); your provider's bill is the final word. It is kept on this computer only.
 
@@ -1753,6 +1789,10 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
 | `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
 | `opencodeHub.secrets.check` | `true` | Check messages for tokens, keys and passwords before they are sent (see [Tokens and passwords in messages](#tokens-and-passwords-in-messages)) |
+| `opencodeHub.secrets.checkPictures` | `true` | Read attached pictures for secrets and cover them (see [Secrets in pictures](#secrets-in-pictures)) |
+| `opencodeHub.secrets.checkOutput` | `true` | Check what agents read before the model gets it (see [What agents read](#what-agents-read)) |
+| `opencodeHub.secrets.whenSending` | `once` | `once`: after **Mask and send**, mask later sure finds without asking; `always`: ask every time |
+| `opencodeHub.secrets.whenUnchecked` | `ask` | When what an agent reads can't be checked: `ask` once per chat, `stop` or `continue` |
 | `opencodeHub.secrets.extraPatterns` | `[]` | More secret formats, as regular expressions (the match, or its first group, is the secret) |
 | `opencodeHub.secrets.ignore` | `[]` | Text not to report: an exact value, or `/regex/`. Settings are not encrypted: no real secrets here |
 | `opencodeHub.environment.clean` | `true` | Start engines and MCP servers without secret-looking variables (see [Engines start without your secrets](#engines-start-without-your-secrets)) |
@@ -1832,7 +1872,7 @@ A custom provider looks like this:
 - A message sent with **Send now** cannot be taken back once the agent has it. OpenCode 1 cannot take a message during a reply at all (Stop and send instead). On Copilot it is OpenHub's own loop, tested without a real Copilot model.
 - Plans as documents: Claude Code's plan comes from its plan mode, and opencode's from its `plan` agent; Codex, Direct BYOK and Copilot have no plan step. A plan lives in the window: after a reload, a Claude Code plan that still waits is gone with the reply that asked (send the message again).
 - Forms for MCP servers need an engine that passes the server's request on: Direct BYOK, Copilot and Claude Code (with `keepProcess` on) do; OpenCode 1 and Codex do not.
-- The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files. A few keys can pass: see [what can still pass](#tokens-and-passwords-in-messages).
+- The secret check finds most secrets, not all, in messages, attached files, pictures and [what agents read](#what-agents-read). How far the last one goes depends on the engine, and it is not a sandbox: a program the agent starts can still read a secret and send it somewhere itself. A token you **Send anyway** stays in the chat's history and the CLI's history files. A few keys can pass: see [what can still pass](#tokens-and-passwords-in-messages).
 - Spelling is checked in English only.
 - No AI co-author: a commit made through an API (a GitHub MCP tool) or with `git commit --no-verify` skips the git hook, and the hook needs git 2.31 or later; there only the engine's setting and the instruction line apply.
 - The secret check before a push sees only `git push` commands an agent runs from OpenHub. A push through an API (a GitHub MCP tool), `git push --no-verify` that you approve, or a script that changes git's environment first, is not checked; and its own patterns can miss a secret in a format they do not know.
@@ -1862,7 +1902,7 @@ npm run stats          # installs and downloads on the Marketplace, Open VSX and
 | Command | What runs |
 |---|---|
 | `npm test` | Unit tests |
-| `npm run test:e2e` | Engines and the chat controller against the **real** `opencode` (1.x and 2.x), `claude` and `codex` CLIs, each pointed at a local mock model server. Suites skip when a CLI is not installed |
+| `npm run test:e2e` | Engines and the chat controller against the **real** `opencode` (1.x and 2.x), `claude` and `codex` CLIs, each pointed at a local mock model server. Needs `npm run build` first. Suites skip when a CLI is not installed |
 | `npm run test:ui` | The real webview bundle in headless Chrome, with screenshots in `test-results/ui/` |
 | `npm run test:integration` | The extension inside a real VS Code (Linux: `xvfb-run -a npm run test:integration`) |
 

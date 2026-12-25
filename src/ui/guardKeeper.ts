@@ -7,10 +7,12 @@ import { DEFAULT_PROTECTED, protectedBy, shortFile } from '../shared/protectedFi
 import { envHintFor, toolCommand } from '../shared/guard';
 import type { GuardAction, GuardState, GuardStop } from '../shared/guard';
 import type { Logger } from '../core/engine';
+import type { NoticeMemory } from './noticeMemory';
 
 /** What the keeper needs from the chat controller. */
 export interface GuardKeeperHost {
   log: Logger;
+  memory: NoticeMemory;
   safety: Safety;
   engines: Map<EngineId, Engine>;
   config<T>(key: string, fallback: T): T;
@@ -28,6 +30,8 @@ export interface GuardKeeperHost {
   publish(guard: GuardState): void;
 }
 
+const CODEX_INFO = 'codex-guard';
+
 /** Engines that run commands without asking OpenHub first. */
 const NEVER_ASKS: EngineId[] = ['codex'];
 /** How long Claude Code gets to ask about a Bash call it streamed, before the guard decides it will not ask. */
@@ -40,8 +44,6 @@ export const ASK_GRACE_MS = 1500;
  */
 export class GuardKeeper {
   private state: GuardState;
-  /** Notices dismissed in this window, by engine: the signature of the report that was dismissed. */
-  private dismissed = new Map<EngineId, string>();
   /** Variables already hinted at, per session. */
   private hinted = new Set<string>();
   /** Tool calls already judged by the stop watch (and calls the user let through). */
@@ -85,7 +87,7 @@ export class GuardKeeper {
       engines,
       guardOn: s.guardEnabled(),
       stops: [],
-      codexInfoSeen: [],
+      codexInfoSeen: this.host.memory.closed(CODEX_INFO),
       codexSandbox: this.host.config<string>('codex.sandbox', 'workspace-write'),
     };
   }
@@ -100,7 +102,7 @@ export class GuardKeeper {
   private reported(r: EnvReport): void {
     const engines = { ...this.state.engines, [r.engine]: this.host.safety.protection(r.engine) };
     const notices = { ...this.state.notices };
-    const show = (r.removed.length > 0 || r.external) && this.dismissed.get(r.engine) !== r.signature;
+    const show = (r.removed.length > 0 || r.external) && !this.host.memory.closed(`env:${r.engine}:${r.signature}`);
     if (show) notices[r.engine] = { engine: r.engine, removed: r.removed, kept: r.kept, external: r.external };
     else delete notices[r.engine];
     this.publish({ ...this.state, engines, notices, allowed: this.host.safety.allowed() });
@@ -237,7 +239,7 @@ export class GuardKeeper {
         return this.host.notify('info', `${msg.name} is taken out again from the next start of an engine.`);
       case 'dismissNotice': {
         const report = safety.report(msg.engine);
-        if (report) this.dismissed.set(msg.engine, report.signature);
+        if (report) this.host.memory.close(`env:${msg.engine}:${report.signature}`);
         const notices = { ...this.state.notices };
         delete notices[msg.engine];
         return this.publish({ ...this.state, notices });
@@ -288,8 +290,11 @@ export class GuardKeeper {
         return;
       }
       case 'codexInfoSeen':
-        if (!this.state.codexInfoSeen.includes(msg.sessionId)) this.publish({ ...this.state, codexInfoSeen: [...this.state.codexInfoSeen, msg.sessionId] });
-        return;
+        if (this.state.codexInfoSeen) return;
+        // Once is enough: twice closed is never again.
+        this.host.memory.close(CODEX_INFO);
+        this.host.memory.close(CODEX_INFO);
+        return this.publish({ ...this.state, codexInfoSeen: true });
       case 'openSettings':
         return this.host.openSettings(msg.query);
     }
