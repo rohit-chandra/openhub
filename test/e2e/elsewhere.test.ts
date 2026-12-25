@@ -12,7 +12,7 @@ import { makeOpencodeProject } from '../helpers/opencodeProject';
 import { runCapture } from '../../src/core/process';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { FakeHost } from '../helpers/fakeHost';
-import { Terminal, holdCodexThread, otherClaude, tmux, trustForClaude, trustForCodex } from '../helpers/otherSide';
+import { Terminal, holdCodexThread, otherClaude, tmux, trustForCodex } from '../helpers/otherSide';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
 
@@ -289,7 +289,6 @@ describe.skipIf(!claudeBin || !tmux)("a Claude Code session that is open in Clau
     return files.map((f) => ({ f, at: statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at)[0].f.match(/([0-9a-f-]{36})\.jsonl$/)![1];
   };
   const inTerminal = async (seen: string, id = cliId()) => {
-    trustForClaude(c.r.ctx);
     t = new Terminal(claudeBin!, ['--resume', id], c.r.ctx.cwd()!, c.r.ctx.env!);
     await t.see(seen);
     await until('the chat to know about the terminal', () => here()?.state === 'open');
