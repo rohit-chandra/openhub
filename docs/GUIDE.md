@@ -1335,7 +1335,7 @@ Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval c
 | opencode | Shows opencode's permission requests | Approves them as they arrive |
 | Claude Code | Claude Code asks the chat before each tool its permission mode does not already allow (`acceptEdits` allows file edits) | Approves every tool call |
 | Direct BYOK, Copilot | Asks before each MCP tool call | Runs MCP tools without asking |
-| Codex | Codex never stops to ask; `opencodeHub.codex.sandbox` limits what it can do | Same |
+| Codex | Codex never stops to ask; `opencodeHub.codex.sandbox` limits what it can do, and requests to leave the sandbox are refused | Same |
 
 ### Questions from the agent
 
@@ -1799,7 +1799,7 @@ A custom provider looks like this:
 - Whether a local model fits is an estimate from its size, its context and your memory. A graphics card is found with NVIDIA's own tool or on a Mac; others show "not detected".
 - The reminder that a Claude sign-in ends soon needs a Claude Code CLI that reports the date.
 - Codex loads the conversation and starts its MCP servers again for every message (see [How soon a reply starts](#how-soon-a-reply-starts)).
-- Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings.
+- Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings. A request to run something outside the sandbox is refused. Codex 0.180 and newer would let a model of its own approve such requests; OpenHub switches that off, unless you set `approvals_reviewer` yourself at the top of `~/.codex/config.toml`.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.
 - Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot's effort level and context size are set in VS Code's own model picker and cannot be read or changed from here.
 - Desktop notifications need VS Code on the same machine as your screen (or WSL); clicking one does not bring VS Code forward, so switch to VS Code yourself, where the badges point to the session. Sound plays only once you have clicked in the chat since it loaded.
