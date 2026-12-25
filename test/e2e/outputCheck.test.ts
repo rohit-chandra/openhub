@@ -118,6 +118,9 @@ async function call(rig: Rig, prompt: string, session?: string): Promise<{ sent:
   return { sent: JSON.stringify(rig.mock.log.slice(from).map((l) => l.body)), step: steps.at(-1), session: id };
 }
 
+/** The answers of tools in what was sent, for the message of a failing test. */
+const toolAnswers = (sent: string): string => [...sent.matchAll(/"type":"(?:function_call_output|tool_result)".{0,600}/g)].map((m) => m[0]).slice(-2).join(' … ') || 'no answer of a tool';
+
 /** Where the password is in what was sent, with a few letters around it. */
 const leaks = (sent: string): string[] => [...sent.matchAll(new RegExp(`.{0,80}${PASSWORD}.{0,30}`, 'g'))].map((m) => m[0]);
 
@@ -158,11 +161,12 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
       const mock: Mock = createMockLlm();
       const port = await mock.listen();
       const ctx = makeContext();
-      const project = path.join(ctx.dir, 'project');
+      // In its unelevated sandbox Codex runs nothing for a project inside the temporary folder (`OCHUB_PROJECT_DIR`: another place).
+      const project = process.env.OCHUB_PROJECT_DIR ?? path.join(ctx.dir, 'project');
       const home = path.join(ctx.dir, 'codex-home');
       mkdirSync(project, { recursive: true });
       mkdirSync(home, { recursive: true });
-      writeFileSync(path.join(home, 'config.toml'), ['model = "mock-small"', 'model_provider = "mock"', '', '[model_providers.mock]', 'name = "Mock"', `base_url = "http://127.0.0.1:${port}/v1"`, 'env_key = "MOCK_KEY"', 'wire_api = "responses"', '', ...(winSandbox ? ['[windows]', `sandbox = "${winSandbox}"`, '[sandbox_workspace_write]', 'exclude_tmpdir_env_var = true', 'exclude_slash_tmp = true', ''] : [])].join('\n'));
+      writeFileSync(path.join(home, 'config.toml'), ['model = "mock-small"', 'model_provider = "mock"', '', '[model_providers.mock]', 'name = "Mock"', `base_url = "http://127.0.0.1:${port}/v1"`, 'env_key = "MOCK_KEY"', 'wire_api = "responses"', '', ...(winSandbox ? ['[windows]', `sandbox = "${winSandbox}"`, ''] : [])].join('\n'));
       Object.assign(ctx, { cwd: () => project, env: cleanEnv({ CODEX_HOME: home, MOCK_KEY: 'sk-mock' }) });
       Object.assign(ctx.settings, { 'codex.path': codexBin, 'codex.sandbox': windows && !winSandbox ? 'danger-full-access' : 'workspace-write' }); // Codex's sandbox is off on a new Windows, and it then runs no command.
       // VS Code keeps the extension's files in the user's folder, whose name can hold anything.
@@ -218,6 +222,16 @@ for (const [label, there, make] of rigs) {
       rig = await make();
       rig.engine.onEvent((e) => e.type === 'permission.asked' && void rig.engine.replyPermission?.(e.request.sessionId, e.request.id, 'once'));
       config = path.join(rig.project, 'config.yml');
+      // Windows gives the sandbox's own account access to the project a moment after the set-up.
+      if (winSandbox && label === 'Codex') {
+        writeFileSync(path.join(rig.project, 'ready.txt'), 'sandbox ready');
+        let got = '';
+        for (let i = 0; i < 30 && !got.includes('sandbox ready'); i++) {
+          if (i) await sleep(3000);
+          got = toolAnswers((await call(rig, rig.shell('cat ready.txt'))).sent);
+        }
+        expect(got, 'a command in the sandbox can read the project').toContain('sandbox ready');
+      }
     }, 400_000);
     afterAll(() => rig?.close());
     beforeEach(() => {
@@ -229,7 +243,7 @@ for (const [label, there, make] of rigs) {
     /** The model got the text with the placeholder, and never the password. */
     const held = (sent: string) => {
       expect(leaks(sent), 'the model must not get the password').toEqual([]);
-      expect(placeholdersIn(sent), 'the model is told what was there').toEqual([expect.stringMatching(/^password-[0-9a-f]{4}$/)]);
+      expect(placeholdersIn(sent), `the model is told what was there; it got ${toolAnswers(sent)}`).toEqual([expect.stringMatching(/^password-[0-9a-f]{4}$/)]);
     };
 
     it('a command that prints it', async () => {

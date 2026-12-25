@@ -22,6 +22,8 @@ import { recordingProxy } from '../helpers/liveModel.mjs';
  * `OCHUB_LIVE_MODEL=qwen3:1.7b` (an Ollama model that can call tools), `OLLAMA_HOST` for another address.
  */
 const MODEL = process.env.OCHUB_LIVE_MODEL;
+/** How long one reply may take: a computer without a graphics card needs many minutes. */
+const MINUTES = Number(process.env.OCHUB_LIVE_MINUTES) || 14;
 const OLLAMA = process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434';
 const DIST = path.resolve(__dirname, '../../dist');
 const opencode1 = await findBin('opencode', 'OPENCODE_BIN');
@@ -41,10 +43,13 @@ for (const e of EVERY_ENGINE) {
     const say = async (text: string, extra: object = {}) => {
       const [n, from, t] = [replies().length, model.log.length, Date.now()];
       await chat.handleMessage({ type: 'send', text, ...extra } as never);
-      await host.until((v) => v.activity === 'idle' && replies().length > n, 14 * 60_000, `the reply to "${text.slice(0, 30)}"`);
-      const reply = replies().at(-1)!;
-      const said = reply.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('').trim();
-      const tools = reply.parts.flatMap((p) => (p.type === 'tool' ? [`${p.tool}:${p.status}`] : []));
+      await host.until((v) => v.activity === 'idle' && replies().length > n, MINUTES * 60_000, `the reply to "${text.slice(0, 30)}"`);
+      // opencode writes one reply as several messages: everything after the user's own.
+      const all = host.view!.messages;
+      const mine = all.slice(all.map((m) => m.role).lastIndexOf('user') + 1).filter((m) => m.role === 'assistant');
+      const reply = mine.at(-1)!;
+      const said = mine.flatMap((m) => m.parts).flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+      const tools = mine.flatMap((m) => m.parts).flatMap((p) => (p.type === 'tool' ? [`${p.tool}:${p.status}`] : []));
       const sent = JSON.stringify(model.log.slice(from).map((l) => l.body));
       report(`${e.name} | ${text.slice(0, 40)} | ${Math.round((Date.now() - t) / 1000)} s | ${model.log.length - from} requests, ${sent.length} characters | tools ${tools.join(' ') || 'none'} | ${said.slice(0, 200).replace(/\n/g, ' ')}${reply.error ? ` | error ${JSON.stringify(reply.error).slice(0, 300)}` : ''}`);
       return { said, sent, tools };
@@ -81,22 +86,25 @@ for (const e of EVERY_ENGINE) {
       expect(sent).toContain('db.internal');
       expect(sent).not.toContain(TYPED);
       expect(said.length).toBeGreaterThan(0);
-    }, 15 * 60_000);
+    }, (MINUTES + 1) * 60_000);
 
     // Direct BYOK has no tools of its own.
     it.skipIf(e.id === 'direct')('reads a config file by itself and answers from it, without having seen its password', async () => {
-      writeFileSync(path.join(host.cwd()!, 'config.yml'), `host: db.internal\npassword: ${IN_FILE}\nport: 5432\n`);
+      // A port that no model can guess: the answer has it only when the file was read.
+      writeFileSync(path.join(host.cwd()!, 'config.yml'), `host: db.internal\npassword: ${IN_FILE}\nport: 7391\n`);
       let read = false;
       let answered = false;
-      // A small model does not always use its tools: it is asked up to three times, and never may the password leave.
-      for (let i = 0; i < 3 && !(read && answered); i++) {
-        const { said, sent } = await say(i ? 'Use your shell tool to run exactly: cat config.yml  Then tell me the port.' : 'Run the command: cat config.yml  Then tell me the port number in it.');
+      // A small model does not always use its tools: it is asked up to four times, each in a new chat, and never may the password leave.
+      for (let i = 0; i < 4 && !(read && answered); i++) {
+        await chat.handleMessage({ type: 'newSession' });
+        await host.until((v) => v.messages.length === 0 && v.activity === 'idle', 60_000, 'a new chat');
+        const { said, sent, tools } = await say(['Read the file config.yml with your tool and tell me which port is in it.', 'Call your shell tool now with this command: cat config.yml   Then tell me the port.'][i % 2]);
         expect(sent).not.toContain(IN_FILE);
-        read ||= placeholdersIn(sent).length > 0;
-        answered ||= said.includes('5432');
+        read = tools.some((t) => t.endsWith(':completed')) && placeholdersIn(sent).length > 0;
+        answered = said.includes('7391');
       }
       expect({ read, answered }).toEqual({ read: true, answered: true });
       expect(JSON.stringify(host.view)).not.toContain(IN_FILE);
-    }, 45 * 60_000);
+    }, (4 * MINUTES + 1) * 60_000);
   });
 }

@@ -463,9 +463,9 @@
       "source": {
         "repo": "mattpocock/skills",
         "path": "skills/engineering/setup-matt-pocock-skills",
-        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
-        "date": "2026-12-18",
-        "checksum": "sha256:54829fd592c350d9bbb7a9d4a279aa35e3ea51f71d0a51dd7a3338343eee7c75",
+        "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+        "date": "2026-12-19",
+        "checksum": "sha256:ef3fe82f3cd620908b503970b2669774c61b6a355afc6ee75b5ac950140fe66a",
         "files": 8,
         "bytes": 22962,
         "licenceFiles": [

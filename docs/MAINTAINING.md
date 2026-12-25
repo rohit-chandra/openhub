@@ -306,6 +306,11 @@ Until the secret exists the workflow changes nothing; it says so in its log and 
 
 `SECURITY.md` sends security reports to GitHub's private reporting form. Turn it on under **Settings → Code security → Private vulnerability reporting**.
 
+## Tests that CI does not run
+
+- **A live chat with a real model**: `OCHUB_LIVE_MODEL=llama3.2:3b npx vitest run --config vitest.e2e.config.mts liveModel`, with Ollama running and `OLLAMA_CONTEXT_LENGTH=40960`. Each real CLI reads a config file by itself and has to answer a port nobody can guess, while everything the model is sent is searched for the password. Without a graphics card one reply takes minutes (`OCHUB_LIVE_MINUTES`, default 14). Last run on 25 December 2026: Direct BYOK, Codex, OpenCode 1 and 2 (`llama3.2:3b`), Claude Code (`qwen3:4b`; it needed 33 minutes, and smaller models did not use its tools).
+- **Codex inside its Windows sandbox**: `OCHUB_CODEX_WINDOWS_SANDBOX=elevated` (as administrator) or `unelevated`, with `outputCheck -t Codex`. Codex itself refuses every command in the unelevated one while the project is inside the temporary folder, so set `OCHUB_PROJECT_DIR` to another place.
+
 ## Known gaps in the tests
 
 - CI installs the newest release of every CLI with `scripts/install-clis.mjs`, which also runs each one once. npm lists a new release some minutes before its files can be downloaded (Codex 0.180.0 on 22 Dec 2026: about eight), and leaves out a missing program for a platform without an error. In that time the script installs the release before it and puts a warning on the run.
