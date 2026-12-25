@@ -42,9 +42,12 @@ for (const e of EVERY_ENGINE) {
       const [n, from, t] = [replies().length, model.log.length, Date.now()];
       await chat.handleMessage({ type: 'send', text, ...extra } as never);
       await host.until((v) => v.activity === 'idle' && replies().length > n, 14 * 60_000, `the reply to "${text.slice(0, 30)}"`);
-      const reply = replies().at(-1)!;
-      const said = reply.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('').trim();
-      const tools = reply.parts.flatMap((p) => (p.type === 'tool' ? [`${p.tool}:${p.status}`] : []));
+      // opencode writes one reply as several messages: everything after the user's own.
+      const all = host.view!.messages;
+      const mine = all.slice(all.map((m) => m.role).lastIndexOf('user') + 1).filter((m) => m.role === 'assistant');
+      const reply = mine.at(-1)!;
+      const said = mine.flatMap((m) => m.parts).flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+      const tools = mine.flatMap((m) => m.parts).flatMap((p) => (p.type === 'tool' ? [`${p.tool}:${p.status}`] : []));
       const sent = JSON.stringify(model.log.slice(from).map((l) => l.body));
       report(`${e.name} | ${text.slice(0, 40)} | ${Math.round((Date.now() - t) / 1000)} s | ${model.log.length - from} requests, ${sent.length} characters | tools ${tools.join(' ') || 'none'} | ${said.slice(0, 200).replace(/\n/g, ' ')}${reply.error ? ` | error ${JSON.stringify(reply.error).slice(0, 300)}` : ''}`);
       return { said, sent, tools };
