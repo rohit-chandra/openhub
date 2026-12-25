@@ -1865,7 +1865,7 @@ npm run stats          # installs and downloads on the Marketplace, Open VSX and
 | Command | What runs |
 |---|---|
 | `npm test` | Unit tests |
-| `npm run test:e2e` | Engines and the chat controller against the **real** `opencode` (1.x and 2.x), `claude` and `codex` CLIs, each pointed at a local mock model server. Suites skip when a CLI is not installed |
+| `npm run test:e2e` | Engines and the chat controller against the **real** `opencode` (1.x and 2.x), `claude` and `codex` CLIs, each pointed at a local mock model server. Needs `npm run build` first. Suites skip when a CLI is not installed |
 | `npm run test:ui` | The real webview bundle in headless Chrome, with screenshots in `test-results/ui/` |
 | `npm run test:integration` | The extension inside a real VS Code (Linux: `xvfb-run -a npm run test:integration`) |
 

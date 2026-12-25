@@ -12,7 +12,7 @@ npm run lint          # ESLint, including the import rules below
 npm run typecheck     # extension host and webview
 npm test              # unit tests (vitest), fast, no editor needed
 npm run build         # bundles into dist/
-npm run test:e2e      # real opencode / claude / codex CLIs against a local mock model server; suites skip when a CLI is missing
+npm run test:e2e      # real opencode / claude / codex CLIs against a local mock model server; needs `npm run build` first; suites skip when a CLI is missing
 npm run test:ui       # the real webview bundle in headless Chrome; needs `npm run build` first and a Chrome install (UI_ONLY=agents runs the tests whose name contains that)
 npm run test:integration   # inside a real VS Code (Linux: xvfb-run -a ...)
 npm run test:voice:e2e     # OpenHub Voice end to end; needs `npm ci --prefix voice` and VOICE_MODELS (voice/README.md)

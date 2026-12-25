@@ -80,6 +80,8 @@ jobs:
         run: |
           node scripts/install-clis.mjs --prefix "$RUNNER_TEMP/opencode2" @opencode/cli=opencode2
           node -e "const p=require('path');console.log('OPENCODE2_BIN='+p.join(process.env.RUNNER_TEMP,'opencode2','node_modules','.bin',process.platform==='win32'?'opencode2.cmd':'opencode2'))" >> "$GITHUB_ENV"
+      # The picture reader and OpenHub's tool server are tested as they ship, from dist/.
+      - run: npm run build
       - run: npm run test:e2e
         env:
           # A missing OpenCode 2 fails the run here instead of skipping its tests.
