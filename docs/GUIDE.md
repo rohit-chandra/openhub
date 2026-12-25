@@ -80,7 +80,7 @@ Installing takes about two minutes; connecting an engine takes a few more.
 | Platform | Tested in CI |
 |---|---|
 | Windows | Unit tests, the engines against the real CLIs, and the extension inside VS Code |
-| macOS | Unit tests, the engines against the real CLIs, and the extension inside VS Code |
+| macOS | Unit tests, the engines against the real CLIs, and the extension inside VS Code: on Intel for every change, on Apple silicon every night |
 | Linux, including WSL, SSH and dev containers | Every suite, on the oldest supported VS Code and the current one |
 
 The extension is one platform-independent package with no native modules, so the same file installs everywhere. In a remote window it runs on the remote machine, next to your code and your CLIs.

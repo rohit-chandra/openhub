@@ -28,6 +28,15 @@ A push that does not change the version releases nothing. To see what happened, 
 - **The long suites run in parts.** The end-to-end files are shared between 2 Linux, 3 macOS and 4 Windows machines by how long each file takes (`scripts/e2e-parts.mjs`, times in `test/e2e/timings.json`), the UI tests between 2 machines (`UI_PART=1/2`). A new test file needs nothing: it is in one part by itself, counted as a long one. When one part takes minutes longer than the others, measure again with `node scripts/e2e-parts.mjs refresh <id of a green CI run>` (it needs `gh`); `node scripts/e2e-parts.mjs show 4 win32` prints the parts. To change the number of parts, change the `matrix` in `ci.yml`. A unit test fails when a part is missing there.
 - **Dependabot** does not update its open pull requests after each merge (`rebase-strategy: disabled`), because every update ran all of CI. Comment `@dependabot rebase` on one before you merge it.
 
+### Apple silicon, every night
+
+CI tests macOS on Intel machines (`macos-15-intel`), because GitHub is short of Apple silicon ones: a job that gets none within about 15 minutes is cancelled, and a cancelled job would hold back a release. So the **Apple silicon** workflow (`mac-silicon.yml`) runs apart from it, at 07:23 UTC: the unit tests, the extension inside VS Code, OpenHub Voice's `darwin-arm64` package, and the end-to-end tests with the CLIs' Apple silicon programs, in 2 parts. No pull request and no release waits for it. **Run workflow** starts it by hand, for example before a large release.
+
+- **No machine, or a test that failed once**: only those jobs run again, up to 5 attempts (`mac-silicon-result.yml`, `scripts/mac-silicon-result.mjs`).
+- **The same job failed twice**: an issue with the label `apple-silicon` names the job and the step. It gets a comment each night it still fails, and closes by itself when everything passes.
+- **Never a machine**: the run stays red without an issue, and its outcome run says so. The next night tries again.
+- **When to swap**: once the runs get their machines at the first attempt for a week or two, Apple silicon can take the place of Intel in `ci.yml` (it is faster), and Intel can move here. GitHub retires `macos-15-intel` on 29 November 2027.
+
 ### OpenHub Voice, the dictation add-on
 
 `voice/` is a second extension with its own version (`voice/package.json`) and changelog (`voice/CHANGELOG.md`, same `## vX.Y.Z - YYYY-MM-DD` headings). It releases the same way, through its own workflow **Release OpenHub Voice** (`release-voice.yml`): when CI is green on `main` and that version has no release yet, it builds six VSIXs (`win32-x64`, `win32-arm64`, `darwin-x64`, `darwin-arm64`, `linux-x64`, `linux-arm64`, each with only its own native libraries) on one Linux runner, creates the GitHub release `voice-vX.Y.Z` (not marked *latest*, so the README's Download button keeps fetching OpenHub) and publishes them to the stores with the same secrets as OpenHub. Raising OpenHub's version does not release the add-on, and the other way round. OpenHub's own Release workflow ignores `voice-v*` tags.
