@@ -880,6 +880,15 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(posted).toEqual([{ type: 'toolImage', id: image.id, dataUrl: `data:image/png;base64,${png}` }, { type: 'toolImage', id: '../../secret.png', dataUrl: undefined }]);
     await controller.handleMessage({ type: 'saveImage', id: image.id });
     expect(host.savedImages.map((i) => [i.name, i.content.length])).toEqual([['picture.png', Buffer.from(png, 'base64').length]]);
+    // A diagram the chat drew arrives as bytes, however VS Code hands them on; only a PNG is written.
+    const bytes = new Uint8Array(Buffer.from(png, 'base64'));
+    await controller.handleMessage({ type: 'savePicture', data: bytes.buffer });
+    await controller.handleMessage({ type: 'savePicture', data: Buffer.from(png, 'base64') });
+    expect(host.savedImages.slice(1).map((i) => [i.name, Buffer.from(i.content).toString('base64')])).toEqual([['diagram.png', png], ['diagram.png', png]]);
+    await controller.handleMessage({ type: 'savePicture', data: new TextEncoder().encode('<svg onload=alert(1)>') });
+    await controller.handleMessage({ type: 'savePicture', data: 'not bytes' as unknown as ArrayBuffer });
+    expect(host.savedImages).toHaveLength(3);
+    expect(host.view!.notice!.text).toBe('This diagram could not be saved as a picture.');
   });
 
   it('/preview asks for a visual answer: the instructions go to the model, the chat shows the request', async () => {

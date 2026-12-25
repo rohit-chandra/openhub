@@ -44,6 +44,7 @@ import { FoundView, foundIn } from './Found';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnFailed, turnReply, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
+import { flashDone, hasDiagram, toggleDiagramMenu } from '../diagramMenu';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
 import { mountMath } from '../math';
 import { mountVisuals, unmountVisuals } from '../visuals';
@@ -1397,11 +1398,11 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
         action.textContent = block.classList.toggle('expanded') ? 'Fit' : 'Expand';
       } else if (action.dataset.action === 'save-html') {
         send({ type: 'saveHtml', html: standaloneHtml(code) });
+      } else if (action.dataset.action === 'copy' && hasDiagram(block)) {
+        toggleDiagramMenu(action, block, code);
       } else if (action.dataset.action === 'copy') {
         send({ type: 'copy', text: code });
-        const label = action.textContent;
-        action.textContent = 'Copied';
-        setTimeout(() => (action.textContent = label), 1200);
+        flashDone(action);
       } else if (action.dataset.action === 'insert') {
         send({ type: 'insertCode', text: code });
       }

@@ -277,7 +277,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 </td>
 <td valign="top">
 
-**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**. Nothing is fetched from the network.
+**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**, also as a picture for a document or a ticket. Nothing is fetched from the network.
 
 <img src="docs/images/readme/diagram.png" alt="A mermaid flowchart in a reply">
 

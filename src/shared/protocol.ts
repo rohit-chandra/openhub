@@ -452,6 +452,8 @@ export type WebviewToHost =
   | { type: 'saveHtml'; html: string }
   /** A chart of a reply as a picture (see `chartSvg.ts`). */
   | { type: 'saveChart'; svg: string; title?: string }
+  /** A diagram of a reply as a PNG the chat drew (see `webview/src/diagramPicture.ts`), for a file of the user's choice. */
+  | { type: 'savePicture'; data: ArrayBuffer | Uint8Array }
   /** A picture a tool returned (`ToolPart.images`): its bytes, to show it, or a copy in a file of the user's choice. */
   | { type: 'toolImage'; id: string }
   | { type: 'saveImage'; id: string }

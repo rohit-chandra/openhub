@@ -289,6 +289,10 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 
 <img src="images/features/diagram.png" alt="A mermaid flowchart drawn in a reply, with Code, Expand and Copy">
 
+**Copy** also gives you the diagram as a picture, sharp and on the chat's background, on the clipboard or as a PNG file.
+
+<img src="images/features/diagram-picture.png" alt="The menu under Copy of a diagram: Copy as picture, Save as picture…, Copy code">
+
 </td>
 <td width="50%" valign="top">
 

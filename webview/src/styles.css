@@ -2564,7 +2564,8 @@ body.vscode-light .when-custom input {
   transition: opacity 0.12s;
 }
 .code[data-preview='auto'].previewing:hover > .code-bar,
-.code[data-preview='auto'].previewing:focus-within > .code-bar {
+.code[data-preview='auto'].previewing:focus-within > .code-bar,
+.code.previewing.menu-open > .code-bar {
   opacity: 1;
   pointer-events: auto;
 }
@@ -3212,6 +3213,23 @@ body.vscode-light .when-custom input {
 .code[data-mermaid].previewing:not(.expanded) .diagram-host svg {
   max-height: 440px;
   width: auto;
+}
+
+/* Its Copy menu hangs on the page, placed by `diagramMenu.ts`. */
+.menu.diagram-menu {
+  position: fixed;
+  bottom: auto;
+  z-index: 70;
+  min-width: 0;
+  max-width: min(240px, calc(100vw - 16px));
+}
+.diagram-menu .menu-note {
+  margin: 0;
+  padding-bottom: 6px;
+}
+.code.menu-open [data-action='copy'] {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
 }
 
 /* Bookmarked replies. */

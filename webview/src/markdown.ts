@@ -96,7 +96,7 @@ const marked = new Marked({
           ? `<button type="button" data-action="preview" title="Switch between the rendered preview and its source">${preview === 'auto' ? 'Source' : 'Preview'}</button>${preview === 'auto' ? '<button type="button" data-action="expand" title="Show the whole preview, or fit it to the chat again">Expand</button><button type="button" data-action="save-html" title="Save as a self-contained HTML file">Save HTML</button>' : ''}`
           : '';
       // The toolbar buttons are wired up by event delegation in MessageList (data-action).
-      return `<div class="code" dir="ltr"${attrs}><div class="code-bar"><span class="code-lang">${escapeHtml(label)}</span><span class="code-actions">${toggle}<button type="button" data-action="insert" title="Insert at cursor">Insert</button><button type="button" data-action="copy" title="Copy code">Copy</button></span></div><pre><code class="hljs">${highlight(text, name)}</code></pre></div>`;
+      return `<div class="code" dir="ltr"${attrs}><div class="code-bar"><span class="code-lang">${escapeHtml(label)}</span><span class="code-actions">${toggle}<button type="button" data-action="insert" title="Insert at cursor">Insert</button><button type="button" data-action="copy" title="${diagram ? 'Copy or save this diagram' : 'Copy code'}">Copy</button></span></div><pre><code class="hljs">${highlight(text, name)}</code></pre></div>`;
     },
   },
 });
