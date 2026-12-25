@@ -169,10 +169,14 @@ describe('ordinary text is left alone', () => {
   };
 
   it('code and documents of other people: at most a few in a million characters', () => {
-    // Spread over all packages: a few files (WebAssembly in a string, another project's test keys) hold most of the finds, and a small sample hits many of them or none.
-    const r = perMillion(files('node_modules', /\.(js|ts|md|mjs|cjs)$/).filter((_, i) => i % 6 === 3).slice(0, 2400).map((f) => readFileSync(f, 'utf8')));
-    expect(r.chars).toBeGreaterThan(9e6);
-    expect(r.rate, r.some).toBeLessThan(28);
+    // Every sixth file, picked by its name: picked by its place in the list, an update of one package changed the whole sample.
+    // A program compiled into a string (WebAssembly in a .js file) is neither code nor a document.
+    const picked = (f: string) => parseInt(createHash('sha1').update(f.split(path.sep).join('/')).digest('hex').slice(0, 6), 16) % 6 === 0;
+    const texts = files('node_modules', /\.(js|ts|md|mjs|cjs)$/).filter(picked).map((f) => readFileSync(f, 'utf8')).filter((t) => !/[A-Za-z0-9+/:]{2000}/.test(t));
+    const r = perMillion(texts);
+    // How much there is depends on the packages: enough to mean something, not an exact amount.
+    expect(r.chars).toBeGreaterThan(4e6);
+    expect(r.rate, r.some).toBeLessThan(16);
   }, 60_000);
 
   it('this project, and its history', () => {

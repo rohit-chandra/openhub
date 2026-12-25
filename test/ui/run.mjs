@@ -4145,6 +4145,20 @@ await test('diagrams: a mermaid block is drawn, switches to its code, and falls 
   await t.page.click('.code[data-mermaid] [data-action="preview"]');
   await t.page.waitForSelector('.code[data-mermaid].previewing .diagram-host svg');
 
+  // Every kind of diagram keeps its words (they are SVG text, HTML labels would be taken out), and nothing in one runs or links out.
+  for (const [kind, source, words] of [
+    ['flowchart', 'flowchart LR\n  A["<img src=x onerror=alert(1)>Start<script>alert(2)</script>"] -->|goes to| B[(Store)]\n  subgraph Group\n    B\n  end\n  click A "https://example.com" "tip"\n  click B call alert()', ['Start', 'goes to', 'Store', 'Group']],
+    ['sequence', 'sequenceDiagram\n  participant U as User\n  U->>S: asks\n  Note over S: thinks', ['User', 'asks', 'thinks']],
+    ['class', 'classDiagram\n  class Animal {\n    +String name\n    +eat() void\n  }\n  Animal <|-- Dog : is', ['Animal', 'name', 'Dog', 'is']],
+    ['state', 'stateDiagram-v2\n  [*] --> Idle\n  Idle --> Busy : work', ['Idle', 'Busy', 'work']],
+    ['er', 'erDiagram\n  CUSTOMER ||--o{ ORDER : places', ['CUSTOMER', 'ORDER', 'places']],
+  ]) {
+    await t.host({ type: 'state', state: reply(`${kind}:\n\n\`\`\`mermaid\n${source}\n\`\`\``) });
+    await t.page.waitForFunction((w) => { const e = document.querySelector('.diagram-host svg'); return e && w.every((x) => e.textContent.replace(/\s+/g, ' ').includes(x)); }, { timeout: 20000 }, words).catch(async () => assert.fail(`${kind}: ${await t.page.evaluate(() => document.querySelector('.diagram-host svg')?.textContent ?? 'no drawing')}`));
+    const bad = await t.page.$eval('.diagram-host', (h) => [h.querySelectorAll('script, foreignObject, a, img, iframe').length, [...h.querySelectorAll('*')].flatMap((e) => [...e.attributes]).filter((a) => /^on|href/i.test(a.name)).length]);
+    assert.deepEqual(bad, [0, 0], kind);
+  }
+
   // A block that is still being written stays code.
   await t.host({ type: 'state', state: { ...reply('```mermaid\nflowchart TD\n  A --> '), activity: 'busy' } });
   await sleep(300);
