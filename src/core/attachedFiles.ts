@@ -1,9 +1,22 @@
 import { createHash } from 'node:crypto';
-import { promises as fs } from 'node:fs';
+import { promises as fs, realpathSync } from 'node:fs';
 import * as path from 'node:path';
 
 /** The folder of the copies, inside OpenHub's storage. */
 export const attachedFolder = (storageDir: string): string => path.join(storageDir, 'attachments');
+
+/**
+ * The path with its full names. Windows can shorten a folder ("C:\\Users\\ROHITC~1"), and Claude Code
+ * asks before it reads a path like that, wherever it is.
+ */
+export const fullPath = (p: string): string => {
+  if (process.platform !== 'win32') return p;
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return p;
+  }
+};
 
 const MAX_FOLDER_BYTES = 1024 * 1024 * 1024;
 const KEEP_MS = 60 * 86_400_000;
@@ -41,11 +54,11 @@ export class AttachedFiles {
     const same = await fs.stat(file).catch(() => undefined);
     if (same?.size === bytes.length) await fs.utimes(file, new Date(), new Date()).catch(() => undefined);
     else await fs.writeFile(file, bytes, { mode: 0o600 });
-    return file;
+    return fullPath(file);
   }
 
   has(file: string): boolean {
-    const rel = path.relative(this.dir, file);
+    const rel = path.relative(fullPath(this.dir), fullPath(file));
     return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
   }
 

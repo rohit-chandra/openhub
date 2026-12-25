@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 import { attachmentOf, previewOf } from '../../src/core/attachFile';
-import { AttachedFiles, safeFileName } from '../../src/core/attachedFiles';
+import { AttachedFiles, fullPath, safeFileName } from '../../src/core/attachedFiles';
 import { decodeText, readFileText } from '../../src/core/fileText';
 import { droppedName } from '../../src/core/dropPaths';
 import { zipEntries, zipRead } from '../../src/core/zip';
@@ -167,6 +167,9 @@ describe('a file as an attachment, and its preview', () => {
     expect(safeFileName('cafe\u0301.md')).toBe('café.md');
     const dir = await temp();
     const files = new AttachedFiles(dir);
+    // On Windows the runner's temp folder is C:\\Users\\RUNNER~1\\…: the copy has the full name.
+    expect(await files.keep('x.txt', Buffer.from('x'))).not.toContain('~');
+    await rm(fullPath(path.dirname(await files.keep('x.txt', Buffer.from('x')))), { recursive: true });
     const a = await files.keep('спец 1#2.docx', Buffer.from('one'));
     expect(path.basename(a)).toBe('спец 1#2.docx');
     expect(await files.keep('спец 1#2.docx', Buffer.from('one'))).toBe(a);

@@ -7,7 +7,7 @@ import { openClaudes } from './claudeOpen';
 import { claudeAllSessions, claudeHome, claudeSession, claudeSessions, heads, readClaudeSession, rememberHeads } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { existsSync, promises as fs } from 'node:fs';
-import { attachedFolder } from '../../core/attachedFiles';
+import { attachedFolder, fullPath } from '../../core/attachedFiles';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { claudeMcpConfigs, installedSkills } from '../../core/promptSources';
@@ -594,7 +594,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     args.push(...(await this.settingsArgs()));
     // What the user attached is outside the project: without this, Claude Code asks before it reads it.
     const attached = attachedFolder(this.ctx.storageDir);
-    if (existsSync(attached)) args.push('--add-dir', attached);
+    if (existsSync(attached)) args.push('--add-dir', fullPath(attached));
     args.push('--permission-prompt-tool', APPROVER_TOOL);
     // OpenHub's own tool server (saved secrets, the editor's tools). OpenHub asks the user itself
     // where that is needed, so Claude Code does not ask a second time.
