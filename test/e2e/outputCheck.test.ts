@@ -12,7 +12,7 @@ import type { ToolPart } from '../../src/shared/types';
 import type { OutputChoice } from '../../src/shared/vault';
 import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
-import { makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
+import { cachePluginPackage, makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
 
@@ -146,7 +146,9 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
       mkdirSync(home, { recursive: true });
       writeFileSync(path.join(home, 'config.toml'), ['model = "mock-small"', 'model_provider = "mock"', '', '[model_providers.mock]', 'name = "Mock"', `base_url = "http://127.0.0.1:${port}/v1"`, 'env_key = "MOCK_KEY"', 'wire_api = "responses"', ''].join('\n'));
       Object.assign(ctx, { cwd: () => project, env: cleanEnv({ CODEX_HOME: home, MOCK_KEY: 'sk-mock' }) });
-      Object.assign(ctx.settings, { 'codex.path': codexBin, 'codex.sandbox': 'workspace-write' });
+      Object.assign(ctx.settings, { 'codex.path': codexBin, 'codex.sandbox': windows ? 'danger-full-access' : 'workspace-write' }); // Codex's sandbox is off on a new Windows, and it then runs no command.
+      // VS Code keeps the extension's files in the user's folder, whose name can hold anything.
+      ctx.storageDir = path.join(ctx.dir, 'R&D files (1)', 'storage');
       const side = checkSide(ctx, () => project);
       const engine = new CodexEngine(ctx);
       expect((await engine.start()).state).toBe('ready');
@@ -165,6 +167,7 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
     label,
     !!bin,
     async () => {
+      if (label === 'OpenCode 1') cachePluginPackage(bin!);
       const mock: Mock = createMockLlm();
       const made = make(await mock.listen());
       const ctx = makeContext({ cwd: made.dir, env: made.env, settings: { 'opencode.path': bin } });
@@ -172,8 +175,9 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
       const engine = new OpencodeEngine(ctx);
       expect((await engine.start()).state).toBe('ready');
       // OpenCode 1 downloads its own plugin package first; OpenHub then starts it again by itself.
-      const until = Date.now() + 240_000;
+      const until = Date.now() + 120_000;
       while ((side.check.coverageOf('opencode')?.level !== 'checked' || engine.status().state !== 'ready') && Date.now() < until) await sleep(500);
+      expect(side.check.coverageOf('opencode'), 'the check is attached to opencode').toMatchObject({ level: 'checked' });
       const v2 = label === 'OpenCode 2';
       return {
         engine, mock, side, project: made.dir,
@@ -195,7 +199,7 @@ for (const [label, there, make] of rigs) {
       rig = await make();
       rig.engine.onEvent((e) => e.type === 'permission.asked' && void rig.engine.replyPermission?.(e.request.sessionId, e.request.id, 'once'));
       config = path.join(rig.project, 'config.yml');
-    }, 300_000);
+    }, 400_000);
     afterAll(() => rig?.close());
     beforeEach(() => {
       writeFileSync(config, CONFIG);
@@ -283,3 +287,23 @@ for (const [label, there, make] of rigs) {
     });
   });
 }
+
+describe.skipIf(!codexBin || !existsSync(path.join(DIST, 'outputFilter.js')))('Codex goes on when its hook cannot start (real CLI + mock API)', () => {
+  it('and OpenHub notices: the check counts as failed until the hooks call again', async () => {
+    const rig = await rigs.find(([label]) => label === 'Codex')![2]();
+    try {
+      writeFileSync(path.join(rig.project, 'config.yml'), CONFIG);
+      const works = rig.side.check.hookCommand.bind(rig.side.check);
+      rig.side.check.hookCommand = () => 'openhub-no-such-program';
+      const { sent } = await call(rig, rig.shell('cat config.yml'));
+      expect(leaks(sent), 'Codex does not stop by itself').not.toEqual([]);
+      expect(rig.side.check.coverageOf('codex')).toMatchObject({ level: 'failed' });
+      rig.side.check.hookCommand = works;
+      expect(leaks((await call(rig, rig.shell('cat config.yml'))).sent)).toEqual([]);
+      await call(rig, 'hello');
+      expect(rig.side.check.coverageOf('codex')).toMatchObject({ level: 'partly' });
+    } finally {
+      await rig.close();
+    }
+  }, 120_000);
+});

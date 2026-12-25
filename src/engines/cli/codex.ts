@@ -165,7 +165,7 @@ export class CodexEngine extends LocalEngine {
     if (!check?.on) return clean;
     // Where the hooks of the secret check find OpenHub (`checkHooks` starts it, and says so when it cannot).
     const address = await check.start().catch(() => undefined);
-    return address ? { ...clean, OPENHUB_CHECK_URL: address, ...check.filterEnv() } : clean;
+    return address ? { ...clean, OPENHUB_CHECK_URL: address, ...check.hookEnv(), ...check.filterEnv() } : clean;
   }
 
   readonly account: EngineAccount = {
@@ -474,6 +474,8 @@ export class CodexEngine extends LocalEngine {
     return config;
   }
 
+  /** Codex ran a command and its hooks said nothing: it goes on without them when they cannot start. */
+  private silent = false;
   /** The hooks of the secret check, and what makes Codex trust them, per command and version. */
   private hookTrust = new Map<string, Promise<string[] | undefined>>();
 
@@ -501,13 +503,29 @@ export class CodexEngine extends LocalEngine {
         check.noteCoverage('codex', { level: 'none', note: 'This Codex has no hooks. Update it (npm i -g @openai/codex@latest)' });
         return [];
       }
-      check.noteCoverage('codex', process.platform === 'win32' ? { level: 'partly', note: 'Not a command that is still running' } : { level: 'partly', note: 'Commands, MCP tools. Not pictures it opens' });
+      if (this.silent) check.noteCoverage('codex', { level: 'failed', note: 'Codex ran a command without the check' });
+      else check.noteCoverage('codex', process.platform === 'win32' ? { level: 'partly', note: 'Not a command that is still running' } : { level: 'partly', note: 'Commands, MCP tools. Not pictures it opens' });
       return args;
     } catch (err) {
       this.ctx.log.warn(`Secret check: ${err instanceof Error ? err.message : String(err)}`);
       check.noteCoverage('codex', { level: 'failed', note: 'The hooks could not be set up' });
       return [];
     }
+  }
+
+  /** After a reply: when commands ran, their hooks must have called. The next message then asks Stop or Continue. */
+  private noteSilence(turn: Turn, heardBefore: number): void {
+    const check = this.ctx.outputs;
+    if (!check?.on || check.coverageOf('codex')?.level === 'none') return;
+    if (check.heard > heardBefore) {
+      this.silent = false;
+      return;
+    }
+    const ran = turn.assistant.message.parts.some((p) => p.type === 'tool' && p.tool === 'shell' && (p.status === 'completed' || /\(exit code \d+\)$/.test(p.error ?? '')));
+    if (!ran) return;
+    this.silent = true;
+    this.ctx.log.warn('Secret check: Codex ran a command without asking the check first, so what it printed was not checked.');
+    check.noteCoverage('codex', { level: 'failed', note: 'Codex ran a command without the check' });
   }
 
   private async trustHooks(args: string[]): Promise<string[] | undefined> {
@@ -518,7 +536,7 @@ export class CodexEngine extends LocalEngine {
       const r = await server.request<{ data?: { hooks?: { key?: string; currentHash?: string }[] }[] }>('hooks/list', { cwds: [spec.cwd ?? this.ctx.storageDir] }, 10_000);
       const ours = (r.data ?? []).flatMap((d) => d.hooks ?? []).filter((h) => h.key && h.currentHash && /session-flags/.test(h.key));
       if (!ours.length) return undefined;
-      return [...args, '-c', `hooks.state={${ours.map((h) => `${JSON.stringify(h.key)}={trusted_hash=${JSON.stringify(h.currentHash)}}`).join(',')}}`];
+      return [...args, '-c', `hooks.state={${ours.map((h) => `${tomlArg(h.key!)}={trusted_hash=${tomlArg(h.currentHash!)}}`).join(',')}}`];
     } catch (err) {
       this.ctx.log.info(`Codex: no hooks for the secret check (${err instanceof Error ? err.message : String(err)}).`);
       return undefined;
@@ -567,6 +585,17 @@ export class CodexEngine extends LocalEngine {
       images: files,
     };
     const startedAt = Date.now();
+    const check = this.ctx.outputs;
+    const heard = check?.heard ?? 0;
+    // Elsewhere the filter around a command does this. Windows has none, and Codex shows what a command printed as it came.
+    if (check?.on && process.platform === 'win32')
+      turn.assistant.clean = (shown) => {
+        try {
+          return check.mask(shown);
+        } catch {
+          return 'Not shown: it could not be checked for secrets.';
+        }
+      };
     this.writing.set(turn.session.info.id, turn);
     try {
       // A copy is made by the app-server, whatever the setting says: `codex exec` cannot make one.
@@ -580,6 +609,7 @@ export class CodexEngine extends LocalEngine {
       if (made.length) turn.assistant.tool(`images_${startedAt}`, { tool: 'image_generation', title: made.length === 1 ? '1 picture' : `${made.length} pictures`, status: 'completed', images: made });
     } finally {
       this.writing.delete(turn.session.info.id);
+      this.noteSilence(turn, heard);
       await Promise.all(temp.map((f) => fs.rm(f, { force: true }).catch(() => undefined)));
     }
   }
@@ -985,9 +1015,18 @@ function priced<T extends object>(info: T): T | (T & { pricingNote: string }) {
   return 'pricing' in info ? { ...info, pricingNote: PLAN_NOTE } : info;
 }
 
+/**
+ * A TOML string for a `-c` override. On Windows npm's `codex.cmd` hands its arguments through cmd,
+ * which reads `<session-flags>` (Codex's name for these hooks) as a file to open, and Codex then does
+ * not start at all. So what cmd takes for itself is written as `\uXXXX`, which TOML reads back.
+ */
+export function tomlArg(value: string): string {
+  return JSON.stringify(value).replace(/[<>&|^%!]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 /** OpenHub's program before and after every tool call, as `-c` overrides. */
 export function hookArgs(command: string): string[] {
-  return ['PreToolUse', 'PostToolUse'].flatMap((event) => ['-c', `hooks.${event}=[{matcher=".*",hooks=[{type="command",command=${JSON.stringify(command)},timeout=86400}]}]`]);
+  return ['PreToolUse', 'PostToolUse'].flatMap((event) => ['-c', `hooks.${event}=[{matcher=".*",hooks=[{type="command",command=${tomlArg(command)},timeout=86400}]}]`]);
 }
 
 /**

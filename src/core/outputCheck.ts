@@ -51,6 +51,8 @@ export interface OutputCheckHost {
   covered?(): void;
 }
 
+/** Where cmd finds the hook program on Windows (`hookCommand`). */
+const HOOK_ENV = 'OPENHUB_CHECK_HOOK';
 const SHELL_TOOL = /^(?:bash|shell|powershell|exec_command|local_shell|unified_exec|terminal)$/i;
 const WRITE_TOOL = /^(?:write|edit|multiedit|multi_edit|notebookedit|apply_patch|patch|create|str_replace\w*)$/i;
 /** A file that people read: a placeholder in it harms nothing. */
@@ -326,6 +328,9 @@ export class OutputCheck {
     return this.coverage.get(engine);
   }
 
+  /** How many times Codex's hooks have called. Codex runs a command even when its hook cannot start, so silence means that nothing was checked. */
+  heard = 0;
+
   /** opencode's plugin has said that it runs, in the server with this id. */
   greeted(id: string): boolean {
     return this.hello.has(id);
@@ -412,6 +417,7 @@ export class OutputCheck {
 
   /** Codex's hooks (through `outputHook.js`). A command also gets the filter around it: Codex reads what it prints while it still runs. */
   private async codex(b: Record<string, unknown>): Promise<unknown> {
+    this.heard++;
     const call = this.hookCall('codex', b);
     const hookEventName = str(b.hook_event_name);
     if (hookEventName === 'PreToolUse') {
@@ -491,12 +497,24 @@ export class OutputCheck {
   }
 
   /** What Codex starts as its hook, as one command line. The address is in its environment (`OPENHUB_CHECK_URL`), so the command stays the same and Codex's trust in it too. */
+  private hookFile: string | undefined;
+
+  /** What the hooks need in the environment of the engine that starts them. */
+  hookEnv(): Record<string, string> {
+    this.hookCommand();
+    return this.hookFile ? { [HOOK_ENV]: this.hookFile } : {};
+  }
+
   hookCommand(): string {
     const node = this.host.execPath ?? process.execPath;
     const js = path.join(this.host.distDir, 'outputHook.js');
     if (process.platform === 'win32') {
-      const file = this.script('hook.cmd', ['@echo off', 'set ELECTRON_RUN_AS_NODE=1', `"${node}" "${js}" "%OPENHUB_CHECK_URL%/codex"`].map((l) => l + '\r'));
-      return `"${file}"`;
+      const file = this.script('hook.cmd', ['@echo off', 'setlocal DisableDelayedExpansion', 'set ELECTRON_RUN_AS_NODE=1', `"${node}" "${js}" "%OPENHUB_CHECK_URL%/codex"`].map((l) => l + '\r'));
+      // A quoted path, or one with a space or `&`, does not survive the quotes Codex adds, and Codex then
+      // goes on without the hook. So the command names a variable, and the inner cmd reads the quoted
+      // path from it. This form runs the same from cmd, Windows PowerShell and PowerShell 7.
+      this.hookFile = `"${file}"`;
+      return `cmd /d /v:on /c !${HOOK_ENV}!`;
     }
     const file = this.script('hook.sh', ['#!/bin/sh', '# Written by OpenHub: hands a tool call to the secret check. Safe to delete: OpenHub writes it again.', 'ELECTRON_RUN_AS_NODE=1', 'export ELECTRON_RUN_AS_NODE', `exec ${quote(node)} ${quote(js)} "$OPENHUB_CHECK_URL/codex"`]);
     return quote(file);
