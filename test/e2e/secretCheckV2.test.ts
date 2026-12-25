@@ -274,12 +274,29 @@ describe('secret check: pictures', () => {
     await chat.handleMessage({ type: 'addAttachment', attachment: { id: '', kind: 'image', name: 'settings.png', mime: 'image/png', dataUrl: dataUrl('settings.png') } });
     expect(host.view!.attachments[0].check).toEqual({ state: 'running' });
     // Sent at once, while it is still read.
-    await chat.handleMessage({ type: 'schedule', text: 'later', at: Date.now() + 800 });
+    await chat.handleMessage({ type: 'schedule', text: 'later', at: Date.now() + 60_000 });
     const kept = host.view!.scheduled[0].attachments[0];
     expect(kept.check).toBeUndefined();
     expect((await reader.find(Buffer.from(kept.dataUrl!.split(',')[1], 'base64'), {})).count).toBe(0);
+    await chat.handleMessage({ type: 'scheduledSendNow', id: host.view!.scheduled[0].id });
     await host.until((s) => s.scheduled.length === 0 && s.activity === 'idle' && sentPictures(JSON.stringify(mock.log)).length > 0, 20_000, 'the scheduled message');
     expect(sentPictures(JSON.stringify(mock.log))[0].equals(Buffer.from(kept.dataUrl!.split(',')[1], 'base64'))).toBe(true);
+  }, 60_000);
+
+  it('a message whose time comes while its picture is still read goes out as soon as that is done', async () => {
+    const { mock, chat, host } = await setup();
+    // A slow computer: the reader takes longer than the time that is left.
+    const find = reader.find.bind(reader);
+    reader.find = async (...args) => (await new Promise((d) => setTimeout(d, 1500)), find(...args));
+    cleanups.push(() => void (reader.find = find));
+    await chat.handleMessage({ type: 'addAttachment', attachment: { id: '', kind: 'image', name: 'settings.png', mime: 'image/png', dataUrl: dataUrl('settings.png') } });
+    await chat.handleMessage({ type: 'schedule', text: 'later', at: Date.now() + 300 });
+    // It says nothing about a time that is over. Without the send at once it waits `scheduleRetryMs`, 20 seconds.
+    expect(host.view!.notice?.text ?? '').not.toContain('Scheduled for');
+    await host.until((s) => s.scheduled.length === 0 && s.activity === 'idle' && sentPictures(JSON.stringify(mock.log)).length > 0, 10_000, 'the message that was due');
+    const sent = sentPictures(JSON.stringify(mock.log))[0];
+    expect(sent.equals(picture('settings.png'))).toBe(false);
+    expect((await find(sent, {})).count).toBe(0);
   }, 60_000);
 
   it('switched off, or for a local model, nothing is read', async () => {

@@ -1,0 +1,102 @@
+name: Apple silicon
+
+# OpenHub on Apple silicon Macs, every night. CI tests macOS on Intel machines, because GitHub is short
+# of Apple silicon ones and cancels a job that gets none within about 15 minutes, which would hold back
+# pull requests and releases. Nothing waits for this workflow.
+#
+# When it ends, mac-silicon-result.yml reads the outcome: jobs that got no machine, and tests that
+# failed once, are run again; a test that fails twice opens an issue; the next good night closes it.
+# See "Apple silicon, every night" in docs/MAINTAINING.md.
+#
+# To run it now: Actions → Apple silicon → Run workflow. To pause it: ⋯ → Disable workflow.
+on:
+  schedule:
+    - cron: '23 7 * * *' # 07:23 UTC, night in the Americas
+  workflow_dispatch:
+  # A change to this file is tried out in its own pull request.
+  pull_request:
+    paths: [.github/workflows/mac-silicon.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-silicon-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+# Few jobs on purpose: each has to get one of the scarce machines.
+jobs:
+  app:
+    name: Unit tests, VS Code and OpenHub Voice (Apple silicon)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      ASSETS: ${{ github.workspace }}/.voice-assets
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: This is Apple silicon
+        run: test "$(uname -m)" = arm64 && test "$(node -p process.arch)" = arm64
+      - run: npm ci
+      - run: npm ci --prefix voice
+      - run: node scripts/install-clis.mjs opencode-ai=opencode
+      - run: npm run build
+      # Each of these runs also when the one before it failed.
+      - name: Unit tests
+        id: unit
+        run: npm test
+      - name: Inside VS Code
+        if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
+        run: npm run test:integration
+        env:
+          VSCODE_VERSION: stable
+      - name: The speech model for the tests
+        id: assets
+        if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
+        run: bash voice/scripts/fetch-test-assets.sh "$ASSETS"
+      # As users get it: the darwin-arm64 package with its own native speech and microphone libraries.
+      - name: OpenHub Voice, packaged for Apple silicon
+        if: ${{ !cancelled() && steps.assets.outcome == 'success' }}
+        run: |
+          npm run package:voice -- --target darwin-arm64 --out voice/out
+          vsix="$(ls voice/out/openhub-voice-darwin-arm64-*.vsix)"
+          unzip -l "$vsix" > files.txt
+          grep -q 'extension/native/sherpa-onnx-darwin-arm64/sherpa-onnx.node' files.txt
+          grep -q 'extension/native/node-cpal/bin/darwin-arm64/index.node' files.txt
+          VOICE_VSIX="$vsix" npx vitest run --config voice/vitest.e2e.config.mts
+        env:
+          VOICE_MODELS: ${{ env.ASSETS }}/models
+          VOICE_ARCHIVES: ${{ env.ASSETS }}
+
+  e2e:
+    name: End to end with real CLIs (Apple silicon, ${{ matrix.part }})
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: This is Apple silicon
+        run: test "$(uname -m)" = arm64 && test "$(node -p process.arch)" = arm64
+      - run: npm ci
+      - name: Install the CLIs under test
+        run: |
+          node scripts/install-clis.mjs opencode-ai=opencode @anthropic-ai/claude-code=claude @openai/codex=codex
+          node scripts/install-clis.mjs --prefix "$RUNNER_TEMP/opencode2" @opencode/cli=opencode2
+          echo "OPENCODE2_BIN=$RUNNER_TEMP/opencode2/node_modules/.bin/opencode2" >> "$GITHUB_ENV"
+      - run: npm run build
+      - run: npm run test:e2e -- --shard=${{ matrix.part }}
+        env:
+          OCHUB_REQUIRE_OPENCODE2: '1'

@@ -9,6 +9,7 @@ import type { ModelRef } from '../../src/shared/types';
 import { findBin, makeContext, sleep } from './context';
 import type { TestContext } from './context';
 import { makeOpencodeV2Project } from './opencodeProject';
+import { trustForClaude } from './otherSide';
 
 /** The engines whose commands can run on behind the chat, each with its real CLI on the mock model. */
 
@@ -64,6 +65,8 @@ export const RIGS: { name: string; bin: string | undefined; moves: boolean; make
       const env = cleanEnv({ HOME: home, USERPROFILE: home, ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, ANTHROPIC_API_KEY: 'sk-mock', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', IS_SANDBOX: '1', DISABLE_TELEMETRY: '1', DISABLE_AUTOUPDATER: '1' });
       Object.assign(ctx, { cwd: () => project, env });
       Object.assign(ctx.settings, { 'claudeCode.path': claudeBin, 'claudeCode.auth': 'apiKey' });
+      // Before it runs for the first time: later its own writes to that file can undo this one.
+      trustForClaude(ctx);
       const engine = new ClaudeCodeEngine(ctx);
       await engine.start();
       await ctx.secrets.set(engine.account!.secretKey, 'sk-mock');

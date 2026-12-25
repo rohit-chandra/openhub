@@ -3555,7 +3555,8 @@ export class ChatController {
       createdAt: now,
       ...(at <= now ? { queued: true } : {}),
     };
-    const soon = at <= now;
+    // Asked again: checking a picture or a large file can take longer than the time that was left.
+    const soon = at <= Date.now();
     this.set({ attachments: [] });
     this.saveScheduled([...this.state.scheduled, item]);
     // A queued message shows up under Queued, over the message box: that says enough.

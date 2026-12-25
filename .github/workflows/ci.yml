@@ -22,7 +22,8 @@ env:
 
 # macOS runs on GitHub's Intel machines. `macos-latest` is Apple silicon, and since late 2026 those are
 # so short that jobs are cancelled after 15 minutes without having started, which also stops a release.
-# GitHub retires the Intel image one day: go back to `macos-latest` when its jobs start again.
+# GitHub retires the Intel image in November 2027: go back to `macos-latest` when its jobs start again.
+# Until then mac-silicon.yml tests Apple silicon every night, and nothing waits for it.
 
 jobs:
   tested:
@@ -221,16 +222,7 @@ jobs:
           path: .voice-assets
           key: voice-assets-moonshine-tiny-en-quantized-2026-02-27-silero
       - name: Fetch the light model and the pause detector
-        run: |
-          mkdir -p "$ASSETS/models"
-          base=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
-          moon=sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27
-          [ -f "$ASSETS/$moon.tar.bz2" ] || curl -fsSL -o "$ASSETS/$moon.tar.bz2" "$base/$moon.tar.bz2"
-          [ -f "$ASSETS/silero_vad.onnx" ] || curl -fsSL -o "$ASSETS/silero_vad.onnx" "$base/silero_vad.onnx"
-          echo "9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d  $ASSETS/$moon.tar.bz2" | sha256sum -c -
-          echo "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  $ASSETS/silero_vad.onnx" | sha256sum -c -
-          tar -xjf "$ASSETS/$moon.tar.bz2" -C "$ASSETS/models"
-          cp "$ASSETS/silero_vad.onnx" "$ASSETS/models/"
+        run: bash voice/scripts/fetch-test-assets.sh "$ASSETS"
       - name: End to end (voice/dist)
         run: npm run test:voice:e2e
         env:

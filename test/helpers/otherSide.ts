@@ -117,7 +117,11 @@ export function trustForCodex(ctx: TestContext): void {
   if (!readFileSync(config, 'utf8').includes('trust_level')) appendFileSync(config, `\n[projects.${JSON.stringify(realpathSync(ctx.cwd()!))}]\ntrust_level = "trusted"\n`);
 }
 
-/** Let Claude Code's screen start in this folder without its first-start questions. */
+/**
+ * Let Claude Code's screen start in this folder without its first-start questions. Call it before any
+ * Claude Code runs with this home: it rewrites the whole file several times during a reply, from what
+ * it read before, so what is added then can be gone a moment later.
+ */
 export function trustForClaude(ctx: TestContext): void {
   const file = path.join(ctx.env!.HOME!, '.claude.json');
   let known: Record<string, unknown> = {};

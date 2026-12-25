@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.48.1 - 2026-12-25
+
+### Fixed
+
+- **Send later with a picture or a large file.** When the secret check was still reading the attachment at the time you picked, the message went out up to 20 seconds late. Now it goes as soon as the check is done.
+
 ## v0.48.0 - 2026-12-25
 
 OpenHub suggests a skill when one fits what you asked, and turns a task you repeat into a skill of your own.
