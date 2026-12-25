@@ -161,11 +161,12 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
       const mock: Mock = createMockLlm();
       const port = await mock.listen();
       const ctx = makeContext();
-      const project = path.join(ctx.dir, 'project');
+      // In its unelevated sandbox Codex runs nothing for a project inside the temporary folder (`OCHUB_PROJECT_DIR`: another place).
+      const project = process.env.OCHUB_PROJECT_DIR ?? path.join(ctx.dir, 'project');
       const home = path.join(ctx.dir, 'codex-home');
       mkdirSync(project, { recursive: true });
       mkdirSync(home, { recursive: true });
-      writeFileSync(path.join(home, 'config.toml'), ['model = "mock-small"', 'model_provider = "mock"', '', '[model_providers.mock]', 'name = "Mock"', `base_url = "http://127.0.0.1:${port}/v1"`, 'env_key = "MOCK_KEY"', 'wire_api = "responses"', '', ...(winSandbox ? ['[windows]', `sandbox = "${winSandbox}"`, '[sandbox_workspace_write]', 'exclude_tmpdir_env_var = true', 'exclude_slash_tmp = true', ''] : [])].join('\n'));
+      writeFileSync(path.join(home, 'config.toml'), ['model = "mock-small"', 'model_provider = "mock"', '', '[model_providers.mock]', 'name = "Mock"', `base_url = "http://127.0.0.1:${port}/v1"`, 'env_key = "MOCK_KEY"', 'wire_api = "responses"', '', ...(winSandbox ? ['[windows]', `sandbox = "${winSandbox}"`, ''] : [])].join('\n'));
       Object.assign(ctx, { cwd: () => project, env: cleanEnv({ CODEX_HOME: home, MOCK_KEY: 'sk-mock' }) });
       Object.assign(ctx.settings, { 'codex.path': codexBin, 'codex.sandbox': windows && !winSandbox ? 'danger-full-access' : 'workspace-write' }); // Codex's sandbox is off on a new Windows, and it then runs no command.
       // VS Code keeps the extension's files in the user's folder, whose name can hold anything.
