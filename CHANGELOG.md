@@ -23,6 +23,7 @@ Attach any file, from any folder of your computer, and every engine can work wit
 ### Fixed
 
 - On a snow day the message box had snow on it while none was falling yet, for some seconds after OpenHub opened. Flakes now fall from the first moment, also while VS Code is still busy starting.
+- A lesson, a closed notice or another choice could be forgotten when something else was saved in the same moment. v0.45.0 fixed most of these cases; VS Code can also bring an old value back a fifth of a second later, and that is handled now.
 - A dropped file with `#` in its name could be attached under a shortened name.
 - An SVG was sent as a picture, which no model takes. It goes as text.
 - A PDF with a password in it could be sent whole when its text was masked. Now only the masked text goes to the model.
