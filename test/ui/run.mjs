@@ -4945,6 +4945,12 @@ await test('compare: two agents that edit, each in its own worktree', async () =
     { type: 'compareAction', runId: 'cmp_2', action: 'keep', side: 'a' },
     { type: 'compareAction', runId: 'cmp_2', action: 'discard' },
   ]);
+  // Git could not tell what A changed: the card says so and still lets you look and keep. B changed nothing.
+  const [a, b] = run.sides;
+  await t.host({ type: 'patch', patch: { compare: { runs: [{ ...run, sides: [{ ...a, files: undefined, added: undefined, removed: undefined }, { ...b, files: 0, added: 0, removed: 0 }] }] } } });
+  assert.match(await t.text('.compare-card [data-side="a"] .compare-files'), /^\s*Changes not counted\s*Review changes\s*$/);
+  assert.match(await t.text('.compare-card [data-side="b"] .compare-files'), /^\s*0 files\s*\+0 −0\s*$/);
+  assert.deepEqual(await t.page.$$eval('.compare-card.agents .compare-actions .btn', (els) => els.map((e) => e.disabled)), [false, true, false]);
   await t.host({ type: 'patch', patch: { compare: { runs: [{ ...run, kept: 'a' }] } } });
   assert.match(await t.text('.compare-card.agents .compare-foot'), /Kept Sonnet 5\.5's changes: merged into your folder/);
   assert.equal(await t.page.$('.topbar .branch-chip'), null);

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { existsSync } from 'node:fs';
@@ -19,8 +19,16 @@ export interface TestContext extends EngineContext {
   cleanup(): void;
 }
 
-export function makeContext(options: { cwd?: string; settings?: Record<string, unknown>; env?: NodeJS.ProcessEnv; safety?: boolean; pushCheck?: PushCheckProgram } = {}): TestContext {
+/** `project`: a folder of its own with two small files, for tests that take snapshots (this repository has over a thousand files). */
+export function makeContext(options: { cwd?: string; project?: boolean; settings?: Record<string, unknown>; env?: NodeJS.ProcessEnv; safety?: boolean; pushCheck?: PushCheckProgram } = {}): TestContext {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ochub-test-'));
+  let cwd = options.cwd;
+  if (options.project) {
+    cwd = path.join(dir, 'project');
+    mkdirSync(path.join(cwd, 'src'), { recursive: true });
+    writeFileSync(path.join(cwd, 'README.md'), '# A small project\n');
+    writeFileSync(path.join(cwd, 'src', 'index.ts'), 'export const one = 1;\n');
+  }
   const settings: Record<string, unknown> = { ...(options.settings ?? {}) };
   const secretValues = new Map<string, string>();
   const logs: string[] = [];
@@ -32,7 +40,7 @@ export function makeContext(options: { cwd?: string; settings?: Record<string, u
   const config = <T>(key: string, fallback: T) => (key in settings ? (settings[key] as T) : fallback);
   const ctx: TestContext = {
     log: logger,
-    cwd: () => options.cwd,
+    cwd: () => cwd,
     config,
     secrets: {
       get: async (k) => secretValues.get(k),

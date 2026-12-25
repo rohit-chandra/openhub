@@ -230,6 +230,15 @@ describe('secret check: pictures', () => {
     expect(notes()).toEqual(['Covered 2 secrets']);
   }, 60_000);
 
+  it('finds passwords beside labels in other scripts, and nothing else on the page', async () => {
+    // Russian, Chinese, Japanese, Hindi and Arabic; between them a host, a user, a version and two phones.
+    const r = await reader.find(picture('labels.png'), {});
+    expect(r.kinds).toEqual(['password']);
+    const rows = r.boxes.map((b) => Math.round((b.y + b.h / 2 - 43) / 38)).sort((a, b) => a - b);
+    expect(rows).toEqual([1, 3, 5, 6, 8]);
+    for (const b of r.boxes) expect(b.x).toBeGreaterThan(270);
+  });
+
   it('a box can be uncovered, and "Send anyway" sends the picture as it was', async () => {
     const { say, paste, chat, host } = await setup();
     const [a] = await paste('settings.png');

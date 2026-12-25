@@ -1,4 +1,4 @@
-import { checkText } from '../shared/secretCheck';
+import { checkText, surprise } from '../shared/secretCheck';
 import type { CheckOptions } from '../shared/secretCheck';
 import { labelKind } from '../shared/secretScan';
 import type { Box } from './image';
@@ -23,6 +23,31 @@ export function wordsOf(tsv: string): Word[] {
 }
 
 const LABEL = /(?<![a-z])(?:pass(?:word|wd|phrase|code)|pwd|secret|token|api[ _-]?key|access[ _-]?key|(?:secret|private|auth|client)[ _-]?(?:key|secret))(?![a-z])/i;
+
+/** "Пароль" the way a reader of English letters sees it. */
+const PAROL = /^[MN]{1,2}apo[a-z]{1,2}b[:;.]?$/i;
+
+/**
+ * The reader knows English letters, so a label in another script comes out as a few letters it is
+ * itself not sure of ("Rk:" for the Japanese one). Behind such a label only a value that can hardly
+ * be anything but a password counts: names, versions, dates, addresses and paths stay out.
+ */
+export function unreadLabel(words: readonly Word[]): boolean {
+  if (!words.length || words.length > 6) return false;
+  if (PAROL.test(words[words.length - 1].text)) return true;
+  return words.reduce((n, w) => n + w.sure, 0) / words.length < 60 && !words.some((w) => w.sure >= 85 && /[A-Za-z]{3}/.test(w.text));
+}
+
+export function passwordShaped(v: string): boolean {
+  if (v.length < 8 || v.length > 40 || !/\d/.test(v) || !/[a-z]/i.test(v)) return false;
+  // An address, a path, a call, a setting, a file, a size, a color, a number with a unit or a ticket.
+  if (/[\\/<>(){}[\]"'`,;:=…]|\.[a-z]{2,}(?:$|\W)|\d+x\d+|^#|^[$€£+~@-]|\.{2}/i.test(v)) return false;
+  // `package@1.2.3`, `repo#505`, `Issue#505`.
+  if (/@v?\d+(?:\.\d+)+$|^[a-z._-]+#\d+$/.test(v) || /^(?:issue|pr|bug|ticket|case|order|room|build|run|task|user|guest|step|page|item|no)[#@]\d+$/i.test(v)) return false;
+  if (/[!@#$^]/.test(v.slice(0, -1)) || /\d!$/.test(v)) return true;
+  if (/[%&*?~+|]/.test(v.slice(0, -1)) && surprise(v) >= 4) return true;
+  return v.length >= 10 && /[a-z]/.test(v) && /[A-Z]/.test(v) && /^[A-Za-z0-9]+$/.test(v) && surprise(v) >= 4.8;
+}
 
 /**
  * The secrets among the words, as boxes. The reader confuses letters that look alike, so beside
@@ -51,6 +76,15 @@ export function secretsIn(words: readonly Word[], options: CheckOptions): { kind
       }
     }
     at += line.length + 1;
+  }
+  const lines = new Map<number, typeof spans>();
+  for (const s of spans) lines.set(s.word.line, [...(lines.get(s.word.line) ?? []), s]);
+  for (const line of lines.values()) {
+    // The label stands before the value; in Arabic, Hebrew and the like behind it.
+    for (const [s, label] of [[line[line.length - 1], line.slice(0, -1)], [line[0], line.slice(1)]] as const) {
+      if (!passwordShaped(s.word.text) || !unreadLabel(label.map((o) => o.word)) || found.some((f) => s.from < f.to && s.to > f.from)) continue;
+      found.push({ from: s.from, to: s.to, kind: 'password' });
+    }
   }
   return found.flatMap((f) => {
     const on = spans.filter((s) => s.from < f.to && s.to > f.from);

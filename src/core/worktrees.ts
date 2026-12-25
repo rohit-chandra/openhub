@@ -11,6 +11,9 @@ type Run = { code: number | null; stdout: string; stderr: string };
 /** Used only when the user has no git identity: a commit OpenHub makes must not fail for want of a name. */
 const FALLBACK_IDENTITY = ['-c', 'user.name=OpenHub', '-c', 'user.email=openhub@localhost'];
 
+/** How long to wait for another git that holds a worktree's index. */
+const LOCK_WAIT_MS = 10_000;
+
 /**
  * Git worktrees for sessions that work apart from the project folder: `git worktree add` on a
  * new branch, then merge, push, open a pull request or remove. Every call goes through the
@@ -87,10 +90,42 @@ export class Worktrees {
     return { engine: input.engine, sessionId: input.sessionId, path: folder, branch, base, baseCommit, repo, createdAt: Date.now() };
   }
 
-  /** Commit whatever the agent left uncommitted in the worktree. Returns false when there was nothing. */
-  async commitAll(wt: WorktreeInfo, message: string): Promise<boolean> {
-    const add = await this.git(wt.path, ['add', '-A']);
+  /** The last job on each worktree's index. */
+  private readonly queue = new Map<string, Promise<unknown>>();
+
+  /**
+   * One job at a time on a worktree's index. Git refuses a second `add` while one runs, and a
+   * count that went on without it saw a worktree in which nothing had changed.
+   */
+  private inTurn<T>(wt: WorktreeInfo, job: () => Promise<T>): Promise<T> {
+    const run = (this.queue.get(wt.path) ?? Promise.resolve()).then(job);
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.queue.set(wt.path, settled);
+    void settled.then(() => this.queue.get(wt.path) === settled && this.queue.delete(wt.path));
+    return run;
+  }
+
+  /** Stage everything in the worktree. A command the agent left running may hold the index: wait for it a while. */
+  private async stage(wt: WorktreeInfo): Promise<void> {
+    const until = Date.now() + LOCK_WAIT_MS;
+    let add = await this.git(wt.path, ['add', '-A']);
+    while (add.code !== 0 && add.stderr.includes('index.lock') && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 100));
+      add = await this.git(wt.path, ['add', '-A']);
+    }
     if (add.code !== 0) throw new Error(`git add failed in the worktree: ${tail(add.stderr)}`);
+  }
+
+  /** Commit whatever the agent left uncommitted in the worktree. Returns false when there was nothing. */
+  commitAll(wt: WorktreeInfo, message: string): Promise<boolean> {
+    return this.inTurn(wt, () => this.commit(wt, message));
+  }
+
+  private async commit(wt: WorktreeInfo, message: string): Promise<boolean> {
+    await this.stage(wt);
     const staged = await this.git(wt.path, ['diff', '--cached', '--quiet']);
     if (staged.code === 0) return false;
     let commit = await this.git(wt.path, ['commit', '-q', '--no-verify', '-m', message]);
@@ -99,13 +134,16 @@ export class Worktrees {
     return true;
   }
 
-  /** What the worktree changed from where it started, committed or not: files and lines. */
+  /** What the worktree changed from where it started, committed or not: files and lines. Throws when git could not tell. */
   async stats(wt: WorktreeInfo): Promise<{ files: number; added: number; removed: number; paths: string[] }> {
     if (!existsSync(wt.path)) return { files: 0, added: 0, removed: 0, paths: [] };
     // The worktree's own index: staging there touches nothing of the user's.
-    await this.git(wt.path, ['add', '-A']);
-    const r = await this.git(wt.path, ['diff', '--cached', '--numstat', '-M', wt.baseCommit]);
-    return r.code === 0 ? numstatTotals(r.stdout) : { files: 0, added: 0, removed: 0, paths: [] };
+    const r = await this.inTurn(wt, async () => {
+      await this.stage(wt);
+      return this.git(wt.path, ['diff', '--cached', '--numstat', '-M', wt.baseCommit]);
+    });
+    if (r.code !== 0) throw new Error(`git diff failed in the worktree: ${tail(r.stderr)}`);
+    return numstatTotals(r.stdout);
   }
 
   /** A file as it was where the worktree started (undefined for a file the agent created). */
@@ -114,12 +152,14 @@ export class Worktrees {
     return r.code === 0 ? r.stdout : undefined;
   }
 
-  /** The files the worktree changed, with their status letter (A, M, D, R). */
+  /** The files the worktree changed, with their status letter (A, M, D, R). Throws when git could not tell. */
   async changedFiles(wt: WorktreeInfo): Promise<{ status: string; path: string }[]> {
     if (!existsSync(wt.path)) return [];
-    await this.git(wt.path, ['add', '-A']);
-    const r = await this.git(wt.path, ['diff', '--cached', '--name-status', '--no-renames', wt.baseCommit]);
-    if (r.code !== 0) return [];
+    const r = await this.inTurn(wt, async () => {
+      await this.stage(wt);
+      return this.git(wt.path, ['diff', '--cached', '--name-status', '--no-renames', wt.baseCommit]);
+    });
+    if (r.code !== 0) throw new Error(`git diff failed in the worktree: ${tail(r.stderr)}`);
     return r.stdout
       .split(/\r?\n/)
       .map((l) => /^([AMDTU])\t(.+)$/.exec(l))

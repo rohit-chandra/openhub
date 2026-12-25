@@ -1703,7 +1703,7 @@ describe('ChatController in an untrusted workspace', () => {
   it('starts no engine until the workspace is trusted', async () => {
     const mock = createMockLlm();
     const port = await mock.listen();
-    const ctx = makeContext({ cwd: process.cwd(), settings: { defaultEngine: 'direct', providers: [{ id: 'mockoai', type: 'openai-compatible', baseUrl: `http://127.0.0.1:${port}/v1` }] } });
+    const ctx = makeContext({ project: true, settings: { defaultEngine: 'direct', providers: [{ id: 'mockoai', type: 'openai-compatible', baseUrl: `http://127.0.0.1:${port}/v1` }] } });
     const host = new FakeHost(ctx);
     host.trusted = false;
     const mcp = new McpManager({ log: ctx.log, cwd: ctx.cwd, readConfig: () => ({}), writeEnabled: async () => undefined });
@@ -1738,7 +1738,7 @@ describe('ChatController in an untrusted workspace', () => {
 
 describe('ChatController: NEW tags and the AI co-author settings', () => {
   function make(settings: Record<string, unknown> = {}) {
-    const ctx = makeContext({ cwd: process.cwd(), settings: { defaultEngine: 'direct', ...settings } });
+    const ctx = makeContext({ project: true, settings: { defaultEngine: 'direct', ...settings } });
     const host = new FakeHost(ctx);
     const globalState = new MemoryStore();
     Object.assign(host, { globalState });
