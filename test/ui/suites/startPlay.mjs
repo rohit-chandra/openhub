@@ -1,10 +1,12 @@
+import path from 'node:path';
+
 // What Agent Smith does by himself on the start screen: he plays in the snow, shows how he feels, and
 // sulks; and the small cloud over his head after three failures in a row. Screenshots: `play-`.
 
 const SNOW = '2027-01-01T14:10:00'; // a day with snow (src/shared/startScene.ts)
 const CLEAR = '2026-12-30T14:10:00';
 
-export default async function ({ test, open, sleep, assert, fixtures, slashMenu }) {
+export default async function ({ test, open, sleep, assert, fixtures, slashMenu, browser, origin, outDir }) {
   /** The page's clock: from this moment on, or so much later. */
   const clock = (t, iso) => t.page.evaluate((ms) => ((from) => (Date.now = () => ms + performance.now() - from))(performance.now()), new Date(iso).getTime());
   const later = (t, s) => t.page.evaluate((ms) => ((was) => (Date.now = () => was() + ms))(Date.now), s * 1000);
@@ -295,6 +297,39 @@ export default async function ({ test, open, sleep, assert, fixtures, slashMenu 
     await t.page.waitForFunction(() => window.__moves.filter((m, i, l) => m === 'cry' && l[i - 1] !== 'cry').length === 2, { timeout: 12_000 });
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
+  });
+
+  await test('play: his new moves play in WebGL and in the flat drawing, end, and one that is cut short eases out', async () => {
+    const moves = ['snowAngel', 'packLeft', 'packRight', 'tossLeft', 'tossRight', 'cry', 'juggle', 'hum', 'proud', 'sigh', 'bored'];
+    for (const renderer of ['webgl', '2d']) {
+      const page = await browser.newPage();
+      await page.setViewport({ width: 900, height: 640, deviceScaleFactor: 2 });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.goto(`${origin}/test/ui/moves.html${renderer === '2d' ? '?renderer=2d' : ''}`);
+      await page.waitForFunction((r) => document.querySelectorAll(`canvas[data-renderer="${r}"]`).length === 16, { timeout: 20_000 }, renderer);
+      const at = (seconds) => page.evaluate((n) => { for (let i = 0; i < n; i++) window.__advance(1000 / 30); }, Math.round(seconds * 30));
+      await page.evaluate((all) => {
+        const h = window.__handles;
+        h.forEach((x) => (x.setMood('idle'), x.setWinter(false)));
+        all.forEach((m, i) => (m.startsWith('toss') && h[i].setWinter(true), h[i].play(m)));
+        h[12].setTurned(true);
+      }, moves);
+      await at(2);
+      const now = await page.$$eval('canvas', (els) => els.map((c) => c.dataset.move ?? ''));
+      assert.deepEqual(now.slice(0, 11), moves.map((m) => (m.startsWith('toss') ? '' : m)), 'a throw is over by now');
+      assert.equal(await page.$$eval('canvas', (els) => els[12].dataset.turned), 'true');
+      await page.screenshot({ path: path.join(outDir, `play-06-moves-${renderer}.png`) });
+      // Only the moves that are named are ended.
+      await page.evaluate(() => (window.__handles[0].stop(['juggle']), window.__handles[1].stop(['packLeft', 'packRight']), window.__handles[12].setTurned(false)));
+      const some = await page.$$eval('canvas', (els) => els.map((c) => c.dataset.move ?? ''));
+      assert.deepEqual([some[0], some[1], some[2]], ['snowAngel', '', 'packRight']);
+      await at(5);
+      assert.ok((await page.$$eval('canvas', (els) => els.map((c) => `${c.dataset.move ?? ''}${c.dataset.reach}`))).every((m) => m === '1'), 'all are over, and the canvas has its size again');
+      assert.deepEqual(errors, []);
+      await page.evaluate(() => window.__handles.forEach((h) => h.dispose()));
+      await page.close();
+    }
   });
 
   await test('play: the meme lines have one switch, off at first, beside his remarks, and go with them', async () => {

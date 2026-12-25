@@ -466,6 +466,14 @@ function blobGeometry(phi0: number, phiLen: number, t0: number, tLen: number, se
   if (col) geo.setAttribute('color', new BufferAttribute(col, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
+  if (phiLen === Math.PI * 2) {
+    // All the way round: both edges of the seam get one normal, or it shows as a line on his back.
+    const nor = geo.getAttribute('normal');
+    for (let j = 0; j <= segV; j++) {
+      const a = j * (segU + 1), b = a + segU, sum = [nor.getX(a) + nor.getX(b), nor.getY(a) + nor.getY(b), nor.getZ(a) + nor.getZ(b)], l = Math.hypot(...sum) || 1;
+      for (const i of [a, b]) nor.setXYZ(i, sum[0] / l, sum[1] / l, sum[2] / l);
+    }
+  }
   return geo;
 }
 
@@ -511,7 +519,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
   const skin = track(new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, emissive: new Color(OWN.emissive), emissiveIntensity: 0.22 }));
   const limb = track(new MeshStandardMaterial({ color: BOTTOM, roughness: 0.62, emissive: new Color(OWN.emissive), emissiveIntensity: 0.22 }));
-  // The angular range starts at the back so the seam of the surface is never in view.
+  // The angular range starts at the back, so the seam of the surface is out of view while he looks at you.
   const bodyGeometry = (belly: string) => blobGeometry(Math.PI, Math.PI * 2, 0, Math.PI, 40, 26, 1, { top: TOP, bottom: BOTTOM, belly: new Color(belly) });
   const body = new Mesh(bodyGeometry(OWN.belly), skin);
   torso.add(body);
@@ -1483,7 +1491,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         juggledBall(mu, i, at);
         g.fillStyle = color;
         g.beginPath();
-        g.arc(at.x * r, -at.y * r, r * 0.13 * k, 0, Math.PI * 2);
+        g.arc(at.x * r, -at.y * r * 0.85, r * 0.13 * k, 0, Math.PI * 2);
         g.fill();
       });
     }
@@ -1492,14 +1500,14 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       g.fillStyle = '#8d99ad';
       for (const [x, y, , q] of PUFFS) {
         g.beginPath();
-        g.arc(x * r, (-CLOUD_Y * 0.92 - y) * r, q * r, 0, Math.PI * 2);
+        g.arc(x * r, (-CLOUD_Y * 0.75 - y) * r, q * r, 0, Math.PI * 2);
         g.fill();
       }
       g.fillStyle = '#8fc6f4';
       for (let i = 0; mu > 0.9 && i < 5; i++) {
         const k = (mu * 1.5 + i * 0.37) % 1;
         g.beginPath();
-        g.ellipse((i - 2) * 0.22 * r, (-1.4 + k * k * 1.1) * r, r * 0.03, r * 0.07, 0, 0, Math.PI * 2);
+        g.ellipse((i - 2) * 0.22 * r, (-1.15 + k * k * 0.9) * r, r * 0.03, r * 0.07, 0, 0, Math.PI * 2);
         g.fill();
       }
       g.globalAlpha = 1;
