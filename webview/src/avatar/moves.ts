@@ -6,6 +6,8 @@
  */
 import { MOVE_SECONDS } from '../../../src/shared/moveNames';
 import type { MoveName } from '../../../src/shared/moveNames';
+import { ANGEL, MAN_LOOK, ballAt, sunkAt, wingsAt } from '../start/man';
+import type { Ball } from '../start/man';
 
 export { MOVE_SECONDS };
 
@@ -40,6 +42,8 @@ export interface Extra {
   tiltZ: number;
   /** 0 hides the laptop while the move plays, 1 leaves it as the mood has it. */
   bench: number;
+  /** 0 takes his shadow off the floor. */
+  shade: number;
   face?: MoveFace;
   /** Offsets added to each foot: [left, right]. */
   feet: [{ x: number; y: number; z: number; rx: number }, { x: number; y: number; z: number; rx: number }];
@@ -53,6 +57,7 @@ export function freshExtra(): Extra {
     tiltX: 0,
     tiltZ: 0,
     bench: 1,
+    shade: 1,
     face: undefined,
     feet: [
       { x: 0, y: 0, z: 0, rx: 0 },
@@ -64,7 +69,7 @@ export function freshExtra(): Extra {
 /** Back to no change, in place (called every frame, so nothing is allocated). */
 export function resetExtra(e: Extra): void {
   e.x = e.y = e.spin = e.tiltX = e.tiltZ = 0;
-  e.bench = 1;
+  e.bench = e.shade = 1;
   e.face = undefined;
   for (const f of e.feet) f.x = f.y = f.z = f.rx = 0;
 }
@@ -92,6 +97,161 @@ function hands(p: Pose, k: number, l: [number, number, number], r: [number, numb
   p.rx = mix(p.rx, r[0], k);
   p.ry = mix(p.ry, r[1], k);
   p.rz = mix(p.rz, r[2], k);
+}
+
+/** Left for right, in place: a move to the left is the one to the right, seen in a mirror. */
+function mirror(p: Pose, e: Extra): void {
+  [p.lx, p.rx] = [-p.rx, -p.lx];
+  [p.ly, p.ry] = [p.ry, p.ly];
+  [p.lz, p.rz] = [p.rz, p.lz];
+  p.yaw = -p.yaw;
+  p.roll = -p.roll;
+  e.x = -e.x;
+  e.spin = -e.spin;
+  e.tiltZ = -e.tiltZ;
+  const [a, b] = e.feet;
+  for (const k of ['x', 'y', 'z', 'rx'] as const) [a[k], b[k]] = k === 'x' ? [-b[k], -a[k]] : [b[k], a[k]];
+}
+
+/** px on the message box for one unit of his, at the depth of his body. */
+const PX = 14.5;
+const held: Ball = { x: 0, y: 0, r: 0, spin: 0 };
+const next: Ball = { x: 0, y: 0, r: 0, spin: 0 };
+/** A hand at a place beside him, never inside his body. */
+function reach(p: Pose, e: Extra, right: boolean, k: number, x: number, y: number, z: number): void {
+  const c = Math.cos(p.yaw), s = Math.sin(p.yaw), wx = x - e.x;
+  let lx = wx * c - z * s, lz = wx * s + z * c;
+  const far = Math.hypot(lx, lz), to = clamp(far, 1.08, 1.34) / (far || 1);
+  lx *= to;
+  lz *= to;
+  if (right) hands(p, k, [p.lx, p.ly, p.lz], [lx, y, lz]);
+  else hands(p, k, [lx, y, lz], [p.rx, p.ry, p.rz]);
+}
+/** On its way from one place to another a hand goes round him, not through. */
+function around(p: Pose): void {
+  const l = Math.max(1, 0.94 / Math.hypot(p.lx, p.ly, p.lz)), r = Math.max(1, 0.94 / Math.hypot(p.rx, p.ry, p.rz));
+  p.lx *= l;
+  p.ly *= l;
+  p.lz *= l;
+  p.rx *= r;
+  p.ry *= r;
+  p.rz *= r;
+}
+/** Builds a snowman on his right; `start/man.ts` says where each ball is. */
+function packPose(u: number, p: Pose, e: Extra): void {
+  const work = env(u, 0, 0.35, MAN_LOOK - 0.2, MAN_LOOK + 0.15), look = env(u, MAN_LOOK, MAN_LOOK + 0.3, 5.6, 6);
+  // The ball he is at, and over to the next once one is in its place.
+  const b = ballAt(u, 0, 1, held);
+  for (const [i, since] of [[1, 1.55], [2, 3.15]] as const) {
+    const k = ease((u - since) / 0.3), n = ballAt(u, i, 1, next);
+    b.x = mix(b.x, n.x, k);
+    b.y = mix(b.y, n.y, k);
+    b.r = mix(b.r, n.r, k);
+  }
+  e.bench = 0;
+  // He leans over to it, and straightens up as he lifts a ball.
+  const low = 1 - clamp((b.y - 8) / 24, 0, 1);
+  e.x = 0.3 * work;
+  p.yaw = mix(p.yaw, 0.75, work);
+  p.yaw = mix(p.yaw, 0.5, look);
+  p.pitch = mix(p.pitch, 0.02 + 0.2 * low, work);
+  p.roll += -(0.04 + 0.1 * low) * work;
+  p.squash += (-0.09 * low + 0.03 * (1 - low)) * work;
+  const x = b.x / PX, y = clamp(-1.02 + b.y / PX, -0.62, 1.15), r = b.r / PX;
+  // One hand on either side of the ball; they pat it while it is being rolled.
+  const pat = Math.sin(u * 11) * 0.07;
+  reach(p, e, false, work, x - r * 0.4, y + 0.1 + pat, 0.95);
+  reach(p, e, true, work, x + r * 0.2, y + 0.1 - pat, 0.35);
+  // Then hands on his hips.
+  hands(p, look, [-0.99, -0.36, 0.42], [0.99, -0.36, 0.42]);
+  p.pitch = mix(p.pitch, -0.08, look);
+  p.squash += 0.03 * look;
+  around(p);
+  e.face = u > MAN_LOOK ? 'happy' : undefined;
+}
+/** Scoops up snow on his right, presses it into a ball and lobs it that way. */
+function tossPose(u: number, dur: number, p: Pose, e: Extra): void {
+  const scoop = env(u, 0, 0.22, 0.3, 0.5), press = env(u, 0.32, 0.5, 0.68, 0.84), wind = env(u, 0.7, 0.95, 0.98, 1.1), thr = env(u, 1, 1.13, 1.25, dur);
+  e.bench = 0;
+  p.yaw = mix(p.yaw, 0.4, scoop);
+  p.pitch = mix(p.pitch, 0.24, scoop);
+  p.squash += -0.12 * scoop - 0.05 * wind + 0.05 * thr;
+  hands(p, scoop, [-0.98, -0.2, 0.3], [0.86, -0.72, 0.72]);
+  hands(p, press, [-0.26 + Math.sin(u * 26) * 0.04, -0.3, 1.14], [0.28 - Math.sin(u * 26) * 0.04, -0.28, 1.14]);
+  hands(p, wind, [-0.92, 0, 0.82], [1.12, 0.62, -0.3]);
+  hands(p, thr, [-0.99, -0.24, 0.1], [1.1, 0.42, 0.7]);
+  p.yaw = mix(p.yaw, -0.2, wind);
+  p.yaw = mix(p.yaw, 0.5, thr);
+  p.roll += 0.12 * wind - 0.09 * thr;
+  around(p);
+  e.feet[0].y += 0.07 * wind;
+  e.face = u > 1.1 ? 'happy' : undefined;
+}
+
+/** His trick. A ball leaves one hand every `BEAT` and is in the air for `FLIGHT`; each hand has one now and then none. */
+export const JUGGLE = { from: 0.7, beat: 0.46, flight: 0.66, throws: 7, inner: 0.76, outer: 1.1, low: -0.3, top: 1.6, z: 0.8 } as const;
+const throwAt = (n: number): number => JUGGLE.from + n * JUGGLE.beat;
+/** Where hand `h` (0 right, 1 left) is: out for the catch, down and in for the throw. @returns x outwards, y */
+export function jugglingHand(u: number, h: number): [number, number] {
+  const { beat, flight, throws, inner, outer, low } = JUGGLE, round = beat * 2;
+  const last = throwAt(throws - 1 - ((throws - 1 - h) % 2)), first = throwAt(h);
+  if (u <= first) return [mix(outer, inner, ease((u - first + 0.4) / 0.4)), low - 0.14 * Math.sin(clamp((u - first + 0.4) / 0.4, 0, 1) * Math.PI)];
+  const n = Math.min(last, first + Math.floor((u - first) / round) * round), at = u - n;
+  // The ball it catches was thrown a beat before by the other hand.
+  const caught = flight - beat, still = n === last;
+  if (at < caught) return [mix(inner, outer, ease(at / caught)), low + 0.05 * Math.sin((at / caught) * Math.PI)];
+  if (still) return [outer, low - 0.1 * Math.sin(clamp((at - caught) / 0.35, 0, 1) * Math.PI)];
+  const k = (at - caught) / (round - caught);
+  return [mix(outer, inner, ease(k)), low - 0.16 * Math.sin(k * Math.PI)];
+}
+/** Where ball `i` is, over the hands and never in front of his face. */
+export function juggledBall(u: number, i: number, out: { x: number; y: number }): void {
+  const { flight, throws, low, top } = JUGGLE;
+  let n = -1;
+  for (let t = i; t < throws; t += 3) if (u >= throwAt(t)) n = t;
+  const from = (n < 0 ? i : n) % 2, side = (h: number): number => (h ? -1 : 1), at = n < 0 ? Infinity : u - throwAt(n);
+  if (at < flight) {
+    const a = jugglingHand(throwAt(n), from), b = jugglingHand(throwAt(n) + flight, 1 - from), k = at / flight;
+    out.x = mix(side(from) * a[0], side(1 - from) * b[0], k);
+    out.y = mix(a[1], b[1], k) + 4 * k * (1 - k) * (top - low) + 0.22;
+    return;
+  }
+  const h = n < 0 ? from : 1 - from, [x, y] = jugglingHand(u, h);
+  // The right hand starts with two, and one hand ends with two: side by side.
+  const two = n < 0 ? (i === 2 ? 1 - ease((u - throwAt(0)) / 0.25) : i === 0 ? -1 + ease((u - throwAt(0) + 0.25) / 0.25) : 0) : n === throws - 1 || n === throws - 3 ? (n === throws - 1 ? -1 : 1) * ease((u - throwAt(throws - 1) - flight + 0.12) / 0.12) : 0;
+  out.x = side(h) * (x + two * 0.12);
+  out.y = y + 0.22;
+}
+export const jugglingK = (u: number): number => env(u, 0.05, 0.4, MOVE_SECONDS.juggle - 0.4, MOVE_SECONDS.juggle - 0.05);
+
+/** The cloud over his head: it drifts in, rains, and thins away. @returns 0..1 */
+export const cloudAt = (u: number): number => env(u, 0.05, 0.7, 4.3, 4.95);
+
+/** Keeps what he has of a move now, for `fadeOut`. */
+export function keep(from: Extra, to: Extra): void {
+  to.x = from.x;
+  to.y = from.y;
+  to.spin = from.spin;
+  to.tiltX = from.tiltX;
+  to.tiltZ = from.tiltZ;
+  from.feet.forEach((f, i) => Object.assign(to.feet[i], f));
+}
+/** What is left of a move that was ended early goes back within this long. */
+export const STOP_SECONDS = 0.35;
+/** Adds what he had of a move when it was ended, less and less. */
+export function fadeOut(e: Extra, was: Extra, k: number): void {
+  e.x += was.x * k;
+  e.y += was.y * k;
+  e.tiltX += was.tiltX * k;
+  e.tiltZ += was.tiltZ * k;
+  // The rest of a turn, the short way.
+  e.spin += Math.atan2(Math.sin(was.spin), Math.cos(was.spin)) * k;
+  e.feet.forEach((f, i) => {
+    f.x += was.feet[i].x * k;
+    f.y += was.feet[i].y * k;
+    f.z += was.feet[i].z * k;
+    f.rx += was.feet[i].rx * k;
+  });
 }
 
 /**
@@ -339,6 +499,115 @@ export function movePose(name: MoveName, u: number, p: Pose, e: Extra): void {
       p.roll += (-0.08 + Math.sin(u * 6.5) * 0.03) * up;
       p.lift += Math.sin(clamp(u / 0.3, 0, 1) * Math.PI) * 0.12;
       e.face = 'happy';
+      break;
+    }
+    case 'snowAngel': {
+      // Lets himself fall back into the snow, sweeps his arms and feet, and jumps aside.
+      const lie = sunkAt(u), wings = wingsAt(u), fall = Math.sin(clamp(u / ANGEL.lies, 0, 1) * Math.PI);
+      const crouch = env(u, ANGEL.up, ANGEL.hop - 0.04, ANGEL.hop - 0.02, ANGEL.hop + 0.1), air = Math.sin(clamp((u - ANGEL.hop) / (ANGEL.lands - ANGEL.hop), 0, 1) * Math.PI), land = env(u, ANGEL.lands - 0.03, ANGEL.lands + 0.08, ANGEL.lands + 0.1, ANGEL.lands + 0.4);
+      e.bench = 0;
+      e.tiltX = -0.3 * lie;
+      e.shade = 1 - lie;
+      p.yaw = mix(p.yaw, 0, all);
+      p.pitch = mix(p.pitch, -0.12, lie);
+      p.squash += 0.04 * fall - 0.12 * crouch + 0.07 * air - 0.12 * land;
+      hands(p, lie, [mix(-1.12, -0.98, wings), mix(-0.42, 0.72, wings), 0.05], [mix(1.12, 0.98, wings), mix(-0.42, 0.72, wings), 0.05]);
+      hands(p, Math.max(crouch, 0), [-1.02, -0.45, 0.1], [1.02, -0.45, 0.1]);
+      hands(p, air, [-1.08, 0.42, 0.2], [1.08, 0.42, 0.2]);
+      for (const i of [0, 1]) {
+        e.feet[i].x += (i ? 1 : -1) * (0.04 + 0.26 * wings) * lie;
+        e.feet[i].y += 0.1 * lie + 0.1 * air;
+        e.feet[i].rx += -0.5 * lie + 0.35 * air;
+      }
+      e.face = u > ANGEL.down && u < 4.7 ? 'happy' : undefined;
+      break;
+    }
+    case 'packRight':
+      packPose(u, p, e);
+      break;
+    case 'packLeft':
+      mirror(p, e);
+      packPose(u, p, e);
+      mirror(p, e);
+      break;
+    case 'tossRight':
+      tossPose(u, dur, p, e);
+      break;
+    case 'tossLeft':
+      mirror(p, e);
+      tossPose(u, dur, p, e);
+      mirror(p, e);
+      break;
+    case 'cry': {
+      // A small cloud of his own: he looks up at it, then lets it rain.
+      const up = env(u, 0.35, 0.7, 1.0, 1.4), wet = env(u, 1.0, 1.5, 4.2, 4.8);
+      e.bench = 1 - env(u, 0, 0.3, 4.6, 5);
+      p.yaw = mix(p.yaw, 0, all);
+      p.pitch = mix(p.pitch, -0.2, up);
+      p.pitch = mix(p.pitch, 0.16, wet);
+      p.squash += (-0.08 + Math.sin(u * 2.6) * 0.012) * wet;
+      p.earDroop = mix(p.earDroop, 1, wet);
+      p.ant = mix(p.ant, -0.7, wet);
+      p.roll += Math.sin(u * 1.5) * 0.025 * wet;
+      hands(p, wet, [-0.92, -0.44, 0.4], [0.92, -0.44, 0.4]);
+      e.face = u < 0.4 ? undefined : u < 1.05 ? 'waiting' : u < 4.7 ? 'sad' : undefined;
+      break;
+    }
+    case 'juggle': {
+      // Three balls, two hands, eyes up. `props.ts` puts the hands and the balls where `jugglingHand` says.
+      const k = jugglingK(u), a = jugglingHand(u, 1), b = jugglingHand(u, 0);
+      e.bench = 0;
+      hands(p, k, [-a[0], a[1], JUGGLE.z], [b[0], b[1], JUGGLE.z]);
+      p.yaw = mix(p.yaw, 0, all);
+      p.pitch = mix(p.pitch, -0.1, k);
+      p.roll += Math.sin((u - JUGGLE.from) * (Math.PI / JUGGLE.beat)) * 0.02 * k;
+      p.squash += Math.sin((u - JUGGLE.from) * ((2 * Math.PI) / JUGGLE.beat)) * 0.01 * k;
+      e.face = u > throwAt(JUGGLE.throws - 1) + JUGGLE.flight ? 'happy' : undefined;
+      break;
+    }
+    case 'hum': {
+      const w = Math.sin(u * 4.2);
+      e.bench = 0;
+      p.roll += w * 0.08 * all;
+      p.yaw = mix(p.yaw, w * 0.12, all);
+      p.squash += -Math.abs(w) * 0.02 * all;
+      p.earDroop = mix(p.earDroop, w * 0.15, all);
+      hands(p, all, [-0.98, -0.26 + w * 0.05, 0.4], [0.98, -0.26 - w * 0.05, 0.4]);
+      e.feet[1].rx += -0.22 * Math.max(0, Math.sin(u * 8.4)) * all;
+      e.face = 'happy';
+      break;
+    }
+    case 'proud': {
+      const k = env(u, 0, 0.4, dur - 0.5, dur);
+      e.bench = 0;
+      hands(p, k, [-1.0, -0.36, 0.42], [1.0, -0.36, 0.42]); // on his hips
+      p.squash += (0.05 + Math.sin(u * 2.4) * 0.01) * k;
+      p.pitch = mix(p.pitch, -0.12, k);
+      p.yaw = mix(p.yaw, Math.sin((u - 0.4) * 1.9) * 0.3, k);
+      p.earDroop = mix(p.earDroop, -0.25, k);
+      e.face = 'happy';
+      break;
+    }
+    case 'sigh': {
+      const inn = env(u, 0.1, 0.7, 0.8, 1.2), out = env(u, 0.8, 1.4, 1.9, dur);
+      e.bench = 0;
+      p.squash += 0.05 * inn - 0.07 * out;
+      p.pitch = mix(p.pitch, 0.18, out);
+      p.earDroop = mix(p.earDroop, 0.9, out);
+      p.ant = mix(p.ant, 0.7, out);
+      hands(p, out, [-0.92, -0.42, 0.35], [0.92, -0.42, 0.35]);
+      e.face = u > 0.7 && u < dur - 0.3 ? 'sad' : undefined;
+      break;
+    }
+    case 'bored': {
+      const left = env(u, 0.1, 0.5, 1.1, 1.5), right = env(u, 1.3, 1.8, 2.5, dur), tap = env(u, 0.2, 0.4, 2.7, 3);
+      e.bench = 0;
+      p.yaw = mix(p.yaw, -0.4, left);
+      p.yaw = mix(p.yaw, 0.4, right);
+      p.roll += 0.06 * left - 0.06 * right;
+      p.pitch = mix(p.pitch, -0.05, Math.max(left, right));
+      hands(p, tap, [-1.0, -0.36, 0.42], [1.0, -0.36, 0.42]);
+      e.feet[1].rx += -0.32 * Math.max(0, Math.sin(u * 9)) * tap;
       break;
     }
     case 'cocoa': {

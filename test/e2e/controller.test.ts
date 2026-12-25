@@ -547,12 +547,12 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
   });
 
   it('/avatar toggles the companion and writes the setting', async () => {
-    expect(host.view!.avatar).toEqual({ enabled: true, style: 'buddy', moves: 'all', remarks: true });
+    expect(host.view!.avatar).toEqual({ enabled: true, style: 'buddy', moves: 'all', remarks: true, memes: false });
     await controller.handleMessage({ type: 'send', text: '/avatar off' });
     expect(host.view!.avatar.enabled).toBe(false);
     expect(ctx.settings['avatar.enabled']).toBe(false);
     await controller.handleMessage({ type: 'send', text: '/avatar dots' });
-    expect(host.view!.avatar).toEqual({ enabled: true, style: 'dots', moves: 'all', remarks: true });
+    expect(host.view!.avatar).toEqual({ enabled: true, style: 'dots', moves: 'all', remarks: true, memes: false });
     await controller.handleMessage({ type: 'setAvatar', style: 'buddy' });
     expect(ctx.settings['avatar.style']).toBe('buddy');
     // Agent Smith's moves: the / menu row cycles all, subtle, off; anything else reads as all.
@@ -561,10 +561,13 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(ctx.settings['avatar.moves']).toBe('subtle');
     await controller.handleMessage({ type: 'setAvatar', remarks: false });
     expect([host.view!.avatar.remarks, ctx.settings['avatar.remarks']]).toEqual([false, false]);
+    // The meme lines are off until they are switched on.
+    await controller.handleMessage({ type: 'setAvatar', memes: true });
+    expect([host.view!.avatar.memes, ctx.settings['avatar.memes']]).toEqual([true, true]);
     await controller.handleMessage({ type: 'livingStart', on: false });
     expect(ctx.settings['chat.livingStart']).toBe(false);
     controller.onConfigChanged(false);
-    expect([host.view!.livingStart, host.view!.avatar.remarks]).toEqual([false, false]);
+    expect([host.view!.livingStart, host.view!.avatar.remarks, host.view!.avatar.memes]).toEqual([false, false, true]);
     // The start screen moves only while VS Code is the active window.
     expect(host.view!.windowFocused).toBe(true);
     const presence = host.presence.bind(host);

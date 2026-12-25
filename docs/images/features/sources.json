@@ -751,6 +751,16 @@
     "from": 0.45,
     "to": 1
   },
+  "start-snowman": {
+    "screenshot": "play-01-snowman-300",
+    "from": 0.45,
+    "to": 1
+  },
+  "smith-cloud": {
+    "screenshot": "play-04-cloud",
+    "from": 0.68,
+    "to": 1
+  },
   "start-snow": {
     "screenshot": "start-01-snow-14-440",
     "from": 0,

@@ -108,7 +108,7 @@ export interface ViewState {
   sessionUsage: SessionUsage | undefined;
   usage: UsageSummary | undefined;
   /** `moves`: `opencodeHub.avatar.moves` (see `src/shared/avatarMoves.ts`); absent means all. */
-  avatar: { enabled: boolean; style: AvatarStyle; moves?: MovesSetting; /** `opencodeHub.avatar.remarks`: he says a line now and then on the start screen; absent means yes. */ remarks?: boolean };
+  avatar: { enabled: boolean; style: AvatarStyle; moves?: MovesSetting; /** `opencodeHub.avatar.remarks`: he says a line now and then on the start screen; absent means yes. */ remarks?: boolean; /** `opencodeHub.avatar.memes`: the meme lines too; absent means no. */ memes?: boolean };
   /** Something the companion shows that the rest of the state does not say: a rewind or fork, a compaction. Its `nonce` goes up each time. */
   companionCue: { kind: 'rewind' | 'compact'; nonce: number } | undefined;
   /** Tint the chat's frame with the colour of the model's provider (Claude orange, OpenAI green, …). */
@@ -455,7 +455,7 @@ export type WebviewToHost =
   /** A picture a tool returned (`ToolPart.images`): its bytes, to show it, or a copy in a file of the user's choice. */
   | { type: 'toolImage'; id: string }
   | { type: 'saveImage'; id: string }
-  | { type: 'setAvatar'; enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean }
+  | { type: 'setAvatar'; enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean; memes?: boolean }
   | { type: 'moveView'; to: 'left' | 'right' | 'editor' }
   | { type: 'zoom'; delta: number }
   | { type: 'manageProviders' }

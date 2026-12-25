@@ -1059,6 +1059,11 @@
           "default": true,
           "description": "Agent Smith says a short line now and then on the start screen, at most six a day. The lines are part of the extension; no model writes them."
         },
+        "opencodeHub.avatar.memes": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Adds meme lines to Agent Smith's remarks (while `#opencodeHub.avatar.remarks#` is on). There are still at most six remarks a day, all of them part of the extension."
+        },
         "opencodeHub.avatar.moves": {
           "type": "string",
           "enum": [
@@ -1067,8 +1072,8 @@
             "off"
           ],
           "enumDescriptions": [
-            "Agent Smith plays short moves for what happens: a power-up when a big job starts, a shuffle when tests pass, a pratfall when they fail, a copy of himself for each running sub-agent, singing while you dictate, and more.",
-            "The short moves only: no dances, no aura and no copies of himself.",
+            "Agent Smith plays short moves for what happens: a power-up when a big job starts, a shuffle when tests pass, a pratfall when they fail, a copy of himself for each running sub-agent, singing while you dictate, play in the snow on the start screen, and more.",
+            "The short moves only: no dances, no snow play, no aura and no copies of himself.",
             "No moves; only his moods."
           ],
           "default": "all",

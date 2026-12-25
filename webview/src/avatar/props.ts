@@ -10,7 +10,7 @@
  */
 import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
 import type { Object3D, Scene } from 'three';
-import { MOVE_SECONDS, clamp, ease, easeOutBack, env } from './moves';
+import { JUGGLE, MOVE_SECONDS, clamp, cloudAt, ease, easeOutBack, env, juggledBall, jugglingHand, jugglingK } from './moves';
 import type { MoveName } from './moves';
 import { Particles } from './particles';
 import type { ParticleKind, TextureBank } from './particles';
@@ -20,6 +20,7 @@ export interface Rig {
   scene: Scene;
   buddy: Group;
   torso: Group;
+  handL: Group;
   handR: Group;
   /** The bulb on the antenna: the power-up's sparks gather there. */
   bulb: Object3D;
@@ -53,6 +54,11 @@ export interface PropFrame {
   level: number;
 }
 
+/** His balls have the logo's colours. */
+export const BALLS = ['#f0528f', '#f7c948', '#35d399'] as const;
+/** Puffs of the cloud over his head: x, y, z, radius. */
+export const PUFFS = [[-0.42, 0, 0, 0.2], [-0.14, 0.1, 0.05, 0.27], [0.2, 0.08, 0, 0.25], [0.46, -0.01, 0.03, 0.18], [0.02, -0.05, 0.12, 0.2]] as const;
+export const CLOUD_Y = 1.72;
 const CONFETTI = ['#ff9ad5', '#ffd166', '#7df29a', '#6cc8ff', '#a394ff', '#ffffff'];
 const WHITE = new Color('#ffffff');
 /** Where the copies stand, left and right of him, in the order they come out. */
@@ -116,6 +122,9 @@ export class MoveProps {
   private _packet?: { g: Group; mat: MeshBasicMaterial };
   private _key?: Sprite;
   private _sweat?: Sprite;
+  private _balls?: Mesh[];
+  private _cloud?: { g: Group; mat: MeshStandardMaterial };
+  private readonly at = { x: 0, y: 0 };
   private _stars?: { ring: Group; sprites: Sprite[] };
   private readonly ghosts: { g: Group; mat: MeshBasicMaterial; v: number }[] = [];
 
@@ -409,6 +418,8 @@ export class MoveProps {
     this.pratfall(name, mu, bx, crossed);
     this.sweatDrop(name, mu, between);
     this.dances(name, mu, accent, bx, crossed);
+    this.juggle(name, mu);
+    this.cloud(name, mu, bx);
     this.movePrev = name ? mu : -1;
     this._fx?.update(dt);
   }
@@ -744,11 +755,63 @@ export class MoveProps {
       if (crossed(2.35)) for (let i = 0; i < 18; i++) this.fx.emit('bit', { x: bx + rand(-1, 1), y: 1.3, z: rand(0.2, 1), vx: rand(-1.8, 1.8), vy: rand(1.8, 3.4), ttl: 1.3, size: rand(0.14, 0.24), color: CONFETTI[(Math.random() * CONFETTI.length) | 0], gravity: 4.2, spin: rand(-8, 8) });
       if (mu >= 0.1 && mu < 1.8 && this.due('glide', 0.04)) this.fx.emit('streak', { x: bx + 1.0, y: rand(-0.8, 0.6), z: -0.3, vx: 0.9, ttl: 0.3, size: rand(0.5, 0.8), color: accent, glow: true, rot: 0 });
     }
-    const dancing = name === 'bigDance' || name === 'victory' || name === 'danceRobot' || name === 'danceTwist' || name === 'danceFloss';
-    if (dancing && mu < MOVE_SECONDS[name] - 0.3 && this.due('note', 0.32)) {
+    const dancing = name === 'bigDance' || name === 'victory' || name === 'danceRobot' || name === 'danceTwist' || name === 'danceFloss' || name === 'hum';
+    if (dancing && mu < MOVE_SECONDS[name] - 0.3 && this.due('note', name === 'hum' ? 0.75 : 0.32)) {
       const side = Math.random() < 0.5 ? -1 : 1;
       this.fx.emit('note', { x: bx + side * rand(0.9, 1.3), y: rand(0.6, 1.2), z: 0.9, vx: side * 0.25, vy: 0.7, ttl: 1.1, size: 0.32, color: Math.random() < 0.5 ? accent : '#ffffff', spin: 1.5 });
     }
+  }
+
+  /** Three balls that go round over his hands. */
+  private juggle(name: MoveName | undefined, mu: number): void {
+    const k = name === 'juggle' ? jugglingK(mu) : 0;
+    if (k <= 0.01) {
+      for (const b of this._balls ?? []) b.visible = false;
+      return;
+    }
+    this._balls ??= BALLS.map((c) => {
+      const b = prop(new Mesh(this.track(new SphereGeometry(0.145, 18, 14)), this.track(new MeshStandardMaterial({ color: c, roughness: 0.4, emissive: new Color(c), emissiveIntensity: 0.3 }))));
+      this.attach(this.rig.torso, b);
+      return b;
+    });
+    // The hands are put just where the balls come down: eased, they would be late for each of them.
+    for (const [hand, h] of [[this.rig.handR, 0], [this.rig.handL, 1]] as const) {
+      const [x, y] = jugglingHand(mu, h);
+      hand.position.set(lerp(hand.position.x, (h ? -1 : 1) * x, k), lerp(hand.position.y, y, k), lerp(hand.position.z, JUGGLE.z, k));
+    }
+    this._balls.forEach((b, i) => {
+      juggledBall(mu, i, this.at);
+      b.visible = true;
+      b.position.set(this.at.x, this.at.y, JUGGLE.z + 0.1);
+      b.scale.setScalar(k);
+    });
+  }
+
+  /** Three failures in a row: a small rain cloud of his own. */
+  private cloud(name: MoveName | undefined, mu: number, bx: number): void {
+    const k = name === 'cry' ? cloudAt(mu) : 0;
+    if (k <= 0.01) {
+      if (this._cloud) this._cloud.g.visible = false;
+      return;
+    }
+    if (!this._cloud) {
+      const mat = this.track(new MeshStandardMaterial({ color: '#8d99ad', roughness: 1, emissive: new Color('#5d6a80'), emissiveIntensity: 0.35, transparent: true }));
+      const g = new Group(), ball = this.track(new SphereGeometry(1, 16, 12));
+      for (const [x, y, z, r] of PUFFS) {
+        const m = new Mesh(ball, mat);
+        m.position.set(x, y, z);
+        m.scale.set(r, r * 0.86, r * 0.8);
+        g.add(m);
+      }
+      this.attach(this.rig.scene, g);
+      this._cloud = { g, mat };
+    }
+    const { g, mat } = this._cloud, x = bx + (1 - k) * 0.5 * (mu < 2 ? 1 : -1) + Math.sin(mu * 1.6) * 0.04;
+    g.visible = true;
+    g.position.set(x, CLOUD_Y, 0.35);
+    g.scale.setScalar(0.8 + 0.2 * k);
+    mat.opacity = k;
+    if (mu > 0.9 && mu < 4.2 && this.due('rain', 0.09)) this.fx.emit('drop', { x: x + rand(-0.55, 0.55), y: CLOUD_Y - 0.2, z: rand(0.5, 1.05), vy: -0.8, gravity: 3.4, ttl: 0.75, size: 0.13, color: '#8fc6f4' });
   }
 
   dispose(): void {

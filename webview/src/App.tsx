@@ -377,7 +377,7 @@ export function App() {
       </header>
 
       <div class="body">
-        {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} />}
+        {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} memes={s.avatar.memes === true} />}
         {empty ? (
           <div class="welcome">
             <div class="brand-mark">

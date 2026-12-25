@@ -1790,9 +1790,31 @@ Two nights a week, on random days, with stars and a shooting star now and then.
 #### Agent Smith’s remarks
 <sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
-A dry or a kind line now and then, at most six a day. They come with the extension; no model writes them.
+A dry or a kind line now and then, at most six a day. They come with the extension; no model writes them. Meme lines are a pack of their own, off until you switch it on.
 
 <img src="images/features/start-remark.png" alt="Agent Smith on the start screen with a speech bubble">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Agent Smith plays in the snow
+<sub>Since v0.50 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+A snowman from the snow he stands in, a snow angel, or a snowball. All of it falls with the snow when you break it or send a message.
+
+<img src="images/features/start-snowman.png" alt="Agent Smith beside the snowman he built from the snow on the message box">
+
+</td>
+<td width="50%" valign="top">
+
+#### Agent Smith has moods
+<sub>Since v0.50 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+He hums when things go well, and three failures in a row put a small cloud over his head, once. Pat him too much and he turns his back.
+
+<img src="images/features/smith-cloud.png" alt="Agent Smith in the chat with a small rain cloud over his own head after three failed commands">
 
 </td>
 </tr>

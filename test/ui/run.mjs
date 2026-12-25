@@ -1404,7 +1404,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Options', 'git-attribution protected secretCheck environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
-    ['Companion', 'avatar avatar-moves avatar-remarks living-start avatar-style'],
+    ['Companion', 'avatar avatar-moves avatar-remarks avatar-memes living-start avatar-style'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);
   assert.deepEqual(await rowText('attach'), ['Attach file', 'From your computer', '']);

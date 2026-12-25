@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { greetingOf, moonPhase, sceneOf } from '../../../src/shared/startScene';
 import type { Greeting, Scene } from '../../../src/shared/startScene';
-import { hush, speak } from '../start/bubble';
+import type { Feeling } from '../../../src/shared/feelings';
+import type { MoveName } from '../../../src/shared/moveNames';
+import { feelings } from '../feelings';
+import { OPEN, hush, speak } from '../start/bubble';
 import type { StartApi, StartEvent, StartHandle } from '../start/index';
 import { link } from '../start/link';
-import { Remarks } from '../start/remarks';
+import { Remarks, kindsFor } from '../start/remarks';
 import type { RemarkKind } from '../start/remarks';
 import { store, vscode } from '../store';
 import { Snow } from './Snow';
@@ -16,6 +19,13 @@ const STEP_MS = 5 * 60_000;
 const REST_MS = 3 * 60_000;
 /** Now and then he says something by himself. */
 const REMARK_EVERY_MS = 5 * 60_000;
+/** At most this often he does something by himself: he plays in the snow, or shows how he feels. */
+const PLAY_EVERY_MS = 45_000;
+/** What he does by himself in each mood. His trick is a dance: once for each time the screen opens. */
+const HABITS: Record<Feeling, readonly MoveName[]> = { calm: ['bored', 'juggle', 'hum'], happy: ['hum', 'hum', 'juggle'], proud: ['proud', 'hum'], down: ['sigh'], grumpy: [], bored: ['bored', 'bored', 'juggle'], sleepy: [] };
+const OWN_MOVES: readonly MoveName[] = ['juggle', 'hum', 'proud', 'sigh', 'bored'];
+/** One of these, so that not every time has its words. */
+const sometimes = (share: number): boolean => Math.random() < share;
 
 const matches = (q: string): boolean => window.matchMedia?.(q).matches ?? false;
 const isStill = (): boolean => matches('(prefers-reduced-motion: reduce)') || /vscode-high-contrast/.test(document.body.className);
@@ -72,18 +82,15 @@ let remarks: Remarks | undefined;
 const book = (): Remarks =>
   (remarks ??= new Remarks((vscode.getState() as { remarks?: unknown } | undefined)?.remarks, (r) => vscode.setState({ ...((vscode.getState() as object | undefined) ?? {}), remarks: r })));
 
-/** The kinds he picks from by himself: dry ones and kind ones in turn. */
-const byHimself = (now: number): RemarkKind[] => ['witty', 'cheer', 'witty', ...(new Date(now).getDay() === 5 ? (['friday'] as const) : [])];
-
 /**
  * The scene behind the start screen and on the message box, and what Agent Smith says about it. The
  * two places are always in the page; what is in them comes from the `start` bundle and is gone, with
  * everything that runs, once a message is sent.
  *
  * @param covered a panel lies over the start screen @param focused VS Code's window is the active one
- * @param talks Agent Smith is there and his remarks are on
+ * @param talks Agent Smith is there and his remarks are on @param memes the meme lines too
  */
-export function StartScene({ start, covered, focused, talks }: { start: StartNow | undefined; covered: boolean; focused: boolean; talks: boolean }) {
+export function StartScene({ start, covered, focused, talks, memes }: { start: StartNow | undefined; covered: boolean; focused: boolean; talks: boolean; memes: boolean }) {
   const back = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const handle = useRef<StartHandle | undefined>(undefined);
@@ -94,8 +101,8 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
   const [early, setEarly] = useState<'on' | 'leaving' | undefined>('on');
   const [resting, setResting] = useState(false);
   const on = !!start && !start.still;
-  const latest = useRef({ start, talks, covered, on });
-  latest.current = { start, talks, covered, on };
+  const latest = useRef({ start, talks, memes, covered, focused, resting, on });
+  latest.current = { start, talks, memes, covered, focused, resting, on };
 
   /** @returns whether it is on screen now */
   const say = (kind: RemarkKind): boolean => {
@@ -112,6 +119,7 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
     if (e.type === 'falling') return setEarly((v) => v && 'leaving');
     if (e.type === 'strike') return void (e.near && setTimeout(() => void say('strike'), e.delay));
     if (e.type === 'landed') return void (e.speed > 250 && setTimeout(() => void say(e.on === 'snow' ? 'landSnow' : 'landRain'), 700));
+    if (e.type === 'played') return void (sometimes(0.4) && setTimeout(() => void say(e.what), 900));
     link.glance?.(e.dir, e.ms);
     setTimeout(() => void say('star'), e.ms + 400);
   };
@@ -141,6 +149,7 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
     if (on && start) h.show(start.scene, start.now);
     else {
       h.leave();
+      link.stop?.(OWN_MOVES);
       hush();
       setPlain(false);
       setEarly('on');
@@ -161,7 +170,8 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
     if (!on) return;
     let timer: ReturnType<typeof setTimeout>;
     const wait = Number(document.getElementById('root')?.dataset.startRestMs) || REST_MS;
-    const awake = () => {
+    const awake = (e?: Event) => {
+      if (e) feelings.touch();
       clearTimeout(timer);
       setResting(false);
       timer = setTimeout(() => setResting(true), wait);
@@ -190,7 +200,7 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
     };
     let first = setTimeout(hello, 1800);
     const every = setInterval(() => {
-      const kinds = byHimself(Date.now());
+      const kinds = kindsFor(feelings.feeling, Date.now(), latest.current.memes);
       if (!document.hidden) say(kinds[Math.floor(Math.random() * kinds.length)]);
     }, REMARK_EVERY_MS);
     // Typing has the floor, and so has a menu that opens.
@@ -207,6 +217,28 @@ export function StartScene({ start, covered, focused, talks }: { start: StartNow
       hush();
     };
   }, [on, ready, talks]);
+
+  // Now and then he does something by himself, while nobody types and nothing is open.
+  useEffect(() => {
+    if (!on || !ready) return;
+    const every = Number(document.getElementById('root')?.dataset.startPlayMs) || PLAY_EVERY_MS;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => void (timer = setTimeout(() => (idle(), wait()), every * (1 + Math.random() * 0.2)));
+    const idle = () => {
+      const { covered: c, focused: f, resting: r } = latest.current;
+      if (c || !f || r || document.hidden || store.state.activity !== 'idle' || document.querySelector(OPEN) || document.querySelector<HTMLTextAreaElement>('.input-box textarea')?.value) return;
+      const feeling = feelings.feeling, own = HABITS[feeling];
+      if (feeling !== 'grumpy' && sometimes(0.6) && handle.current?.amuse()) return;
+      const move = own[Math.floor(Math.random() * own.length)];
+      if (move && link.act?.(move) && move === 'juggle' && sometimes(0.4)) setTimeout(() => void say('trick'), 5200);
+    };
+    wait();
+    link.sulks = (what) => void say(what);
+    return () => {
+      clearTimeout(timer);
+      link.sulks = undefined;
+    };
+  }, [on, ready]);
 
   // Hello, once for each time the screen opens.
   useEffect(() => {

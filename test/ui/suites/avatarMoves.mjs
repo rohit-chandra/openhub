@@ -65,7 +65,7 @@ export default async function ({ test, open, sleep, slashMenu, menuRow, assert, 
     // Right under the Agent Smith switch, with NEW by its label.
     const rows = await t.page.$$eval('.cmd-section', (els) => [...els.at(-1).querySelectorAll('[data-row]')].map((r) => r.dataset.row));
     // The winter row stands here for a few weeks a year (winter.mjs).
-    assert.deepEqual(rows.filter((r) => r !== 'winter'), ['avatar', 'avatar-moves', 'avatar-remarks', 'living-start', 'avatar-style']);
+    assert.deepEqual(rows.filter((r) => r !== 'winter'), ['avatar', 'avatar-moves', 'avatar-remarks', 'avatar-memes', 'living-start', 'avatar-style']);
     assert.equal(await t.text('.cmd-menu [data-row="avatar-moves"] .new-tag'), 'NEW');
     assert.equal(await t.text('.cmd-menu [data-row="avatar-moves"] .cmd-value-text'), 'All');
     await t.page.$eval('.cmd-list', (el) => (el.scrollTop = el.scrollHeight));
@@ -122,7 +122,7 @@ export default async function ({ test, open, sleep, slashMenu, menuRow, assert, 
     // A double-click on him: one of three dances (it skips the gap between moves).
     const hit = await (await t.page.$('.roamer-hit')).boundingBox();
     await t.page.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2, { count: 2 });
-    await t.page.waitForFunction(() => ['danceRobot', 'danceTwist', 'danceFloss'].includes(document.querySelector('canvas.oki')?.dataset.move), { timeout: 3000 });
+    await t.page.waitForFunction(() => ['danceRobot', 'danceTwist', 'danceFloss', 'juggle'].includes(document.querySelector('canvas.oki')?.dataset.move), { timeout: 3000 });
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });

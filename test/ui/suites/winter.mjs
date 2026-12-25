@@ -49,7 +49,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await sleep(500);
     const box = await t.page.$eval('.roamer-hit', (el) => ((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))(el.getBoundingClientRect()));
     await t.page.mouse.click(box.x, box.y, { count: 2 });
-    await t.page.waitForFunction(() => document.querySelector('canvas.oki').dataset.move === 'caneDance', { timeout: 4000 });
+    await t.page.waitForFunction(() => ['caneDance', 'juggle'].includes(document.querySelector('canvas.oki').dataset.move), { timeout: 4000 });
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });

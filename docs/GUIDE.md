@@ -1633,7 +1633,8 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 - **He strolls.** When nothing has happened for about 45 seconds he walks along the top of the message box and back: he turns, steps and swings his arms. He stops as soon as you type or a reply starts.
 - **He sleeps, and then costs nothing.** After two minutes without activity he falls asleep and stops drawing completely, so he uses no CPU until you type or a reply starts.
 - **Carry him.** Press him with the mouse and drag: you can take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the message box below. He stays where you put him along the box.
-- **Click him** to poke him. **Double-click him** for a dance: the robot, the twist or the floss, picked at random.
+- **Click him** to poke him. **Double-click him** for the robot, the twist, the floss or his trick with three balls, picked at random.
+- **Pat him too much**, five clicks within seven seconds, and he turns his back for twenty seconds.
 - **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
 - He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden, while a panel covers him and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
 
@@ -1646,11 +1647,15 @@ The empty start screen greets you by the time of day and shows one scene for the
 - **Northern lights** on **two nights of every week**, without the moon.
 - **Snow** on some days of the [winter season](#winter-look). The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
 
+**He plays in the snow.** Once enough of it lies there, and at most every 45 seconds, Agent Smith makes a snow angel, builds a snowman from the snow he stands in, or throws a snowball that lands in the drift again. Break the snow under his snowman or his angel, drop him on them, or send a message, and they fall with it, behind the message box. While there is text in the message box he does not start.
+
+**He has moods.** Replies that end well cheer him up and failures get him down, and both fade by half in ten minutes. On the start screen it shows now and then: he hums, stands with his hands on his hips, or sighs; after a minute and a half of nothing he is bored. He learns only that a reply ended, that a tool worked or failed, and that you clicked him, and it is forgotten when the chat is reloaded.
+
 Which day gets what is drawn at random for each week, from the calendar alone: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
 
 When you send a message the snow on the box breaks and falls out of the view; within about a second everything is gone and nothing of it runs. On a slow computer it draws fewer flakes and drops, step by step, and at last holds still. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
 
-**Living start screen** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`) keeps him quiet.
+**Living start screen** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`) keeps him quiet. **Meme lines** below it (`opencodeHub.avatar.memes`), off at first, adds a pack for people who are online too much; the six a day count for all lines together.
 
 #### Winter look
 
@@ -1680,12 +1685,13 @@ On top of his moods Agent Smith has short moves for the moments worth noticing. 
 | You switch the model or the engine | **Colour sweep**: a spin while a ring runs up him in the new model's colour, which he takes as it passes |
 | You rewind or fork | **Rewind**: spins backwards |
 | A budget warning | **Sweat**: a glance at the box and one big drop |
-| You double-click him | **Random dance**: the robot, the twist or the floss |
+| Three tool calls in a row fail | **A cloud of his own**: a small rain cloud over his head for five seconds, once until something works again |
+| You double-click him | **Random dance**: the robot, the twist or the floss, or he juggles three balls |
 | You dictate and speak | **Singing**: a mic at his mouth that glows with your voice, and notes. He sings only while you speak (with a short hold between words) and is back to listening in the pauses and when the recording stops |
 
 They have manners: one move at a time, at least 8 seconds between two (a newer one waits its turn, and is dropped if it waits more than 10 seconds), at most one dance per turn, and none while you type, while the chat is hidden behind a panel, while he sleeps or while you carry him. A double-click dance skips the 8 seconds. With *reduce motion* he plays none of them.
 
-**Agent Smith moves** in the `/` menu, right under the Agent Smith switch, cycles through **All**, **Subtle** (the short moves only: no dances, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
+**Agent Smith moves** in the `/` menu, right under the Agent Smith switch, cycles through **All**, **Subtle** (the short moves only: no dances, no play in the snow, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
 
 What he reacts to comes from what the engine reports. Tests, builds, commits and pushes are read from the commands an agent runs, so they work with every engine that reports its commands (opencode, Claude Code, Codex; Direct BYOK and Copilot run no commands of their own). A compaction counts when you run `/compact`, and when the engine compacts by itself where it says so (Claude Code, OpenCode 2).
 
@@ -1814,7 +1820,8 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.winterLook` | `true` | Snow days on the start screen and Agent Smith's winter clothes, from December 15, 2026 to February 28, 2027 (see [Winter look](#winter-look)) |
 | `opencodeHub.chat.livingStart` | `true` | The start screen shows the time of day and a scene of the day. See [Living start screen](#living-start-screen) |
 | `opencodeHub.avatar.remarks` | `true` | Agent Smith says a short line now and then on the start screen, at most six a day |
-| `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, aura or copies of him) or `off`. See [His moves](#his-moves) |
+| `opencodeHub.avatar.memes` | `false` | Adds meme lines to his remarks. Still at most six remarks a day in all |
+| `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, snow play, aura or copies of him) or `off`. See [His moves](#his-moves) |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
