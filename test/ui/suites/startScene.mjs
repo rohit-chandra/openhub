@@ -360,6 +360,28 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await sleep(600);
     for (let i = 0; i < 6; i++) await call(t, 'star', true);
     assert.equal((await t.page.$$('.meteor')).length, 2);
+    // Where 150 of them end, whatever their path: read off the animation, not caught by luck.
+    const ends = await t.page.evaluate(() => {
+      const back = document.querySelector('.start-back');
+      const list = document.querySelector('.recent').getBoundingClientRect().top;
+      const out = [];
+      for (let i = 0; i < 150; i++) {
+        document.querySelectorAll('.meteor').forEach((e) => e.remove());
+        back.__start.star(i % 2 === 0);
+        const e = document.querySelector('.meteor');
+        const a = e.getAnimations()[0];
+        a.pause();
+        for (const at of [0.8, 0.9, 0.98]) {
+          a.currentTime = a.effect.getComputedTiming().duration * at;
+          out.push(list - e.getBoundingClientRect().bottom);
+        }
+        e.remove();
+      }
+      document.querySelectorAll('.ember').forEach((e) => e.remove());
+      return Math.min(...out);
+    });
+    assert.ok(ends >= 0, `the lowest one ends ${-ends} px inside the list`);
+    for (let i = 0; i < 2; i++) await call(t, 'star', true);
     let low = 0, long = 0;
     for (let i = 0; i < 45; i++) {
       const m = await t.page.evaluate(() => {
