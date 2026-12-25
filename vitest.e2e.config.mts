@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { BaseSequencer, type TestSpecification } from 'vitest/node';
+import { BaseSequencer, type Reporter, type TestCase, type TestSpecification } from 'vitest/node';
 // @ts-expect-error plain ESM script without types
 import { partOf } from './scripts/e2e-parts.mjs';
 
@@ -9,6 +9,18 @@ class ByTime extends BaseSequencer {
     const { index, count } = this.ctx.config.shard!;
     const mine = new Set<string>(partOf(files.map((f) => f.moduleId), index, count));
     return files.filter((f) => mine.has(f.moduleId));
+  }
+}
+
+/**
+ * Why a test needed its second try. Vitest says only that it did, so a real bug that shows now and
+ * then looked like a slow machine.
+ */
+class FirstTries implements Reporter {
+  onTestCaseResult(test: TestCase): void {
+    const result = test.result();
+    if (result.state !== 'passed' || !result.errors?.length) return;
+    for (const e of result.errors) console.log(`\nFIRST TRY FAILED: ${test.fullName}\n${(e.stack ?? e.message).slice(0, 3000)}\n`);
   }
 }
 
@@ -24,7 +36,9 @@ export default defineConfig({
     pool: 'forks',
     // GitHub's Windows and macOS runners are slow and uneven, and these tests time real CLIs:
     // a failed test runs once more there before it fails the job. Linux, and every local run,
-    // get no second try, and vitest still lists a test that needed one.
+    // get no second try, and vitest still lists a test that needed one
+    // (`FirstTries` prints why).
+    reporters: ['default', new FirstTries()],
     retry: process.env.CI && process.platform !== 'linux' ? 1 : 0,
   },
 });

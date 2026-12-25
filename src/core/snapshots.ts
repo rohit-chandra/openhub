@@ -14,6 +14,7 @@ const PREPARE_TIMEOUT_MS = 120_000;
 const STALE_LOCK_MS = PREPARE_TIMEOUT_MS + 30_000;
 
 const ATTRIBUTES = '* -text -ident\n';
+const CONFIG = '# OpenHub\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n\tquotepath = false\n\tlongpaths = true\n[gc]\n\tautoDetach = false\n';
 
 /**
  * Snapshots of the workspace, to show what a turn changed and to put files back.
@@ -263,21 +264,17 @@ export class Snapshots {
         .then(() => true)
         .catch(() => false);
       if (!exists) {
-        const r = await this.git(['init', '-q'], { bare: true });
+        // No template: its sample hooks are a dozen files nobody needs, and slow to write on Windows.
+        const r = await this.git(['init', '-q', '--template='], { bare: true });
         if (r.code !== 0) {
           this.fail('init', r.stderr);
           return false;
         }
       }
-      for (const [k, v] of [
-        ['core.autocrlf', 'false'],
-        ['core.safecrlf', 'false'],
-        ['core.quotepath', 'false'],
-        ['core.longpaths', 'true'],
-        ['gc.autoDetach', 'false'],
-      ]) {
-        await this.git(['config', k, v], { bare: true });
-      }
+      // Written here and not with `git config`: that is one more process for each setting, while the
+      // first message waits. What stands last in the file counts.
+      const config = path.join(this.dir, 'config');
+      if (!(await fs.readFile(config, 'utf8')).includes(CONFIG)) await fs.appendFile(config, `\n${CONFIG}`);
       await fs.mkdir(path.join(this.dir, 'info'), { recursive: true });
       await fs.writeFile(path.join(this.dir, 'info', 'exclude'), 'node_modules/\n.openhub/\n');
       // Files are kept byte for byte, whatever the project's .gitattributes says about line endings:

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Snapshots } from '../../src/core/snapshots';
 import { parseDiff, sessionReview, splitPath, toReview, totals } from '../../src/shared/changes';
 
@@ -136,6 +136,20 @@ describe.skipIf(!hasGit)('Snapshots', () => {
     const out = execFileSync('git', ['--git-dir', Snapshots.dirFor(path.join(root, 'storage'), work), 'count-objects', '-v']).toString();
     return Object.fromEntries(out.trim().split(/\r?\n/).map((l) => [l.split(': ')[0], Number(l.split(': ')[1])]));
   };
+
+  it('sets its own repository up with one git start, once', async () => {
+    const run = vi.spyOn(Snapshots.prototype as unknown as { run(args: string[]): unknown }, 'run');
+    await write('a.txt', 'a\n');
+    await snaps.snapshot();
+    expect(run.mock.calls.map(([args]) => args.find((a) => /^[a-z]+(-[a-z]+)*$/.test(a)))).toEqual(['init', 'add', 'write-tree']);
+    run.mockRestore();
+    const dir = Snapshots.dirFor(path.join(root, 'storage'), work);
+    const get = (k: string) => execFileSync('git', ['--git-dir', dir, 'config', '--get', k]).toString().trim();
+    expect(['core.autocrlf', 'core.safecrlf', 'core.quotepath', 'core.longpaths', 'gc.autoDetach'].map(get)).toEqual(['false', 'false', 'false', 'true', 'false']);
+    const before = await fs.readFile(path.join(dir, 'config'), 'utf8');
+    await new Snapshots({ storageDir: path.join(root, 'storage'), cwd: work, log, git: 'git' }).snapshot();
+    expect(await fs.readFile(path.join(dir, 'config'), 'utf8')).toBe(before);
+  });
 
   it('writes the files of the first snapshot into one pack, and later ones one by one', async () => {
     for (let i = 0; i < 40; i++) await write(`src/f${i}.ts`, `export const v = ${i};\n`);
