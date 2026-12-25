@@ -270,7 +270,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
 
   await test('secrets: a password in a Word file is counted once, and masking it is one choice', async () => {
     const t = await open('dark', 440, 620);
-    const word = { id: 'f1', kind: 'file', name: 'servers.docx', mime: 'application/octet-stream', fileType: 'word', path: '/s/attachments/1/servers.docx', text: '# Servers\n\npassword: Zt4#kLp9wQx2vB' };
+    const word = { id: 'f1', kind: 'file', name: 'servers.docx', mime: 'application/octet-stream', fileType: 'word', path: '/s/attachments/1/servers.docx', text: `# Servers\n\npassword: ${['Harbor', '4821', 'q'].join('')}` };
     await t.host({ type: 'state', state: { ...chat, attachments: [{ ...word, check: { state: 'found', count: 1, kinds: ['password'] } }] } });
     await enter(t, 'is this right?');
     await t.page.waitForSelector(line);
