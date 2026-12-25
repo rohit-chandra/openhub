@@ -431,7 +431,6 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 | **v0.45** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
 | **v0.44** | Lessons: correct an agent once, and every engine knows it in every new chat. A card when a reply switched off a test, a lint rule or a type check. |
 | **v0.43** | Codex works again with the desktop app's plugins. Install and sign in from one small card on every engine, and every notice in the same small style. Two skills: before/after pictures for pull requests, and finding bugs in a running app. |
-| **v0.42** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

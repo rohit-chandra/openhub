@@ -459,13 +459,13 @@ Placeholders (`<your-key>`, `xxxx`, `changeme`, `${TOKEN}`), git commits, checks
 
 **What is not checked:** messages to models that run on this computer (a provider at `localhost`, `127.0.0.1` or `::1`, or opencode's Ollama, LM Studio and llama.cpp providers), and an attached text file over 2 MB, which the agent reads in parts (those are checked, see below).
 
-**Word, Excel, PDF and other documents** are checked by the text OpenHub takes out of them. When one holds a secret and you mask it, only that text goes to the engine, not the file, and OpenHub's own copy of the file is removed. A file with **name only** can't be checked: nothing in it was read.
+A Word, Excel, PowerPoint or PDF file is checked by its text. When something in it is masked, only the masked text goes to the model, not the file or its place, and OpenHub's own copy of the file is removed. Pictures inside such a file are not read, and a file with **name only** can't be checked.
 
 #### Secrets in pictures
 
 A picture you paste, drop or attach is read on this computer while you write; its chip says "Checking settings-page.png". When it shows a key or password, the picture is covered with black boxes at once, and Send asks: "2 secrets in picture · **Cover and send**". The arrow opens the picture as it would go out. Click a black box to uncover what is under it, or choose **Not secrets** or **Send anyway** to send it as it was. What is sent is a new picture: there is nothing under the boxes.
 
-The reader is part of OpenHub (Tesseract, about 6 MB): nothing is downloaded, and no picture leaves your computer for it. It starts with the first picture and leaves the memory again after a minute and a half. A picture usually takes a second or two. It reads printed text in Latin letters: handwriting, other scripts and a photo of a screen can pass. When a picture clearly has text that is too blurred to read, the line says "Picture not readable" and you decide. Pictures an agent opens by itself are not read.
+The reader is part of OpenHub (Tesseract, about 6 MB): nothing is downloaded, and no picture leaves your computer for it. It starts with the first picture and leaves the memory again after a minute and a half. A picture usually takes a second or two. It reads printed text in Latin letters. Long keys are found beside labels in any script, but a password whose label is in another script (Пароль, 密码) is not, since the reader cannot read the label. Of neat handwriting it finds about two in three; that and a photo of a screen can pass. When a picture clearly has text that is too blurred to read, the line says "Picture not readable" and you decide. Pictures an agent opens by itself are not read.
 
 #### What agents read
 

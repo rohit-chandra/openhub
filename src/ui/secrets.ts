@@ -141,7 +141,18 @@ export class SecretGate {
       return this.replaceSaved(next);
     };
     out.text = await one(text);
-    out.attachments = await Promise.all(attachments.map(async (a) => (a.text ? { ...a, text: await one(a.text) } : a)));
+    out.attachments = await Promise.all(
+      attachments.map(async (a) => {
+        if (!a.text) return a;
+        const checked = await one(a.text);
+        // What the user lets through is not a reason to leave the file out, also while it waits as a mark.
+        const same = Object.entries(kept).reduce((t, [mark, value]) => t.split(mark).join(value), checked) === a.text;
+        if (same || !a.fileType) return { ...a, text: checked };
+        // A document whose text had a secret: the file itself still has it, so neither the file nor its place goes along.
+        const { path: _path, fileType: _type, ...inline } = a;
+        return { ...inline, mime: 'text/plain', text: checked };
+      }),
+    );
     if (ctx.store && marks) await this.host.secrets.set(OUTBOX(ctx.store), JSON.stringify(kept));
     return out;
   }
