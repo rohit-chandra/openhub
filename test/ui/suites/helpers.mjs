@@ -65,7 +65,7 @@ export default async function ({ test, open, slashMenu, menuRow, modelPopup, ass
       const t = await open(theme, width, 860);
       await t.host({ type: 'state', state: chat({ newFeatures: ['agentHelpers'], aids: aids({ appWhy: 'Needs Chrome, Edge or Chromium on this computer.' }) }) });
       await slashMenu(t);
-      assert.match(await t.text('[data-row="helpers"]'), /Agent helpers.*NEW.*8 on/s);
+      assert.match(await t.text('[data-row="helpers"]'), /Agent helpers.*NEW.*9 on/s);
       await menuRow(t, 'helpers');
       assert.deepEqual(await acts(t), [{ kind: 'cardOpen' }]);
       await t.host({ type: 'patch', patch: { panel: { name: 'helpers', nonce: 1 } } });

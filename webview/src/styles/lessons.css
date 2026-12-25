@@ -40,7 +40,8 @@
   overflow-wrap: anywhere;
 }
 .lesson .tool-sub,
-.lessons .tool-card > .tool-sub {
+.lessons .tool-card > .tool-sub,
+.skill-list .tool-card > .tool-sub {
   display: block;
 }
 .lesson .icon-btn {

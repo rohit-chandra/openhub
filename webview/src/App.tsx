@@ -15,6 +15,7 @@ import { ChangesPanel } from './components/Changes';
 import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import { AgentHelpersSheet } from './components/AgentHelpers';
+import { SkillDraftSheet } from './components/SkillOffer';
 import type { PanelName } from './components/Panels';
 import { AttentionLine, AttentionMark, NotificationsPanel, historyCount, useChime, waitingElsewhere } from './components/Attention';
 import { Requests } from './components/Requests';
@@ -455,6 +456,7 @@ export function App() {
         {panel === 'git' && <Slice.Git s={s} onClose={() => setPanel('none')} />}
         {panel === 'agentSetup' && <Slice.AgentSetup s={s} onClose={() => setPanel('none')} />}
         {panel === 'helpers' && <AgentHelpersSheet s={s} onClose={() => setPanel('none')} />}
+        {panel === 'skillDraft' && <SkillDraftSheet s={s} onClose={() => setPanel('none')} />}
         {panel === 'localModels' && <LocalModelsSheet s={s} onClose={() => setPanel('none')} />}
         {panel === 'promptSize' && <PromptSizeSheet s={s} onClose={() => setPanel('none')} />}
         <Slice.Aside s={s} />

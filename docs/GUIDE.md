@@ -816,6 +816,7 @@ Open **Agent helpers** in the `/` menu for the switches. All are on at first, an
 | **Review larger changes** | After a reply that changed 3 files or 80 lines, a fresh agent reads your request and the diff and lists what is missing or wrong. **Fix it** sends it to the chat, **Ignore** closes it | One request on a low-cost model (the one that [names your chats](#session-names)), up to about 30,000 tokens for a very large diff. Not while your budget is used up |
 | **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
 | **Notice weakened checks** | After a reply, the lines it changed are read for a test that was switched off or removed, a silenced lint rule or type check, and a loosened setting. See below | Nothing: no model is asked |
+| **Skill suggestions** | See below | Nothing for most messages. One small request when a message sounds like a job a checked skill does, and one when you press **Make a skill** |
 | **Lessons** | See below | About 15 tokens for each lesson, once per chat, and one small request after a message that looks like a correction |
 | **Find and rename like an editor** | Two tools: find where something is defined or used, and rename it everywhere. They use the language extensions you have installed | About 250 tokens in every chat for their descriptions |
 | **Let agents see your app** | A tool that opens your running app in an invisible Chrome or Edge, takes a picture, and lists the browser errors and where the elements are. The browser may take up to a minute to start on a busy computer. Offered only in web projects with such a browser installed | About 150 tokens in every chat, and the picture when it is used |
@@ -830,6 +831,39 @@ What OpenHub tells the agent is an ordinary message, drawn as one quiet line; cl
 **Your app** has to be running already. The browser has an empty profile that is deleted afterwards, so none of your sign-ins are in it. Only `localhost` and other addresses of this computer can be opened, also when the page redirects; add a host to `opencodeHub.agentTools.appHosts` to allow it. A model without vision gets the list of errors and elements instead of the picture; Copilot always does.
 
 **Weakened checks.** One line names what changed: **Restore it** asks the agent to put it back and to fix the cause instead; behind the arrow **Show change** opens the diff and **Skip** leaves it. OpenHub only warns; it restores nothing by itself. When the check is back, the line in the chat says so. It knows the common tools: skipped, focused and deleted tests (JavaScript, Python, Go, Java, C#, Rust and others), `eslint-disable`, `@ts-ignore`, `# type: ignore`, `//nolint` and the like, `strict` in a `tsconfig.json`, lint rules and coverage limits in their settings files, and a build step that may fail. A new test that is still skipped, code that only moved, and tests that went together with their code do not count.
+
+#### Skill suggestions
+
+![One line over the message box: Skill for this: code-review, with Install, opened to show who made it and what it costs](images/features/skill-offer.png)
+
+**A checked skill fits.** When you ask for an everyday job ("review my changes", "write tests for the refund module") that a skill of OpenHub's [catalog](#skills-and-mcp-servers-agent-setup) does, one line offers it after the reply.
+
+- **When it offers.** OpenHub knows the usual English ways to ask for about 25 jobs. Only then a low-cost model of the same provider is asked once whether the skill fits. When none can be asked, or your budget is used up, the offer waits until a second chat asks for the same job.
+- **Install** adds it for all your projects and every engine, with the same checks as in agent setup. The arrow has **This project only**, **Read it** (its SKILL.md on GitHub) and **Never suggest**. × skips it for the day; a second × is for good.
+- **Use it now** asks the same again, this time with the skill. That works in the chat you are in, with every engine.
+- It is not offered when a skill for that job is installed already, by OpenHub or by you, or when it needs a program that is not on this computer.
+
+**You ask for the same a third time.** In three different chats within 30 days, in the same or other words, and no checked skill does it: **Make a skill** opens a draft.
+
+![New skill: a name, when to use it, the steps, whether it is used when you ask or when it fits, and for which projects](images/features/skill-draft.png)
+
+- **The draft** is written by a low-cost model from your requests, the commands that worked and what you corrected afterwards. A step that pushes, publishes or deletes says to ask you first. Change what you like. Nothing is saved before **Save**. A draft with a token or password in it is refused.
+- **When I ask** (the default): type `/` and its name, also with something after it: `/release-version 1.8`. OpenHub sends the skill along, so it works the same with every engine and in chats that began earlier. **When it fits**: the agent may also use it by itself, for about 100 tokens in every chat. OpenCode 1 lists every skill to its agent, whichever you choose.
+- **This project** saves it in `.agents/skills`, where you can commit it for your team; **All projects** in `~/.agents/skills`. Claude Code gets a link. OpenHub never writes over a skill that is there.
+- **The list** in **/ → Agent helpers** has the tasks you asked for more than once and your own skills: make, install, edit, remove, **Write a skill** by hand, and the switch.
+- **What is kept.** On this computer, for this project, for 30 days: the words of a request without names of files, numbers, links and code, the day, and which chat it was in. Your message is read from the chat when it is shown. Nothing is kept of a request with a secret in it. Deleting the chat, **Forget** and **Forget all tasks** remove it.
+
+There is at most one offer a day, from all of OpenHub, and none while an agent works.
+
+**When an engine sees a new skill.** This holds for agent setup too.
+
+| Engine | In a chat that is running | In a new chat |
+|---|---|---|
+| Claude Code | After some seconds. When it is the first skill in its folder: not in this chat | Yes |
+| OpenCode 2 | After some seconds | Yes |
+| Codex | Yes: OpenHub tells it to read the skills again | Yes |
+| OpenCode 1 | Yes: OpenHub starts it again once nothing runs. Your chats stay | Yes |
+| Direct BYOK, Copilot | With the next message | Yes |
 
 #### Lessons
 
@@ -1748,7 +1782,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
-| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.lessons`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, lessons, sending the project card |
+| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, lessons, sending the project card |
 | `opencodeHub.lessons.sync` | `false` | Take your [lessons](#lessons) to your other computers through VS Code's Settings Sync |
 | `opencodeHub.agentTools.code`, `.app` | `true` | Give agents the find and rename tools, and the look at your running app. opencode picks a change up at its next start |
 | `opencodeHub.agentTools.appHosts` | `[]` | Hosts besides this computer that agents may open (user setting only) |

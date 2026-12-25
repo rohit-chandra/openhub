@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1272,6 +1272,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Lessons: when you correct an agent, or the same failure is fixed the same way twice, offer to remember it for this project or for all projects, and send what you saved with the first message of every new chat on any engine. After a message that looks like a correction, a low-cost model of the same provider is asked once whether it holds for later. Nothing is saved without your click."
+        },
+        "opencodeHub.agentHelpers.skillSuggestions": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Skill suggestions: when you ask for something a checked skill of OpenHub's catalog does, offer to install it, and when you ask for the same task the third time, offer to make it a skill of your own. Before a catalog skill is offered, a low-cost model of the same provider is asked once whether it fits. At most one offer a day. Nothing is installed or saved without your click. The words of your requests are kept on this computer for 30 days."
         },
         "opencodeHub.lessons.sync": {
           "type": "boolean",

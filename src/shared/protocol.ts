@@ -141,7 +141,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize' | 'helpers' | 'localModels'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup' | 'promptSize' | 'helpers' | 'skillDraft' | 'localModels'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */

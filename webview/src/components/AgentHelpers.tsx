@@ -14,6 +14,7 @@ import { send, store } from '../store';
 import { LessonsList } from './Lessons';
 import { NewTag, seenFeature } from './NewTag';
 import { Sheet } from './Panels';
+import { SkillsList } from './SkillOffer';
 import { SmallCard } from './SmallCard';
 import { Switch } from './Switch';
 import '../styles/replyTools.css';
@@ -85,7 +86,7 @@ const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature
 export function AgentHelpersSheet({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const a = s.aids;
   // Seen once the sheet closes: its rows are read, not clicked.
-  useEffect(() => () => (['lessons', 'weakenedChecks'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
+  useEffect(() => () => (['skillSuggestions', 'lessons', 'weakenedChecks'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
   return (
     <Sheet title="Agent helpers" onClose={onClose}>
       <ul class="list helper-list">
@@ -99,6 +100,7 @@ export function AgentHelpersSheet({ s, onClose }: { s: ViewState; onClose: () =>
           </li>
         ))}
       </ul>
+      <SkillsList s={s} />
       <LessonsList s={s} />
       <Card s={s} />
       {s.engine === 'opencode' && <p class="sheet-foot">opencode reads its tools when it starts: a tool switched here changes there after a restart.</p>}

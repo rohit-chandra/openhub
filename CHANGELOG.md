@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.48.0 - 2026-12-25
+
+OpenHub suggests a skill when one fits what you asked, and turns a task you repeat into a skill of your own.
+
+### Added
+
+- **A checked skill for what you asked.** Ask for a review, tests, a pull request or one of about 25 everyday jobs, and one line after the reply offers the skill of OpenHub's catalog that does it: **Install**, or × to skip it for now. A low-cost model is asked once whether it fits. **Use it now** asks again with the skill, in the same chat.
+- **Make a skill of what you repeat.** The third time you ask for the same task, in three different chats, OpenHub offers to write it down. You edit the draft and press **Save**; then `/` and its name brings it into any chat, with every engine.
+- **Skill suggestions** in **/ → Agent helpers**: the tasks you asked for more than once, your own skills, **Write a skill**, and the switch (`opencodeHub.agentHelpers.skillSuggestions`, on at first). What is noticed stays on your computer, for 30 days.
+
+### Fixed
+
+- A skill you installed was not seen by Codex or OpenCode 1 until they started again. They now read the skills again after every install, update and removal.
+- OpenCode 1: a message sent in the moment OpenHub started its server again could get no answer. It now waits for the server.
+
+OpenHub recognises requests in English only for now.
+
 ## v0.47.0 - 2026-12-25
 
 Attach any file, from any folder of your computer, and every engine can work with it. Click it to see what is in it.

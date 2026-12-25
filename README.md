@@ -357,7 +357,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <br>
 
 - **Steering:** edit, reorder or remove queued messages, or **Send now** to hand one to the agent mid-reply; long commands run in the background; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
-- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, lessons that every engine remembers, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
+- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, a checked skill offered when one fits, a skill made of a task you repeat, lessons that every engine remembers, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
 - **Context:** any file (Word, Excel, PDF and more, with a preview), `@` file mentions, image paste, terminal output, GitHub issues, failing tests, the debugger.
@@ -411,6 +411,7 @@ A power-up when a big job starts, a copy of himself for each running sub-agent, 
 <br>
 
 - **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*. Agents can look at your running web app on this computer; other hosts are refused unless you allow them.
+- **Skill suggestions keep the words of your requests on your computer** for 30 days, without file names, numbers and links, to notice what repeats. Switch them off in **/ → Agent helpers**.
 - **Lessons stay on your computer** unless you switch on their sync; VS Code's Settings Sync then stores them with your Microsoft or GitHub account.
 - **Engines start without your secret variables.**
 - **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that. Pointing at the mic only gets the speech model ready; it does not record.
@@ -426,11 +427,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.48** | Skill suggestions: ask for a review or tests, and OpenHub offers a checked skill for it. Ask for the same task a third time, and it becomes a skill of your own, for every engine. |
 | **v0.47** | Attach any file from any folder: Word, Excel, PowerPoint, PDF and more go to every engine as text. Click an attached file to see it. |
 | **v0.46** | The secret check covers attached files, screenshots and what agents read. It asks in one line, mostly once. One notice at a time in the whole app. |
 | **v0.45** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
 | **v0.44** | Lessons: correct an agent once, and every engine knows it in every new chat. A card when a reply switched off a test, a lint rule or a type check. |
-| **v0.43** | Codex works again with the desktop app's plugins. Install and sign in from one small card on every engine, and every notice in the same small style. Two skills: before/after pictures for pull requests, and finding bugs in a running app. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

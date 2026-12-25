@@ -28,6 +28,7 @@ import { TurnChangesCard } from './Changes';
 import { readNote } from '../../../src/shared/agentNote';
 import { CircleCard, NoteLine } from './AgentHelpers';
 import { LessonLine } from './Lessons';
+import { SkillLine } from './SkillOffer';
 import { WeakCard } from './WeakChecks';
 import { KeptLines, MaskedNotes, UncheckedLine } from './SecretCheck';
 import { SecondOpinionCard } from './SecondOpinion';
@@ -1448,6 +1449,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           <CircleCard />
           <WeakCard />
           <LessonLine />
+          <SkillLine />
           <CacheOffNotice />
           <PromptOffer />
           {steering.length > 0 && <SteeringPending steering={steering} />}

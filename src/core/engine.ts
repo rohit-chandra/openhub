@@ -212,6 +212,11 @@ export interface Engine {
   vaultSupport?(): { ok: boolean; why?: string };
   /** Saved secrets were added or all removed: an engine that starts its tools once (opencode) starts again when idle. */
   vaultChanged?(): Promise<void>;
+  /**
+   * OpenHub installed, changed or removed a skill: an engine that reads the skills once (OpenCode 1
+   * at its start, Codex per process) reads them again, without ending a reply. The others notice by themselves.
+   */
+  skillsChanged?(): Promise<void>;
   /** Run an engine-defined slash command. */
   runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void>;
   abort(sessionId: string): Promise<void>;
