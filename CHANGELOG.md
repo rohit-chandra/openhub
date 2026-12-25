@@ -21,6 +21,7 @@ The start screen is alive: it greets you by the time of day and has a sky of its
 ### Fixed
 
 - **Two files were missing from the published extension**: agents could not use saved secrets or OpenHub's own tools, and the secret check before a push did nothing. A test now compares the package with what the build makes.
+- **Lessons, spelling words and other small settings could be lost** when OpenHub saved two things at the same moment: VS Code then put an older copy of all of them back. OpenHub now saves one after the other.
 - Agent Smith slept on after the first click or key press on the start screen. He wakes up at once.
 
 ## v0.44.1 - 2026-12-24

@@ -412,6 +412,8 @@ The tab is `ChatViewProvider.openPlan`: a `WebviewPanel` of type `opencodeHub.pl
 
 ## Where state is kept
 
+`QueuedState` (`src/core/queuedState.ts`) is the one way to VS Code's global state. VS Code keeps all of it as one object, and each write comes back and replaces that object, so a value changed while an older write is on its way is lost. The queue has one write on its way at a time and answers reads itself meanwhile. Never use `context.globalState` directly; a unit test models what VS Code does.
+
 `FileState` (`src/core/fileState.ts`) wraps VS Code's global state. VS Code reads all of an extension's state at every start and writes it whole on every change, so the large values (`LARGE`: `opencodeHub.usage.v1` and each folder's `drafts`, `sendLater` and `compare.runs`) are files in `<storage>/state`. A value an earlier version kept with VS Code is read from there until its file is written. A new large value belongs in `LARGE`. `dropDeletedFolders` removes the state of folders that have been missing for 90 days, only on the machine that had them open.
 
 ## Drafts and prompts that keep the keyboard
