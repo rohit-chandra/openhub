@@ -1516,6 +1516,25 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 }
 ```
 
+**Signing in.** A server that wants a sign-in, or whose earlier sign-in has ended, has a yellow dot and **Sign in**. Your browser opens the server's own page; when you are done there, the server connects and its tools are ready with your next message. **Open it again** and **Copy the link** are there while it waits, for a browser on another computer or in another profile. In a chat, one line above the message box says which server is waiting: × puts it away for the day, a second × for good. The list keeps the button.
+
+| Engine | Who keeps the sign-in |
+|---|---|
+| opencode, Claude Code, Codex | The engine itself, where it keeps its others: you are signed in when you use it in a terminal too |
+| Direct BYOK, Copilot | OpenHub, in VS Code's Secret Storage |
+
+![MCP servers: playwright connected, linear with Sign in, serena with Fix, headroom with Try again](images/features/mcp-sign-in.png)
+
+**When a server does not work**, the line under its name says why, and what to do:
+
+| It says | What helps |
+|---|---|
+| The program … was not found | Install it, or put its full path in the config file named there, then **Try again** |
+| It refused the token or key | Renew the token where the server is set up, then **Try again** |
+| It did not answer in time | Often it is still downloading. **Try again** in a minute |
+| It stopped while it was starting | Run its command in a terminal to see its own error |
+| It takes long to start, and opencode then mixes up two versions of the protocol | **Fix** adds `"protocol"` to that server in your `opencode.json` and starts opencode's server again when no reply is running. OpenCode 2 only |
+
 **Tools that only read.** A server can mark a tool as read only. In Ask mode, **Run its read-only tools without asking** under a server lets those tools run without a card; the rest still ask. The same choice is on the approval card as **Always allow reading from** that server, and in settings as `"readOnlyWithoutAsking": true` on the server. It is off by default, because the mark is the server's own claim and OpenHub cannot check it: turn it on only for servers you trust. Protected files and dangerous commands are still stopped. This is for Direct BYOK and Copilot; the other engines have their own rules.
 
 ![The MCP servers sheet: github with 17 read-only tools that run without asking, postgres with the switch off](images/features/mcp-read-only.png)
@@ -1625,11 +1644,11 @@ The empty start screen greets you by the time of day and shows one scene for the
 - **Clear**: the sun where it stands by the clock, or the moon in its real phase with stars and a shooting star now and then.
 - **Rain**, sometimes gentle and sometimes harder, with a film of water on the message box. **Two days of every week** bring a thunderstorm.
 - **Northern lights** on **two nights of every week**, without the moon.
-- **Snow** on some days of the [winter season](#winter-look). It settles on the message box, a full drift in about ten minutes. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view. Agent Smith stands on it, leaves footprints, and a hollow where you drop him.
+- **Snow** on some days of the [winter season](#winter-look). The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
 
 Which day gets what is drawn at random for each week, from the calendar alone: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
 
-Everything is gone, and nothing of it runs, as soon as you send a message. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
+When you send a message the snow on the box breaks and falls out of the view; within about a second everything is gone and nothing of it runs. On a slow computer it draws fewer flakes and drops, step by step, and at last holds still. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
 
 **Living start screen** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`) keeps him quiet.
 
@@ -1911,7 +1930,7 @@ A custom provider looks like this:
 - No AI co-author: a commit made through an API (a GitHub MCP tool) or with `git commit --no-verify` skips the git hook, and the hook needs git 2.31 or later; there only the engine's setting and the instruction line apply.
 - The secret check before a push sees only `git push` commands an agent runs from OpenHub. A push through an API (a GitHub MCP tool), `git push --no-verify` that you approve, or a script that changes git's environment first, is not checked; and its own patterns can miss a secret in a format they do not know.
 - Protected files do not stop shell commands, and the command guard sees opencode's commands only when your opencode config asks about them. With Codex (and Claude Code when it does not ask) a stopped command may already have run.
-- Agent setup: skills that start sub-agents or run scripts work fully only where the agent can (opencode, Claude Code, Codex); Copilot and Direct BYOK read their instructions but run no scripts. A remote MCP server signs in per engine, and one that needs a key reads it from your environment, not from Saved secrets (yet). A skill updated outside OpenHub shows "Its files were changed" in *Manage* and is not updated by it.
+- Agent setup: skills that start sub-agents or run scripts work fully only where the agent can (opencode, Claude Code, Codex); Copilot and Direct BYOK read their instructions but run no scripts. A remote MCP server signs in per engine (**Sign in** in [MCP servers](#mcp-servers)), and one that needs a key reads it from your environment, not from Saved secrets (yet). A skill updated outside OpenHub shows "Its files were changed" in *Manage* and is not updated by it.
 - **Fix with OpenHub** in the Testing view gets the test's name, suites, file and line, not its failure message: VS Code does not let extensions read it. The failure output comes from a failing test run in the terminal in the last 30 minutes, when there is one.
 - Dictation needs the OpenHub Voice add-on, on a desktop VS Code (not VS Code for the Web). The shortcut's hold-to-talk needs the chat to have the keyboard focus; from elsewhere the keybinding is a tap.
 - Goals live in the window: a reload ends them. An engine whose replies carry no cost has only the round limit.

@@ -1,0 +1,22 @@
+/* Under a server that is not connected: the button that helps, and what else to do. */
+.mcp-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 0 4px 9px 23px;
+  color: var(--oh-muted);
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+.mcp-help .btn {
+  flex: none;
+}
+.mcp-help > span {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mcp-help > [role='status'] {
+  flex: 0 1 auto;
+}

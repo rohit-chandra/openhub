@@ -11,12 +11,19 @@ const LAP = 8;
 const TALL = 96;
 /** Room for what flies up from the box, and for what falls past its edge. */
 const FX = { up: 230 };
-/** Snow keeps breaking off this often while the button is held, ms. */
-const HOLD_MS = 70;
 /** How far a press reaches on either side, and how much further a long one gets, px. */
 const REACH = 24;
-const WIDER = 26;
+const WIDER = 27;
+/** It breaks in bites: held still the hole gets this much wider at a time, drawn along the snow the pointer goes at least this far. */
+const BITE = 9;
+const ALONG = 15;
 const G = 1250;
+/** Broken snow falls a little slower: it is light. */
+const SNOW_G = 760;
+/** A free fall as an easing: the way fallen grows with the square of the time. */
+const FALL = 'cubic-bezier(.3333,0,.6667,.3333)';
+/** Pieces in the air at once, at most. */
+const PIECES = 48;
 /** The message box's own corner radius. */
 const CORNER = 10;
 /** One footprint every step length of his walk. */
@@ -50,11 +57,15 @@ export class GroundLayer {
   private readonly d = this.drift.getContext('2d')!;
   private readonly f = this.fx.getContext('2d')!;
   private readonly grain = grain();
+  /** What the snow looks like, painted once: a drift is this, cut to its outline. */
+  private readonly snow = document.createElement('canvas');
+  private snowFor = '';
+  private pieces = 0;
   private bits: Bit[] = [];
   /** From the message box down to the end of the view. */
   private below = 60;
   /** The button is held: where the pointer is, and whether it is on the snow. */
-  private press: { x: number; on: boolean; at: number; since: number } | undefined;
+  private press: { x: number; on: boolean; at: number; since: number; half: number } | undefined;
   private raf = 0;
   private last = 0;
   private dirty = true;
@@ -83,19 +94,26 @@ export class GroundLayer {
   get flying(): { x: number; y: number; lump: boolean }[] {
     return this.bits.map((b) => ({ x: b.x, y: b.y, lump: !!b.lump }));
   }
+  /** Pieces that are falling, for the tests. */
+  get falling(): number {
+    return this.pieces;
+  }
   /** Frames drawn, for the tests. */
   frames = 0;
 
   constructor(
     readonly kind: 'snow' | 'rain',
     front: HTMLElement,
+    /** Behind the message box: whatever falls past it falls there, never over its words. */
+    private readonly back: HTMLElement,
     private readonly link: Link,
     private readonly o: { light: () => boolean; shape: () => void; hard: () => number; landed: (kind: 'snow' | 'rain', speed: number) => void },
   ) {
     this.root = front;
     this.app = front.closest('.app')!;
     this.box = this.app.querySelector<HTMLElement>('.input-box')!;
-    front.append(this.hit, this.drift, this.fx);
+    front.append(this.hit, this.drift);
+    back.append(this.fx);
     window.addEventListener('pointerdown', this.onDown);
     window.addEventListener('pointermove', this.onMove, { passive: true });
     for (const e of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(e, this.onUp);
@@ -105,7 +123,6 @@ export class GroundLayer {
     this.ro.observe(front);
     this.seen.observe(this.app, { childList: true });
     this.measure();
-    if (kind === 'snow') this.pile.already(4);
     link.moved = () => this.moved();
     this.stand(true);
     this.wake();
@@ -116,16 +133,91 @@ export class GroundLayer {
     if (this.covered || x < this.origin.x || x > this.origin.x + this.width) return -1;
     return this.kind === 'snow' ? this.pile.at(x - this.origin.x) : this.film - 0.5;
   }
-  /** The first message is sent, or the switch goes off: it all flies off. */
-  leave(): void {
+  /**
+   * The drift breaks into slabs that fall past the box and out of the view. The browser moves them by
+   * itself, so the chat may be busy meanwhile.
+   */
+  private shed(): void {
+    if (this.kind !== 'snow' || this.pile.amount < 0.01) return this.pile.clear();
+    const was = this.pile.h.slice(), n = was.length, now = new Array<number>(n).fill(0), mid = rand(0.3, 0.7) * n;
+    let ms = 0;
+    this.pile.clear();
+    for (let i = 0, cut = 0; i < n; ) {
+      let to = Math.min(n, i + Math.round(rand(26, 62)));
+      if (n - to < 14) to = n;
+      const next = to === n ? 0 : rand(-7, 7);
+      // It gives way at one place, and the crack runs outwards.
+      ms = Math.max(ms, this.drop(was, now, i, to, { delay: (Math.abs((i + to) / 2 - mid) / n) * 190 + rand(0, 30), cuts: [cut, next] }));
+      cut = next;
+      i = to;
+    }
+    this.falls = performance.now() + ms;
+    this.dirty = true;
+  }
+  /** When the last slab is out of the view. */
+  private falls = 0;
+  /**
+   * The first message is sent, or the switch goes off.
+   * @returns how long the snow still falls, ms
+   */
+  leave(): number {
     this.press = undefined;
     this.stand(false);
-    for (let i = 0; i < this.pile.h.length; i += 3) if (this.pile.h[i] > 1) this.puff(this.origin.x + i * COL, this.origin.y - this.pile.h[i] * rand(0.1, 0.9), this.pile.h[i] > 12 ? 3 : 1, rand(-120, 120));
-    this.pile.clear();
-    this.sea = [];
+    if (this.kind === 'snow') this.shed();
+    else this.drift.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
+    // He comes down with what he stood on.
+    const him = this.link.him?.()?.el;
+    if (him && this.lift > 0.5) {
+      him.classList.add('off-snow');
+      him.style.setProperty('--on-snow', '0px');
+      him.style.setProperty('--lean', '0rad');
+      setTimeout(() => him.classList.remove('off-snow'), 420);
+    }
+    this.lift = this.rise = this.lean = 0;
+    this.left = true;
+    this.bits = [];
     this.dirty = true;
     this.running = true;
     this.wake();
+    return Math.max(0, this.falls - performance.now());
+  }
+  private left = false;
+
+  /** The snow between two outlines, from one column to another, falls out of the view in one piece. @returns how long that takes, ms */
+  private drop(was: number[], now: number[], from: number, to: number, o: { delay?: number; cuts?: [number, number]; push?: number } = {}): number {
+    const tall = Math.max(...was.slice(from, to));
+    let much = 0;
+    for (let i = from; i < to; i++) much += (was[i] - now[i]) * COL;
+    // A sliver would look like a thread: the crumbs and the powder show it.
+    if (much < 40 || this.pieces >= PIECES) return 0;
+    const [a, b] = o.cuts ?? [0, 0], pad = 9, x0 = from * COL - pad, w = (to - from) * COL + pad * 2, r = Math.min(2, devicePixelRatio || 1);
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, frame = this.back.getBoundingClientRect(), up = tall + 3, h = up + LAP + 3;
+    c.className = 'snow-piece';
+    size(c, g, this.origin.x - frame.left + x0, this.origin.y - frame.top - up, w, h, r);
+    g.translate(-x0, up - TALL);
+    g.beginPath();
+    g.moveTo(from * COL + a, TALL - was[from]);
+    for (let i = from; i < to; i++) g.lineTo(i * COL + (i === from ? a : 0), TALL - was[i]);
+    g.lineTo(to * COL + b, TALL - was[to - 1]);
+    // Down to what stays, or over the edge when nothing does.
+    g.lineTo(to * COL - b, TALL - now[to - 1] + (now[to - 1] < 1 ? this.lap(to - 1, was[to - 1]) : 0));
+    for (let i = to - 1; i >= from; i -= 2) g.lineTo(i * COL, TALL - now[i] + (now[i] < 1 ? this.lap(i, was[i]) : 0));
+    g.lineTo(from * COL - a, TALL - now[from] + (now[from] < 1 ? this.lap(from, was[from]) : 0));
+    g.closePath();
+    g.clip();
+    g.drawImage(this.texture(), 0, 0, this.width, TALL + LAP + 4);
+    this.back.append(c);
+    this.pieces++;
+    // Out of the view, whichever way it has turned.
+    const way = this.below + up + w * 0.35 + 12, ms = Math.sqrt((2 * way) / SNOW_G) * 1000;
+    const done = (): void => {
+      if (!c.isConnected) return;
+      c.remove();
+      this.pieces--;
+    };
+    const fall = c.animate([{ transform: 'none' }, { transform: `translate3d(${(o.push ?? 0) + rand(-10, 10)}px,${way}px,0) rotate(${rand(-0.34, 0.34)}rad)` }], { duration: ms, delay: o.delay ?? 0, easing: FALL, fill: 'both' });
+    fall.onfinish = fall.oncancel = done;
+    return ms + (o.delay ?? 0);
   }
   dispose(): void {
     this.stand(false);
@@ -138,7 +230,7 @@ export class GroundLayer {
     clearInterval(this.tick);
     this.ro.disconnect();
     this.seen.disconnect();
-    for (const e of [this.hit, this.drift, this.fx]) e.remove();
+    for (const e of [this.hit, this.drift, this.fx, ...this.back.querySelectorAll('.snow-piece')]) e.remove();
     const el = this.link.him?.()?.el;
     el?.style.removeProperty('--on-snow');
     el?.style.removeProperty('--lean');
@@ -157,12 +249,14 @@ export class GroundLayer {
   }
 
   measure(): void {
-    if (this.raf === -1) return;
+    if (this.raf === -1 || this.left) return;
     const frame = this.root.getBoundingClientRect(), b = this.box.getBoundingClientRect(), w = b.width + OVER * 2;
     this.origin = { x: b.left - OVER, y: b.top };
     const covered = !!this.app.querySelector(CARDS);
     if (covered !== this.covered) {
       this.covered = covered;
+      // A notice comes to lie there: it takes the snow off with it.
+      if (covered) this.shed();
       this.root.classList.toggle('covered', covered);
       this.stand(true);
     }
@@ -176,13 +270,14 @@ export class GroundLayer {
     const r = Math.min(2, devicePixelRatio || 1), x = this.origin.x - frame.left, y = this.origin.y - frame.top;
     size(this.drift, this.d, x, y - TALL, w, TALL + LAP + 4, r);
     this.below = Math.max(60, frame.height - y);
-    size(this.fx, this.f, 0, y - FX.up, frame.width, FX.up + this.below, r);
+    const behind = this.back.getBoundingClientRect();
+    size(this.fx, this.f, frame.left - behind.left, this.origin.y - behind.top - FX.up, frame.width, FX.up + this.below, Math.min(1.5, r));
     this.dirty = true;
     this.wake();
   }
   /** Twice a second is plenty: how it piles up is far too slow to see. */
   private every(): void {
-    if (!this.running || this.covered || document.hidden) return;
+    if (!this.running || this.covered || this.left || document.hidden) return;
     if (this.kind === 'snow') this.pile.fall(0.5);
     else {
       // The water follows the rain, and now and then a drop gathers at a corner and lets go.
@@ -261,7 +356,7 @@ export class GroundLayer {
     const on = e.target === this.hit;
     // Pressed on something of its own (a button, a word, him): that has the pointer until it lets go.
     if (e.button !== 0 || this.kind !== 'snow' || (!on && (e.target as Element).closest?.('button, a, input, textarea, [role], .composer, .roamer-layer'))) return;
-    this.press = { x: e.clientX, on, at: 0, since: performance.now() };
+    this.press = { x: e.clientX, on, at: e.clientX, since: performance.now(), half: REACH };
     if (on) this.crack(e.clientX, e.clientX);
   };
   private readonly onMove = (e: PointerEvent): void => {
@@ -269,7 +364,11 @@ export class GroundLayer {
     if (!p) return;
     if (!(e.buttons & 1)) return this.onUp();
     const on = this.onSnow(e.clientX, e.clientY);
-    if (on) this.crack(p.on ? p.x : e.clientX, e.clientX);
+    if (on && (!p.on || Math.abs(e.clientX - p.at) >= ALONG)) {
+      this.crack(p.on ? p.at : e.clientX, e.clientX);
+      p.at = e.clientX;
+      p.half = REACH;
+    }
     if (Math.abs(p.x - e.clientX) > 2 || on !== p.on) p.since = performance.now();
     p.x = e.clientX;
     p.on = on;
@@ -277,9 +376,16 @@ export class GroundLayer {
   private readonly onUp = (): void => void (this.press = undefined);
   /** All of it between two places of the pointer: a quick move leaves nothing standing in between. */
   private crack(from: number, to: number, half?: number): void {
-    const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 16));
+    const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 16)), was = this.pile.h.slice(), n = was.length;
     for (let i = 1; i <= steps; i++) for (const t of this.pile.crack(from + ((to - from) * i) / steps - this.origin.x, half)) this.throw(t);
-    if (this.press) this.press.at = performance.now();
+    // What is gone now comes down as it was: every stretch of it in one piece.
+    for (let i = 0; i < n; i++) {
+      if (was[i] - this.pile.h[i] < 0.6) continue;
+      let j = i;
+      while (j < n && was[j] - this.pile.h[j] >= 0.6) j++;
+      this.drop(was, this.pile.h, i, j, { push: ((to - from) / steps) * 1.5 });
+      i = j;
+    }
     this.dirty = true;
     this.wake();
   }
@@ -339,7 +445,11 @@ export class GroundLayer {
     const dt = Math.min(0.04, (now - this.last) / 1000);
     this.last = now;
     this.frames++;
-    if (this.press?.on && now - this.press.at > HOLD_MS) this.crack(this.press.x, this.press.x, REACH + Math.min(WIDER, (now - this.press.since) / 60));
+    const p = this.press, half = p?.on ? REACH + Math.floor(Math.min(WIDER, (now - p.since) / 45) / BITE) * BITE : 0;
+    if (p && half > p.half) {
+      p.half = half;
+      this.crack(p.x, p.x, half);
+    }
     if (this.pile.sliding > 0) {
       this.pile.slide(dt);
       this.dirty = true;
@@ -348,7 +458,7 @@ export class GroundLayer {
     const { x: left, y: edge } = this.origin;
     for (const b of this.bits) {
       // Powder is slowed by the air; drops and clumps mostly fall free.
-      b.vy += (b.water || b.ball ? G : b.lump ? 980 : 620) * dt;
+      b.vy += (b.water || b.ball ? G : b.lump ? SNOW_G : 620) * dt;
       b.vx *= 1 - (b.water ? 0.3 : b.ball || b.lump ? 0.8 : 1.6) * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -376,8 +486,8 @@ export class GroundLayer {
       this.dirty = false;
     }
     this.drawBits();
-    this.place(dt);
-    const moving = this.bits.length || this.press?.on || this.pile.sliding > 0 || this.wet || Math.abs(this.lift - this.goal(this.link.him?.())) > 0.15 || Math.abs(this.rise) > 2;
+    if (!this.left) this.place(dt);
+    const moving = this.bits.length || this.press?.on || this.pile.sliding > 0 || this.wet || (!this.left && Math.abs(this.lift - this.goal(this.link.him?.())) > 0.15) || Math.abs(this.rise) > 2;
     if (this.raf !== -1) this.raf = moving ? requestAnimationFrame(this.frame) : 0;
   };
 
@@ -401,32 +511,28 @@ export class GroundLayer {
     }
     d.lineTo(this.width, TALL);
     // It hangs over the box's edge a little.
-    for (let i = n - 1; i >= 0; i -= 2) d.lineTo(i * COL, TALL + (h[i] > 1.5 ? LAP * (0.55 + 0.3 * Math.sin((i * COL) / 43) + 0.15 * Math.sin((i * COL) / 19 + 2)) * Math.min(1, (h[i] + 9) / 12) : 0));
+    for (let i = n - 1; i >= 0; i -= 2) d.lineTo(i * COL, TALL + this.lap(i, h[i]));
     d.closePath();
   }
-  private drawGround(): void {
-    const { d } = this;
-    d.clearRect(0, 0, this.width, TALL + LAP + 4);
-    if (this.covered) return;
-    if (this.kind === 'rain') return this.sea.length ? this.drawWater() : undefined;
-    if (Math.max(...this.pile.h) < 0.6) return;
-    const day = this.o.light();
-    this.path();
-    d.save();
-    d.shadowColor = day ? 'rgba(60,84,120,.35)' : 'rgba(0,0,0,.45)';
-    d.shadowBlur = 5;
-    d.shadowOffsetY = 2;
+  /** How far snow of this height hangs over the edge there: not at all while it is thin. */
+  private lap(i: number, h: number): number {
+    return LAP * (0.55 + 0.3 * Math.sin((i * COL) / 43) + 0.15 * Math.sin((i * COL) / 19 + 2)) * clamp((h - 2) / 9, 0, 1);
+  }
+  /** Light from above, soft blue hollows between the humps, and the grain: painted again only for another width or theme. */
+  private texture(): HTMLCanvasElement {
+    const day = this.o.light(), r = Math.min(2, devicePixelRatio || 1), key = `${this.width} ${r} ${day}`;
+    if (key === this.snowFor) return this.snow;
+    this.snowFor = key;
+    const h = TALL + LAP + 4, d = this.snow.getContext('2d')!;
+    this.snow.width = this.width * r;
+    this.snow.height = h * r;
+    d.setTransform(r, 0, 0, r, 0, 0);
     const g = d.createLinearGradient(0, TALL - PEAK, 0, TALL + LAP);
     g.addColorStop(0, day ? '#ffffff' : '#f4f4f3');
     g.addColorStop(0.5, day ? '#eaf1fa' : '#e6e7e9');
     g.addColorStop(1, day ? '#b9cbe3' : '#bcc3ce');
     d.fillStyle = g;
-    d.fill();
-    d.restore();
-    d.save();
-    this.path();
-    d.clip();
-    // Soft blue hollows between the humps, and the grain of the snow.
+    d.fillRect(0, 0, this.width, h);
     for (let x = 40; x < this.width; x += 118) {
       const s = d.createRadialGradient(x, TALL + 2, 2, x, TALL + 2, 52);
       s.addColorStop(0, 'rgba(130,146,174,.2)');
@@ -435,7 +541,33 @@ export class GroundLayer {
       d.fillRect(x - 60, TALL - 40, 120, 60);
     }
     d.fillStyle = d.createPattern(this.grain, 'repeat')!;
-    d.fillRect(0, 0, this.width, TALL + LAP + 4);
+    d.fillRect(0, 0, this.width, h);
+    return this.snow;
+  }
+  private drawGround(): void {
+    const { d } = this;
+    d.clearRect(0, 0, this.width, TALL + LAP + 4);
+    if (this.covered) return;
+    if (this.kind === 'rain') return this.sea.length ? this.drawWater() : undefined;
+    const most = Math.max(...this.pile.h);
+    if (most < 0.3) return;
+    const day = this.o.light();
+    // The shadow under it: the same outline a little lower, without a blur to work out in every frame.
+    d.save();
+    d.globalAlpha = Math.min(1, most / 6);
+    for (const [y, a] of [[1, 0.2], [2, 0.13], [3, 0.07]]) {
+      d.setTransform(1, 0, 0, 1, 0, 0);
+      const r = this.drift.width / this.width;
+      d.setTransform(r, 0, 0, r, 0, y * r);
+      this.path();
+      d.fillStyle = day ? `rgba(60,84,120,${a})` : `rgba(0,0,0,${a * 1.5})`;
+      d.fill();
+    }
+    d.restore();
+    d.save();
+    this.path();
+    d.clip();
+    d.drawImage(this.texture(), 0, 0, this.width, TALL + LAP + 4);
     d.restore();
     if (!day) return;
     this.path();
@@ -475,10 +607,24 @@ export class GroundLayer {
     d.lineWidth = 0.9;
     d.stroke();
   }
+  private wiped: [number, number, number, number] | undefined;
   private drawBits(): void {
     const { f } = this, frame = this.root.getBoundingClientRect(), day = this.o.light();
-    f.clearRect(0, 0, frame.width, FX.up + this.below);
-    if (!this.bits.length) return;
+    // Only where something was drawn is wiped, and with nothing in the air the layer is not there at all.
+    if (this.wiped) f.clearRect(...this.wiped);
+    this.wiped = undefined;
+    const none = !this.bits.length;
+    if (none !== this.fx.hidden) this.fx.hidden = none;
+    if (none) return;
+    let [l, t, rt, bt] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const b of this.bits) {
+      const q = b.r * 2.6 + 2;
+      l = Math.min(l, b.x - q);
+      t = Math.min(t, b.y - q);
+      rt = Math.max(rt, b.x + q);
+      bt = Math.max(bt, b.y + q);
+    }
+    this.wiped = [l - frame.left, t - (this.origin.y - FX.up), rt - l, bt - t];
     f.save();
     f.translate(-frame.left, -(this.origin.y - FX.up));
     for (const b of this.bits) {

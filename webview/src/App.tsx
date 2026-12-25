@@ -7,6 +7,7 @@ import { OPEN_AGENTS, openAgent, showAgentInChat } from './agentOpen';
 import { attachDrop, chooseFiles } from './attach';
 import { Composer } from './components/Composer';
 import { CacheOffNotice, SignInEndsSoon } from './components/Advice';
+import { McpSignInNotice } from './components/McpSignIn';
 import { OpenElsewhere } from './components/Elsewhere';
 import { LocalModelsSheet } from './components/LocalModels';
 import { MessageList } from './components/Messages';
@@ -481,6 +482,7 @@ export function App() {
       <Slice.Queue s={s} />
       {!empty && s.trusted && need && need.kind !== 'free' && need.kind !== 'failed' && <SetupCard s={s} need={need} inChat />}
       {!need && <SignInEndsSoon s={s} />}
+      {!need && <McpSignInNotice s={s} />}
       {!empty && !busy && <OpenElsewhere s={s} />}
       {empty && (s.workflow.testCard || s.workflow.budgetCard) && <WorkflowCards />}
       {empty && <CacheOffNotice />}

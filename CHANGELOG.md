@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.49.0 - 2026-12-25
+
+MCP servers work again in Claude Code, you sign in to them from the chat with every engine, and the snow behaves like snow.
+
+### Added
+
+- **Sign in to an MCP server from OpenHub.** A server that wants a sign-in, or whose sign-in has ended, has a **Sign in** button in **/ → MCP servers**. Your browser opens, and the server connects when you are done: with opencode, Claude Code, Codex, Direct BYOK and Copilot. In a chat, one line says which server is waiting for you.
+- **What is wrong, and what helps.** A server that does not work says why in plain words (its program was not found, it refused the token, it did not answer) with the next step and **Try again**.
+
+### Fixed
+
+- **Claude Code: servers that run as a program** (Playwright, Serena and most others) failed with "Failed to connect", above all on Windows. The secret check of version 0.46 changed how Claude Code starts them. It no longer touches them.
+- **Claude Code:** the list showed what the last run had seen. Refresh now asks again.
+- **opencode 2: "the initialize handshake is not accepted".** A server that takes long to start, like Serena, was asked in two versions of the protocol and then refused both. **Fix** next to it writes the right one into your `opencode.json`.
+
+### Changed
+
+- **Snow.** The message box starts bare, the snow gathers on it as it falls, and Agent Smith rises with it. Hold the mouse on it and that spot breaks off and falls out of the view. When you send a message, all of it breaks into pieces and falls.
+- Everything that falls passes behind the message box, never over your words, and the flakes go on behind it to the bottom.
+- The falling pieces are moved by the browser itself, so they stay smooth while a reply starts. On a slow computer the snow and rain draw less, step by step, instead of slowing the chat.
+
 ## v0.48.1 - 2026-12-25
 
 ### Fixed

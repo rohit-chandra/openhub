@@ -341,7 +341,7 @@ export class AgentSetup {
           this.row(run, e.id, { state: bad.length ? 'failed' : 'done', note: bad.length ? `added to ${ok.length}, failed in ${bad.map((r) => label(r.engine)).join(', ')}` : 'added' });
           if (bad.length) failed++;
           if (m.needsCommand && !(await this.exe(m.needsCommand))) needs.push({ id: `cmd-${e.id}`, title: e.name, text: m.needsCommand === 'serena' ? 'Serena is not installed yet. Install it with uv, then restart your engines.' : `${m.needsCommand} was not found on this computer. ${m.needsCommand === 'npx' ? 'Install Node.js' : m.needsCommand === 'uvx' ? 'Install uv' : `Install ${m.needsCommand}`} before the server can start.`, command: m.needsCommand === 'serena' ? 'uv tool install -p 3.13 serena-agent' : undefined });
-          if (m.signIn === 'oauth') needs.push({ id: `signin-${e.id}`, title: e.name, text: `Sign in once in each engine when it first uses ${e.name}: opencode with \`opencode mcp auth ${m.server}\`, Claude Code from /mcp in a session, Codex with \`codex mcp login ${m.server}\`. Direct BYOK and Copilot ask in the chat.` });
+          if (m.signIn === 'oauth') needs.push({ id: `signin-${e.id}`, title: e.name, text: `Sign in once in each engine you use it with: open MCP servers from the / menu and click Sign in next to ${e.name}.` });
           if (m.signIn === 'env' && m.envVars?.length) needs.push({ id: `env-${e.id}`, title: e.name, text: `Set ${m.envVars.join(' and ')} in your environment before VS Code starts (for example in your shell profile). OpenHub never stores it; each engine reads it by name.` });
         } catch (err) {
           failed++;

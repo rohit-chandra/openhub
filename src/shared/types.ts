@@ -424,6 +424,9 @@ export interface QuestionRequest {
 
 export type McpStatus = 'connected' | 'disabled' | 'failed' | 'needs_auth' | 'connecting';
 
+/** What the user can do about a server: `later` closes the line that says it wants a sign-in. */
+export type McpDo = 'signIn' | 'cancel' | 'copy' | 'open' | 'retry' | 'fix' | 'later';
+
 export interface McpServerInfo {
   name: string;
   status: McpStatus;
@@ -438,6 +441,12 @@ export interface McpServerInfo {
   source?: string;
   /** False when the engine cannot switch this server on/off. */
   canToggle: boolean;
+  /** OpenHub can put this right in the user's own config when they press Fix (`Engine.mcpFix`): what it adds. */
+  fix?: string;
+  /** The user is signing in to it in the browser; `url` is the page, once the engine has said it. */
+  signingIn?: { url?: string };
+  /** The line in the chat that says it wants a sign-in was closed. */
+  quiet?: boolean;
 }
 
 export type CommandSource = 'builtin' | 'engine' | 'mcp' | 'skill';

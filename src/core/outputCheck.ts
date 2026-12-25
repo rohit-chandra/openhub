@@ -488,12 +488,32 @@ export class OutputCheck {
     return file;
   }
 
-  /** `filter.sh <command>` runs a command with its output masked (Claude Code's `CLAUDE_CODE_SHELL_PREFIX`). */
+  /** `filter.sh <command>` runs a command with its output masked. */
   filterScript(): string {
     const node = this.host.execPath ?? process.execPath;
     const file = this.script('filter.sh', ['#!/bin/sh', '# Written by OpenHub: masks secrets in what an agent\'s command prints. Safe to delete: OpenHub writes it again.', 'ELECTRON_RUN_AS_NODE=1', 'export ELECTRON_RUN_AS_NODE', `exec ${quote(shPath(node))} ${quote(shPath(path.join(this.host.distDir, 'outputFilter.js')))} "\${OPENHUB_FILTER_SHELL:--}" "$@"`]);
     this.filter = shPath(file);
     return this.filter;
+  }
+
+  /**
+   * What Claude Code runs before each shell command (`CLAUDE_ENV_FILE`): it hands the whole command to
+   * the filter, which starts the shell again. Not `CLAUDE_CODE_SHELL_PREFIX`: Claude Code starts MCP servers with
+   * that too, and on Windows a sh script cannot be started that way, so every one of them failed.
+   * @param users the file the user has named there: it still runs
+   */
+  commandFile(users?: string): string {
+    const filter = quote(this.filterScript());
+    return this.script('command.sh', [
+      '# Written by OpenHub: masks secrets in what an agent\'s command prints. Safe to delete: OpenHub writes it again.',
+      'if [ -z "${OPENHUB_FILTERED:-}" ]; then',
+      '  OPENHUB_FILTERED=1; export OPENHUB_FILTERED',
+      `  if [ -n "\${BASH_EXECUTION_STRING:-}" ]; then exec ${filter} "$BASH_EXECUTION_STRING"; fi`,
+      `  if [ -n "\${ZSH_EXECUTION_STRING:-}" ]; then exec ${filter} "$ZSH_EXECUTION_STRING"; fi`,
+      'fi',
+      'unset OPENHUB_FILTERED',
+      ...(users ? [`. ${quote(shPath(users))}`] : []),
+    ], 0o644);
   }
 
   /** What Codex starts as its hook, as one command line. The address is in its environment (`OPENHUB_CHECK_URL`), so the command stays the same and Codex's trust in it too. */

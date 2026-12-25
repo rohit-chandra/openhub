@@ -6,6 +6,7 @@ import type { ViewState } from '../../../src/shared/protocol';
 import { FEEDBACK_KINDS } from '../../../src/shared/feedback';
 import type { FeedbackKind } from '../../../src/shared/feedback';
 import { engineBrand } from '../../../src/shared/providerColors';
+import { mcpProblem } from '../../../src/shared/mcpHelp';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
 import { TokenBoard } from './TokenBoard';
@@ -15,6 +16,7 @@ import { folderName, otherProjects } from '../../../src/shared/projects';
 import { drawMessage } from '../olderMessages';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
+import { McpHelp } from './McpSignIn';
 import { NewTag, seenFeature } from './NewTag';
 import { AttentionMark, attentionKey } from './Attention';
 import { HISTORY_TABS, markKey, rowFlag, tabCounts, tabRows } from '../../../src/shared/sessionStates';
@@ -398,10 +400,10 @@ export function McpPanel({ s, onClose }: { s: ViewState; onClose: () => void }) 
             <span class={`dot ${m.status}`} />
             <span class="row-main static">
               <span class="row-title">{m.name}</span>
-              <span class={`row-sub ${m.status === 'failed' ? 'bad' : ''}`}>
-                {m.status === 'failed' && m.error ? m.error : MCP_STATUS[m.status]}
+              <span class={`row-sub ${m.status === 'failed' ? 'bad' : ''}`} title={m.status === 'failed' ? m.error : undefined}>
+                {mcpProblem(m)?.text ?? MCP_STATUS[m.status]}
                 {m.status === 'connected' && m.toolCount !== undefined ? `, ${m.toolCount} tool${m.toolCount === 1 ? '' : 's'}${m.readOnlyTools ? `, ${m.readOnlyTools} read only` : ''}` : ''}
-                {m.source && m.status !== 'failed' ? `, ${m.source}` : ''}
+                {m.source && !mcpProblem(m) ? `, ${m.source}` : ''}
               </span>
             </span>
             <button
@@ -416,6 +418,7 @@ export function McpPanel({ s, onClose }: { s: ViewState; onClose: () => void }) 
               <span class="knob" />
             </button>
            </div>
+           <McpHelp m={m} />
            {m.status === 'connected' && !!m.readOnlyTools && (
              <div class="mcp-free">
                <span class="mcp-free-text" id={`free-${m.name}`}>

@@ -555,6 +555,11 @@ export class ClaudeProcessPool {
     return this.procs.get(sessionId);
   }
 
+  /** The kept processes that are running. */
+  all(): ClaudeProcess[] {
+    return [...this.procs.values()].filter((p) => p.alive);
+  }
+
   /** Process ids of the kept processes that are running, by session. */
   pids(): Map<string, number> {
     const out = new Map<string, number>();

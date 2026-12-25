@@ -206,6 +206,14 @@ export class DirectEngine extends LocalEngine {
     return { names: ['promptCaching: false'], where: `for ${p.name} in opencodeHub.providers`, keepOn: keepOnEntry('direct', p.id) };
   }
 
+  mcpSignIn(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void> {
+    return this.mcp.signIn(name, page, signal);
+  }
+
+  mcpReconnect(name: string): Promise<void> {
+    return this.mcp.reconnect(name);
+  }
+
   override async listMcp(): Promise<McpServerInfo[]> {
     void this.mcp.sync();
     return this.mcp.list();

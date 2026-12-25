@@ -4,20 +4,29 @@
  */
 .start-back { position: absolute; inset: 0; bottom: calc(-1 * var(--below, 0px)); overflow: hidden; pointer-events: none; contain: strict; }
 .start-front { position: absolute; inset: 0; pointer-events: none; }
-.start-front.hidden, .start-front.covered > :is(.drift, .drift-hit, .snow-fx) { display: none; }
+.start-front.hidden, .start-front.covered > :is(.drift, .drift-hit) { display: none; }
 .app.living > .body > .welcome { position: relative; }
 /* The scene shows through the message box while it is empty; words get a calm ground. */
 .app .input-box { transition: background-color .3s; }
-.app.living:has(.sky:not(.leaving)) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 45%, transparent); }
+.app:has(.sky) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 45%, transparent); }
 /* Grey words on white have less to spare than on black: a firmer box there. */
-.vscode-light .app.living:has(.sky:not(.leaving)) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 86%, transparent); }
-.app.living:has(.sky:not(.leaving)) .input-box:has(textarea:not(:placeholder-shown)) { background-color: color-mix(in srgb, var(--vscode-input-background) 92%, transparent); }
+.vscode-light .app:has(.sky) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 86%, transparent); }
+.vscode-light .app:has(.sky.snow) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 72%, transparent); }
+/* While snow falls behind it the words get a firmer ground: still see-through, always readable. */
+.app:has(.snow-piece) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 76%, transparent); transition-duration: .1s; }
+.vscode-light .app:has(.sky.snow):has(.snow-piece) .input-box { background-color: color-mix(in srgb, var(--vscode-input-background) 60%, transparent); }
+.app:has(.sky):has(.sky) .input-box:has(textarea:not(:placeholder-shown)) { background-color: color-mix(in srgb, var(--vscode-input-background) 92%, transparent); }
 
-.drift, .snow-fx, .drift-hit { position: absolute; }
+.drift, .snow-fx, .drift-hit, .snow-piece { position: absolute; }
+.snow-fx[hidden] { display: none; }
+/* Pieces of the drift: the browser's own animation moves them, off the script's hands. */
+.snow-piece { pointer-events: none; will-change: transform; }
 .drift { z-index: 7; pointer-events: none; }
-.snow-fx { z-index: 8; pointer-events: none; }
+.snow-fx { pointer-events: none; }
 .drift-hit { z-index: 5; pointer-events: auto; cursor: pointer; }
 .roamer > canvas, .roamer > .roamer-hit { translate: 0 var(--on-snow, 0px); }
+/* The snow under him has gone: he comes down in a free fall. */
+.roamer.off-snow > canvas, .roamer.off-snow > .roamer-hit { transition: translate .26s cubic-bezier(.3333,0,.6667,.3333), rotate .26s; }
 .roamer > canvas { rotate: var(--lean, 0rad); transform-origin: 50% 83%; }
 /* An open menu lies over the snow, and he stands in front of the menu; a click there is for the menu. */
 .app:has(.oh-pop, .composer > .popup) > .roamer-layer { z-index: 45; }

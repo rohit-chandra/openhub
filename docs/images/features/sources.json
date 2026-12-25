@@ -431,11 +431,6 @@
     "from": 0.05,
     "to": 0.52
   },
-  "mcp": {
-    "screenshot": "07-mcp-panel-dark",
-    "from": 0,
-    "to": 0.33
-  },
   "mcp-form": {
     "screenshot": "98-mcp-form",
     "from": 0.4,
@@ -445,6 +440,11 @@
     "screenshot": "cp-mcp-read-only",
     "from": 0,
     "to": 0.535
+  },
+  "mcp-sign-in": {
+    "screenshot": "mcp-panel-400",
+    "from": 0,
+    "to": 0.6
   },
   "model-card": {
     "screenshot": "02b-model-card",

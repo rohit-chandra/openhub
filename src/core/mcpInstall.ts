@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { applyEdits, modify, parse as parseJsonc } from 'jsonc-parser';
 import type { ParseError } from 'jsonc-parser';
@@ -124,6 +125,29 @@ export async function removeFromOpencode(name: string, configDir: string, major:
   await fs.writeFile(file, applyEdits(text, edits), 'utf8');
   return true;
 }
+
+/** Every file opencode may read a server from; the later ones win. */
+export function opencodeConfigFiles(env: NodeJS.ProcessEnv, cwd: string | undefined): string[] {
+  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const dirs = [path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode'), ...(cwd ? [cwd, path.join(cwd, '.opencode')] : [])];
+  return [...dirs.flatMap((d) => ['config.json', 'opencode.json', 'opencode.jsonc'].map((n) => path.join(d, n))), ...(env.OPENCODE_CONFIG ? [env.OPENCODE_CONFIG] : [])];
+}
+
+/** Set one value of a server where it is set up, leaving the user's comments and layout. Returns the file, or undefined when no file has the server. */
+export async function setInOpencodeServer(name: string, key: string, value: string, files: string[]): Promise<string | undefined> {
+  for (const file of [...files].reverse()) {
+    const text = await fs.readFile(file, 'utf8').catch(() => '');
+    const errors: ParseError[] = [];
+    const doc = text ? (parseJsonc(text, errors, { allowTrailingComma: true }) as { mcp?: Record<string, unknown> & { servers?: Record<string, unknown> } }) : undefined;
+    if (!doc || errors.length) continue;
+    const at = isTable(doc.mcp?.servers?.[name]) ? ['mcp', 'servers', name] : isTable(doc.mcp?.[name]) ? ['mcp', name] : undefined;
+    if (!at) continue;
+    await fs.writeFile(file, applyEdits(text, modify(text, [...at, key], value, FORMAT)), 'utf8');
+    return file;
+  }
+  return undefined;
+}
+const isTable = (v: unknown): boolean => !!v && typeof v === 'object' && ('command' in v || 'url' in v);
 
 /* ------------------------------------------------------------- Claude Code */
 

@@ -115,6 +115,7 @@ import { isAgentTool } from '../shared/agentTools';
 import type { AgentTool } from '../shared/agentTools';
 import { SecretGate, VaultBroker } from './secrets';
 import { SecretKeeper } from './secretKeeper';
+import { McpDesk } from './mcpDesk';
 import { NoticeMemory } from './noticeMemory';
 import type { OutputCheck } from '../core/outputCheck';
 import type { PictureCheck } from '../core/pictureCheck';
@@ -173,6 +174,8 @@ export interface ControllerHost {
   /** The session `openFolder` asked for, if this folder was opened for one. Returned once. */
   takePendingSession(): { engine: EngineId; sessionId: string } | undefined;
   openExternal(url: string): Promise<void>;
+  /** Open a sign-in page whose answer comes back to a port of the computer the extension runs on: from a remote window that port is forwarded first. */
+  openSignIn(url: string): Promise<void>;
   copy(text: string): Promise<void>;
   /** What the clipboard holds now (to clear a copied secret only if it is still there). */
   readClipboard(): Promise<string>;
@@ -375,6 +378,7 @@ export class ChatController {
   readonly gate: SecretGate;
   /** What was closed with ×, and the day's one offer. */
   private readonly noticeMemory: NoticeMemory;
+  private readonly mcpDesk: McpDesk;
   /** Attached files and pictures, "mask from now on", and the question when the check cannot run (see `src/ui/secretKeeper.ts`). */
   readonly keeper: SecretKeeper;
   private readonly known = new KnownSecrets();
@@ -505,6 +509,14 @@ export class ChatController {
     });
     this.aids = this.makeAids(host);
     this.tools = this.makeReplyTools(host);
+    this.mcpDesk = new McpDesk({
+      engine: () => this.engine,
+      refresh: () => this.refreshMcp(),
+      openSignIn: (url) => host.openSignIn(url),
+      copy: (text) => host.copy(text),
+      notices: this.noticeMemory,
+      notify: (level, text) => this.notify(level, text),
+    });
     this.advice = new Advice({
       log: host.log,
       memory: this.noticeMemory,
@@ -1305,6 +1317,7 @@ export class ChatController {
     if (this.scheduleTimer) clearTimeout(this.scheduleTimer);
     this.scheduleTimer = undefined;
     this.disposed = true;
+    this.mcpDesk.dispose();
     this.keeper.drop();
     this.marks.dispose();
     this.namer.dispose();
@@ -1685,12 +1698,13 @@ export class ChatController {
     this.set({ providers, agents, commands: this.withOwnSkills(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });
   }
 
-  private async refreshMcp(): Promise<void> {
+  /** @param fresh the user looks at the list: the engine asks the servers now */
+  private async refreshMcp(fresh = false): Promise<void> {
     const engine = this.engine;
     if (engine.status().state !== 'ready') return;
-    const mcp = await engine.listMcp().catch((e) => (this.host.log.warn(`listMcp: ${errorMessage(e)}`), []));
+    const mcp = await engine.listMcp(fresh).catch((e) => (this.host.log.warn(`listMcp: ${errorMessage(e)}`), []));
     // OpenHub's own tool server is not one the user set up: its switches are in Agent helpers.
-    if (engine === this.engine) this.set({ mcp: mcp.filter((m) => m.name !== VAULT_SERVER) });
+    if (engine === this.engine) this.set({ mcp: this.mcpDesk.view(engine, mcp.filter((m) => m.name !== VAULT_SERVER)) });
   }
 
   private async refreshSessions(): Promise<void> {
@@ -4112,7 +4126,7 @@ export class ChatController {
       case 'sessions':
         return this.openPanel('sessions');
       case 'mcp':
-        void this.refreshMcp();
+        void this.refreshMcp(true);
         return this.openPanel('mcp');
       case 'usage':
         this.pushUsage();
@@ -4354,7 +4368,7 @@ export class ChatController {
   showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation'): void {
     if (name === 'dictation') void this.dictation.check();
     if (name === 'feedback') return this.openFeedback();
-    if (name === 'mcp') void this.refreshMcp();
+    if (name === 'mcp') void this.refreshMcp(true);
     if (name === 'usage') this.pushUsage();
     this.openPanel(name);
   }
@@ -5220,7 +5234,9 @@ export class ChatController {
       case 'attachProblem':
         return this.notify('warn', msg.text);
       case 'mcpRefresh':
-        return this.refreshMcp();
+        return this.refreshMcp(true);
+      case 'mcpDo':
+        return this.mcpDesk.handle(msg.name, msg.what);
       case 'permissionReply': {
         const req = this.state.permissions.find((p) => p.id === msg.requestId);
         if (!req || !this.engine.replyPermission) return;

@@ -363,7 +363,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 - **Context:** any file (Word, Excel, PDF and more, with a preview), `@` file mentions, image paste, terminal output, GitHub issues, failing tests, the debugger.
 - **Safety:** protected files, a command guard, saved secrets an agent uses without seeing them, a secret check on messages, pictures and what agents read, another before an agent pushes, no AI co-author on commits and pull requests.
 - **Writing:** misspelled words are marked as you type, with a fix on click; nothing leaves your computer for it.
-- **Tools:** MCP servers with a switch each that stays as you set it, forms for MCP servers that need details, Explain / Fix Selection and a lightbulb fix.
+- **Tools:** MCP servers with a switch each that stays as you set it and a **Sign in** button when one needs it, forms for MCP servers that need details, Explain / Fix Selection and a lightbulb fix.
 - **Reading:** HTML previews, LaTeX math, pictures from tools, bookmarks, the chat on the left, the right or in an editor tab.
 - **When something is off:** `/doctor`, and a line in the log that says how soon each reply started.
 
@@ -427,11 +427,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
 | **v0.48** | Skill suggestions: ask for a review or tests, and OpenHub offers a checked skill for it. Ask for the same task a third time, and it becomes a skill of your own, for every engine. |
 | **v0.47** | Attach any file from any folder: Word, Excel, PowerPoint, PDF and more go to every engine as text. Click an attached file to see it. |
 | **v0.46** | The secret check covers attached files, screenshots and what agents read. It asks in one line, mostly once. One notice at a time in the whole app. |
 | **v0.45** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
-| **v0.44** | Lessons: correct an agent once, and every engine knows it in every new chat. A card when a reply switched off a test, a lint rule or a type check. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

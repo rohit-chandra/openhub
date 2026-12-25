@@ -1,4 +1,5 @@
 import { startingSwitches } from '../../core/mcpChoices';
+import { opencodeConfigFiles, setInOpencodeServer } from '../../core/mcpInstall';
 import { keepOnEntry, sendsCacheKey } from '../../shared/promptCache';
 import { NO_BACKGROUND } from '../../shared/turnStatus';
 import type { BackgroundState } from '../../shared/turnStatus';
@@ -6,6 +7,7 @@ import { FREE_MODELS } from '../../shared/setup';
 import type { CacheOff } from '../../shared/promptCache';
 import type { ModelInfo } from '../../shared/types';
 import * as path from 'node:path';
+import * as net from 'node:net';
 import * as os from 'node:os';
 import { promises as fs } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -65,6 +67,13 @@ interface OcEvent {
  */
 /** How often the credentials file is checked for a sign-in made outside the extension. */
 const CREDENTIAL_POLL_MS = 1500;
+
+/** Where OpenCode 1 waits for the browser after an MCP sign-in, unless the server's config names another port. */
+const MCP_ANSWER_PORT = 19876;
+const portFree = (port: number): Promise<boolean> =>
+  new Promise((ok) => {
+    const s = net.createServer().once('error', () => ok(false)).listen(port, '127.0.0.1', () => s.close(() => ok(true)));
+  });
 
 const CAPABILITIES: EngineCapabilities = { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true, steer: false };
 /** OpenCode 2 has no share links in its API. */
@@ -217,24 +226,30 @@ export class OpencodeEngine implements Engine {
     setTimeout(look, 3000).unref?.();
   }
 
-  private readingSkills = false;
-  /** OpenCode 1 lists skills once, when its server starts: it starts again as soon as nothing runs. OpenCode 2 looks by itself. */
+  /** OpenCode 1 lists skills once, when its server starts. OpenCode 2 looks by itself. */
   async skillsChanged(): Promise<void> {
+    if (this.server?.api === 'v2') return;
+    await this.restartWhenQuiet('Skills changed: starting opencode again so its agent sees them.');
+  }
+
+  private waitingToRestart = false;
+  /** Start the server again as soon as nothing runs on it. */
+  private async restartWhenQuiet(why: string): Promise<void> {
     const server = this.server;
-    if (!server?.owned || server.api === 'v2' || this.state.state !== 'ready' || this.readingSkills) return;
-    this.readingSkills = true;
+    if (!server?.owned || this.state.state !== 'ready' || this.waitingToRestart) return;
+    this.waitingToRestart = true;
     const until = Date.now() + 30 * 60_000;
     try {
       while (!this.disposed && this.server === server && Date.now() < until) {
         if (await this.quiet(server)) {
-          this.ctx.log.info('Skills changed: starting opencode again so its agent sees them.');
+          this.ctx.log.info(why);
           await this.restart();
           return;
         }
         await new Promise<void>((r) => void setTimeout(r, 1500));
       }
     } finally {
-      this.readingSkills = false;
+      this.waitingToRestart = false;
     }
   }
 
@@ -256,7 +271,7 @@ export class OpencodeEngine implements Engine {
 
   /** Whether this server can be started again now without losing anything: nothing runs and nothing is on its way. Call `restart` right after, with no `await` between. */
   private async quiet(server: RunningServer): Promise<boolean> {
-    const running = await this.client?.get<Record<string, { type?: string }>>('session/status').catch(() => undefined);
+    const running = await (server.api === 'v2' ? this.client?.get<{ data?: Record<string, { type?: string }> }>('api/session/active').then((r) => r.data ?? {}) : this.client?.get<Record<string, { type?: string }>>('session/status'))?.catch(() => undefined);
     if (!running || Object.values(running).some((s) => s?.type && s.type !== 'idle')) return false;
     return this.server === server && this.state.state === 'ready' && !this.handing && Date.now() - this.handedAt > 3000;
   }
@@ -361,6 +376,7 @@ export class OpencodeEngine implements Engine {
   }
 
   private teardown(): void {
+    this.tookAnswers = false;
     this.stopCredentialWatch();
     this.sseAbort?.abort();
     this.sseAbort = undefined;
@@ -569,6 +585,9 @@ export class OpencodeEngine implements Engine {
       case 'question.rejected':
         this.emitter.fire({ type: 'question.resolved', sessionId: p.sessionID as string, requestId: p.requestID as string });
         break;
+      case 'mcp.browser.open.failed':
+        if (typeof p.url === 'string') this.mcpPages.get(String(p.mcpName))?.(p.url);
+        return;
       case 'mcp.tools.changed':
         this.emitter.fire({ type: 'mcp.changed' });
         break;
@@ -1100,6 +1119,43 @@ export class OpencodeEngine implements Engine {
   async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     await this.switchMcp(name, enabled);
     await opencodeMcpChoices(this.ctx).set(this.ctx.cwd(), name, enabled).catch((err) => this.ctx.log.warn(`opencode: could not remember the MCP server "${name}" (${errorMessage(err)}).`));
+  }
+
+  /** Pages OpenCode 1 could not open itself, by server: a sign-in that waits gets the address. */
+  private tookAnswers = false;
+  private readonly mcpPages = new Map<string, (url: string) => void>();
+
+  async mcpSignIn(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void> {
+    if (this.v2) return this.v2.mcpSignIn(name, page, signal);
+    // Every OpenCode 1 takes the browser's answer on the same port: held by another one, this sign-in would never end.
+    if (!this.tookAnswers && !(await portFree(MCP_ANSWER_PORT))) throw new EngineError(`Another opencode on this computer is waiting for a sign-in (port ${MCP_ANSWER_PORT}). Close it, in a terminal or another VS Code window, and try again.`);
+    this.tookAnswers = true;
+    // OpenCode 1 opens the browser itself and answers once the user is through. It says when it could not open one.
+    this.mcpPages.set(name, page);
+    try {
+      const r = await this.hand(() => this.api().request<{ status?: string; error?: string }>('POST', `mcp/${encodeURIComponent(name)}/auth/authenticate`, { timeoutMs: 10 * 60_000, signal }));
+      if (r?.status !== 'connected') throw new EngineError(r?.error ?? `opencode could not connect ${name} after the sign-in.`);
+    } catch (err) {
+      throw signal.aborted ? new EngineError('The sign-in was cancelled.') : err;
+    } finally {
+      this.mcpPages.delete(name);
+      this.emitter.fire({ type: 'mcp.changed' });
+    }
+  }
+
+  async mcpReconnect(name: string): Promise<void> {
+    await this.switchMcp(name, false).catch(() => undefined);
+    await this.switchMcp(name, true);
+  }
+
+  async mcpFix(name: string): Promise<string> {
+    const fix = /"protocol": "([\w-]+)"/.exec((await this.listMcp()).find((m) => m.name === name)?.fix ?? '')?.[1];
+    if (!fix) throw new EngineError(`${name} needs no change any more.`);
+    const env = this.ctx.env ?? process.env, cwd = this.ctx.cwd();
+    const file = await setInOpencodeServer(name, 'protocol', fix, opencodeConfigFiles(env, cwd));
+    if (!file) throw new EngineError(`${name} was not found in opencode's configuration.`, `Add "protocol": "${fix}" where it is set up.`);
+    void this.restartWhenQuiet(`"protocol" was set for the MCP server ${name}: starting opencode again so that it reads it.`);
+    return file;
   }
 
   private async switchMcp(name: string, enabled: boolean): Promise<void> {

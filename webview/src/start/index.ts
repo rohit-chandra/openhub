@@ -30,7 +30,8 @@ export interface StartHandle {
   leave(): void;
   dispose(): void;
 }
-const LEAVE_MS = 600;
+/** The sky fades this long; the snow on the box may still be falling then. */
+const FADE_MS = 550;
 const isLight = (): boolean => document.body.classList.contains('vscode-light');
 
 function mount(o: StartOptions): StartHandle {
@@ -42,6 +43,7 @@ function mount(o: StartOptions): StartHandle {
   let look = '';
   let paused = false;
   let gone: ReturnType<typeof setTimeout> | undefined;
+  let faded: ReturnType<typeof setTimeout> | undefined;
   let thunder: ReturnType<typeof setTimeout> | undefined;
   const app = o.front.closest<HTMLElement>('.app')!;
   const awake = (): boolean => !paused && !document.hidden;
@@ -116,6 +118,7 @@ function mount(o: StartOptions): StartHandle {
   const handle: StartHandle = {
     show(next, now) {
       clearTimeout(gone);
+      clearTimeout(faded);
       gone = undefined;
       shownAt = now;
       const night = sunAt(now).dark > 0.4, width = o.back.clientWidth;
@@ -161,7 +164,7 @@ function mount(o: StartOptions): StartHandle {
         }
         if (fresh || !ground) {
           ground?.dispose();
-          ground = new GroundLayer(next.weather, o.front, o.link, { light: isLight, shape, hard: () => weather?.hard ?? 0.3, landed: (on, speed) => o.on({ type: 'landed', on, speed }) });
+          ground = new GroundLayer(next.weather, o.front, o.back, o.link, { light: isLight, shape, hard: () => weather?.hard ?? 0.3, landed: (on, speed) => o.on({ type: 'landed', on, speed }) });
         } else ground.measure();
         if (next.storm) storm.run(layer);
       }
@@ -179,8 +182,10 @@ function mount(o: StartOptions): StartHandle {
       app.querySelector('.moon-slot')?.replaceChildren();
       stars?.stop();
       storm.stop();
-      ground?.leave();
+      const falls = ground?.leave() ?? 0;
+      faded = setTimeout(takeDown, FADE_MS);
       gone = setTimeout(() => {
+        clearTimeout(faded);
         takeDown();
         ground?.dispose();
         ground = undefined;
@@ -189,10 +194,11 @@ function mount(o: StartOptions): StartHandle {
         scene = undefined;
         look = '';
         gone = undefined;
-      }, LEAVE_MS);
+      }, Math.max(FADE_MS, falls) + 50);
     },
     dispose() {
       clearTimeout(gone);
+      clearTimeout(faded);
       takeDown();
       ground?.dispose();
       sky?.remove();
@@ -207,7 +213,7 @@ function mount(o: StartOptions): StartHandle {
   // For the UI tests: what runs, and a storm or a star without waiting for one.
   (o.back as unknown as { __start: unknown }).__start = {
     get state() {
-      return { bits: ground?.flying, clock: weather?.time, weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film };
+      return { bits: ground?.flying, pieces: ground?.falling, clock: weather?.time, level: weather?.pace.level, weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film };
     },
     fall: (minutes: number) => ground?.pile.fall(minutes * 60),
     strike: () => storm.strike(true),

@@ -1,3 +1,5 @@
+import { Pace, knownLevel, learn } from './pace';
+
 /*
  * Falling snow and rain, drawn by the graphics card. Where a flake or a drop is follows from its
  * number and the time alone, worked out in the vertex shader: the script sends a dozen numbers per
@@ -28,9 +30,9 @@ void main(){
   vec2 off = p - P.xy; p += normalize(off + .001) * P.z * exp(-dot(off, off) / 5200.);
   float size = mix(1.9, 7.2, d * d) * (.85 + .3 * wob), top = ground(p.x);
   a = mix(.34, .8, d) * A * words(p) * smoothstep(-10., 12., y);
-  // The near ones come down on what lies there; the far ones pass behind the box.
-  if (d > .3) a *= 1. - smoothstep(top - 1., top + 3., p.y);
-  else a *= .8;
+  // One in four of the near ones comes down on what lies there. All the others fall on behind the
+  // see-through box, on the same way and as bright as before, to the end of the view.
+  if (d > .3 && h(i, n + 13.) < .25) a *= 1. - smoothstep(top - 1., top + 3., p.y);
   soft = mix(.45, .1, d);
   gl_Position = at(p); gl_PointSize = size * D * 1.;
 }`;
@@ -80,8 +82,6 @@ interface Program {
   p: WebGLProgram;
   at: Record<(typeof NAMES)[number], WebGLUniformLocation | null>;
 }
-/** Thirty pictures a second are enough for snow and for rain, at half the cost of sixty. */
-const FRAME_MS = 1000 / 30;
 
 export class Weather {
   private readonly canvas = Object.assign(document.createElement('canvas'), { className: 'weather' });
@@ -89,6 +89,7 @@ export class Weather {
   private readonly prog: Partial<Record<'snow' | 'rain' | 'hit', Program>>;
   private raf = 0;
   private last = 0;
+  readonly pace = new Pace(knownLevel());
   private clock = Math.random() * 400 + 60;
   private fall = this.clock;
   /** How hard it rains, 0..1, and the strength it makes for. */
@@ -132,6 +133,7 @@ export class Weather {
 
   run(on: boolean): void {
     this.on = on;
+    this.pace.resume();
     this.last = performance.now();
     if (!on) cancelAnimationFrame(this.raf);
     this.raf = on ? requestAnimationFrame(this.draw) : 0;
@@ -182,7 +184,10 @@ export class Weather {
       this.first = undefined;
       this.o.falling();
     }
-    if (now - this.last < FRAME_MS - 4) return;
+    // Thirty pictures a second are enough for snow and for rain, at half the cost of sixty; a slow computer gets fewer.
+    if (this.pace.frame(now)) learn(this.pace.level);
+    if (!this.pace.now.every) return cancelAnimationFrame(this.raf);
+    if (now - this.last < this.pace.now.every - 4) return;
     // The time that has really passed: with few pictures a second (VS Code is still starting) it falls as fast as ever.
     const dt = Math.max(0, Math.min(0.5, (now - this.last) / 1000));
     this.last = now;
@@ -202,7 +207,7 @@ export class Weather {
     this.fall += dt * (0.62 + 0.42 * this.hard);
     this.pointer.k *= Math.exp(-dt * 2.6);
     // One and a half pixels are as many as falling snow needs.
-    const r = Math.min(1.5, devicePixelRatio || 1), w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const { sharp, share } = this.pace.now, r = Math.min(sharp, devicePixelRatio || 1), w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
     if (this.size[0] !== w || this.size[1] !== h || this.size[2] !== r) {
       this.size = [w, h, r];
@@ -230,10 +235,10 @@ export class Weather {
     };
     if (this.kind === 'snow') {
       use('snow');
-      gl.drawArrays(gl.POINTS, 0, Math.round(Math.min(600, 260 * area)));
+      gl.drawArrays(gl.POINTS, 0, Math.round(Math.min(600, 260 * area) * share));
     } else {
       use('rain');
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(Math.min(1400, 560 * area)));
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(Math.min(1400, 560 * area) * share));
       use('hit');
       gl.drawArrays(gl.POINTS, 0, 5 * Math.round(Math.min(46, (this.box[1] - this.box[0]) / 26)));
     }
