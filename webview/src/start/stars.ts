@@ -61,7 +61,9 @@ export class ShootingStars {
     const a = Math.atan2(y1 - y0, x1 - x0), dist = Math.hypot(x1 - x0, y1 - y0);
     // Near ones are bright and longer; far ones faint and short. All of them take their time.
     const near = big ? 1 : rand(0.3, 0.8), tail = clamp(w * (0.05 + 0.1 * near), 44, big ? 130 : 95), thick = big ? 4.5 : 1.6 + near * 1.6;
-    const far = dist + tail + 40, ms = clamp(dist * rand(3.3, 4.5), 2400, 5200) * (far / dist);
+    // It flies on while it fades, but never down into the session list.
+    const room = Math.sin(a) > 0 ? (tall - thick - 4 - y0) / Math.sin(a) : Infinity;
+    const far = Math.max(tail, Math.min(dist + tail + 40, room)), ms = clamp(dist * rand(3.3, 4.5), 2400, 5200) * (far / dist);
     const tint = ['255,255,255', '214,228,255', '255,236,212'][Math.floor(Math.random() * 3)];
     const e = el(`meteor${big ? ' big' : ''}`, `left:${x0}px;top:${y0}px;width:${tail}px;margin-left:${-tail}px;height:${thick}px;margin-top:${-thick / 2}px;--c:${tint}`);
     sky.append(e);
