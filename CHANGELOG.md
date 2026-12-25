@@ -24,6 +24,7 @@ The secret check now covers attached files, pictures and what agents read, not o
 - **Two programs were missing from the released extension.** Without them the agent could not use saved secrets or OpenHub's own tools (find and rename like an editor, look at your app), and the secret check before an agent pushes did nothing. They are in the package now, and a test keeps them there.
 - The Codex line about its command guard came in every new Codex chat. It now comes once.
 - "Secrets kept from the engine", "Prompt caching is off" and the failed tests notice came back after you closed them.
+- A file name with "key" or "token" in it could make the words after it in a JSON text count as a secret.
 - With a secret only in an attachment, the message in the box could not be read while OpenHub asked.
 
 It finds most secrets, not all. The extension is about 6 MB larger, for the picture reader.

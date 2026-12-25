@@ -191,6 +191,14 @@ const shortOf = (kind: string) => (/password/i.test(kind) ? 'password' : /key/i.
 function* namedValues(text: string): Generator<Found> {
   for (const m of text.matchAll(NAMED)) {
     const at = m.index + m[0].length - m[2].length;
+    // In JSON, `\n` is the end of a line, and so of the value.
+    if (/"/.test(m[0].slice(0, -m[2].length))) {
+      const line = m[2].search(/(?<!\\)\\[nrt]/);
+      if (line >= 0) {
+        m[0] = m[0].slice(0, m[0].length - m[2].length + line);
+        m[2] = m[2].slice(0, line);
+      }
+    }
     const value = (IN_ADDRESS.test(text.slice(Math.max(0, at - 40), at)) ? m[2].split(/[&#]/)[0] : m[2]).replace(/^pass|pwd/i.test(m[1]) && /\d!$/.test(m[2]) ? /[.?]+$/ : /[.!?]+$/, '');
     if (!isNamedSecret(value, m[1])) continue;
     // "pass arg1 to the function": there it is a verb.

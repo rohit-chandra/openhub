@@ -202,4 +202,13 @@ describe('ordinary text is left alone', () => {
     for (const w of ['authentication', 'getUserToken', 'maxRetries', 'subagents', 'webviewPanel']) expect(surprise(w), w).toBeLessThan(4);
     for (let i = 0; i < 50; i++) expect(surprise(gen(ALL, 32))).toBeGreaterThan(4.2);
   });
+
+  it('a file name with "key" in it does not make the next words of a JSON text a secret', () => {
+    for (const word of ['key', 'token', 'secret', 'password']) {
+      const json = (content: string) => JSON.stringify({ file_path: `/home/me/.claude/plans/a-${word}-b.md`, content });
+      expect(checkText(json('# Plan: cents\n\n1. Add toCents()\n')), word).toEqual([]);
+      const value = ['Zebra', '2291', 'x'].join('');
+      expect(checkText(json(`# Login\npassword: ${value}\nport: 1\n`)).map((m) => m.value), word).toEqual([value]);
+    }
+  });
 });

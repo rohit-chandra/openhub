@@ -229,7 +229,7 @@ describe('secret check: pictures', () => {
     const kept = host.view!.scheduled[0].attachments[0];
     expect(kept.check).toBeUndefined();
     expect((await reader.find(Buffer.from(kept.dataUrl!.split(',')[1], 'base64'), {})).count).toBe(0);
-    await host.until((s) => s.scheduled.length === 0 && s.activity === 'idle' && mock.log.length > 0, 20_000, 'the scheduled message');
+    await host.until((s) => s.scheduled.length === 0 && s.activity === 'idle' && sentPictures(JSON.stringify(mock.log)).length > 0, 20_000, 'the scheduled message');
     expect(sentPictures(JSON.stringify(mock.log))[0].equals(Buffer.from(kept.dataUrl!.split(',')[1], 'base64'))).toBe(true);
   }, 60_000);
 
