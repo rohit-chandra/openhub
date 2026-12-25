@@ -819,8 +819,8 @@ await test('MCP panel: status of every server and a working toggle switch', asyn
   const rows = await t.page.$$eval('.row.mcp', (els) => els.map((e) => ({ name: e.querySelector('.row-title').textContent, sub: e.querySelector('.row-sub').textContent, on: e.querySelector('.switch').getAttribute('aria-checked') })));
   assert.deepEqual(rows.map((r) => [r.name, r.on]), [['github', 'true'], ['postgres', 'false'], ['sentry', 'true'], ['linear', 'true']]);
   assert.match(rows[0].sub, /Connected, 26 tools/);
-  assert.match(rows[2].sub, /ENOENT/);
-  assert.match(rows[3].sub, /Needs sign-in/);
+  assert.match(rows[2].sub, /The program sentry-mcp was not found on this computer/);
+  assert.match(rows[3].sub, /Sign in to use it/);
   await t.shot('07-mcp-panel-dark');
   await t.clearPosted();
   await t.page.click('.list > :nth-child(2) > .row.mcp .switch');

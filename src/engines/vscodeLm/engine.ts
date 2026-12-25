@@ -80,6 +80,14 @@ export class VscodeLmEngine extends LocalEngine {
     return [...byVendor.values()];
   }
 
+  mcpSignIn(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void> {
+    return this.mcp.signIn(name, page, signal);
+  }
+
+  mcpReconnect(name: string): Promise<void> {
+    return this.mcp.reconnect(name);
+  }
+
   override async listMcp(): Promise<McpServerInfo[]> {
     void this.mcp.sync();
     return this.mcp.list();

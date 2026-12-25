@@ -156,6 +156,10 @@ export class FakeHost implements ControllerHost {
   async openExternal(url: string): Promise<void> {
     this.opened.push(url);
   }
+  async openSignIn(url: string): Promise<void> {
+    this.signIns.push(url);
+  }
+  readonly signIns: string[] = [];
   async copy(text: string): Promise<void> {
     this.copied.push(text);
   }

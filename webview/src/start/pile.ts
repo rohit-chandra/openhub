@@ -6,7 +6,7 @@ export const COL = 2;
 /** The deepest it gets, and the room above that a landing may push it up to. */
 export const PEAK = 34;
 const MOST = 70;
-/** A full drift takes about ten minutes. */
+/** It starts bare, and a full drift takes about ten minutes. */
 const PX_PER_S = PEAK / 600;
 /** The ends, where the box's corners are: snow rounds off there. */
 const END = 24;
@@ -47,11 +47,6 @@ export class Pile {
     });
     this.h = Array.from({ length: n }, (_, i) => (old.length ? old[Math.floor((i * old.length) / n)] : 0));
   }
-  /** What has fallen before the screen opened. */
-  already(minutes: number): void {
-    const k = 1 - Math.exp(-minutes / 6.5);
-    this.h = this.want.map((v, i) => v * k * (0.94 + 0.1 * Math.sin(i / 9) * Math.sin(i / 23)));
-  }
   /** 0 bare, 1 a full drift. */
   get amount(): number {
     return this.h.reduce((s, v) => s + v, 0) / (this.want.reduce((s, v) => s + v, 0) || 1);
@@ -79,7 +74,8 @@ export class Pile {
       const near = ((h[c - 9] ?? 0) + (h[c + 9] ?? 0)) / 2;
       const stays = 1 - h[c] / want[c] + (h[c] < near - 2 ? 0.25 : 0);
       if (this.random() > stays * 1.6) continue;
-      const w = size > 3 ? 2 : 1, sum = w + 1;
+      // A flake settles over a few px: no column ever jumps.
+      const w = size > 3 ? 5 : 3, sum = w + 1;
       for (let i = -w; i <= w; i++) if (h[c + i] !== undefined) h[c + i] += (size / COL) * ((1 - Math.abs(i) / (w + 1)) / sum);
     }
     // Fresh snow evens out its own small bumps.
@@ -108,10 +104,10 @@ export class Pile {
       loose += (was - left) * COL;
       this.h[i] = left;
       if (was - left > 3 && i % 3 === 0) out.push({ x: i * COL + this.rand(-3, 3), up: was * this.rand(0.3, 0.9), vx: (i - c) * 3 + this.rand(-60, 60), vy: this.rand(-150, -10), r: this.rand(0.8, 2.4) });
-      // As many lumps as there was snow.
+      // Crumbs; most of it falls in one piece (`ground.ts`).
       while (loose > 70) {
-        const r = this.rand(2.6, 6.4);
-        loose -= r * r * 3.4;
+        const r = this.rand(1.8, 4);
+        loose -= r * r * 11;
         out.push({ x: i * COL + this.rand(-8, 4), up: Math.max(r * 0.6, was * this.rand(0.15, 0.85)), vx: (i - c) * 1.6 + this.rand(-16, 16), vy: this.rand(-50, 10), r, lump: true });
       }
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EACH_WEEK, greetingOf, isSouth, moonPhase, sceneOf, sunAt, sunTimes } from '../../src/shared/startScene';
 import type { Scene } from '../../src/shared/startScene';
 import { LIGHT, MS } from '../../webview/src/start/storm';
+import { Pace } from '../../webview/src/start/pace';
 import { COL, PEAK, Pile } from '../../webview/src/start/pile';
 import { GAP_MS, LINES, PER_DAY, Remarks } from '../../webview/src/start/remarks';
 import type { RemarkKind, RemarkState } from '../../webview/src/start/remarks';
@@ -101,17 +102,34 @@ describe('the snow on the message box', () => {
     expect(Math.max(...p.h)).toBeLessThan(PEAK * 1.3);
   });
 
+  it('starts bare, and no column ever jumps while it piles up', () => {
+    const p = pile();
+    expect(Math.max(...p.h)).toBe(0);
+    let jump = 0, was = [...p.h];
+    for (let i = 0; i < 1200; i++) {
+      p.fall(0.5);
+      jump = Math.max(jump, ...p.h.map((h, k) => Math.abs(h - was[k])));
+      was = [...p.h];
+    }
+    expect(jump, 'px in half a second').toBeLessThan(1.6);
+    // A minute is a dusting, ten are a drift.
+    const q = pile();
+    q.fall(60);
+    expect(q.amount).toBeGreaterThan(0.04);
+    expect(q.amount).toBeLessThan(0.2);
+  });
+
   it('a press breaks that spot off and leaves the rest as it was', () => {
     const p = pile();
-    p.already(10);
+    p.fall(10 * 60);
     const before = [...p.h];
     const flying = p.crack(300);
     expect(p.at(300)).toBe(0);
     expect(flying.length).toBeGreaterThan(8);
-    // About as much falls as was there.
+    // Crumbs only: the rest falls as one piece, which the drawing cuts out (test/ui).
     const gone = before.reduce((n, h, i) => n + (h - p.h[i]) * COL, 0), lumps = flying.filter((t) => t.lump).reduce((n, t) => n + t.r * t.r * 3.4, 0);
-    expect(lumps).toBeGreaterThan(gone * 0.7);
-    expect(lumps).toBeLessThan(gone * 1.2);
+    expect(lumps).toBeGreaterThan(gone * 0.1);
+    expect(lumps).toBeLessThan(gone * 0.6);
     before.forEach((h, i) => Math.abs(i * COL - 300) > 30 && expect(p.h[i]).toBe(h));
     // The sides slide in a little; far away nothing moves.
     for (let i = 0; i < 100; i++) p.slide(1 / 60);
@@ -121,7 +139,7 @@ describe('the snow on the message box', () => {
 
   it('a held press crumbles a little wider, and no further than it reaches', () => {
     const p = pile();
-    p.already(10);
+    p.fall(10 * 60);
     const before = [...p.h];
     const wide = () => p.h.filter((h, i) => h < 1 && before[i] > 5).length * COL;
     p.crack(300);
@@ -137,7 +155,7 @@ describe('the snow on the message box', () => {
   it('a landing leaves a hollow with a rim, deeper the faster he falls', () => {
     const hollow = (v: number) => {
       const p = pile();
-      p.already(10);
+      p.fall(10 * 60);
       const was = p.at(300);
       expect(p.stomp(300, v).length).toBeGreaterThan(3);
       expect(Math.max(p.at(260), p.at(340))).toBeGreaterThan(was * 0.95);
@@ -148,7 +166,7 @@ describe('the snow on the message box', () => {
 
   it('keeps the snow when the view changes its width', () => {
     const p = pile();
-    p.already(6);
+    p.fall(6 * 60);
     const was = p.amount;
     p.resize(380);
     expect(p.amount).toBeCloseTo(was, 1);
@@ -230,5 +248,35 @@ describe('his remarks', () => {
         expect(l).not.toMatch(/\b(stupid|dumb|idiot|you broke|your fault|bad code)\b/i);
       }
     }
+  });
+});
+
+describe('what the falling snow may cost', () => {
+  const run = (p: Pace, ms: number, frames: number, from = 0) => {
+    let at = from;
+    for (let i = 0; i < frames; i++) p.frame((at += ms));
+    return at;
+  };
+  it('stays as it is on a computer that keeps up', () => {
+    const p = new Pace();
+    run(p, 16.7, 6000);
+    expect(p.level).toBe(0);
+  });
+  it('steps down on one that is late, until it holds still', () => {
+    const p = new Pace();
+    let at = run(p, 60, 60);
+    expect(p.level, 'the first seconds do not count').toBe(0);
+    at = run(p, 60, 170, at);
+    expect(p.level).toBe(1);
+    run(p, 60, 2000, at);
+    expect(p.now.every).toBe(0);
+  });
+  it('is not misled by a reply that blocks the chat for a moment, or by a pause', () => {
+    const p = new Pace();
+    let at = run(p, 16.7, 400);
+    for (let i = 0; i < 40; i++) at = run(p, 16.7, 60, at + 900);
+    p.resume();
+    run(p, 16.7, 400, at + 3_600_000);
+    expect(p.level).toBe(0);
   });
 });

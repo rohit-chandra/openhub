@@ -249,12 +249,16 @@ export function mapV2Usage(tokens: OcTokens | undefined, cost: number | undefine
   return mapUsage(tokens, cost);
 }
 
+/** OpenCode 2 tries the newest MCP protocol first. A server that needs long to start gets both questions, takes the first and refuses the second: naming the protocol in the config settles it. */
+const PROTOCOL = /the server supports ([\w-]+)[^.]*\. Set "protocol" for this server/;
+
 export function mapV2Mcp(servers: { name: string; status?: { status?: string; error?: string } }[]): McpServerInfo[] {
   const known: Record<string, McpStatus> = { connected: 'connected', disabled: 'disabled', failed: 'failed', needs_auth: 'needs_auth', pending: 'connecting' };
   return servers
     .map((s) => {
       const status = known[s.status?.status ?? ''] ?? 'failed';
-      return { name: s.name, status, enabled: status !== 'disabled', error: s.status?.error, canToggle: true, source: 'opencode', transport: 'unknown' as const };
+      const protocol = status === 'failed' ? PROTOCOL.exec(s.status?.error ?? '')?.[1] : undefined;
+      return { name: s.name, status, enabled: status !== 'disabled', error: s.status?.error, canToggle: true, source: 'opencode', transport: 'unknown' as const, ...(protocol ? { fix: `"protocol": "${protocol}"` } : {}) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }

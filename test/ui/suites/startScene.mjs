@@ -39,6 +39,10 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
         await call(t, 'strike');
         await sleep(70);
       }
+      if (name === 'snow') {
+        await call(t, 'fall', 9);
+        await sleep(1200);
+      }
       await t.shot(`start-01-${name}-${hour}`);
       if (name === 'snow' || name === 'aurora') await narrow(t, 560, `start-01-${name}-${hour}-440`);
       const facts = await t.page.evaluate(() => ({
@@ -120,6 +124,8 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
   await test('start: a click clears the snow at that spot only, and it piles up again slowly', async () => {
     const t = await show('snow');
     await sleep(700);
+    await call(t, 'fall', 6);
+    await sleep(700);
     const was = await scene(t);
     const col = Math.round(was.heights.length * 0.3), x = was.origin.x + col * 2, y = was.origin.y - was.heights[col] / 2;
     assert.ok(was.heights[col] > 8, `there is snow to click (${was.heights[col]})`);
@@ -142,6 +148,88 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.page.close();
   });
 
+  await test('start: the box is bare at first, the snow gathers on it while it falls, and he rises with it', async () => {
+    const t = await show('snow');
+    const lift = () => t.page.$eval('.roamer', (e) => -parseFloat(e.style.getPropertyValue('--on-snow') || '0'));
+    const first = await scene(t);
+    assert.ok(Math.max(...first.heights) < 1.5, `bare: ${Math.max(...first.heights)}`);
+    assert.ok((await lift()) < 0.5);
+    await t.shot('start-06-bare');
+    // Nobody touches anything: it goes on by itself.
+    await sleep(2600);
+    assert.ok((await scene(t)).amount > first.amount, 'it gathers by itself');
+    const seen = [];
+    for (const minutes of [2, 2, 3, 5]) {
+      await call(t, 'fall', minutes);
+      await sleep(1300);
+      const s = await scene(t);
+      const at = await t.page.$eval('.roamer-hit', (e) => ((r) => r.x + r.width / 2)(e.getBoundingClientRect()));
+      seen.push({ lift: await lift(), under: s.heights[Math.round((at - s.origin.x) / 2)], amount: s.amount });
+    }
+    for (let i = 1; i < seen.length; i++) assert.ok(seen[i].lift > seen[i - 1].lift + 0.5, JSON.stringify(seen));
+    for (const s of seen) assert.ok(Math.abs(s.lift - Math.max(0, s.under - 4)) < 4, `his feet are in the snow: ${JSON.stringify(s)}`);
+    await t.shot('start-06-deep');
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  });
+
+  await test('start: a message is sent: the drift falls past the box in slabs, and stays smooth while the chat is busy', async () => {
+    for (const theme of ['dark', 'light']) {
+      const t = await show('snow', { theme });
+      await call(t, 'fall', 14);
+      await sleep(900);
+      const tall = await t.page.evaluate(() => window.innerHeight);
+      await t.page.evaluate(() => {
+        window.__slabs = [];
+        new window.MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => n.className === 'snow-piece' && window.__slabs.push(n)))).observe(document.querySelector('.start-back'), { childList: true });
+      });
+      await t.host({ type: 'state', state: chat() });
+      await t.page.waitForFunction(() => window.__slabs.length > 0, { timeout: 2000 });
+      const slabs = await t.page.evaluate(() => window.__slabs.map((e) => { const a = e.getAnimations()[0]; return { end: document.querySelector('.start-back').getBoundingClientRect().top + parseFloat(e.style.top) + (a ? new window.DOMMatrix(a.effect.getKeyframes().at(-1).transform).f : 0), left: parseFloat(e.style.left), right: parseFloat(e.style.left) + parseFloat(e.style.width), props: a && Object.keys(a.effect.getKeyframes()[0]).filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)) }; }));
+      assert.ok(slabs.length >= 5, `${slabs.length} slabs`);
+      // Behind the box: the words in it are never covered.
+      assert.ok(await t.page.evaluate(() => { const b = document.querySelector('.start-back'), c = document.querySelector('.composer'); return !!(b.compareDocumentPosition(c) & 4) && getComputedStyle(b).zIndex === 'auto' && getComputedStyle(c).position === 'relative'; }), 'the message box is drawn over what falls');
+      const glass = await t.page.$eval('.input-box', (e) => getComputedStyle(e).backgroundColor);
+      assert.match(glass, /\/ 0\.[4-9]|rgba\(/, `see-through while it falls: ${glass}`);
+      // Side by side without a gap: at first the drift looks just as it did.
+      slabs.sort((a, b) => a.left - b.left);
+      for (let i = 1; i < slabs.length; i++) assert.ok(slabs[i].left <= slabs[i - 1].right, 'no gap between two slabs');
+      for (const s of slabs) assert.ok(s.end > tall && s.props.join() === 'transform', JSON.stringify(s));
+      await t.shot(`start-07-falls-${theme}`);
+      await t.page.waitForFunction(() => !document.querySelector('.snow-piece, .drift, .sky'), { timeout: 4000 });
+      assert.equal(await t.page.$eval('.roamer', (e) => parseFloat(e.style.getPropertyValue('--on-snow') || '0')), 0, 'he is down on the box');
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    }
+  });
+
+  await test('start: flakes fall on behind the see-through box, as many and as bright as above it', async () => {
+    const t = await show('snow', { over: { avatar: { enabled: false, style: 'buddy', moves: 'all', remarks: false } } });
+    await sleep(1200);
+    // The picture the graphics card draws, before the box's own glass lies over it: light per row, over many moments.
+    const [above, behind] = await t.page.evaluate(async () => {
+      const c = document.querySelector('.weather'), box = document.querySelector('.input-box').getBoundingClientRect(), top = c.getBoundingClientRect().top, k = c.height / c.clientHeight;
+      const copy = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }), g = copy.getContext('2d', { willReadFrequently: true });
+      const sum = [0, 0], area = [0, 0];
+      for (let i = 0; i < 60; i++) {
+        // Drawn and read in one go: the picture is gone from the canvas once the browser has shown it.
+        document.querySelector('.start-back').__start.step(0.7);
+        g.clearRect(0, 0, c.width, c.height);
+        g.drawImage(c, 0, 0);
+        const rows = [[(box.top - top - 90) * k, (box.top - top - 10) * k], [(box.top - top + 6) * k, Math.min(c.height, (box.bottom - top) * k)]];
+        rows.forEach(([a, b], j) => {
+          const d = g.getImageData(Math.round((box.left + 40) * k), Math.round(a), Math.round((box.width - 80) * k), Math.round(b - a)).data;
+          for (let p = 3; p < d.length; p += 4) sum[j] += d[p];
+          area[j] += d.length;
+        });
+      }
+      return sum.map((s, j) => s / area[j]);
+    });
+    assert.ok(above > 0, 'it snows');
+    assert.ok(behind > above * 0.5, `behind the box there is ${Math.round((behind / above) * 100)}% of the light above it`);
+    await t.page.close();
+  });
+
   await test('start: the button held on the snow breaks it off under the pointer, and it falls out of the view', async () => {
     for (const theme of ['dark', 'light']) {
       const t = await show('snow', { theme });
@@ -150,12 +238,19 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       await t.page.click('textarea');
       const was = await scene(t), at = (share) => Math.round(was.heights.length * share), px = (col) => was.origin.x + col * 2, py = (col) => was.origin.y - was.heights[col] / 2;
       const a = at(0.2);
+      // Read as each piece starts: on a busy machine it has fallen before a test could look.
+      await t.page.evaluate(() => {
+        window.__falls = [];
+        const read = (e) => { const a = e.getAnimations()[0], k = a.effect.getKeyframes(), g = a.effect.getTiming(), box = e.getBoundingClientRect(); const way = new window.DOMMatrix(k.at(-1).transform).f; return { end: e.offsetParent.getBoundingClientRect().top + parseFloat(e.style.top) + way, g: (2 * way) / (g.duration / 1000) ** 2, easing: k[0].easing === 'linear' ? g.easing : k[0].easing, here: box.width > 0 }; };
+        new window.MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => n.className === 'snow-piece' && window.__falls.push(read(n))))).observe(document.querySelector('.start-back'), { childList: true });
+      });
       await t.page.mouse.move(px(a), py(a));
       await t.page.mouse.down();
       // At once, not when the button is let go.
       await t.page.waitForFunction((c) => document.querySelector('.start-back').__start.state.heights[c] < 1, { timeout: 1500 }, a);
-      const lumps = (await scene(t)).bits.filter((b) => b.lump);
-      assert.ok(lumps.length > 4, `${lumps.length} lumps`);
+      const { bits, pieces } = await scene(t), lumps = bits.filter((b) => b.lump);
+      assert.ok(pieces >= 1, 'what broke off falls in one piece');
+      assert.ok(lumps.length > 1, `with ${lumps.length} crumbs`);
       assert.ok(lumps.every((b) => Math.abs(b.x - px(a)) < 45), 'only where the pointer is');
       await sleep(130);
       await t.shot(`start-02-hold-${theme}`);
@@ -172,13 +267,16 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       const now = await scene(t);
       assert.ok(now.heights.slice(a, b).every((h) => h < 6), `a clear way: ${Math.max(...now.heights.slice(a, b))}`);
       assert.ok(now.heights[at(0.8)] > was.heights[at(0.8)] - 2.5, 'the rest is as it was');
-      const low = Math.max(...now.bits.filter((x) => x.lump).map((x) => x.y));
-      assert.ok(low > was.origin.y - 40);
+      // Down past the box and out of the view, faster and faster, as things fall.
+      const falls = await t.page.evaluate(() => window.__falls);
+      assert.ok(falls.length > 0);
+      const tall = await t.page.evaluate(() => window.innerHeight);
+      for (const f of falls) assert.ok(f.end > tall && Math.abs(f.g - 760) < 2 && /0\.3333, 0, 0\.6667, 0\.3333/.test(f.easing), JSON.stringify(f));
       await t.page.mouse.up();
       // Let go: moving on breaks nothing more, everything has fallen out of the view, and the loop stops.
       const c = at(0.8);
       await t.page.mouse.move(px(c), py(c), { steps: 5 });
-      await t.page.waitForFunction(() => !document.querySelector('.start-back').__start.state.bits.length, { timeout: 4000 });
+      await t.page.waitForFunction(() => { const s = document.querySelector('.start-back').__start.state; return !s.bits.length && !s.pieces && !document.querySelector('.snow-piece'); }, { timeout: 4000 });
       assert.ok((await scene(t)).heights[c] > was.heights[c] - 2.5);
       assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA', 'the cursor stays in the message box');
       assert.equal(await t.page.evaluate(() => String(window.getSelection())), '');
@@ -241,6 +339,8 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     const t = await show('snow');
     await sleep(900);
     const lift = () => t.page.$eval('.roamer', (e) => -parseFloat(e.style.getPropertyValue('--on-snow')));
+    await call(t, 'fall', 6);
+    await sleep(1200);
     assert.ok((await lift()) > 5, `on top of it: ${await lift()}`);
     const him = await mid(t, '.roamer-hit');
     await t.page.mouse.move(him.x, him.y);
@@ -392,7 +492,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     const noGl = (t) => t.page.evaluate(() => ((get) => (window.HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' && this.className === 'weather' ? null : get.call(this, kind, ...a); }))(window.HTMLCanvasElement.prototype.getContext));
     const t = await show('snow', { before: noGl });
     await t.page.waitForSelector('.start-back > .snow .far');
-    await sleep(400);
+    await sleep(1300);
     assert.ok((await scene(t)).amount > 0, 'it still piles up');
     await t.shot('start-05-no-webgl2');
     await t.page.close();

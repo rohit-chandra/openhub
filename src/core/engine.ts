@@ -253,7 +253,17 @@ export interface Engine {
    */
   promptCacheOff?(model: ModelInfo): Promise<CacheOff | undefined>;
 
-  listMcp(): Promise<McpServerInfo[]>;
+  /** @param fresh the user looks at the list: ask the servers now, not what the last reply saw. What changes later comes as `mcp.changed`. */
+  listMcp(fresh?: boolean): Promise<McpServerInfo[]>;
+  /**
+   * Sign in to a server that wants it, in the browser. `page` gets the address to open; an engine that
+   * opens the browser itself calls it only when it could not. Resolves once the server is signed in, and throws with the reason otherwise.
+   */
+  mcpSignIn?(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void>;
+  /** Try to connect a server again now. */
+  mcpReconnect?(name: string): Promise<void>;
+  /** Do what `McpServerInfo.fix` says. Returns the file that was changed. */
+  mcpFix?(name: string): Promise<string>;
   setMcpEnabled(name: string, enabled: boolean): Promise<void>;
   /** Let a server's read-only tools run without asking, or ask again. Only engines whose MCP tools OpenHub runs itself. */
   setMcpReadOnly?(name: string, on: boolean): Promise<void>;

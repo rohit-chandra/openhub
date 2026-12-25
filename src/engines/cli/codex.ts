@@ -43,6 +43,11 @@ interface CodexState {
   enabledMcp?: string[];
 }
 
+/** How long the servers get to start when the panel asks about them. */
+const MCP_SETTLE_MS = 40_000;
+/** Codex's reason without the words it puts in front of every one. */
+export const codexMcpError = (text = 'It did not start.'): string => text.replace(/^MCP client for `[^`]*` failed to start: /, '').replace(/^MCP startup failed: /, '');
+
 /** An MCP server as `codex mcp list --json` prints it. */
 interface McpEntry {
   name: string;
@@ -294,18 +299,112 @@ export class CodexEngine extends LocalEngine {
     return { providerId: 'codex', modelId: 'default' };
   }
 
-  override async listMcp(): Promise<McpServerInfo[]> {
+  /** How each server started in the latest conversation Codex opened: it says so once, and `codex mcp list` never does. */
+  private readonly mcpStarted = new Map<string, { status: string; error?: string; signIn?: boolean }>();
+  private mcpLooking: Promise<void> | undefined;
+
+  private noteMcp(p: Record<string, unknown>): void {
+    const name = String(p.name);
+    const was = this.mcpStarted.get(name);
+    // While it starts again, what was known about it stays.
+    if (p.status === 'starting' && was) return;
+    const error = typeof p.error === 'string' ? p.error : undefined;
+    this.mcpStarted.set(name, { status: String(p.status), error, signIn: p.failureReason === 'reauthenticationRequired' || /not logged in|oauth|unauthorized|\b401\b/i.test(error ?? '') });
+    this.emit({ type: 'mcp.changed' });
+  }
+
+  override async listMcp(fresh = false): Promise<McpServerInfo[]> {
     if (!this.exe) return [];
+    if (fresh) void this.lookAtMcp();
     // The panel asks the CLI every time: whether a server is signed in changes without its config.
     const [servers, state] = await Promise.all([this.mcpEntries(true), this.stateFile.read()]);
     const off = this.ctx.projectOff?.('codex').mcp ?? [];
     return servers
       .map((s) => {
         const enabled = codexMcpOn(s, state, off);
-        const status: McpServerInfo['status'] = !enabled ? 'disabled' : s.auth_status === 'not_logged_in' ? 'needs_auth' : 'connected';
-        return { name: s.name, enabled, status, transport: s.transport?.type === 'stdio' ? ('stdio' as const) : ('http' as const), source: '~/.codex/config.toml', canToggle: true };
+        const seen = this.mcpStarted.get(s.name);
+        const failed = seen?.status === 'failed';
+        const status: McpServerInfo['status'] = !enabled ? 'disabled' : s.auth_status === 'not_logged_in' || (failed && seen.signIn && s.transport?.type !== 'stdio') ? 'needs_auth' : failed ? 'failed' : seen?.status === 'starting' || (!seen && this.mcpLooking) ? 'connecting' : 'connected';
+        return { name: s.name, enabled, status, transport: s.transport?.type === 'stdio' ? ('stdio' as const) : ('http' as const), source: '~/.codex/config.toml', canToggle: true, error: status === 'failed' ? codexMcpError(seen?.error) : undefined };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Do something with a Codex that is running, or with one started for it. */
+  private async withServer<T>(work: (server: CodexServer) => Promise<T>): Promise<T> {
+    const { spec } = await this.serverSpec(await this.overrides(), await this.runEnv());
+    const kept = this.server?.usable && this.server.key === serverKey(spec) ? this.server : undefined;
+    const server = kept ?? this.startServer(spec);
+    server.hold();
+    try {
+      await server.ready;
+      return await work(server);
+    } finally {
+      server.release();
+      if (!kept) await server.end();
+    }
+  }
+
+  /** Start the servers in a conversation nobody sees, to know how each one does. Nothing goes to a model. */
+  private lookAtMcp(): Promise<void> {
+    this.mcpLooking ??= this.withServer(async (server) => {
+      const waiting = new Set<string>();
+      let threadId: string | undefined;
+      const stop = server.listen((method, p) => {
+        if (method !== 'mcpServer/startupStatus/updated') return;
+        if (p.status === 'starting') waiting.add(String(p.name));
+        else waiting.delete(String(p.name));
+      });
+      try {
+        const r = await server.request<{ thread?: { id?: string } }>('thread/start', { cwd: this.ctx.cwd() ?? this.ctx.storageDir, ephemeral: true }, OPEN_MS);
+        threadId = r.thread?.id;
+        await new Promise((ok) => setTimeout(ok, 300));
+        for (const until = Date.now() + MCP_SETTLE_MS; waiting.size && Date.now() < until && server.alive; ) await new Promise((ok) => setTimeout(ok, 200));
+      } finally {
+        stop();
+        if (threadId) await server.closeThread(threadId);
+      }
+    })
+      .catch((err) => this.ctx.log.debug(`[codex] could not ask about the MCP servers: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => {
+        this.mcpLooking = undefined;
+        this.emit({ type: 'mcp.changed' });
+      });
+    return this.mcpLooking;
+  }
+
+  async mcpSignIn(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void> {
+    if (!this.exe) throw new EngineError('Codex CLI not found.');
+    await this.withServer(async (server) => {
+      let stop: () => void = () => undefined;
+      const done = new Promise<void>((resolve, reject) => {
+        const ends = [
+          server.listen((method, p) => method === 'mcpServer/oauthLogin/completed' && p.name === name && (p.success ? resolve() : reject(new EngineError(typeof p.error === 'string' ? p.error : 'The sign-in did not finish.')))),
+          server.onGone(reject),
+        ];
+        const cancel = () => reject(new EngineError('The sign-in was cancelled.'));
+        signal.addEventListener('abort', cancel, { once: true });
+        stop = () => (ends.forEach((f) => f()), signal.removeEventListener('abort', cancel));
+      });
+      done.catch(() => undefined);
+      try {
+        const r = await server.request<{ authorizationUrl: string }>('mcpServer/oauth/login', { name, timeoutSecs: 600 }, 60_000);
+        page(r.authorizationUrl);
+        await done;
+      } finally {
+        stop();
+      }
+    });
+    this.mcpStarted.delete(name);
+    // A Codex that is running does not see the new sign-in in conversations it has open.
+    for (const s of [...this.servers]) s.retire();
+    this.emit({ type: 'mcp.changed' });
+  }
+
+  async mcpReconnect(name: string): Promise<void> {
+    this.mcpStarted.delete(name);
+    this.emit({ type: 'mcp.changed' });
+    await this.lookAtMcp();
   }
 
   private mcpCache: { key: string; list: Promise<McpEntry[]> } | undefined;
@@ -754,6 +853,7 @@ export class CodexEngine extends LocalEngine {
   private startServer(spec: ServerSpec): CodexServer {
     const server = new CodexServer(spec, { version: this.version, log: (line) => this.ctx.log.debug(`[codex] ${line}`) });
     this.servers.add(server);
+    server.listen((method, p) => method === 'mcpServer/startupStatus/updated' && this.noteMcp(p));
     server.onGone(() => {
       this.servers.delete(server);
       if (this.server === server) this.server = undefined;

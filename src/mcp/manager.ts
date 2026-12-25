@@ -2,15 +2,18 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Emitter } from '../core/emitter';
 import { formRequest } from '../shared/elicitation';
 import type { FormReply, FormRequest } from '../shared/elicitation';
-import type { Logger } from '../core/engine';
+import type { Logger, SecretStore } from '../core/engine';
 import { errorMessage } from '../core/engine';
+import { findExecutable } from '../core/process';
 import { toolImages } from '../core/toolImages';
 import type { EngineId, McpServerInfo, ToolImage } from '../shared/types';
 import type { ToolSpec } from '../engines/direct/wire';
+import { Callback, ServerSignIn } from './oauth';
 import { TurnTools } from './turnTools';
 import type { MissingServer } from './turnTools';
 
@@ -78,6 +81,8 @@ export interface McpHost {
   cwd(): string | undefined;
   /** Current `opencodeHub.mcp.servers` setting. */
   readConfig(): Record<string, McpServerConfig>;
+  /** Where the sign-ins of remote servers are kept. */
+  secrets?: SecretStore;
   /** Persist the enabled flag of one server. */
   writeEnabled(name: string, enabled: boolean): Promise<void>;
   /** Persist whether a server's read-only tools run without asking. */
@@ -90,6 +95,7 @@ const CONNECT_TIMEOUT_MS = 20_000;
 const RETRY_FAILED_MS = 30_000;
 /** How long a message waits for servers that are still starting. */
 const READY_WAIT_MS = 1500;
+const SIGN_IN_MS = 10 * 60_000;
 const CALL_TIMEOUT_MS = 120_000;
 
 /**
@@ -176,7 +182,7 @@ export class McpManager {
         // Elicitation: a server may ask the user for input while a tool call runs (a form in the chat).
         const client = new Client({ name: 'openhub', version: '0.1.0' }, { capabilities: { elicitation: {} } });
         client.setRequestHandler(ElicitRequestSchema, (request) => this.elicit(name, conn, request.params as Record<string, unknown>));
-        await withTimeout(this.open(client, conn.config), CONNECT_TIMEOUT_MS, `MCP server "${name}" did not respond within ${CONNECT_TIMEOUT_MS / 1000}s`);
+        await withTimeout(this.open(client, conn.config, name), CONNECT_TIMEOUT_MS, `MCP server "${name}" did not respond within ${CONNECT_TIMEOUT_MS / 1000}s`);
         const listed = await client.listTools();
         conn.client = client;
         conn.tools = listed.tools.map((t) => ({
@@ -199,11 +205,12 @@ export class McpManager {
         };
         this.host.log.info(`MCP server "${name}" connected with ${conn.tools.length} tool(s)`);
       } catch (err) {
-        conn.status = 'failed';
+        // With a header of the user's own there is nothing to sign in to: that token has to be renewed where it is set.
+        conn.status = refusedSignIn(err) && !ownToken(conn.config) ? 'needs_auth' : 'failed';
         conn.unwell = true;
         conn.error = errorMessage(err);
         conn.tools = [];
-        this.host.log.warn(`MCP server "${name}" failed: ${conn.error}`);
+        this.host.log.warn(`MCP server "${name}" ${conn.status === 'failed' ? 'failed' : 'wants a sign-in'}: ${conn.error}`);
       } finally {
         conn.connecting = undefined;
         this.emitter.fire();
@@ -217,9 +224,9 @@ export class McpManager {
     return value.replace(/\$\{workspaceFolder\}/g, this.host.cwd() ?? '').replace(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name: string) => process.env[name] ?? '');
   }
 
-  private async open(client: Client, raw: McpServerConfig): Promise<void> {
+  private expanded(raw: McpServerConfig): McpServerConfig {
     const mapValues = (o: Record<string, string> | undefined) => (o ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, this.expand(String(v))])) : undefined);
-    const cfg: McpServerConfig = {
+    return {
       ...raw,
       command: raw.command ? this.expand(raw.command) : undefined,
       args: raw.args?.map((a) => this.expand(String(a))),
@@ -228,17 +235,25 @@ export class McpManager {
       env: mapValues(raw.env),
       headers: mapValues(raw.headers),
     };
+  }
+
+  private async open(client: Client, raw: McpServerConfig, name: string): Promise<void> {
+    const cfg = this.expanded(raw);
     if (cfg.url) {
       const url = new URL(cfg.url);
       const requestInit = cfg.headers ? { headers: cfg.headers } : undefined;
+      // Only once the user has signed in: with a provider the SDK registers a new client at every try.
+      const signIn = this.host.secrets && !ownToken(raw) ? new ServerSignIn(this.host.secrets, ServerSignIn.key(name, cfg.url)) : undefined;
+      const authProvider = (await signIn?.tokens()) ? signIn : undefined;
       try {
-        await client.connect(new StreamableHTTPClientTransport(url, { requestInit }));
+        await client.connect(new StreamableHTTPClientTransport(url, { requestInit, authProvider }));
       } catch (err) {
+        if (refusedSignIn(err)) throw err;
         // Older servers only speak the HTTP+SSE transport.
         try {
-          await client.connect(new SSEClientTransport(url, { requestInit }));
-        } catch {
-          throw err;
+          await client.connect(new SSEClientTransport(url, { requestInit, authProvider }));
+        } catch (second) {
+          throw refusedSignIn(second) ? second : err;
         }
       }
       return;
@@ -255,7 +270,64 @@ export class McpManager {
       stderr: 'pipe',
     });
     transport.stderr?.on('data', (d: Buffer) => this.host.log.debug(`[mcp] ${d.toString().trimEnd()}`));
-    await client.connect(transport);
+    try {
+      await client.connect(transport);
+    } catch (err) {
+      // Windows starts it through cmd.exe, so a program that is not there only looks like one that stopped.
+      if (process.platform === 'win32' && !/[\\/]/.test(cfg.command) && !(await findExecutable(cfg.command))) throw new Error(`spawn ${cfg.command} ENOENT`, { cause: err });
+      throw err;
+    }
+  }
+
+  /** Sign in to a remote server in the browser, then connect it. */
+  async signIn(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void> {
+    const raw = this.config()[name];
+    if (!raw?.url || !this.host.secrets) throw new Error(`"${name}" has no sign-in.`);
+    const cfg = this.expanded(raw), url = new URL(cfg.url!), key = ServerSignIn.key(name, cfg.url!);
+    const callback = new Callback(name);
+    const cancel = () => callback.fail(new Error('The sign-in was cancelled.'));
+    signal.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(() => callback.fail(new Error('Nobody finished the sign-in in the browser.')), SIGN_IN_MS);
+    try {
+      const before = await new ServerSignIn(this.host.secrets, key).kept();
+      await callback.open(before.redirect);
+      const authProvider = new ServerSignIn(this.host.secrets, key, callback, page);
+      // The old sign-in is what does not work any more.
+      if (before.tokens) await authProvider.invalidateCredentials('tokens');
+      const options = { requestInit: cfg.headers ? { headers: cfg.headers } : undefined, authProvider };
+      for (const make of [() => new StreamableHTTPClientTransport(url, options), () => new SSEClientTransport(url, options)]) {
+        const transport = make();
+        const client = new Client({ name: 'openhub', version: '0.1.0' }, { capabilities: {} });
+        try {
+          await withTimeout(client.connect(transport), CONNECT_TIMEOUT_MS, `"${name}" did not answer.`);
+          await client.close();
+          break;
+        } catch (err) {
+          if (err instanceof UnauthorizedError) {
+            await transport.finishAuth(await callback.code);
+            break;
+          }
+          if (transport instanceof SSEClientTransport) throw err;
+        } finally {
+          await transport.close().catch(() => undefined);
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      callback.close();
+    }
+    await this.reconnect(name);
+  }
+
+  /** Connect a server again now. Throws with the reason when it does not. */
+  async reconnect(name: string): Promise<void> {
+    await this.sync();
+    const conn = this.connections.get(name);
+    if (!conn || conn.config.enabled === false) return;
+    await this.disconnect(name);
+    await this.connect(name, conn);
+    if (conn.status !== 'connected') throw new Error(conn.error ?? 'It did not connect.');
   }
 
   private async disconnect(name: string): Promise<void> {
@@ -346,8 +418,8 @@ export class McpManager {
   /** Servers that are switched on but whose tools are not there, and why. */
   private missing(): MissingServer[] {
     return this.list()
-      .filter((s) => s.status === 'connecting' || s.status === 'failed')
-      .map((s) => ({ name: s.name, starting: s.status === 'connecting', error: s.error }));
+      .filter((s) => s.status === 'connecting' || s.status === 'failed' || s.status === 'needs_auth')
+      .map((s) => ({ name: s.name, starting: s.status === 'connecting', error: s.status === 'needs_auth' ? 'the user has to sign in to it first, in the MCP servers panel (/mcp)' : s.error }));
   }
 
   /**
@@ -411,6 +483,14 @@ export class McpManager {
       result = await conn.client.callTool({ name: tool.tool, arguments: (args ?? {}) as Record<string, unknown> }, undefined, { signal: both, timeout: 24 * 3600_000 });
       if (limit.signal.aborted) throw limit.signal.reason;
     } catch (err) {
+      // The sign-in ended while the server was in use.
+      if (refusedSignIn(err) && !ownToken(conn.config)) {
+        await this.disconnect(tool.server);
+        conn.status = 'needs_auth';
+        conn.error = errorMessage(err);
+        this.emitter.fire();
+        return { text: `The sign-in to "${tool.server}" has ended. The user has to sign in again, in the MCP servers panel (/mcp).`, isError: true };
+      }
       throw limit.signal.aborted && !signal?.aborted ? limit.signal.reason : err;
     } finally {
       clearTimeout(timer);
@@ -430,6 +510,10 @@ export class McpManager {
     this.emitter.dispose();
   }
 }
+
+/** The server answered 401: it wants a sign-in, or the one it was given has ended. */
+const refusedSignIn = (err: unknown): boolean => err instanceof UnauthorizedError || (err as { code?: unknown } | undefined)?.code === 401;
+const ownToken = (cfg: McpServerConfig): boolean => Object.keys(cfg.headers ?? {}).some((k) => k.toLowerCase() === 'authorization');
 
 function fingerprint(cfg: McpServerConfig): string {
   const { enabled: _enabled, readOnlyWithoutAsking: _free, ...rest } = cfg;

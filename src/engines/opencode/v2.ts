@@ -843,6 +843,23 @@ export class OpencodeV2 {
     return mapV2Mcp((await this.client.get<{ data?: { name: string; status?: { status?: string; error?: string } }[] }>('api/mcp', this.where())).data ?? []);
   }
 
+  /** A server's sign-in is one of opencode's integrations. */
+  async mcpSignIn(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void> {
+    const servers = (await this.client.get<{ data?: { name: string; integrationID?: string }[] }>('api/mcp', this.where())).data ?? [];
+    const id = servers.find((s) => s.name === name)?.integrationID;
+    const method = id ? (await this.integrations()).find((i) => i.id === id)?.methods?.find((m) => m.type === 'oauth') : undefined;
+    if (!id || !method) throw new EngineError(`opencode offers no sign-in for ${name}.`, 'If it uses a token, renew that where the server is set up.');
+    const attempt = await this.beginSignIn(id, method.id ?? id);
+    page(attempt.url);
+    try {
+      await this.finishSignIn(id, attempt, undefined, signal);
+    } catch (err) {
+      void this.cancelSignIn(id, attempt.id);
+      throw err;
+    }
+    this.emit({ type: 'mcp.changed' });
+  }
+
   async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     await this.client.post(`api/experimental/mcp/${encodeURIComponent(name)}/${enabled ? 'connect' : 'disconnect'}`, {}, { query: this.where() });
     this.emit({ type: 'mcp.changed' });

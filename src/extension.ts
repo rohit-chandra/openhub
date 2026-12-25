@@ -171,6 +171,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     cleanEnv: (env, explicit) => safety.env('direct', env, { explicit, quiet: true }),
     projectOff: () => readProjectOff(projectState, 'direct').mcp,
     readConfig: () => cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {},
+    secrets: engineContext.secrets,
     writeEnabled: async (name, enabled) => {
       const servers = { ...(cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
       if (!servers[name]) return;
@@ -360,6 +361,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       await vscode.window.showTextDocument(uri, { ...options, ...(at ? { selection: at } : {}) });
     },
     openExternal: async (url) => void (await vscode.env.openExternal(vscode.Uri.parse(url))),
+    openSignIn: async (url) => {
+      const back = (() => {
+        try {
+          const to = new URL(new URL(url).searchParams.get('redirect_uri') ?? '');
+          return ['127.0.0.1', 'localhost', '[::1]'].includes(to.hostname) && to.port ? to : undefined;
+        } catch {
+          return undefined;
+        }
+      })();
+      // Over SSH, in WSL or a container the browser is on another computer than the one that waits for its answer.
+      if (back && vscode.env.remoteName) await Promise.resolve(vscode.env.asExternalUri(vscode.Uri.parse(back.origin))).catch((err) => log.warn(`Port ${back.port} could not be forwarded: ${String(err)}`));
+      await vscode.env.openExternal(vscode.Uri.parse(url, true));
+    },
     copy: async (text) => vscode.env.clipboard.writeText(text),
     readClipboard: async () => vscode.env.clipboard.readText(),
     globalState,

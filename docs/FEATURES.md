@@ -1614,9 +1614,9 @@ A ring in the message box fills as the context window does. A failed or stopped 
 #### MCP servers
 <sub>Since v0.1 · <a href="GUIDE.md#mcp-servers">In the guide</a></sub>
 
-Every MCP server with its status, its tool count and a toggle each. A server that failed says why.
+Every MCP server with its status, its tool count and a toggle each. Since v0.49 you sign in to one from here, with every engine, and a server that does not work says why and what helps.
 
-<img src="images/features/mcp.png" alt="MCP servers: github connected with 26 tools, postgres off, sentry failed with ENOENT, linear needs sign-in">
+<img src="images/features/mcp-sign-in.png" alt="MCP servers: playwright connected, linear with Sign in, serena with Fix, headroom with Try again">
 
 </td>
 <td width="50%" valign="top">
@@ -1758,7 +1758,7 @@ The same moods as a row of dots, for a quieter chat.
 #### A start screen with weather
 <sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
-One scene a day, from your computer’s clock: sun, moon and stars, rain, snow in winter, and two storms every week. It is gone as soon as you send a message.
+One scene a day, from your computer’s clock: sun, moon and stars, rain, snow that gathers on the message box in winter, and two storms every week. It is gone as soon as you send a message.
 
 <img src="images/features/start-snow.png" alt="Snow falling on the start screen and lying on the message box, with Agent Smith standing in it">
 

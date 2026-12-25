@@ -19,6 +19,8 @@ import { CLI_PREFIX, LocalEngine } from '../../core/localEngine';
 import type { ForkCut, Turn } from '../../core/localEngine';
 import { listPriceInfo, listedModels } from '../../core/listPrices';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
+import { ClaudeMcpDesk } from './claudeMcp';
+import type { ClaudeMcpStatus } from './claudeMcp';
 import type { StoredSession } from '../../core/localSessions';
 import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, EngineStatus, McpServerInfo, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SessionInfo, SlashCommand } from '../../shared/types';
 import { FreshList } from './freshList';
@@ -48,6 +50,8 @@ interface ClaudeState {
   slashCommands: string[];
   disabledMcp: string[];
   mcpStatus: Record<string, string>;
+  /** Why a server is not connected, in the CLI's words. */
+  mcpErrors?: Record<string, string>;
 }
 
 type McpDefs = Record<string, { command?: string; args?: string[]; url?: string; type?: string; [k: string]: unknown }>;
@@ -177,7 +181,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     // Replies in flight end with their process; none is left behind.
     this.closing = true;
     await super.dispose();
-    await this.procs.stopAll(true);
+    await Promise.all([this.procs.stopAll(true), this.mcpDesk.dispose()]);
     this.approver.dispose();
     await heads.flush();
   }
@@ -282,12 +286,12 @@ export class ClaudeCodeEngine extends LocalEngine {
     }
   }
 
-  /** Commands run inside the output filter: a hook cannot change what a failed command printed. The user's own prefix stays. */
+  /** Commands run inside the output filter: a hook cannot change what a failed command printed. With a prefix of the user's own a command may run elsewhere, where the filter is not. */
   private async filterCommands(env: NodeJS.ProcessEnv): Promise<void> {
     const check = this.ctx.outputs;
     if (!check?.on || env.CLAUDE_CODE_SHELL_PREFIX) return;
     try {
-      env.CLAUDE_CODE_SHELL_PREFIX = check.filterScript();
+      env.CLAUDE_ENV_FILE = check.commandFile(env.CLAUDE_ENV_FILE);
       Object.assign(env, check.filterEnv(), { OPENHUB_CHECK_URL: await check.start() });
     } catch (err) {
       this.ctx.log.warn(`Secret check: could not write the output filter (${err instanceof Error ? err.message : String(err)}). What a failed command prints is not checked.`);
@@ -447,17 +451,48 @@ export class ClaudeCodeEngine extends LocalEngine {
     return { defs, sources };
   }
 
-  override async listMcp(): Promise<McpServerInfo[]> {
+  /**
+   * What the CLI says about the servers now. A reply's process only reports how they stood when it
+   * started, when most are still connecting, so the panel and a sign-in ask the CLI itself.
+   */
+  private readonly mcpDesk = new ClaudeMcpDesk({
+    launch: async () => ({ exe: this.exe!, args: await this.settingsArgs(), cwd: this.ctx.cwd() ?? this.ctx.storageDir, env: await this.runEnv() }),
+    kept: () => this.procs.all(),
+    log: (m) => this.ctx.log.debug(`[claude mcp] ${m}`),
+    seen: (servers) => void this.noteMcp(servers),
+  });
+
+  private async noteMcp(servers: ClaudeMcpStatus[]): Promise<void> {
+    const mcpStatus = Object.fromEntries(servers.map((s) => [s.name, s.status]));
+    const mcpErrors = Object.fromEntries(servers.flatMap((s) => (s.error ? [[s.name, s.error]] : [])));
+    const was = await this.stateFile.read();
+    if (JSON.stringify([was.mcpStatus, was.mcpErrors ?? {}]) === JSON.stringify([mcpStatus, mcpErrors])) return;
+    await this.stateFile.update({ mcpStatus, mcpErrors });
+    this.emit({ type: 'mcp.changed' });
+  }
+
+  override async listMcp(fresh = false): Promise<McpServerInfo[]> {
+    if (fresh && this.exe) this.mcpDesk.look();
     const [{ defs, sources }, state] = await Promise.all([this.mcpDefinitions(), this.stateFile.read()]);
     const off = this.ctx.projectOff?.('claude-code').mcp ?? [];
     return Object.entries(defs)
       .map(([name, def]) => {
         const enabled = !state.disabledMcp.includes(name) && !off.includes(name);
         const last = state.mcpStatus[name];
-        const status: McpServerInfo['status'] = !enabled ? 'disabled' : last === 'failed' ? 'failed' : last === 'needs-auth' ? 'needs_auth' : 'connected';
-        return { name, enabled, status, transport: def.url ? ('http' as const) : ('stdio' as const), source: sources[name], canToggle: true, error: last === 'failed' ? 'Failed to connect in the last run' : undefined };
+        const status: McpServerInfo['status'] = !enabled ? 'disabled' : last === 'failed' ? 'failed' : last === 'needs-auth' ? 'needs_auth' : this.mcpDesk.looking && last !== 'connected' ? 'connecting' : 'connected';
+        return { name, enabled, status, transport: def.url ? ('http' as const) : ('stdio' as const), source: sources[name], canToggle: true, error: last === 'failed' ? (state.mcpErrors?.[name] ?? 'It did not start with the last reply') : undefined };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async mcpSignIn(name: string, page: (url: string) => void, signal: AbortSignal): Promise<void> {
+    if (!this.exe) throw new EngineError('Claude Code CLI not found.');
+    await this.mcpDesk.signIn(name, page, signal);
+  }
+
+  async mcpReconnect(name: string): Promise<void> {
+    if (!this.exe) throw new EngineError('Claude Code CLI not found.');
+    await this.mcpDesk.reconnect(name);
   }
 
   override async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
@@ -1184,7 +1219,12 @@ export class ClaudeCodeEngine extends LocalEngine {
     }
     const patch: Partial<ClaudeState> = {};
     if (translator.init.slashCommands?.length) patch.slashCommands = translator.init.slashCommands;
-    if (translator.init.mcpServers) patch.mcpStatus = Object.fromEntries(translator.init.mcpServers.map((s) => [s.name, s.status]));
+    if (translator.init.mcpServers) {
+      // At the start of a process most servers are still connecting: what is known about those stays, and the kept process is asked.
+      const known = await this.stateFile.read();
+      patch.mcpStatus = Object.fromEntries(translator.init.mcpServers.map((s) => [s.name, s.status === 'pending' ? (known.mcpStatus[s.name] ?? s.status) : s.status]));
+      this.mcpDesk.after(this.procs.get(session.info.id));
+    }
     if (Object.keys(patch).length) {
       await this.stateFile.update(patch);
       this.emit({ type: 'catalog.changed' });

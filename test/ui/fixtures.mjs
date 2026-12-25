@@ -50,7 +50,7 @@ export const base = {
     { name: 'github', status: 'connected', enabled: true, canToggle: true, source: 'opencode', toolCount: 26 },
     { name: 'postgres', status: 'disabled', enabled: false, canToggle: true, source: 'opencode' },
     { name: 'sentry', status: 'failed', enabled: true, canToggle: true, source: 'opencode', error: 'Connection closed: spawn sentry-mcp ENOENT' },
-    { name: 'linear', status: 'needs_auth', enabled: true, canToggle: true, source: 'opencode' },
+    { name: 'linear', status: 'needs_auth', enabled: true, canToggle: true, source: 'opencode', quiet: true },
   ],
   attachments: [],
   permissions: [],

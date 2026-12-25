@@ -40,7 +40,7 @@ import type {
   EngineEvent,
   EngineId,
   EngineStatus,
-  McpServerInfo,
+  McpDo, McpServerInfo,
   ModelRef,
   ScheduledMessage,
   SteerMessage,
@@ -410,6 +410,7 @@ export type WebviewToHost =
   /** Pasted or dropped files that could not be attached, in words for the user. */
   | { type: 'attachProblem'; text: string }
   | { type: 'mcpRefresh' }
+  | { type: 'mcpDo'; name: string; what: McpDo }
   | { type: 'permissionReply'; requestId: string; reply: PermissionReply }
   | { type: 'questionReply'; requestId: string; answers: string[][] | null }
   /** An MCP server's form (a question with `form`): Send (`accept` with the content), Decline, or Cancel the call. */
