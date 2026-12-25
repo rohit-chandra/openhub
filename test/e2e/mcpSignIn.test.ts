@@ -184,7 +184,10 @@ for (const c of CASES) {
       expect(mcpProblem(row('oauth')!)).toMatchObject({ action: 'signIn' });
       expect(mcpProblem(row('good')!)).toBeUndefined();
       expect(mcpProblem(row('wrong')!), row('wrong')!.error).toMatchObject({ text: 'It stopped while it was starting.', action: 'retry' });
-      expect(mcpProblem(row('missing')!)?.text, row('missing')!.error).toMatch(/was not found on this computer/);
+      // On Windows Claude Code and OpenCode 1 start programs through cmd.exe and only say that the connection closed.
+      const missing = mcpProblem(row('missing')!)!, vague = process.platform === 'win32' && /connection closed/i.test(row('missing')!.error ?? '') && ['Claude Code', 'OpenCode 1'].includes(c.name);
+      if (vague) expect(missing.todo).toMatch(/its program may not be installed/);
+      else expect(missing.text, row('missing')!.error).toMatch(/was not found on this computer/);
     }, 90_000);
 
     it('signs in, and again when the sign-in has ended', async () => {

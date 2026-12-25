@@ -1532,7 +1532,7 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 | The program … was not found | Install it, or put its full path in the config file named there, then **Try again** |
 | It refused the token or key | Renew the token where the server is set up, then **Try again** |
 | It did not answer in time | Often it is still downloading. **Try again** in a minute |
-| It stopped while it was starting | Run its command in a terminal to see its own error |
+| It stopped while it was starting | Run its command in a terminal to see its own error. On Windows, Claude Code and OpenCode 1 say this too when the program is not installed |
 | It takes long to start, and opencode then mixes up two versions of the protocol | **Fix** adds `"protocol"` to that server in your `opencode.json` and starts opencode's server again when no reply is running. OpenCode 2 only |
 
 **Tools that only read.** A server can mark a tool as read only. In Ask mode, **Run its read-only tools without asking** under a server lets those tools run without a card; the rest still ask. The same choice is on the approval card as **Always allow reading from** that server, and in settings as `"readOnlyWithoutAsking": true` on the server. It is off by default, because the mark is the server's own claim and OpenHub cannot check it: turn it on only for servers you trust. Protected files and dangerous commands are still stopped. This is for Direct BYOK and Copilot; the other engines have their own rules.

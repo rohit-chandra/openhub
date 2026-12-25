@@ -15,6 +15,7 @@ describe('what a server that does not work needs', () => {
     [{ error: 'spawn headroom ENOENT' }, 'retry', /The program headroom was not found/],
     [{ error: 'NotFound: ChildProcess.spawn (uvx serena)' }, 'retry', /was not found/],
     [{ error: 'Executable not found in $PATH: "uvx"' }, 'retry', /The program uvx was not found/],
+    [{ error: 'program not found' }, 'retry', /Its program was not found/],
     [{ error: 'HTTP 401 Unauthorized' }, 'retry', /refused the token/],
     [{ error: 'request timed out' }, 'retry', /did not answer in time/],
     [{ error: 'connect ECONNREFUSED 127.0.0.1:9' }, 'retry', /cannot be reached/],

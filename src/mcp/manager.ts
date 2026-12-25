@@ -9,6 +9,7 @@ import { formRequest } from '../shared/elicitation';
 import type { FormReply, FormRequest } from '../shared/elicitation';
 import type { Logger, SecretStore } from '../core/engine';
 import { errorMessage } from '../core/engine';
+import { findExecutable } from '../core/process';
 import { toolImages } from '../core/toolImages';
 import type { EngineId, McpServerInfo, ToolImage } from '../shared/types';
 import type { ToolSpec } from '../engines/direct/wire';
@@ -269,7 +270,13 @@ export class McpManager {
       stderr: 'pipe',
     });
     transport.stderr?.on('data', (d: Buffer) => this.host.log.debug(`[mcp] ${d.toString().trimEnd()}`));
-    await client.connect(transport);
+    try {
+      await client.connect(transport);
+    } catch (err) {
+      // Windows starts it through cmd.exe, so a program that is not there only looks like one that stopped.
+      if (process.platform === 'win32' && !/[\\/]/.test(cfg.command) && !(await findExecutable(cfg.command))) throw new Error(`spawn ${cfg.command} ENOENT`, { cause: err });
+      throw err;
+    }
   }
 
   /** Sign in to a remote server in the browser, then connect it. */
