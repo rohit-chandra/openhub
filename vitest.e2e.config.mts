@@ -1,4 +1,16 @@
 import { defineConfig } from 'vitest/config';
+import { BaseSequencer, type TestSpecification } from 'vitest/node';
+// @ts-expect-error plain ESM script without types
+import { partOf } from './scripts/e2e-parts.mjs';
+
+/** `--shard=1/4` shares the files by how long each takes; vitest itself would share them by number. */
+class ByTime extends BaseSequencer {
+  override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const { index, count } = this.ctx.config.shard!;
+    const mine = new Set<string>(partOf(files.map((f) => f.moduleId), index, count));
+    return files.filter((f) => mine.has(f.moduleId));
+  }
+}
 
 // End-to-end tests start real processes (opencode, claude, codex, mock servers), so they run serially.
 export default defineConfig({
@@ -8,6 +20,7 @@ export default defineConfig({
     testTimeout: 120_000,
     hookTimeout: 120_000,
     fileParallelism: false,
+    sequence: { sequencer: ByTime },
     pool: 'forks',
     // GitHub's Windows and macOS runners are slow and uneven, and these tests time real CLIs:
     // a failed test runs once more there before it fails the job. Linux, and every local run,

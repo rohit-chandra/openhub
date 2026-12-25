@@ -115,7 +115,8 @@ jobs:
 
       - run: npm ci
         if: steps.plan.outputs.build == 'true'
-      # After CI the same commit has just passed every test on three systems. A tag, a release
+      # After CI the same files have passed every test on three systems, on main or in the pull
+      # request less than a day before (see `tested` in ci.yml). A tag, a release
       # or a manual run has no such guarantee, so the tests run here.
       - name: Tests (only when CI did not just run them for this commit)
         if: steps.plan.outputs.build == 'true' && github.event_name != 'workflow_run'

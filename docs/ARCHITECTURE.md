@@ -442,7 +442,7 @@ Every answer is JSON; a failure is `{ ok: false, error: { code, message, cause? 
 |---|---|---|
 | Unit | `test/unit` | Parsers, reducers, mapping, ledger, translators, feedback links, list prices, context trimming |
 | End to end | `test/e2e` | Real `opencode` (1.x in `opencode.test.ts`, 2.x in `opencodeV2.test.ts`), `claude`, `codex` processes against `test/fixtures/mock-llm.mjs` and `mock-mcp.mjs` (`slow-mcp.mjs` is the same server started late, for what a kept Claude Code process saves). Signing in to a provider needs an account, so `opencodeSignIn.test.ts` runs the chat against `test/fixtures/fake-opencode2.mjs`, which answers OpenCode 2's sign-in routes |
-| UI | `test/ui` | Real webview bundle in headless Chrome with a mocked `acquireVsCodeApi` |
+| UI | `test/ui` | Real webview bundle in headless Chrome with a mocked `acquireVsCodeApi`. Each test opens its own page and must not need another one to have run: CI runs every second test on another machine (`UI_PART`) |
 | Integration | `test/integration` | Inside VS Code through `@vscode/test-electron`, on Linux, macOS and Windows in CI |
 | OpenHub Voice | `voice/test/unit` (in `npm test`), `voice/test/e2e` (`npm run test:voice:e2e`) | The add-on's contract, audio helpers, downloads and BYOK; end to end, the real engine process and models with a WAV in place of the microphone |
 
