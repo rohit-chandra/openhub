@@ -1,6 +1,6 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { KnownSecrets } from '../../src/core/knownSecrets';
 import { OutputCheck } from '../../src/core/outputCheck';
@@ -31,7 +31,7 @@ import { createOauthMcp } from '../fixtures/oauth-mcp.mjs';
  * a real OAuth server on this computer, and the "browser" follows the address OpenHub opens.
  */
 type Mock = { listen(): Promise<number>; close(): Promise<void>; log: { body: unknown }[] };
-type Oauth = { listen(): Promise<string>; close(): Promise<void>; end(): void; registered: number };
+type Oauth = { listen(): Promise<string>; close(): Promise<void>; end(): void; registered: number; calls: string[] };
 const FIX = path.resolve('test/fixtures');
 interface Made {
   ctx: TestContext;
@@ -39,6 +39,7 @@ interface Made {
   model: { providerId: string; modelId: string };
   /** The tool of the OAuth server, as the model calls it. */
   whoami?: string;
+  log?(): string;
   cleanup(): Promise<void>;
 }
 interface Case {
@@ -49,6 +50,12 @@ interface Case {
   make(port: number, oauth: string, good: string): Promise<Made>;
 }
 const node = process.execPath;
+/** What Claude Code itself wrote about its servers and sign-ins: printed when a test fails. */
+const claudeLog = (home: string): string => {
+  const dir = path.join(home, '.claude', 'debug');
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.txt')) : [];
+  return files.map((f) => `--- ${f}\n${readFileSync(path.join(dir, f), 'utf8').split('\n').filter((l) => /oauth|keychain|secureStorage|browser|callback|credential/i.test(l)).slice(-60).map((l) => l.slice(0, 240)).join('\n')}`).join('\n');
+};
 const WRONG = ['-e', 'console.error("no API_KEY"); process.exit(3)'];
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
@@ -90,14 +97,14 @@ const CASES: Case[] = [
       for (const d of [project, home]) mkdirSync(d, { recursive: true });
       const env: NodeJS.ProcessEnv = { ...process.env };
       for (const k of Object.keys(env)) if (/^(CLAUDE|ANTHROPIC_)/.test(k)) delete env[k];
-      Object.assign(ctx, { cwd: () => project, env: { ...env, HOME: home, USERPROFILE: home, ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, ANTHROPIC_API_KEY: 'sk-mock', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' } });
+      Object.assign(ctx, { cwd: () => project, env: { ...env, HOME: home, USERPROFILE: home, ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, ANTHROPIC_API_KEY: 'sk-mock', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', DEBUG: '1' } });
       writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { oauth: { type: 'http', url }, good: { command: node, args: [good] }, wrong: { command: node, args: WRONG }, missing: { command: 'no-such-program', args: [] } } }));
       // The secret check on, as every user has it. With its wrapper around everything Claude Code starts, no server came up on Windows (v0.46.0 to v0.48.1).
       const known = new KnownSecrets({});
       const check = new OutputCheck({ log: ctx.log, storageDir: ctx.storageDir, distDir: path.resolve('dist'), execPath: node, key: () => 'k', enabled: () => true, whenUnchecked: () => 'ask', options: () => ({ extraPatterns: [], ignore: [], known: known.read([project]) }), ask: async () => 'stop' });
       ctx.outputs = check;
       const engine = new ClaudeCodeEngine(ctx);
-      return { ctx, engine, model: { providerId: 'claude-code', modelId: 'sonnet' }, whoami: 'mcp__oauth__whoami', cleanup: async () => (await engine.dispose(), check.dispose(), await sleep(300), ctx.cleanup()) };
+      return { ctx, engine, model: { providerId: 'claude-code', modelId: 'sonnet' }, whoami: 'mcp__oauth__whoami', log: () => claudeLog(home), cleanup: async () => (await engine.dispose(), check.dispose(), await sleep(300), ctx.cleanup()) };
     },
   },
   { name: 'OpenCode 1', id: 'opencode', bin: await findBin('opencode', 'OPENCODE_BIN'), make: opencode(await findBin('opencode', 'OPENCODE_BIN'), false) },
@@ -150,6 +157,9 @@ for (const c of CASES) {
       await done;
     };
 
+    afterEach((t) => {
+      if (t.task.result?.state === 'fail') console.error(`The OAuth server was asked: ${oauth.calls.slice(-40).join(', ')}\n${m.log?.() ?? ''}`);
+    });
     beforeAll(async () => {
       mock = createMockLlm() as Mock;
       oauth = createOauthMcp() as Oauth;
