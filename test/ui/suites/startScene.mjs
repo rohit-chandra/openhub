@@ -212,7 +212,8 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       const copy = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }), g = copy.getContext('2d', { willReadFrequently: true });
       const sum = [0, 0], area = [0, 0];
       for (let i = 0; i < 60; i++) {
-        await new Promise((r) => requestAnimationFrame(r));
+        // Drawn and read in one go: the picture is gone from the canvas once the browser has shown it.
+        document.querySelector('.start-back').__start.step(0.7);
         g.clearRect(0, 0, c.width, c.height);
         g.drawImage(c, 0, 0);
         const rows = [[(box.top - top - 90) * k, (box.top - top - 10) * k], [(box.top - top + 6) * k, Math.min(c.height, (box.bottom - top) * k)]];
@@ -221,7 +222,6 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
           for (let p = 3; p < d.length; p += 4) sum[j] += d[p];
           area[j] += d.length;
         });
-        await new Promise((r) => setTimeout(r, 40));
       }
       return sum.map((s, j) => s / area[j]);
     });

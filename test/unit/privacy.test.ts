@@ -23,6 +23,9 @@ const MAY_REQUEST = [
   'src/core/localRuntimes.ts',
   // Claude Code's permission prompts: a request to the extension's own listener on 127.0.0.1.
   'src/engines/cli/claudeApprover.ts',
+  // Signing in to an MCP server: is Claude Code still listening for the browser on this computer? Connects to its
+  // port on localhost, sends nothing.
+  'src/engines/cli/claudeMcp.ts',
   // The check of what agents read: opencode's plugin and Codex's hook program ask the extension's own listener on 127.0.0.1.
   'src/engines/opencode/checkPlugin.ts',
   'src/filter/hook.ts',

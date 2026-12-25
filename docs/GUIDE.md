@@ -1520,7 +1520,7 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 
 | Engine | Who keeps the sign-in |
 |---|---|
-| opencode, Claude Code, Codex | The engine itself, where it keeps its others: you are signed in when you use it in a terminal too |
+| opencode, Claude Code, Codex | The engine itself, where it keeps its others: you are signed in when you use it in a terminal too. On a Mac Claude Code uses your login keychain, which has to be unlocked |
 | Direct BYOK, Copilot | OpenHub, in VS Code's Secret Storage |
 
 ![MCP servers: playwright connected, linear with Sign in, serena with Fix, headroom with Try again](images/features/mcp-sign-in.png)

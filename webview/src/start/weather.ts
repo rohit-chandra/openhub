@@ -193,6 +193,10 @@ export class Weather {
     this.last = now;
     this.paint(now, dt);
   };
+  /** The picture so many seconds later, drawn at once, for the tests: its pixels can be read until this task ends. */
+  step(seconds: number): void {
+    this.paint(performance.now(), seconds);
+  }
   private paint(now: number, dt: number): void {
     const gl = this.gl;
     this.clock += dt;

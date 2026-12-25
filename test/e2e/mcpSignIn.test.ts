@@ -200,7 +200,15 @@ for (const c of CASES) {
       else expect(missing.text, row('missing')!.error).toMatch(/was not found on this computer/);
     }, 90_000);
 
-    it('signs in, and again when the sign-in has ended', async () => {
+    // Claude Code keeps a sign-in in the Mac's login keychain, and the temporary home folder of this test has none.
+    const noKeychain = c.name === 'Claude Code' && process.platform === 'darwin';
+    it.runIf(noKeychain)('says so when the CLI cannot keep the sign-in, and does not wait for ever', async () => {
+      await signIn();
+      expect(row('oauth')?.signingIn).toBeUndefined();
+      expect(host.view!.notice?.text).toMatch(/^Could not sign in to oauth: Claude Code did not keep it\. It needs your login keychain/);
+    }, 90_000);
+
+    it.skipIf(noKeychain)('signs in, and again when the sign-in has ended', async () => {
       await signIn();
       await until('oauth', 'connected');
       // Ended on the server's side, with the refresh token: what users ran into.
@@ -213,7 +221,7 @@ for (const c of CASES) {
       expect(oauth.registered, 'no client is registered without a sign-in').toBeLessThanOrEqual(4);
     }, 180_000);
 
-    it.skipIf(c.name === 'Copilot' || c.name === 'OpenCode 2' || c.name === 'Codex')('and its tool works in a chat', async () => {
+    it.skipIf(c.name === 'Copilot' || c.name === 'OpenCode 2' || c.name === 'Codex' || noKeychain)('and its tool works in a chat', async () => {
       await chat.handleMessage({ type: 'setModel', model: m.model });
       const from = mock.log.length;
       await chat.handleMessage({ type: 'send', text: `go [[tool!:${m.whoami} {}]]` });

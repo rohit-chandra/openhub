@@ -216,6 +216,7 @@ function mount(o: StartOptions): StartHandle {
       return { bits: ground?.flying, pieces: ground?.falling, clock: weather?.time, level: weather?.pace.level, weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film };
     },
     fall: (minutes: number) => ground?.pile.fall(minutes * 60),
+    step: (seconds: number) => weather?.step(seconds),
     strike: () => storm.strike(true),
     star: (big: boolean) => stars?.shoot(big),
   };

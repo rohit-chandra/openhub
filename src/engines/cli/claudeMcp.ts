@@ -1,4 +1,5 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import net from 'node:net';
 import { EngineError } from '../../core/engine';
 import { LineSplitter } from '../../core/sse';
 import { killTree, spawnCli } from '../../core/process';
@@ -29,8 +30,22 @@ const SETTLE_MS = 40_000;
 /** The process of its own ends this long after it was last needed. */
 const REST_MS = 45_000;
 const SIGN_IN_MS = 10 * 60_000;
+/** The browser came back this long ago and the server still wants a sign-in: Claude Code gave up, and says so only in its own log. */
+const GAVE_UP_MS = 8000;
 const sleep = (ms: number) => new Promise<void>((r) => void setTimeout(r, ms));
 const listOf = (r: Record<string, unknown> | undefined): ClaudeMcpStatus[] | undefined => (Array.isArray(r?.mcpServers) ? (r.mcpServers as ClaudeMcpStatus[]).map((s) => ({ name: String(s.name), status: String(s.status), ...(s.error ? { error: String(s.error) } : {}) })) : undefined);
+
+/** Whether Claude Code still waits for the browser: it listens at the address the page sends it back to until then. */
+function waits(authUrl: string | undefined): Promise<boolean> {
+  const back = authUrl && URL.canParse(authUrl) ? new URL(authUrl).searchParams.get('redirect_uri') : undefined;
+  const url = back && URL.canParse(back) ? new URL(back) : undefined;
+  if (!url?.port || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const s = net.connect({ port: Number(url.port), host: url.hostname.replace(/[[\]]/g, '') });
+    const end = (open: boolean) => (s.destroy(), resolve(open));
+    s.once('connect', () => end(true)).once('error', () => end(false)).setTimeout(2000, () => end(true));
+  });
+}
 
 /** A `claude` that is asked about its servers and never given a message, so nothing goes to a model and it costs nothing. */
 class Probe {
@@ -176,7 +191,9 @@ export class ClaudeMcpDesk {
       const probe = await this.open();
       const r = await probe.ask({ subtype: 'mcp_authenticate', serverName: name }, 60_000);
       if (!r.ok) throw new EngineError(r.error ?? 'Claude Code could not start the sign-in.');
-      if (typeof r.response.authUrl === 'string') page(r.response.authUrl);
+      const authUrl = typeof r.response.authUrl === 'string' ? r.response.authUrl : undefined;
+      if (authUrl) page(authUrl);
+      let back = 0;
       // Claude Code connects the server again by itself once the browser came back.
       for (const until = Date.now() + SIGN_IN_MS; ; await sleep(1000)) {
         if (signal.aborted) throw new EngineError('The sign-in was cancelled.');
@@ -186,6 +203,9 @@ export class ClaudeMcpDesk {
         const mine = now.find((s) => s.name === name);
         if (mine?.status === 'connected') return this.again(name, now);
         if (mine?.status === 'failed') throw new EngineError(mine.error ?? 'The server did not connect after the sign-in.');
+        if (await waits(authUrl)) continue;
+        back ||= Date.now();
+        if (Date.now() - back > GAVE_UP_MS) throw new EngineError(`Claude Code did not keep it.${process.platform === 'darwin' ? ' It needs your login keychain: unlock it in Keychain Access, then try again.' : ' Try again.'}`);
       }
     } finally {
       this.signing--;
