@@ -78,6 +78,17 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
     }, type);
   /** The files the chat handed over, with their bytes as text (JSON has none for them). */
   const uploads = () => page.evaluate(() => window.__posted.flatMap((m) => m.files ?? []).map((f) => ({ name: f.name, text: Array.from(new Uint8Array(f.data).subarray(0, 4000), (c) => String.fromCharCode(c)).join('') })));
+  /**
+   * The file window that `act` opens. Chrome is told to hand it to the test and has answered before
+   * `act` starts: sent together, a busy machine can deliver the key first, and the window is gone.
+   */
+  const fileWindow = async (act) => {
+    const chooser = page.waitForFileChooser({ timeout: 10_000 });
+    chooser.catch(() => undefined);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+    await act();
+    return chooser;
+  };
   const clearPosted = () => page.evaluate(() => (window.__posted.length = 0));
   const shot = async (name) => {
     // Wherever a notice is on the picture: small while it is folded, and nothing of it cut off.
@@ -95,7 +106,7 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
   };
   const text = (sel) => page.$eval(sel, (el) => el.textContent);
   lastOpened = { page, consoleErrors };
-  return { page, host, posted, uploads, clearPosted, shot, text, consoleErrors };
+  return { page, host, posted, uploads, fileWindow, clearPosted, shot, text, consoleErrors };
 }
 
 /** `UI_ONLY=agents npm run test:ui` runs only the tests whose name contains that text. */
@@ -1421,7 +1432,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   // The computer's own file window, not VS Code's dialog.
   await t.clearPosted();
   await t.page.bringToFront();
-  const [attachWindow] = await Promise.all([t.page.waitForFileChooser(), t.page.keyboard.press('Enter')]);
+  const attachWindow = await t.fileWindow(() => t.page.keyboard.press('Enter'));
   assert.ok(attachWindow.isMultiple());
   await attachWindow.cancel();
   assert.deepEqual(await t.posted('pickFiles'), []);

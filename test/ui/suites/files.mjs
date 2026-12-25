@@ -49,7 +49,7 @@ export default async function ({ test, open, assert, fixtures }) {
     await t.page.waitForSelector('.plus-menu');
     assert.deepEqual(await t.page.$$eval('.plus-menu .menu-item', (els) => els.map((e) => e.textContent)), ['Attach file', 'Terminal output', 'GitHub issue or PR']);
     await t.shot('files-1-menu');
-    const [chooser] = await Promise.all([t.page.waitForFileChooser(), t.page.click('.plus-menu .menu-item')]);
+    const chooser = await t.fileWindow(() => t.page.click('.plus-menu .menu-item'));
     assert.ok(chooser.isMultiple());
     await chooser.accept([fixture('spec.docx'), fixture('logs.zip'), long]);
     await t.page.waitForFunction(() => window.__posted.filter((m) => m.type === 'addFiles').length === 3);
@@ -59,7 +59,11 @@ export default async function ({ test, open, assert, fixtures }) {
     assert.equal(await t.page.$('input.file-window'), null);
 
     // `/attach` typed: the same window, for the key that was just pressed.
-    const [again] = await Promise.all([t.page.waitForFileChooser(), t.page.focus('textarea').then(() => t.page.keyboard.press('x')).then(() => t.host({ type: 'openFileWindow' }))]);
+    const again = await t.fileWindow(async () => {
+      await t.page.focus('textarea');
+      await t.page.keyboard.press('x');
+      await t.host({ type: 'openFileWindow' });
+    });
     await again.cancel();
     await done(t);
   });
