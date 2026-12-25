@@ -22,6 +22,8 @@ import { recordingProxy } from '../helpers/liveModel.mjs';
  * `OCHUB_LIVE_MODEL=qwen3:1.7b` (an Ollama model that can call tools), `OLLAMA_HOST` for another address.
  */
 const MODEL = process.env.OCHUB_LIVE_MODEL;
+/** How long one reply may take: a computer without a graphics card needs many minutes. */
+const MINUTES = Number(process.env.OCHUB_LIVE_MINUTES) || 14;
 const OLLAMA = process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434';
 const DIST = path.resolve(__dirname, '../../dist');
 const opencode1 = await findBin('opencode', 'OPENCODE_BIN');
@@ -41,7 +43,7 @@ for (const e of EVERY_ENGINE) {
     const say = async (text: string, extra: object = {}) => {
       const [n, from, t] = [replies().length, model.log.length, Date.now()];
       await chat.handleMessage({ type: 'send', text, ...extra } as never);
-      await host.until((v) => v.activity === 'idle' && replies().length > n, 14 * 60_000, `the reply to "${text.slice(0, 30)}"`);
+      await host.until((v) => v.activity === 'idle' && replies().length > n, MINUTES * 60_000, `the reply to "${text.slice(0, 30)}"`);
       // opencode writes one reply as several messages: everything after the user's own.
       const all = host.view!.messages;
       const mine = all.slice(all.map((m) => m.role).lastIndexOf('user') + 1).filter((m) => m.role === 'assistant');
@@ -84,7 +86,7 @@ for (const e of EVERY_ENGINE) {
       expect(sent).toContain('db.internal');
       expect(sent).not.toContain(TYPED);
       expect(said.length).toBeGreaterThan(0);
-    }, 15 * 60_000);
+    }, (MINUTES + 1) * 60_000);
 
     // Direct BYOK has no tools of its own.
     it.skipIf(e.id === 'direct')('reads a config file by itself and answers from it, without having seen its password', async () => {
@@ -103,6 +105,6 @@ for (const e of EVERY_ENGINE) {
       }
       expect({ read, answered }).toEqual({ read: true, answered: true });
       expect(JSON.stringify(host.view)).not.toContain(IN_FILE);
-    }, 45 * 60_000);
+    }, (4 * MINUTES + 1) * 60_000);
   });
 }
