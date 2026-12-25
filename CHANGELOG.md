@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.44.1 - 2026-12-24
+
+With Codex 0.180.0, a command could leave Codex's sandbox without you being asked. It can't any more.
+
+### Fixed
+
+- **Codex 0.180.0 approves by itself what wants out of its sandbox**: a model of Codex decides, and the chat showed nothing of it. This happened with OpenAI's own service and the default sandbox (`workspace-write`). OpenHub now tells Codex to send such requests to OpenHub, which refuses them, as with every Codex before. If you want Codex's own reviewer, set `approvals_reviewer = "auto_review"` at the top of `~/.codex/config.toml`: a choice of your own stays.
+
 ## v0.44.0 - 2026-12-24
 
 Correct an agent once, and every engine knows it from then on. And OpenHub tells you when a reply passes only because a test or a check was switched off.
