@@ -18,7 +18,10 @@ import type { AgentToolsHost } from './agentTools';
 import { EditorChecks } from './editorChecks';
 import type { ProblemSource } from './editorChecks';
 import { Lessons } from './lessons';
+import type { NoticeMemory } from './noticeMemory';
 import { ProjectCards } from './projectCards';
+import { SkillOffers } from './skillOffers';
+import type { SkillOffersHost } from './skillOffers';
 import { WeakChecks } from './weakChecks';
 
 const MIX_KEY = 'effortMix';
@@ -77,7 +80,11 @@ export interface AidsHost {
   tools: Omit<AgentToolsHost, 'log' | 'config' | 'edited'>;
   confirm(message: string, action: string): Promise<boolean>;
   shellPath(): string | undefined;
-  openPanel(): void;
+  openPanel(name?: 'skillDraft' | 'helpers' | 'none'): void;
+  notices: NoticeMemory;
+  setup: SkillOffersHost['setup'];
+  /** The user's own skills changed: the "/" list is made again. */
+  commandsChanged(): void;
   recordUsage(engine: EngineId, sessionId: string, model: ModelRef, usage: TokenUsage): void;
 }
 
@@ -100,6 +107,7 @@ export class AgentAids {
   readonly cards: ProjectCards;
   readonly lessons: Lessons;
   readonly weak: WeakChecks;
+  readonly skills: SkillOffers;
   /** Tool calls of this turn that were looked at. */
   private seen = new Set<string>();
   /** Troubles the agent was told about in this turn; `muted` after "Carry on". */
@@ -178,6 +186,25 @@ export class AgentAids {
       masked: (t) => c.masked(t),
       confirm: (m, a) => c.confirm(m, a),
     });
+    this.skills = new SkillOffers({
+      log: c.log,
+      state: c.state,
+      shared: c.shared,
+      memory: c.notices,
+      setup: c.setup,
+      enabled: () => this.on('skills'),
+      view: () => c.view().skills,
+      show: (patch) => !this.disposed && c.set({ skills: { ...c.view().skills, ...patch } }),
+      open: () => c.open(),
+      engine: (id) => c.engine(id),
+      model: () => this.smallQuestion('OpenHub skill draft'),
+      recordUsage: (engine, sessionId, model, usage) => c.recordUsage(engine.id, sessionId, model, usage),
+      masked: (t) => c.masked(t),
+      confirm: (m, a) => c.confirm(m, a),
+      send: (t) => c.send(t),
+      openPanel: (name) => c.openPanel(name),
+      commandsChanged: () => c.commandsChanged(),
+    });
     this.weak = new WeakChecks({
       log: c.log,
       enabled: () => this.on('weakened'),
@@ -187,6 +214,18 @@ export class AgentAids {
       followUp: (t) => c.followUp(t),
       notify: (t) => c.notify(t),
     });
+  }
+
+  /** The low-cost model of the open chat for a question of OpenHub's own; undefined when there is none, or the budget is used up. */
+  private async smallQuestion(title: string): Promise<{ engine: Engine; sessionId: string; model: ModelRef; done(): Promise<void> } | undefined> {
+    const { engine: id, sessionId, model } = this.c.open();
+    const engine = this.c.engine(id);
+    if (!engine?.suggestTitle || !model || this.c.overBudget()) return undefined;
+    const small = (await this.lowCost(id, model)) ?? model;
+    if (sessionId || id !== 'opencode') return { engine, sessionId: sessionId ?? 'skill-draft', model: small, done: async () => undefined };
+    // opencode answers inside a session: one is made for the question and removed again.
+    const s = await engine.createSession(title);
+    return { engine, sessionId: s.id, model: small, done: () => engine.deleteSession(s.id) };
   }
 
   private on(name: AidSwitch): boolean {
@@ -203,6 +242,7 @@ export class AgentAids {
 
   async prepare(): Promise<void> {
     void this.lessons.start().catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
+    void this.skills.start().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
     await this.tools.prepare();
     if (!this.disposed) this.c.set({ appWhy: this.tools.appWhy });
   }
@@ -217,6 +257,7 @@ export class AgentAids {
     this.checks.stop();
     this.cards.dispose();
     this.lessons.dispose();
+    this.skills.dispose();
   }
 
   /** The low-cost model the user agreed to for small requests, beside `current`; undefined: use the chat's own. */
@@ -247,6 +288,7 @@ export class AgentAids {
         return this.weak.skip();
       case 'cardOpen':
         void this.lessons.refresh(true).catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
+        void this.skills.refresh().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
         return this.cards.open();
       case 'cardWrite':
         return this.cards.write();
@@ -258,6 +300,21 @@ export class AgentAids {
         return this.cards.stop();
       case 'cardRemove':
         return this.cards.remove();
+      case 'skillInstall':
+      case 'skillUse':
+      case 'skillUndo':
+      case 'skillLater':
+      case 'skillNever':
+      case 'skillRead':
+      case 'skillDone':
+      case 'skillDraft':
+      case 'skillEdit':
+      case 'skillSave':
+      case 'skillCancel':
+      case 'skillRemove':
+      case 'taskForget':
+      case 'tasksForget':
+        return this.skills.handle(action);
       default:
         return this.lessons.handle(action);
     }
@@ -277,6 +334,9 @@ export class AgentAids {
       this.setMix(undefined);
       this.weak.sending();
       this.lessons.sending();
+      this.skills.sending();
+      const skill = await this.skills.attachment(input).catch(() => undefined);
+      if (skill) out = { ...out, attachments: [...out.attachments, skill] };
       if (this.c.view().check) this.c.set({ check: undefined });
     }
     if (this.c.view().circle) this.c.set({ circle: undefined });
@@ -372,7 +432,12 @@ export class AgentAids {
     const startId = messages[start]?.id;
     const changed = this.c.turns().find((t) => t.turnId === startId);
     this.noteLarge(engine, sessionId, startId, changed);
-    void this.lessons.turnEnded(engine, sessionId, messages, start).catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
+    // A rule to remember goes before a skill to install: one offer a day.
+    void this.lessons
+      .turnEnded(engine, sessionId, messages, start)
+      .catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`))
+      .then(() => (this.c.view().lessons.offer || this.disposed ? undefined : this.skills.turnEnded(engine, sessionId, messages, start)))
+      .catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
     await this.weak.turnEnded(engine, sessionId, startId, !!changed?.files.length);
 
     if (mix && mix.phase !== 'check') {

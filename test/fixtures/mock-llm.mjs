@@ -20,6 +20,7 @@
 //     with "Mock session title"; `titles` on the returned object changes that per test.
 //   - The extension's "Suggested next" request is answered with a fixed task; `nextTasks` changes that.
 //   - The extension's question whether a correction is a lesson is answered with none; `lessons` changes that.
+//   - Whether a catalog skill fits is answered with no, and a skill's draft with a fixed one; `skills` changes both.
 //   - A model named `<anything>-ctx<N>` has a context window of N tokens (4 characters each):
 //     larger requests get HTTP 400 with the provider's usual "too long" error.
 import http from 'node:http';
@@ -114,6 +115,9 @@ function plan(body, messages, toolNames) {
   if (/^\s*You suggest the next task\./.test(text)) return { kind: 'text', text: 'Fix the same rounding in the CSV invoice export', next: true };
   // Whether a correction holds for later (`lessonRequest`): answered with `lessons.reply`, by default that it does not.
   if (/^\s*You decide whether a message teaches a coding agent/.test(text)) return { kind: 'text', text: '{"lesson": ""}', lesson: true };
+  // Whether a skill fits (`fitsRequest`), and a draft of one (`draftRequest`): answered with `skills`.
+  if (/^\s*You decide whether a ready-made skill fits/.test(text)) return { kind: 'text', text: '{"fits": false}', skill: 'fits' };
+  if (/^\s*You write short instructions for a coding agent/.test(text)) return { kind: 'text', text: '{"name": "release-version", "when": "Use when the user asks to release a new version.", "steps": ["Raise the version.", "Add a section to the changelog.", "Push the branch."]}', skill: 'draft' };
   // `[[tool:...]]` only fires when the tool was offered; `[[tool!:...]]` fires regardless
   // (for clients that defer tool definitions, such as Claude Code's tool search).
   // Several markers in one message become several tool calls in one reply.
@@ -174,6 +178,8 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   const nextTasks = { reply: undefined, requests: [] };
   /** Lesson questions: the same. */
   const lessons = { reply: undefined, requests: [] };
+  /** Skill suggestions: the answers (`fits`, `draft`) and every question received, by `kind`. */
+  const skills = { fits: undefined, draft: undefined, requests: [] };
   /** Applies `titles` to a planned reply. True when the request was answered here (it failed). */
   async function titleReply(pl, messages, body, res) {
     if (pl.next) {
@@ -184,6 +190,11 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     if (pl.lesson) {
       lessons.requests.push({ text: lastUserText(messages), model: body.model });
       if (typeof lessons.reply === 'string') pl.text = lessons.reply;
+      return false;
+    }
+    if (pl.skill) {
+      skills.requests.push({ kind: pl.skill, text: lastUserText(messages), model: body.model });
+      if (typeof skills[pl.skill] === 'string') pl.text = skills[pl.skill];
       return false;
     }
     if (!pl.title) return false;
@@ -365,6 +376,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     titles,
     nextTasks,
     lessons,
+    skills,
     counts,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),

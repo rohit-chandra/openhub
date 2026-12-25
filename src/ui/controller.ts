@@ -499,6 +499,9 @@ export class ChatController {
       set: (agentSetup) => this.set({ agentSetup: { ...this.state.agentSetup, ...agentSetup } }),
       openSheet: () => this.openPanel('agentSetup'),
       notify: (level, text) => this.notify(level, text),
+      skillsChanged: () => {
+        for (const e of this.engines.values()) void e.skillsChanged?.().catch((err) => host.log.warn(`Skills: ${errorMessage(err)}`));
+      },
     });
     this.aids = this.makeAids(host);
     this.tools = this.makeReplyTools(host);
@@ -936,7 +939,10 @@ export class ChatController {
       },
       confirm: (m, a) => host.confirm(m, a),
       shellPath: () => host.shellPath(),
-      openPanel: () => this.openPanel('helpers'),
+      openPanel: (name) => this.openPanel(name ?? 'helpers'),
+      notices: this.noticeMemory,
+      setup: this.agentSetup,
+      commandsChanged: () => this.set({ commands: this.withOwnSkills(this.state.commands.filter((c) => c.source !== 'builtin' && !this.ownListed.has(c.name))) }),
       recordUsage: (engine, sessionId, model, usage) => this.ledger.record({ engine, sessionId, messageId: newId('card'), model, usage, sessionTitle: this.titleOf(engine, sessionId) ?? 'Project card' }),
     });
   }
@@ -1611,7 +1617,7 @@ export class ChatController {
     if (engine !== this.engine) return;
     if (failure !== undefined) {
       // Agents and commands that did arrive are shown; the models on screen (last time's, if any) stay.
-      if (agents || commands) this.set({ ...(agents ? { agents, agent: this.state.agent && agents.some((a) => a.name === this.state.agent) ? this.state.agent : agents[0]?.name } : {}), ...(commands ? { commands: mergeCommands(commands) } : {}) });
+      if (agents || commands) this.set({ ...(agents ? { agents, agent: this.state.agent && agents.some((a) => a.name === this.state.agent) ? this.state.agent : agents[0]?.name } : {}), ...(commands ? { commands: this.withOwnSkills(commands) } : {}) });
       this.retryCatalog('failed', failure);
       return;
     }
@@ -1676,7 +1682,7 @@ export class ChatController {
     // Lists are shown newest model first (the model picked by default above does not depend on this order).
     // Claude Code's too: an older CLI names the models it knew as current, and newer ones would come after them.
     providers = providers.map((p) => ({ ...p, models: newestFirst(withReleaseDates(p.models)) }));
-    this.set({ providers, agents, commands: mergeCommands(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });
+    this.set({ providers, agents, commands: this.withOwnSkills(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });
   }
 
   private async refreshMcp(): Promise<void> {
@@ -2547,6 +2553,7 @@ export class ChatController {
     if (!(await this.host.confirm(`Delete session "${s?.title ?? sessionId}"? This cannot be undone.`, 'Delete'))) return;
     await this.guard('Could not delete the session', () => this.engine.deleteSession(sessionId));
     void this.vault.sessionDeleted(`${this.state.engine}:${sessionId}`).catch(() => undefined);
+    void this.aids.skills.forgetSession(this.state.engine, sessionId).catch(() => undefined);
     await this.refreshSessions();
     if (this.state.sessionId === sessionId) await this.newSession();
   }
@@ -2557,6 +2564,7 @@ export class ChatController {
     if (!engine || !(await this.host.confirm(`Delete session "${s?.title ?? sessionId}"? This cannot be undone.`, 'Delete'))) return;
     await this.guard('Could not delete the session', () => engine.deleteSession(sessionId));
     void this.vault.sessionDeleted(`${engineId}:${sessionId}`).catch(() => undefined);
+    void this.aids.skills.forgetSession(engineId, sessionId).catch(() => undefined);
     await this.refreshOtherSessions();
   }
 
@@ -3167,6 +3175,7 @@ export class ChatController {
     }
     if (!this.host.workspaceTrusted()) return { level: 'warn', text: 'Chat is disabled in untrusted workspaces because agents can run tools here. Trust the workspace to continue.' };
     if (this.handing) return { level: 'warn', text: 'The previous message is still being sent. Try again in a moment.' };
+    const skill = slash && this.aids.skills.called(slash.name, slash.args);
     if (!this.turnTimer.underway) this.turnTimer.arrive();
     // Over the month's budget: the user says whether this one goes anyway.
     this.turnTimer.stage('user');
@@ -3180,13 +3189,23 @@ export class ChatController {
     if (!unchecked) return { level: 'warn', text: 'Not sent: what the agent reads cannot be checked for secrets now. Send it again to try once more.' };
     this.handing = true;
     try {
-      return await this.handOver(text, slash);
+      return skill ? await this.handOver(skill, undefined) : await this.handOver(text, slash);
     } finally {
       this.handing = false;
       this.turnTimer.leave();
       // A message that was queued behind this one does not have to wait for a reply that never started.
       if (this.state.activity === 'idle' && this.state.scheduled.some((m) => m.sendAt <= Date.now() && !m.held && !m.problem)) this.debounce('sendLater', 500, () => void this.deliverDue());
     }
+  }
+
+  /** Names in the "/" list that are the user's own skills. */
+  private readonly ownListed = new Set<string>();
+  /** The commands with the user's own skills, which go before an engine's of the same name: they work the same with every engine. */
+  private withOwnSkills(commands: SlashCommand[]): SlashCommand[] {
+    const own = this.aids.skills.commands();
+    this.ownListed.clear();
+    own.forEach((c) => this.ownListed.add(c.name));
+    return mergeCommands([...own, ...commands]);
   }
 
   private async handOver(text: string, slash: ReturnType<typeof parseSlash>): Promise<{ level: 'warn' | 'error'; text: string } | undefined> {

@@ -65,6 +65,8 @@ A **tool** (`kind: "tool"`) is a program users install themselves, such as a pro
 
 A skill whose SKILL.md is at the top of its repository has `"path": ""` (asd-ste100); name what is not part of the skill in `source.exclude` (`README.md`). When the licence file is neither in the skill's folder nor at the repository root, name it with its folder in `source.licenceFiles` before pinning (`"pstack/LICENSE"` for cursor/plugins); the pin script keeps it and adds the root's licence files itself.
 
+**Suggested in the chat.** `src/shared/skillJobs.ts` maps everyday requests to catalog ids (*Skill suggestions* in the guide). When you add, remove or replace a skill for such a job, change its list there; a unit test fails when an id is gone. Suggest only skills that work right after Install.
+
 **Weekly pins.** The **Skills catalog** workflow (`.github/workflows/catalog.yml`, Tuesdays) runs `npm run catalog:pin`, which checks every pinned folder at its repository's newest commit (`scripts/catalog-pin.mjs`: one shallow, sparse clone at a time; nothing from the repositories is run). A folder whose files changed gets the new commit, date, checksum, sizes and the number of lines the checks before install flag, and the workflow opens a pull request listing each change with a compare link and those lines. It never merges. Before merging, for each changed skill:
 
 1. Read the diff on GitHub (the compare link). SKILL.md and every script: anything that runs commands, reaches the network, posts or pushes, or reads files outside the project needs a note in the entry (`note`, and `flags`: `scripts`, `outward`, `subAgents`, `manual`, `heavy`).

@@ -1,13 +1,18 @@
+import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { CATALOG } from '../core/harnessCatalog';
 import { addEverywhere, removeFromClaude, removeFromCodex, removeFromOpencode, resolveServer } from '../core/mcpInstall';
 import type { McpAddResult, McpTargets } from '../core/mcpInstall';
 import { findExecutable, runCapture } from '../core/process';
+import { folderChecksum, readFolder } from '../core/skillArchive';
+import type { ArchiveFile } from '../core/skillArchive';
 import { checkSkillFiles } from '../core/skillChecks';
-import { SkillInstaller, scopeDirs } from '../core/skillInstaller';
-import type { InstallerEnv, ManifestServer } from '../core/skillInstaller';
+import { SkillInstaller, scopeDirs, skillDescription } from '../core/skillInstaller';
+import type { InstallerEnv, ManifestServer, ManifestSkill } from '../core/skillInstaller';
 import type { KeyValueStore } from '../core/usageLedger';
 import { NO_AGENT_SETUP, catalogRequestUrl, scopeFolder, sourceUrl, withRequires } from '../shared/agentSetup';
+import { isOwnSkill, readSkillText, skillFilesOf } from '../shared/skillOffers';
+import type { SkillText } from '../shared/skillOffers';
 import type { AgentSetupAction, AgentSetupView, CatalogEntry, EngineReach, EngineResult, Finding, InstalledItem, NeedsYou, ProgressRow, SetupOpenView, SetupRun, SetupScope } from '../shared/agentSetup';
 import { repoSlug } from '../shared/feedback';
 import type { ViewState } from '../shared/protocol';
@@ -39,6 +44,8 @@ export interface AgentSetupHost {
   set(patch: Partial<AgentSetupView>): void;
   openSheet(): void;
   notify(level: 'info' | 'warn' | 'error', text: string): void;
+  /** A skill was installed, changed or removed: the engines and the suggestions look again. */
+  skillsChanged?(): void;
 }
 
 /** "Not now" and "Don't show again" of the welcome line, in the storage every window shares. */
@@ -66,11 +73,14 @@ export class AgentSetup {
   private get system(): AgentSystem | undefined {
     return this.c.host.agentSystem;
   }
-  private get entries(): CatalogEntry[] {
+  private get list(): CatalogEntry[] {
     return this.system?.catalog ?? CATALOG.entries;
   }
+  entries(): CatalogEntry[] {
+    return this.list;
+  }
   private entry(id: string): CatalogEntry | undefined {
-    return this.entries.find((e) => e.id === id);
+    return this.list.find((e) => e.id === id);
   }
   private store(): KeyValueStore {
     return this.c.host.globalState ?? this.c.host.state;
@@ -165,7 +175,7 @@ export class AgentSetup {
   /** Open the sheet on Start here, Installed or the MCP servers of Browse all, with the catalog and what is there now. */
   async open(view: SetupOpenView): Promise<void> {
     const tab: SetupOpenView = view === 'manage' || view === 'servers' ? view : 'setup';
-    this.c.set({ catalog: this.entries, installsDate: this.system?.catalog ? undefined : CATALOG.installsDate, open: { view: tab, nonce: Date.now() }, offer: false, hasProject: !!this.c.host.cwd() });
+    this.c.set({ catalog: this.list, installsDate: this.system?.catalog ? undefined : CATALOG.installsDate, open: { view: tab, nonce: Date.now() }, offer: false, hasProject: !!this.c.host.cwd() });
     this.c.openSheet();
     await this.refresh();
   }
@@ -218,7 +228,7 @@ export class AgentSetup {
         if (reach.has('codex')) sees.push('codex');
         if (reach.has('vscode-lm')) sees.push('vscode-lm');
         if (reach.has('direct')) sees.push('direct');
-        installed.push({ id: item.id, kind: 'skill', name: item.name, publisher: entry?.publisher ?? '', scope: item.scope, checksum: item.checksum, folder: item.folder, engines: sees, update: !!entry?.source.checksum && entry.source.checksum !== item.checksum, problem: await inst.intact(item) });
+        installed.push({ id: item.id, kind: 'skill', name: item.name, publisher: entry?.publisher ?? (isOwnSkill(item.id) ? 'You' : ''), scope: item.scope, checksum: item.checksum, folder: item.folder, engines: sees, update: !!entry?.source.checksum && entry.source.checksum !== item.checksum, problem: await inst.intact(item, isOwnSkill(item.id)) });
       } else {
         installed.push({ id: item.id, kind: 'mcp', name: entry?.name ?? item.name, publisher: entry?.publisher ?? '', scope: 'user', engines: Object.keys(item.engines).filter((e): e is EngineId => e in ENGINE_LABELS) });
       }
@@ -255,7 +265,7 @@ export class AgentSetup {
     if (scope === 'project' && !this.c.host.cwd()) return this.c.notify('warn', 'Open a folder first: "This project" installs into its .agents/skills.');
     // A tool is set up by the user from its own page: OpenHub installs none, whatever the message asks for.
     const tools = ids.map((id) => this.entry(id)).filter((e) => e?.kind === 'tool');
-    const entries = withRequires(ids, this.entries).map((id) => this.entry(id)).filter((e): e is CatalogEntry => !!e && e.kind !== 'tool');
+    const entries = withRequires(ids, this.list).map((id) => this.entry(id)).filter((e): e is CatalogEntry => !!e && e.kind !== 'tool');
     if (tools.length) this.c.notify('warn', `${tools.map((e) => e!.name).join(', ')}: OpenHub does not install external tools. Open ${tools.length === 1 ? 'its' : 'their'} setup steps instead.`);
     if (!entries.length) return;
     const run: SetupRun = { scope, done: false, rows: entries.map((e) => ({ id: e.id, name: e.name, state: 'waiting', note: 'waiting' })) };
@@ -350,6 +360,7 @@ export class AgentSetup {
       return { engine: x.engine, ok: true, text: parts.join(', ') || 'nothing new' };
     });
     this.running = undefined;
+    if (skills) this.c.skillsChanged?.();
     this.setRun({ ...run, done: true, findings, result: { skills, servers, failed, folder: scopeFolder(scope), engines: engineLines, needs } });
     await this.refresh();
   }
@@ -383,6 +394,7 @@ export class AgentSetup {
     try {
       if (item.kind === 'skill') await inst.remove(id, scope);
       else await this.removeServer(item);
+      if (item.kind === 'skill') this.c.skillsChanged?.();
       this.c.notify('info', `Removed ${item.name}.`);
     } catch (err) {
       this.c.notify('error', `Could not remove ${item.name}: ${err instanceof Error ? err.message : String(err)}`);
@@ -421,6 +433,91 @@ export class AgentSetup {
       this.c.notify('error', `Could not link ${listed.name}: ${err instanceof Error ? err.message : String(err)}`);
     }
     await this.refresh();
+  }
+
+  /* ------------------------------------------ for the skill suggestions */
+
+  entryOf(id: string): CatalogEntry | undefined {
+    return this.entry(id);
+  }
+
+  /** What is there already, from OpenHub or anyone else: ids, folder names, and the jobs they do. */
+  async present(): Promise<{ ids: Set<string>; names: Set<string>; jobs: Set<string> }> {
+    const inst = this.skills();
+    const items = (await inst?.skills()) ?? [];
+    const found = (await inst?.found()) ?? [];
+    const names = new Set([...items.map((i) => i.name), ...found.map((f) => f.name)]);
+    return { ids: new Set(items.map((i) => i.id)), names, jobs: new Set(this.list.filter((e) => e.kind === 'skill' && names.has(e.name)).flatMap((e) => e.similar ?? [])) };
+  }
+
+  /** Whether a program is on this computer. */
+  async has(program: string): Promise<boolean> {
+    return !!(await this.exe(program));
+  }
+
+  /** Install one skill without the sheet. When something needs the user (a line to read, a failed download), the sheet opens with it. */
+  async installOne(id: string, all: boolean): Promise<{ item: ManifestSkill; also: string[] } | undefined> {
+    const scope: SetupScope = all ? 'user' : 'project';
+    if (this.v.run && !this.v.run.done) return void this.c.notify('info', 'Agent setup is still working. Wait for it to finish.');
+    const before = new Set(((await this.skills()?.skills(scope)) ?? []).map((i) => i.id));
+    await this.install([id], scope, {}, []);
+    const run = this.v.run;
+    if (!run) return undefined;
+    const item = (await this.skills()?.skills(scope))?.find((i) => i.id === id);
+    if (!item || run.rows.some((r) => r.state === 'failed')) {
+      this.c.openSheet();
+      return undefined;
+    }
+    this.c.set({ run: undefined });
+    // What came with it, for Undo: not a skill that was there before.
+    return { item, also: run.rows.map((r) => r.id).filter((x) => x !== id && !before.has(x)) };
+  }
+
+  /** The user's own skills here. */
+  async own(): Promise<ManifestSkill[]> {
+    return ((await this.skills()?.skills()) ?? []).filter((i) => isOwnSkill(i.id));
+  }
+
+  /** The skill's SKILL.md as it is now. */
+  async textOf(id: string): Promise<{ item: ManifestSkill; md: string; text: SkillText } | undefined> {
+    const item = (await this.skills()?.skills())?.find((i) => i.id === id);
+    const md = item && (await fs.readFile(path.join(item.folder, 'SKILL.md'), 'utf8').catch(() => undefined));
+    return item && md !== undefined ? { item, md, text: readSkillText(md, item.name, skillDescription(md) ?? '') } : undefined;
+  }
+
+  /** Write an own skill. `was`: the one it replaces, which may have had another name or place. */
+  async saveOwn(id: string, s: SkillText, all: boolean, was?: string): Promise<ManifestSkill> {
+    const inst = this.skills();
+    if (!inst) throw new Error('OpenHub has no storage folder in this window.');
+    const scope: SetupScope = all ? 'user' : 'project';
+    if (!all && !this.c.host.cwd()) throw new Error('Open a folder first, or save it for all projects.');
+    const old = was ? (await inst.skills()).find((i) => i.id === was) : undefined;
+    const before = old ? await readFolder(old.folder).catch(() => []) : [];
+    const md = before.find((f) => f.path === 'SKILL.md');
+    const files: ArchiveFile[] = skillFilesOf(s, md && new TextDecoder().decode(md.data)).map((f) => ({ path: f.path, data: new TextEncoder().encode(f.text), executable: false }));
+    // Scripts and references the user put beside it come along.
+    files.push(...before.filter((f) => f.path !== 'SKILL.md' && f.path !== 'agents/openai.yaml'));
+    const flagged = checkSkillFiles(id, files);
+    if (flagged.length) throw new Error(`Held back: ${flagged[0].file}, line ${flagged[0].line}. ${flagged[0].what}`);
+    const folder = path.join(scopeDirs(inst.env, scope).skills, s.name);
+    // The installer replaces what OpenHub itself put there; a checked skill of that name is not this one.
+    if ((await inst.skills(scope)).some((i) => i.id !== was && path.resolve(i.folder) === path.resolve(folder))) throw new Error(`There is already a skill called ${s.name}. Choose another name.`);
+    const checksum = folderChecksum(files);
+    const entry: CatalogEntry = { id, kind: 'skill', name: s.name, publisher: 'You', publisherType: 'community', category: '', description: s.when, licence: '', source: { checksum } };
+    const claude = (await this.engines()).some((e) => e.engine === 'claude-code' && e.found);
+    const item = await inst.install(entry, files, scope, { claude });
+    if (old && (old.id !== item.id || old.scope !== item.scope || path.resolve(old.folder) !== path.resolve(item.folder))) await inst.remove(old.id, old.scope);
+    this.c.skillsChanged?.();
+    return item;
+  }
+
+  async removeSkill(id: string): Promise<boolean> {
+    const inst = this.skills();
+    const item = (await inst?.skills())?.find((i) => i.id === id);
+    if (!inst || !item) return false;
+    await inst.remove(id, item.scope);
+    this.c.skillsChanged?.();
+    return true;
   }
 
   private async openFolder(folder: string | undefined, scope: SetupScope | undefined): Promise<void> {

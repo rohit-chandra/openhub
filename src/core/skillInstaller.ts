@@ -339,8 +339,10 @@ export class SkillInstaller {
   }
 
   /** Whether an installed skill's folder still holds what was installed. */
-  async intact(item: ManifestSkill): Promise<string | undefined> {
+  async intact(item: ManifestSkill, own = false): Promise<string | undefined> {
     if (!(await exists(path.join(item.folder, 'SKILL.md')))) return 'Its folder is gone or has no SKILL.md.';
+    // The user's own skill is theirs to change.
+    if (own) return undefined;
     const sum = await dirChecksum(item.folder).catch(() => '');
     return sum === item.checksum ? undefined : 'Its files were changed after OpenHub installed it.';
   }

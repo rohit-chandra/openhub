@@ -654,6 +654,11 @@ export class CodexEngine extends LocalEngine {
     return serverKey(spec) === held.server.key ? [] : this.terminals.state(sessionId).tasks;
   }
 
+  /** Codex keeps the list of skills per process, for new conversations too, until it is told to read them again. */
+  async skillsChanged(): Promise<void> {
+    await Promise.all([...this.servers].filter((s) => s.usable).map((s) => s.request('skills/list', { cwds: [this.ctx.cwd() ?? this.ctx.storageDir], forceReload: true }, 15_000).catch((err) => this.ctx.log.warn(`Codex: could not read the skills again (${err instanceof Error ? err.message : String(err)}).`))));
+  }
+
   private async serverSpec(config: string[], env: NodeJS.ProcessEnv): Promise<{ spec: ServerSpec }> {
     return { spec: { exe: this.exe!, args: config, env, cwd: this.ctx.cwd() ?? this.ctx.storageDir, stamp: await stampFiles(homeFiles(this.env())) } };
   }

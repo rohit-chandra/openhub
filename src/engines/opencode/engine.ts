@@ -217,6 +217,29 @@ export class OpencodeEngine implements Engine {
     setTimeout(look, 3000).unref?.();
   }
 
+  private readingSkills = false;
+  /** OpenCode 1 lists skills once, when its server starts: it starts again as soon as nothing runs. OpenCode 2 looks by itself. */
+  async skillsChanged(): Promise<void> {
+    const server = this.server;
+    if (!server?.owned || server.api === 'v2' || this.state.state !== 'ready' || this.readingSkills) return;
+    this.readingSkills = true;
+    const until = Date.now() + 30 * 60_000;
+    try {
+      while (!this.disposed && this.server === server && Date.now() < until) {
+        const running = await this.client?.get<Record<string, { type?: string }>>('session/status').catch(() => undefined);
+        if (running && !Object.values(running).some((s) => s?.type && s.type !== 'idle')) {
+          if (this.server !== server) return;
+          this.ctx.log.info('Skills changed: starting opencode again so its agent sees them.');
+          await this.restart();
+          return;
+        }
+        await new Promise<void>((r) => void setTimeout(r, 1500));
+      }
+    } finally {
+      this.readingSkills = false;
+    }
+  }
+
   async restart(): Promise<EngineStatus> {
     this.teardown();
     this.state = { engine: 'opencode', state: 'idle' };

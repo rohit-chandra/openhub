@@ -505,9 +505,9 @@ Under a reply that changed files, a fresh agent reads your request and the diff 
 #### Agent helpers
 <sub>Since v0.39 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
 
-Nine ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
+Ten ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
 
-<img src="images/features/agent-helpers.png" alt="Agent helpers: a switch for each helper, the list of lessons, and the project card">
+<img src="images/features/agent-helpers.png" alt="Agent helpers: a switch for each helper, skill suggestions, the list of lessons, and the project card">
 
 </td>
 </tr>
@@ -532,6 +532,28 @@ VS Code knows when an edit breaks a type or an import. The agent hears about new
 The same command failed three times: OpenHub asks the agent to question its first idea, and you can step in.
 
 <img src="images/features/circles.png" alt="Same command failed 3 times, with Stop and discuss and Carry on">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### A skill for what you asked
+<sub>Since v0.48 · <a href="GUIDE.md#skill-suggestions">In the guide</a></sub>
+
+You ask for a review, tests or a pull request, and OpenHub has a checked skill for it: one line offers it. One click installs it for every engine, and **Use it now** asks again with the skill.
+
+<img src="images/features/skill-offer.png" alt="One line over the message box: Skill for this: code-review, with Install, opened to show who made it and what it costs">
+
+</td>
+<td width="50%" valign="top">
+
+#### Make a skill of what you repeat
+<sub>Since v0.48 · <a href="GUIDE.md#skill-suggestions">In the guide</a></sub>
+
+Ask for the same task a third time, and OpenHub offers to write it down. You edit the draft, press **Save**, and type `/release-version` from then on, with any engine.
+
+<img src="images/features/skill-draft.png" alt="New skill: a name, when to use it, the steps, When I ask or When it fits, This project or All projects">
 
 </td>
 </tr>
