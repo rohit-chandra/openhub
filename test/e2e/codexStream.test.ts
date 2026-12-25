@@ -234,17 +234,20 @@ describe.skipIf(!codexBin)('Codex replies as they are written (real `codex app-s
 
   it('reads changed instructions and config with the next message', async () => {
     const session = await engine.createSession();
-    await turn(engine, session.id, 'i1');
+    // Sentences with spaces: every request also holds the temporary folder's name, which a short
+    // marker can match ("i2" did, in `ochub-test-i2vBVP`). The rule is another one on a second try.
+    const rule = `NEW-RULE-IN-AGENTS ${session.id}`;
+    await turn(engine, session.id, 'before the new rule');
     const [before] = engine.serverPids();
-    writeFileSync(path.join(project, 'AGENTS.md'), 'NEW-RULE-IN-AGENTS');
-    await turn(engine, session.id, 'i2');
-    expect(JSON.stringify(sent('i2')[0].body)).toContain('NEW-RULE-IN-AGENTS');
+    writeFileSync(path.join(project, 'AGENTS.md'), rule);
+    await turn(engine, session.id, 'after the new rule');
+    expect(JSON.stringify(sent('after the new rule').at(-1)!.body)).toContain(rule);
     const [second] = engine.serverPids();
     expect(second).toBe(before);
     const config = path.join(home, 'config.toml');
     const later = new Date(Date.now() + 5000);
     utimesSync(config, later, later);
-    await turn(engine, session.id, 'i3');
+    await turn(engine, session.id, 'after the new config');
     // The old process gets a moment to end by itself before it is killed; on Windows that takes longest.
     await until('the old process to end', () => engine.serverPids().length === 1 && !alive(second), 15_000);
     expect(engine.serverPids()[0]).not.toBe(second);

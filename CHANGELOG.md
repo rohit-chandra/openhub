@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.48.2 - 2026-12-25
+
+### Fixed
+
+- **Passwords in pictures beside a label that is not English.** "Пароль", "密码", "パスワード", "पासवर्ड" and "كلمة السر" were unreadable to the picture check, so the password beside them went out. Now it is covered when it has the shape of a password. One made only of words, digits and dashes (`maple-tiger-263`) still passes.
+- **Product names are no longer taken for keys.** `Galaxy-S24-Ultra` in a message, or `llama3.3:70b` below the word "tokens", made the secret check ask.
+- **The first snapshot of your files is much faster on Windows.** A project of a thousand files took 9 seconds there and now takes about one. When it was not ready with the first message, the chat could not show or undo that turn's changes.
+- **Undo with Windows line endings.** In a project whose `.gitattributes` converts line endings, Undo of a file with Windows line endings said the file had changed since. Now it puts the file back exactly as it was.
+
 ## v0.48.1 - 2026-12-25
 
 ### Fixed

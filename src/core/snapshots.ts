@@ -13,6 +13,8 @@ const PREPARE_TIMEOUT_MS = 120_000;
 /** No snapshot runs this long, so a lock this old belongs to a git that is gone. */
 const STALE_LOCK_MS = PREPARE_TIMEOUT_MS + 30_000;
 
+const ATTRIBUTES = '* -text -ident\n';
+
 /**
  * Snapshots of the workspace, to show what a turn changed and to put files back.
  *
@@ -101,9 +103,23 @@ export class Snapshots {
     return this.preparing;
   }
 
+  /** The first snapshot was cut off: the next one keeps what it had time for. */
+  private packCut = false;
+
+  /**
+   * The very first snapshot holds every file of the project. As one file each they take git on
+   * Windows many times longer than on Linux, so they go into a single pack: that is what git does
+   * with files over `core.bigFileThreshold`. Later snapshots hold a few files and stay as they are.
+   */
+  private async addArgs(): Promise<string[]> {
+    const add = ['add', '-A', '--ignore-errors', '.'];
+    return this.packCut || (await this.stamp()) ? add : ['-c', 'core.bigFileThreshold=1', ...add];
+  }
+
   private async take(timeoutMs: number): Promise<string | undefined> {
     const until = Date.now() + timeoutMs;
-    let add = await this.run(['add', '-A', '--ignore-errors', '.'], { timeoutMs });
+    const args = await this.addArgs();
+    let add = await this.run(args, { timeoutMs });
     // Another window on the same folder is taking a snapshot: wait for it. A lock left behind by a
     // git that is gone (VS Code closed in the middle) is removed, or every snapshot would fail from now on.
     // The lock can also be gone again by the time we look: git was refused by it all the same, so that
@@ -111,13 +127,19 @@ export class Snapshots {
     let gone = 0;
     while (add.code !== 0 && !add.cut && ((await this.locked()) || (add.stderr.includes('index.lock') && gone++ < 5)) && Date.now() < until) {
       await new Promise((r) => setTimeout(r, 100));
-      add = await this.run(['add', '-A', '--ignore-errors', '.'], { timeoutMs: Math.max(1000, until - Date.now()) });
+      add = await this.run(await this.addArgs(), { timeoutMs: Math.max(1000, until - Date.now()) });
     }
     // 1: some file could not be read and was left out (--ignore-errors), the rest is there. Anything
     // else (cut off by the time limit, a fatal error) leaves the index as it was before: its tree
     // would be an old picture of the workspace, and an Undo from it would take the user's work back.
     if (add.code !== 0 || add.cut) this.fail('add', add.cut ? `cut off after ${timeoutMs} ms` : add.stderr);
-    if (add.cut) await fs.rm(path.join(this.dir, 'index.lock'), { force: true }).catch(() => undefined);
+    if (add.cut) {
+      await fs.rm(path.join(this.dir, 'index.lock'), { force: true }).catch(() => undefined);
+      if (args[0] === '-c') {
+        this.packCut = true;
+        await this.dropCutPacks();
+      }
+    }
     if (add.cut || (add.code !== 0 && add.code !== 1)) return undefined;
     const before = await this.stamp();
     if (before && this.written?.stamp === before) return this.written.tree;
@@ -128,6 +150,12 @@ export class Snapshots {
     // Remembered only when the index was the same file before and after (another window shares it).
     this.written = before && before === (await this.stamp()) ? { stamp: before, tree: id } : undefined;
     return id;
+  }
+
+  /** What a pack that was cut off leaves behind; git itself would keep it until the next clean-up. */
+  private async dropCutPacks(): Promise<void> {
+    const packs = path.join(this.dir, 'objects', 'pack');
+    for (const name of await fs.readdir(packs).catch(() => [] as string[])) if (name.startsWith('tmp_')) await fs.rm(path.join(packs, name), { force: true }).catch(() => undefined);
   }
 
   /** Tells one version of the index file from another; git replaces the file whenever it writes it. */
@@ -252,6 +280,13 @@ export class Snapshots {
       }
       await fs.mkdir(path.join(this.dir, 'info'), { recursive: true });
       await fs.writeFile(path.join(this.dir, 'info', 'exclude'), 'node_modules/\n.openhub/\n');
+      // Files are kept byte for byte, whatever the project's .gitattributes says about line endings:
+      // an Undo puts back exactly what was there. An index from before this holds converted files.
+      const attributes = path.join(this.dir, 'info', 'attributes');
+      if ((await fs.readFile(attributes, 'utf8').catch(() => '')) !== ATTRIBUTES) {
+        await fs.rm(path.join(this.dir, 'index'), { force: true });
+        await fs.writeFile(attributes, ATTRIBUTES);
+      }
       return true;
     } catch (err) {
       this.fail('set up', err instanceof Error ? err.message : String(err));
