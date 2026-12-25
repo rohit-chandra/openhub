@@ -1,24 +1,8 @@
 /*
- * Snow behind the empty start screen. Only transforms move, so the graphics side draws it without
+ * The plain snow of the start screen, for a graphics card that cannot draw the weather (webview/src/start). Only transforms move, so the graphics side draws it without
  * a script running for each frame: it stays smooth while the chat is busy, and costs nothing while
  * the view is hidden. Two sheets of small flakes repeat; a few six-armed ones fall one by one.
  */
-.app > .body > .snow {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  color: #fff;
-  contain: strict;
-  animation: snow-in 1.2s ease-out both;
-}
-.app > .body:has(> .snow) > .welcome {
-  position: relative;
-}
-.vscode-light .app > .body > .snow,
-.vscode-high-contrast-light .app > .body > .snow {
-  color: #7d9bc4;
-}
 .snow i {
   position: absolute;
   display: block;
@@ -80,10 +64,5 @@
 @keyframes snow-in {
   from {
     opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .app > .body > .snow {
-    display: none;
   }
 }

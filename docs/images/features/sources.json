@@ -731,6 +731,21 @@
     "from": 0.62,
     "to": 1
   },
+  "start-aurora": {
+    "screenshot": "start-01-aurora-21-440",
+    "from": 0,
+    "to": 1
+  },
+  "start-remark": {
+    "screenshot": "start-06-remark-440",
+    "from": 0.45,
+    "to": 1
+  },
+  "start-snow": {
+    "screenshot": "start-01-snow-14-440",
+    "from": 0,
+    "to": 1
+  },
   "status-states": {
     "screenshot": "w-10-reading-dark-400",
     "from": 0.61,
@@ -818,11 +833,6 @@
   },
   "winter-smith": {
     "screenshot": "win-02-cocoa-dark-440",
-    "from": 0,
-    "to": 1
-  },
-  "winter-start": {
-    "screenshot": "win-01-start-dark-440",
     "from": 0,
     "to": 1
   },

@@ -1,0 +1,135 @@
+import { existsSync, readFileSync } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import puppeteer from 'puppeteer-core';
+import type { Browser, Page } from 'puppeteer-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Engine } from '../../src/core/engine';
+import { UsageLedger } from '../../src/core/usageLedger';
+import type { HostToWebview, WebviewToHost } from '../../src/shared/protocol';
+import type { EngineId } from '../../src/shared/types';
+import { ChatController } from '../../src/ui/controller';
+import type { Mock, Rig } from '../helpers/backgroundRigs';
+import { MemoryStore } from '../helpers/context';
+import { EVERY_ENGINE } from '../helpers/everyEngine';
+import { FakeHost } from '../helpers/fakeHost';
+// @ts-expect-error plain ESM fixture without types
+import { createMockLlm } from '../fixtures/mock-llm.mjs';
+
+/**
+ * The living start screen with each engine's real CLI: the built webview in a real browser, joined
+ * to the real controller. A message typed on the start screen is answered by the CLI, the scene is
+ * gone from the chat, and a new session has it again.
+ */
+const root = path.resolve(import.meta.dirname, '../..');
+const chrome = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && existsSync(p));
+const built = ['webview.js', 'webview.css', 'avatar.js', 'start.js'].every((f) => existsSync(path.join(root, 'dist', f)));
+const possible = !!chrome && built;
+if (!possible && process.env.OCHUB_REQUIRE_CHROME) throw new Error(`The start screen test needs Chrome and a built dist/ (Chrome: ${chrome ?? 'none'}, dist: ${built}).`);
+
+/** A day with rain by the page's clock (src/shared/startScene.ts). */
+const RAINY = new Date('2026-12-29T14:00:00').getTime();
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+
+describe.skipIf(!possible)('the living start screen', () => {
+  let browser: Browser;
+  let server: http.Server;
+  let origin: string;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url!, 'http://x');
+      const file = url.pathname === '/' ? path.join(root, 'test/ui/harness.html') : path.join(root, url.pathname);
+      if (!file.startsWith(root) || !existsSync(file)) return void res.writeHead(404).end();
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  });
+  afterAll(async () => {
+    await browser?.close();
+    server?.close();
+  });
+
+  for (const e of EVERY_ENGINE) {
+    describe.skipIf(!e.bin)(e.name, () => {
+      let mock: Mock;
+      let rig: Omit<Rig, 'shell'>;
+      let chat: ChatController;
+      let page: Page;
+      const errors: string[] = [];
+      beforeAll(async () => {
+        mock = createMockLlm() as Mock;
+        rig = await e.make(mock, await mock.listen());
+        rig.ctx.settings.defaultEngine = e.id;
+        const host = new FakeHost(rig.ctx);
+        chat = new ChatController(new Map<EngineId, Engine>([[e.id, rig.engine]]), new UsageLedger(new MemoryStore()), host);
+        page = await browser.newPage();
+        await page.setViewport({ width: 700, height: 600 });
+        page.on('pageerror', (x) => errors.push(String(x)));
+        await page.exposeFunction('toController', (m: WebviewToHost) => void chat.handleMessage(m));
+        await page.evaluateOnNewDocument((ms) => {
+          Date.now = () => ms + performance.now();
+        }, RAINY);
+        // What the webview posts goes to the controller, and what the controller posts comes back.
+        await page.evaluateOnNewDocument(() => {
+          const w = window as unknown as { acquireVsCodeApi: () => { postMessage(m: unknown): void }; toController(m: unknown): void };
+          let made: () => { postMessage(m: unknown): void };
+          Object.defineProperty(w, 'acquireVsCodeApi', { configurable: true, get: () => () => ({ ...made(), postMessage: (m: unknown) => w.toController(m) }), set: (v) => (made = v) });
+        });
+        const post = host.post.bind(host);
+        let line = Promise.resolve();
+        host.post = (m: HostToWebview) => {
+          post(m);
+          const copy = JSON.stringify(m);
+          line = line.then(() => page.evaluate((s) => window.postMessage(JSON.parse(s), '*'), copy)).then(() => undefined, () => undefined);
+        };
+        await page.goto(`${origin}/?theme=dark`);
+        await chat.activate();
+        await chat.handleMessage({ type: 'setModel', model: rig.model });
+        await host.until((v) => !v.loading && !!v.model, 60_000, 'a model');
+      });
+      afterAll(async () => {
+        await page?.close();
+        chat?.dispose();
+        await rig?.close();
+        await mock?.close();
+      });
+
+      const scene = () => page.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, layers: document.querySelectorAll('.sky, .drift, .weather, .says').length }));
+      const send = async (text: string) => {
+        await page.waitForSelector('.input-box textarea:not([disabled])');
+        await page.type('.input-box textarea', text);
+        await page.keyboard.press('Enter');
+      };
+
+      it('is there, goes with the first message, and comes back with a new session', async () => {
+        await page.waitForSelector('.sky.rain .weather', { timeout: 30_000 });
+        expect((await scene()).h1).toBe('Rainy day');
+        const before = mock.log.length;
+        await send('Say hello from the start screen');
+        await page.waitForFunction(() => [...document.querySelectorAll('.msg')].length >= 2 && !document.querySelector('.stop-btn'), { timeout: 60_000 });
+        await expect.poll(() => chat.viewState.messages.some((m) => m.role === 'assistant' && !!m.completedAt), { timeout: 60_000 }).toBe(true);
+        expect(mock.log.length).toBeGreaterThan(before);
+        // Nothing the scene or his remarks say goes to the model.
+        const sent = mock.log.map((l) => JSON.stringify(l.body)).join('\n');
+        expect(sent).toContain('Say hello from the start screen');
+        expect(sent).not.toMatch(/Rainy day|umbrella|refactor\.|livingStart/);
+        await expect.poll(scene, { timeout: 5000 }).toEqual({ h1: undefined, layers: 0 });
+        await chat.handleMessage({ type: 'newSession' });
+        await page.waitForSelector('.sky.rain .weather', { timeout: 20_000 });
+        expect((await scene()).h1).toBe('Rainy day');
+        expect(errors).toEqual([]);
+      });
+
+      it('goes for good with its switch, through the "/" menu', async () => {
+        await page.click('.slash-btn');
+        await page.waitForSelector('.cmd-menu [data-row="living-start"]');
+        await page.$eval('.cmd-menu [data-row="living-start"]', (el) => (el as HTMLElement).click());
+        await expect.poll(() => rig.ctx.settings['chat.livingStart'], { timeout: 5000 }).toBe(false);
+        chat.onConfigChanged(false);
+        await expect.poll(scene, { timeout: 5000 }).toEqual({ h1: 'OpenHub', layers: 0 });
+      });
+    });
+  }
+});

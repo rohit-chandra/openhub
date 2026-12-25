@@ -1,0 +1,455 @@
+import type { Him, Link } from './link';
+import { COL, PEAK, Pile } from './pile';
+import type { Thrown } from './pile';
+
+/*
+ * What lies on the message box: snow that piles up, or a film of water in the rain. Nothing runs
+ * while it lies still: a frame loop exists only while something moves.
+ */
+const OVER = 4;
+const LAP = 8;
+const TALL = 96;
+/** Room for what flies up from the box, and for what falls past its edge. */
+const FX = { up: 230, down: 60 };
+const G = 1250;
+/** The message box's own corner radius. */
+const CORNER = 10;
+/** One footprint every step length of his walk. */
+const STEP = 6.2;
+/** Notices over the message box: he stands on them, and no snow lies there. */
+const CARDS = ':scope > :is(.small-card, .bg-tray)';
+const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+const rand = (a: number, b: number): number => a + Math.random() * (b - a);
+
+interface Bit extends Pick<Thrown, 'x' | 'vx' | 'vy' | 'r'> {
+  y: number;
+  life: number;
+  water?: boolean;
+  /** Falls past the box instead of landing on it. */
+  off?: boolean;
+  /** Lands back in the snow. */
+  ball?: boolean;
+}
+
+export class GroundLayer {
+  readonly pile = new Pile();
+  /** The message box in the window, with a few px on either side. */
+  origin = { x: 0, y: 0 };
+  private width = 0;
+  private readonly drift = Object.assign(document.createElement('canvas'), { className: 'drift' });
+  private readonly fx = Object.assign(document.createElement('canvas'), { className: 'snow-fx' });
+  private readonly hit = Object.assign(document.createElement('div'), { className: 'drift-hit' });
+  private readonly d = this.drift.getContext('2d')!;
+  private readonly f = this.fx.getContext('2d')!;
+  private readonly grain = grain();
+  private bits: Bit[] = [];
+  private raf = 0;
+  private last = 0;
+  private dirty = true;
+  private lift = 0;
+  private rise = 0;
+  private lean = 0;
+  private walked = 0;
+  private lastX: number | undefined;
+  private foot = 0;
+  /** The water: how deep it stands, and its waves as a row of springs that pull on each other. */
+  film = 2.4;
+  private sea: number[] = [];
+  private pull: number[] = [];
+  private wet = 0;
+  private readonly ro = new ResizeObserver(() => this.measure());
+  /** A notice comes between the box and him. */
+  private readonly seen = new MutationObserver(() => this.measure());
+  private readonly tick = setInterval(() => this.every(), 500);
+  private readonly root: HTMLElement;
+  private readonly box: HTMLElement;
+  private readonly app: Element;
+  running = true;
+  /** A notice is on the box: nothing lies on it now. */
+  covered = false;
+  /** Frames drawn, for the tests. */
+  frames = 0;
+
+  constructor(
+    readonly kind: 'snow' | 'rain',
+    front: HTMLElement,
+    private readonly link: Link,
+    private readonly o: { light: () => boolean; shape: () => void; hard: () => number; landed: (kind: 'snow' | 'rain', speed: number) => void },
+  ) {
+    this.root = front;
+    this.app = front.closest('.app')!;
+    this.box = this.app.querySelector<HTMLElement>('.input-box')!;
+    front.append(this.hit, this.drift, this.fx);
+    this.hit.addEventListener('click', this.onClick);
+    this.ro.observe(this.box);
+    this.ro.observe(front);
+    this.seen.observe(this.app, { childList: true });
+    this.measure();
+    if (kind === 'snow') this.pile.already(4);
+    link.moved = () => this.moved();
+    this.stand(true);
+    this.wake();
+  }
+
+  /** How high what lies there stands over the box at x px of the window. */
+  topAt(x: number): number {
+    if (this.covered || x < this.origin.x || x > this.origin.x + this.width) return -1;
+    return this.kind === 'snow' ? this.pile.at(x - this.origin.x) : this.film - 0.5;
+  }
+  /** The first message is sent, or the switch goes off: it all flies off. */
+  leave(): void {
+    this.stand(false);
+    for (let i = 0; i < this.pile.h.length; i += 3) if (this.pile.h[i] > 1) this.puff(this.origin.x + i * COL, this.origin.y - this.pile.h[i] * rand(0.1, 0.9), this.pile.h[i] > 12 ? 3 : 1, rand(-120, 120));
+    this.pile.clear();
+    this.sea = [];
+    this.dirty = true;
+    this.running = true;
+    this.wake();
+  }
+  dispose(): void {
+    this.stand(false);
+    this.link.moved = undefined;
+    cancelAnimationFrame(this.raf);
+    this.raf = -1;
+    clearInterval(this.tick);
+    this.ro.disconnect();
+    this.seen.disconnect();
+    for (const e of [this.hit, this.drift, this.fx]) e.remove();
+    const el = this.link.him?.()?.el;
+    el?.style.removeProperty('--on-snow');
+    el?.style.removeProperty('--lean');
+  }
+
+  private stand(on: boolean): void {
+    if (!on || this.covered) {
+      this.link.ground = undefined;
+      return;
+    }
+    const deep = (): boolean => this.kind === 'snow' && this.pile.under(this.himX()) > 8;
+    this.link.ground = { get deep() { return deep(); }, land: (v) => this.land(v) };
+  }
+  private himX(him = this.link.him?.()): number {
+    return (him?.x ?? -999) - this.origin.x;
+  }
+
+  measure(): void {
+    if (this.raf === -1) return;
+    const frame = this.root.getBoundingClientRect(), b = this.box.getBoundingClientRect(), w = b.width + OVER * 2;
+    this.origin = { x: b.left - OVER, y: b.top };
+    const covered = !!this.app.querySelector(CARDS);
+    if (covered !== this.covered) {
+      this.covered = covered;
+      this.root.classList.toggle('covered', covered);
+      this.stand(true);
+    }
+    if (Math.abs(w - this.width) > 1) {
+      this.width = w;
+      this.pile.resize(w);
+      const cells = Math.floor(w / 4) + 1;
+      this.sea = new Array<number>(cells).fill(0);
+      this.pull = new Array<number>(cells).fill(0);
+    }
+    const r = Math.min(2, devicePixelRatio || 1), x = this.origin.x - frame.left, y = this.origin.y - frame.top;
+    size(this.drift, this.d, x, y - TALL, w, TALL + LAP + 4, r);
+    size(this.fx, this.f, 0, y - FX.up, frame.width, FX.up + FX.down, r);
+    this.dirty = true;
+    this.wake();
+  }
+  /** Twice a second is plenty: how it piles up is far too slow to see. */
+  private every(): void {
+    if (!this.running || this.covered || document.hidden) return;
+    if (this.kind === 'snow') this.pile.fall(0.5);
+    else {
+      // The water follows the rain, and now and then a drop gathers at a corner and lets go.
+      const hard = this.o.hard();
+      this.film += (1.8 + 2.4 * hard - this.film) * 0.08;
+      if (Math.random() < 0.05 + 0.22 * hard) this.bits.push({ x: this.origin.x + (Math.random() < 0.5 ? OVER - 1 : this.width - OVER + 1), y: this.origin.y + 9, vx: 0, vy: 12, r: rand(1.1, 1.7), life: 1, water: true, off: true });
+    }
+    this.dirty = true;
+    this.wake();
+  }
+
+  /* ----- him ----- */
+  private goal(him: Him | undefined): number {
+    return him && this.kind === 'snow' && !this.covered ? Math.max(0, this.pile.under(this.himX(him)) - 4) : 0;
+  }
+  private moved(): void {
+    const him = this.link.him?.();
+    if (!him || this.covered) return;
+    const x = him.x;
+    if (him.mode === 'walk' && this.lastX !== undefined) {
+      this.walked += Math.abs(x - this.lastX);
+      if (this.walked >= STEP) {
+        this.walked %= STEP;
+        this.foot = 1 - this.foot;
+        const dir = Math.sign(x - this.lastX) || 1, at = x + dir * 5;
+        if (this.kind === 'snow') {
+          this.pile.dent(at - this.origin.x, 3.4, 3.2 + this.foot);
+          const h = this.topAt(at);
+          if (h > 6) this.puff(at - dir * 4, this.origin.y - h, 2, -dir * 45, -28, 1.7);
+        } else {
+          this.ripple(at, 0.9);
+          this.splash(at, 95, 3, dir * 22);
+        }
+        this.dirty = true;
+      }
+    }
+    this.lastX = x;
+    if (this.kind === 'rain') this.dirty = true; // the umbrella goes with him
+    this.wake();
+  }
+  private land(v: number): void {
+    const x = this.link.him?.()?.x ?? 0;
+    if (this.kind === 'snow') for (const t of this.pile.stomp(x - this.origin.x, v)) this.throw(t, true);
+    else {
+      this.ripple(x, -v / 26);
+      this.splash(x, v * 0.95, Math.round(clamp(v / 9, 10, 44)));
+    }
+    this.rise = -v * 0.25;
+    this.dirty = true;
+    this.wake();
+    this.o.landed(this.kind, v);
+  }
+  private place(dt: number): void {
+    const him = this.link.him?.();
+    if (!him) return;
+    const to = this.goal(him);
+    if (him.mode === 'fall' || him.mode === 'carried') {
+      this.lift = to;
+      this.rise = 0;
+    } else for (let i = 0; i < 3; i++) {
+      // A damped spring: his weight follows the ground without a jolt.
+      this.rise += ((to - this.lift) * 420 - this.rise * 34) * (dt / 3);
+      this.lift += this.rise * (dt / 3);
+    }
+    const x = him.x, slope = him.mode === 'walk' && this.kind === 'snow' ? Math.atan((this.topAt(x + 10) - this.topAt(x - 10)) / 20) : 0;
+    this.lean += (clamp(-slope * 0.8, -0.26, 0.26) - this.lean) * Math.min(1, dt * 9);
+    him.el.style.setProperty('--on-snow', `${(-this.lift).toFixed(2)}px`);
+    him.el.style.setProperty('--lean', `${this.lean.toFixed(3)}rad`);
+  }
+
+  /* ----- a click ----- */
+  private readonly onClick = (e: MouseEvent): void => {
+    for (const t of this.pile.swipe(e.clientX - this.origin.x)) this.throw(t);
+    this.dirty = true;
+    this.wake();
+  };
+  private throw(t: Thrown, ball = false): void {
+    this.bits.push({ x: this.origin.x + t.x, y: this.origin.y - t.up, vx: t.vx, vy: t.vy, r: t.r, life: rand(0.45, 1), ball });
+  }
+  private puff(x: number, y: number, k: number, vx = 0, vy = 0, r = 2.6): void {
+    for (let i = 0; i < k && this.bits.length < 400; i++) this.bits.push({ x: x + rand(-4, 4), y: y + rand(-4, 4), vx: vx + rand(-90, 90), vy: vy + rand(-150, 10), r: rand(0.8, r), life: rand(0.45, 0.95) });
+  }
+
+  /* ----- water ----- */
+  private ripple(x: number, v: number): void {
+    const c = Math.round((x - this.origin.x) / 4);
+    for (let i = c - 3; i <= c + 3; i++) if (this.pull[i] !== undefined) this.pull[i] += v * 26 * Math.cos(((i - c) / 3.5) * (Math.PI / 2));
+    this.wet = 3;
+    this.wake();
+  }
+  /** Thunder: the whole film trembles. */
+  tremble(k: number): void {
+    for (let i = 0; i < this.pull.length; i++) this.pull[i] += rand(-9, 9) * k;
+    this.wet = 3;
+    this.wake();
+  }
+  private splash(x: number, v: number, k: number, push = 0): void {
+    for (let i = 0; i < k; i++) {
+      const a = rand(0.85, 1.4), q = v * rand(0.45, 1), s = i % 2 ? 1 : -1;
+      this.bits.push({ x: x + s * rand(3, 9), y: this.origin.y - 3, vx: s * Math.cos(a) * q + push, vy: -Math.sin(a) * q, r: rand(0.7, 1.9), life: 1.1, water: true });
+    }
+    this.wake();
+  }
+  private waves(dt: number): void {
+    // The wave equation: each cell is pulled to its neighbours, back to level, and loses speed.
+    const { sea, pull } = this, m = sea.length, step = dt / 4;
+    let live = 0;
+    for (let s = 0; s < 4; s++) {
+      for (let i = 0; i < m; i++) pull[i] += ((sea[Math.max(0, i - 1)] + sea[Math.min(m - 1, i + 1)] - 2 * sea[i]) * 1500 - sea[i] * 26 - pull[i] * 2.6) * step;
+      for (let i = 0; i < m; i++) live = Math.max(live, Math.abs((sea[i] = clamp(sea[i] + pull[i] * step, -this.film + 0.6, 15))));
+    }
+    this.wet = live > 0.12 || this.wet > 2.6 ? this.wet - dt * 0.4 : 0;
+    if (this.wet <= 0) {
+      this.wet = 0;
+      sea.fill(0);
+      pull.fill(0);
+    }
+    this.dirty = true;
+  }
+
+  /* ----- the loop: only while something moves ----- */
+  private wake(): void {
+    if (this.raf) return;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+  private readonly frame = (now: number): void => {
+    const dt = Math.min(0.04, (now - this.last) / 1000);
+    this.last = now;
+    this.frames++;
+    if (this.pile.sliding > 0) {
+      this.pile.slide(dt);
+      this.dirty = true;
+    }
+    if (this.wet) this.waves(dt);
+    const { x: left, y: edge } = this.origin;
+    for (const b of this.bits) {
+      // Powder is slowed by the air; drops and clumps mostly fall free.
+      b.vy += (b.water || b.ball ? G : 620) * dt;
+      b.vx *= 1 - (b.water ? 0.3 : b.ball ? 0.8 : 1.6) * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      if (b.off || b.vy <= 0 || b.x < left || b.x > left + this.width) continue;
+      if (b.water && b.y > edge - 4 && b.y < edge + 14) {
+        b.life = 0;
+        this.ripple(b.x, -0.12 * b.r);
+      } else if (b.ball && this.pile.at(b.x - left) > 0 && b.y > edge - this.pile.at(b.x - left)) {
+        b.life = 0;
+        this.pile.h[Math.floor((b.x - left) / COL)] += b.r * 0.5;
+        this.dirty = true;
+      }
+    }
+    this.bits = this.bits.filter((b) => b.life > 0);
+    if (this.dirty) {
+      this.drawGround();
+      this.outline();
+      this.o.shape();
+      this.dirty = false;
+    }
+    this.drawBits();
+    this.place(dt);
+    const moving = this.bits.length || this.pile.sliding > 0 || this.wet || Math.abs(this.lift - this.goal(this.link.him?.())) > 0.15 || Math.abs(this.rise) > 2;
+    if (this.raf !== -1) this.raf = moving ? requestAnimationFrame(this.frame) : 0;
+  };
+
+  /* ----- drawing ----- */
+  /** Where a click lands on snow: its outline, not the box around it. */
+  private outline(): void {
+    if (this.kind !== 'snow' || this.pile.amount < 0.06) return void (this.hit.style.display = 'none');
+    const frame = this.root.getBoundingClientRect(), pts = [`0px ${TALL}px`];
+    for (let i = 0; i < this.pile.h.length; i += 4) pts.push(`${i * COL}px ${(TALL - this.pile.h[i] - 1).toFixed(1)}px`);
+    pts.push(`${this.width}px ${TALL}px`);
+    this.hit.style.cssText = `left:${this.origin.x - frame.left}px;top:${this.origin.y - TALL - frame.top}px;width:${this.width}px;height:${TALL}px;clip-path:polygon(${pts.join(',')})`;
+  }
+  private path(): void {
+    const { d } = this, { h } = this.pile, n = h.length;
+    d.beginPath();
+    d.moveTo(0, TALL);
+    d.lineTo(0, TALL - h[0]);
+    for (let i = 0; i < n; i += 2) {
+      const j = Math.min(n - 1, i + 2);
+      d.quadraticCurveTo(i * COL, TALL - h[i], ((i + j) * COL) / 2, TALL - (h[i] + h[j]) / 2);
+    }
+    d.lineTo(this.width, TALL);
+    // It hangs over the box's edge a little.
+    for (let i = n - 1; i >= 0; i -= 2) d.lineTo(i * COL, TALL + (h[i] > 1.5 ? LAP * (0.55 + 0.3 * Math.sin((i * COL) / 43) + 0.15 * Math.sin((i * COL) / 19 + 2)) * Math.min(1, (h[i] + 9) / 12) : 0));
+    d.closePath();
+  }
+  private drawGround(): void {
+    const { d } = this;
+    d.clearRect(0, 0, this.width, TALL + LAP + 4);
+    if (this.covered) return;
+    if (this.kind === 'rain') return this.sea.length ? this.drawWater() : undefined;
+    if (Math.max(...this.pile.h) < 0.6) return;
+    const day = this.o.light();
+    this.path();
+    d.save();
+    d.shadowColor = day ? 'rgba(60,84,120,.35)' : 'rgba(0,0,0,.45)';
+    d.shadowBlur = 5;
+    d.shadowOffsetY = 2;
+    const g = d.createLinearGradient(0, TALL - PEAK, 0, TALL + LAP);
+    g.addColorStop(0, day ? '#ffffff' : '#f4f4f3');
+    g.addColorStop(0.5, day ? '#eaf1fa' : '#e6e7e9');
+    g.addColorStop(1, day ? '#b9cbe3' : '#bcc3ce');
+    d.fillStyle = g;
+    d.fill();
+    d.restore();
+    d.save();
+    this.path();
+    d.clip();
+    // Soft blue hollows between the humps, and the grain of the snow.
+    for (let x = 40; x < this.width; x += 118) {
+      const s = d.createRadialGradient(x, TALL + 2, 2, x, TALL + 2, 52);
+      s.addColorStop(0, 'rgba(130,146,174,.2)');
+      s.addColorStop(1, 'rgba(126,150,190,0)');
+      d.fillStyle = s;
+      d.fillRect(x - 60, TALL - 40, 120, 60);
+    }
+    d.fillStyle = d.createPattern(this.grain, 'repeat')!;
+    d.fillRect(0, 0, this.width, TALL + LAP + 4);
+    d.restore();
+    if (!day) return;
+    this.path();
+    d.strokeStyle = 'rgba(108,138,180,.55)';
+    d.lineWidth = 1;
+    d.stroke();
+  }
+  /** The water lies on the box's edge, follows its round corners and thins out to both ends. */
+  private drawWater(): void {
+    const { d, sea, film, width: w } = this, from = OVER + 1.5, to = w - OVER - 1.5, end = sea.length - 1, pts: [number, number, number][] = [];
+    const corner = (x: number): number => {
+      const e = Math.min(x - OVER, w - OVER - x);
+      return e >= CORNER ? 0 : CORNER - Math.sqrt(Math.max(0, CORNER ** 2 - (CORNER - Math.max(0, e)) ** 2));
+    };
+    for (let x = from; ; x = Math.min(to, x + (x < from + 26 || x > to - 26 ? 1 : 4))) {
+      const e = Math.min(x - from, to - x), k = e >= 24 ? 1 : Math.sin((Math.PI / 2) * (e / 24)) ** 0.8, c = clamp((x / w) * end, 0, end), i = Math.floor(c), wave = sea[i] + ((sea[i + 1] ?? sea[i]) - sea[i]) * (c - i);
+      pts.push([x, TALL + corner(x) + 0.5, Math.max(0, film + wave) * k]);
+      if (x >= to) break;
+    }
+    const top = (): void => {
+      d.beginPath();
+      pts.forEach(([x, y, t], i) => (i ? d.lineTo(x, y - t) : d.moveTo(x, y - t)));
+    };
+    top();
+    for (let i = pts.length - 1; i >= 0; i--) d.lineTo(pts[i][0], pts[i][1] + 0.6);
+    d.closePath();
+    const day = this.o.light(), g = d.createLinearGradient(0, TALL - film - 1, 0, TALL + 3);
+    g.addColorStop(0, day ? 'rgba(120,160,206,.55)' : 'rgba(188,212,238,.42)');
+    g.addColorStop(1, day ? 'rgba(96,138,188,.3)' : 'rgba(110,142,180,.2)');
+    d.fillStyle = g;
+    d.fill();
+    // Light on the surface, strongest in the middle and gone at the ends.
+    const l = d.createLinearGradient(from, 0, to, 0), c = day ? '70,110,162' : '232,243,255';
+    for (const [at, v] of [[0, 0], [0.03, 0.25], [0.18, 0.5], [0.34, 0.32], [0.52, 0.62], [0.7, 0.34], [0.86, 0.52], [0.97, 0.22], [1, 0]]) l.addColorStop(at, `rgba(${c},${v})`);
+    top();
+    d.strokeStyle = l;
+    d.lineWidth = 0.9;
+    d.stroke();
+  }
+  private drawBits(): void {
+    const { f } = this, frame = this.root.getBoundingClientRect(), day = this.o.light();
+    f.clearRect(0, 0, frame.width, FX.up + FX.down);
+    if (!this.bits.length) return;
+    f.save();
+    f.translate(-frame.left, -(this.origin.y - FX.up));
+    for (const b of this.bits) {
+      f.globalAlpha = clamp(b.life / 0.35, 0, 1);
+      f.fillStyle = b.water ? (day ? '#4f7fb8' : '#c4defa') : day ? '#a9bfdf' : '#f1f4f8';
+      f.beginPath();
+      // A flying drop is drawn out along its way.
+      if (b.water) f.ellipse(b.x, b.y, b.r * (1 + Math.min(1.4, Math.hypot(b.vx, b.vy) / 260)), b.r * 0.8, Math.atan2(b.vy, b.vx), 0, 7);
+      else f.arc(b.x, b.y, b.r, 0, 7);
+      f.fill();
+    }
+    f.restore();
+  }
+}
+
+function size(c: HTMLCanvasElement, g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  c.width = w * r;
+  c.height = h * r;
+  c.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  g.setTransform(r, 0, 0, r, 0, 0);
+}
+function grain(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = Math.random() < 0.55 ? 'rgba(96,116,150,.13)' : 'rgba(255,255,255,.7)';
+    g.fillRect(Math.random() * 128, Math.random() * 128, 1, 1);
+  }
+  return c;
+}

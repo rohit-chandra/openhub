@@ -542,18 +542,33 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
   });
 
   it('/avatar toggles the companion and writes the setting', async () => {
-    expect(host.view!.avatar).toEqual({ enabled: true, style: 'buddy', moves: 'all' });
+    expect(host.view!.avatar).toEqual({ enabled: true, style: 'buddy', moves: 'all', remarks: true });
     await controller.handleMessage({ type: 'send', text: '/avatar off' });
     expect(host.view!.avatar.enabled).toBe(false);
     expect(ctx.settings['avatar.enabled']).toBe(false);
     await controller.handleMessage({ type: 'send', text: '/avatar dots' });
-    expect(host.view!.avatar).toEqual({ enabled: true, style: 'dots', moves: 'all' });
+    expect(host.view!.avatar).toEqual({ enabled: true, style: 'dots', moves: 'all', remarks: true });
     await controller.handleMessage({ type: 'setAvatar', style: 'buddy' });
     expect(ctx.settings['avatar.style']).toBe('buddy');
     // Agent Smith's moves: the / menu row cycles all, subtle, off; anything else reads as all.
     await controller.handleMessage({ type: 'setAvatar', moves: 'subtle' });
     expect(host.view!.avatar.moves).toBe('subtle');
     expect(ctx.settings['avatar.moves']).toBe('subtle');
+    await controller.handleMessage({ type: 'setAvatar', remarks: false });
+    expect([host.view!.avatar.remarks, ctx.settings['avatar.remarks']]).toEqual([false, false]);
+    await controller.handleMessage({ type: 'livingStart', on: false });
+    expect(ctx.settings['chat.livingStart']).toBe(false);
+    controller.onConfigChanged(false);
+    expect([host.view!.livingStart, host.view!.avatar.remarks]).toEqual([false, false]);
+    // The start screen moves only while VS Code is the active window.
+    expect(host.view!.windowFocused).toBe(true);
+    const presence = host.presence.bind(host);
+    host.presence = () => ({ ...presence(), focused: false });
+    controller.presenceChanged();
+    expect(host.view!.windowFocused).toBe(false);
+    host.presence = presence;
+    controller.presenceChanged();
+    expect(host.view!.windowFocused).toBe(true);
     await controller.handleMessage({ type: 'setAvatar', moves: 'bogus' as never });
     expect(ctx.settings['avatar.moves']).toBe('all');
   });

@@ -1047,7 +1047,17 @@
         "opencodeHub.winterLook": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "From December 15, 2026 to February 28, 2027: snow behind the empty start screen, and Agent Smith in a hat, a scarf and mittens with winter moves. The snow is gone as soon as you send a message, and does not show when your computer is set to reduce motion."
+          "markdownDescription": "From December 15, 2026 to February 28, 2027: days with snow on the start screen (while `#opencodeHub.chat.livingStart#` is on), and Agent Smith in a hat, a scarf and mittens with winter moves."
+        },
+        "opencodeHub.chat.livingStart": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "The start screen shows the time of day and a scene of the day: sun, moon in its phase, stars, snow in winter, rain, and on two random days of each week a thunderstorm and on two others northern lights. It uses only your computer's clock: no location and no network. It is gone as soon as you send a message, holds still while VS Code is not the active window, and shows only the greeting when your computer is set to reduce motion or you use a high contrast theme."
+        },
+        "opencodeHub.avatar.remarks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Agent Smith says a short line now and then on the start screen, at most six a day. The lines are part of the extension; no model writes them."
         },
         "opencodeHub.avatar.moves": {
           "type": "string",

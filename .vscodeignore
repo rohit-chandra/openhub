@@ -11,6 +11,7 @@
 !dist/visual.js
 !dist/visualThree.js
 !dist/spell.js
+!dist/start.js
 !dist/vaultServer.js
 !dist/prePush.js
 !dist/outputFilter.js
