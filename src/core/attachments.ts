@@ -1,18 +1,9 @@
 import { promises as fs } from 'node:fs';
-import * as path from 'node:path';
+import { fileSize, unreadable } from '../shared/fileTypes';
 import type { Attachment } from '../shared/types';
 
 const MAX_TEXT_BYTES = 256 * 1024;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-
-const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
-
-export function mimeForPath(file: string): string {
-  const ext = path.extname(file).toLowerCase();
-  if (IMAGE_MIME[ext]) return IMAGE_MIME[ext];
-  if (ext === '.pdf') return 'application/pdf';
-  return 'text/plain';
-}
 
 export const isImageMime = (mime: string): boolean => mime.startsWith('image/');
 
@@ -36,6 +27,7 @@ export async function resolveAttachment(a: Attachment): Promise<ResolvedAttachme
     if (m) return { attachment: a, text: m[2] ? Buffer.from(m[3], 'base64').toString('utf8') : decodeURIComponent(m[3]) };
   }
   if (a.text !== undefined) return { attachment: a, text: a.text };
+  if (a.fileType) return { attachment: a, note: nameOnlyNote(a) };
   if (!a.path) return { attachment: a, note: `(attachment ${a.name} has no content)` };
   try {
     const st = await fs.stat(a.path);
@@ -62,6 +54,11 @@ export async function resolveAttachment(a: Attachment): Promise<ResolvedAttachme
   } catch (err) {
     return { attachment: a, note: `(could not read ${a.name}: ${err instanceof Error ? err.message : String(err)})` };
   }
+}
+
+/** What a model is told about a file it cannot read. An agent may still have a program for it. */
+export function nameOnlyNote(a: Attachment): string {
+  return `(attached: ${a.path ?? a.name} is ${unreadable(a.name, a.fileType ?? 'binary')}${a.size ? `, ${fileSize(a.size)}` : ''}. What is in it could not be read, so only its name and place are given.)`;
 }
 
 function looksBinary(buf: Buffer): boolean {

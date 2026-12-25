@@ -1,10 +1,141 @@
 # Architecture
 
-![How OpenHub is put together](images/architecture.png)
+**Last updated December 24, 2026**
+
+How OpenHub is built, for people who want to change it. For what it does, see the [guide](GUIDE.md) and the [features in pictures](FEATURES.md); to add an engine, see [CONTRIBUTING.md](../CONTRIBUTING.md). The first half of this page is the overview; [In detail](#in-detail) has every part on its own.
+
+## The idea
+
+- **One chat, five engines.** The chat never knows which engine answers. Each engine turns what its backend says into the same few events.
+- **No server of ours.** OpenHub talks to the programs, plans and keys you already have, and to nobody else.
+- **Your agent, not a copy of it.** opencode, Claude Code and Codex run as themselves, with their own settings, tools and sessions. Direct BYOK and Copilot are the two engines where OpenHub runs the loop.
+- **Nothing leaves unchecked.** Every text for a model passes one place that takes secrets out.
+- **It runs without an editor.** Only one file touches VS Code, so the tests drive the real chat, controller and engines from the command line.
+
+## The parts, and what travels between them
+
+<img src="images/architecture.svg" width="100%" alt="The chat view, Agent Smith and the editor tabs on top. The chat sends messages and files to the ChatController, which holds the secret check, approvals, snapshots and the MCP client, and gets the reply live. The controller hands the new message to opencode, Claude Code or Codex, or the whole chat to Direct BYOK or Copilot. These talk to opencode serve over HTTP, to claude in JSON lines, to codex in JSON-RPC, to model APIs over HTTPS and to VS Code's model API. Below are OpenHub's folder, your project, which the agents edit, and the MCP servers">
+
+| Part | What it does | Technology |
+|---|---|---|
+| Chat view | Draws the chat and holds nothing secret. It cannot reach the network | Preact in a VS Code webview, `webview/src` |
+| Agent Smith | Shows what the agent is doing, on the message box | Three.js, a bundle of its own, loaded once the chat is there |
+| Editor tabs | The agents as a diagram, the design canvas, compared replies, plans | The same bundle in an editor tab |
+| ChatController | Holds the one state of the chat, runs `/` commands, talks to the engines | TypeScript without VS Code, `src/ui/controller.ts` |
+| Secret check | Finds keys and passwords in every text, and masks or saves them | Rules and arithmetic, no AI model, `src/shared/secretCheck.ts` |
+| Approvals | Asks you, or decides in Auto mode. The command guard asks even then before something destructive | `src/shared/commandGuard.ts` |
+| Snapshots | A copy of your files before each message, for **Changes**, Undo and Rewind | A private git repository, `src/core/snapshots.ts` |
+| Attached files | Reads Word, Excel, PowerPoint, PDF and more as text | `node:zlib`, no dependency, `src/core/fileText.ts` |
+| MCP client | Runs MCP servers for the engines without one of their own | Direct BYOK and Copilot only, `src/mcp` |
+| Usage | Counts tokens and cost once per message | `src/core/usageLedger.ts` |
+
+The other agents that a CLI starts, its own MCP servers and its own login stay with the CLI. opencode edits files and runs commands in your project the same way as the two next to it.
+
+## Five engines, one interface
+
+Everything outside `src/engines` is shared. An engine implements `Engine` (`src/core/engine.ts`) and emits the types of `src/shared/types.ts`; the chat and the usage numbers never see anything else.
+
+| | opencode | Claude Code | Codex | Direct BYOK | Copilot |
+|---|---|---|---|---|---|
+| Talks to | `opencode serve`, versions 1 and 2 | `claude -p`, one process per chat | `codex app-server`, one for all | OpenAI-style or Anthropic API | `vscode.lm` |
+| Over | HTTP and an event stream | JSON lines on stdin and stdout | JSON-RPC | HTTPS and an event stream | VS Code's API |
+| Is sent | The new message | The new message | The new message | The whole chat | The whole chat |
+| Edits files, runs commands | Yes | Yes | Yes | No, MCP tools only | No, MCP tools only |
+| Keeps the session | opencode | The CLI, copied by OpenHub | The CLI, copied by OpenHub | OpenHub | OpenHub |
+| Pays with | What opencode is signed in to | Your Claude plan or a key | Your ChatGPT plan or a key | Your key, or a local model | Your Copilot plan |
+
+## From a message to a finished reply
+
+<img src="images/message-journey.svg" width="100%" alt="Five steps: Send reads the files, takes secrets out and makes a snapshot. Work gives it to your engine, which edits and runs commands in your project and uses the MCP tools you left on. Ask brings approvals, the command guard and questions to you. Stream turns every engine's reply into one format, drawn at most once a frame, with Agent Smith playing along. Finish shows the changes, the tokens and cost, and saves the chat">
+
+1. **Send.** Attached files are read on your computer. The secret check goes over the message and its attachments; when it finds something, a card asks before anything leaves. Then a snapshot of the workspace is taken.
+2. **Work.** The controller hands the message to the engine. A CLI got ready while you typed, so it starts at once.
+3. **Ask.** A request for approval or a question comes back as an event, waits in the chat, and your answer goes the same way in the other direction. Auto mode answers approvals, never questions.
+4. **Stream.** Each piece of the reply is a small event. The controller and the chat view run the same code over the same events, so a long reply is never sent again as a whole.
+5. **Finish.** A second snapshot shows what the turn changed. The tokens are counted once per message, and the session is saved.
+
+[Data flow of one message](#data-flow-of-one-message) names the functions.
+
+## Processes
+
+A crash or a slow part should not take the rest with it.
+
+| Process | What runs in it | Lives | Why it is separate |
+|---|---|---|---|
+| Extension host | Controller, engines, MCP client, snapshots | As long as the VS Code window; on the remote machine with WSL, SSH and containers | Next to your files |
+| Chat webview | The chat and Agent Smith | While the view exists | Sandboxed. It draws the state it is sent |
+| Visual frame | HTML, charts and 3D a model wrote | While the reply is on screen | No network, files or chat: the code in it is not trusted |
+| `opencode serve` | opencode | As long as the window, unless you run your own | Your own program |
+| `claude` | One conversation | Kept between messages, ends when unused | Your own program |
+| `codex app-server` | All Codex conversations of the window | Kept between messages | Your own program |
+| MCP servers | One each | As long as they are on | Other people's programs |
+| OpenHub Voice | Dictation | While you dictate, a little longer | A separate add-on on the computer with the microphone; native code |
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `src/extension.ts` | The only place that wires VS Code into the rest |
+| `src/ui/controller.ts` | The state of the chat, slash commands, sending |
+| `src/ui/chatView.ts` | The webview's host: side bar and editor tab |
+| `src/ui` (the rest) | One file for each feature the controller owns: queue, compare, lessons, secrets, backup… |
+| `src/core` | Without VS Code: sessions, usage, processes, snapshots, files, skills |
+| `src/engines` | One folder per engine |
+| `src/mcp` | The MCP client |
+| `src/shared` | Types, the protocol and pure rules, used on both sides |
+| `webview/src` | The chat, the companion (`avatar`), the start screen (`start`) and visuals |
+| `voice` | OpenHub Voice, with its own version and release |
+| `test` | `unit`, `e2e`, `ui`, `integration`, and the mock model server they share |
+| `scripts` | Builds, prices, the skills catalog, and the pictures in these docs: `draw-diagrams.mjs` draws the diagrams |
+
+**Rules between them**, which ESLint checks: `src/core`, `src/mcp`, `src/shared`, the engines other than Copilot and the controller never import `vscode`; `src/shared` imports no Node either.
+
+## Contracts between the parts
+
+Change one of these and both sides have to change.
+
+| Between | Defined in |
+|---|---|
+| Controller and engines | `Engine` and `EngineContext` in `src/core/engine.ts` |
+| Controller and VS Code | `ControllerHost` in `src/ui/controller.ts`, implemented in `src/extension.ts` and, for the tests, in `test/helpers/fakeHost.ts` |
+| Extension and webview | `ViewState`, `HostToWebview` and `WebviewToHost` in `src/shared/protocol.ts` |
+| Everything and a message | `ChatMessage` and its parts in `src/shared/types.ts` |
+| OpenHub and OpenHub Voice | The API of `voice/README.md` |
+
+## What is stored, and where
+
+| What | Where |
+|---|---|
+| Sessions of Claude Code, Codex, Direct BYOK and Copilot | JSON files in OpenHub's folder. opencode keeps its own |
+| Snapshots, copies of attached files, pictures from tools | OpenHub's folder. Old ones are removed by themselves |
+| API keys and saved secrets | VS Code's Secret Storage, which uses the keychain of your system |
+| Usage, drafts, scheduled messages | Files next to VS Code's own state |
+| Lessons | A file in your home folder, shared by Windows and WSL |
+| Settings | VS Code's settings, `opencodeHub.*` |
+
+OpenHub's folder is VS Code's global storage of the extension, on the machine where the extension runs. [Where state is kept](#where-state-is-kept) has the names.
+
+## Privacy and security
+
+- No telemetry, and no request to anyone but the engine and model you chose. The few exceptions happen on your click and are listed in the [guide](GUIDE.md#security-and-privacy).
+- What a model writes is not trusted: Markdown is cleaned, links ask the extension instead of opening, and visuals run in a sealed frame.
+- Programs an agent starts don't get your secret environment variables, and files you protect stay closed to it.
+- An agent uses a saved secret without seeing it: OpenHub makes the request.
+- An agent's `git push` is checked for secrets first.
+
+## Tests and releases
+
+<img src="images/releases.svg" width="100%" alt="Every push runs lint, types and unit tests on three systems, the real engines, and real windows in Chrome and VS Code. When main is green and has a new version, a release with one .vsix is made and published to the stores">
+
+- `npm test` covers the pure parts, on Windows, macOS and Linux.
+- `npm run test:e2e` runs the real CLIs against a mock model server, so what an engine sends is what is checked.
+- `npm run test:ui` drives the real chat in headless Chrome, and takes the pictures of these docs.
+- `npm run test:integration` runs inside VS Code.
+- A merge to `main` that raises the version releases itself once its tests are green. Nobody tags by hand.
+
+# In detail
 
 `extension.ts` is the only file that touches the VS Code API on behalf of the rest: it wires VS Code into two small interfaces, `EngineContext` (what an engine needs) and `ControllerHost` (what the chat controller needs: pickers, dialogs, files, the environment). Everything behind those interfaces runs in the tests without an editor.
-
-The diagrams are drawn in `docs/diagrams/*.html` and rendered to PNG with `npm run diagrams`, because the Marketplace page renders neither Mermaid nor SVG.
 
 ## Engines
 
@@ -110,10 +241,6 @@ On for every engine and model. Claude Code, Codex, Copilot and opencode do it th
 4. The controller applies message events with `applyMessageEvent` (`src/shared/reducer.ts`) and forwards the event itself to the webview, which runs the same reducer. Streaming therefore never re-sends whole messages.
 5. `usage` events go to the `UsageLedger`, which is idempotent per message id: history reloads and repeated stream updates only apply the difference.
 
-## Data flow, drawn
-
-![What happens when you send a message](images/message-flow.png)
-
 ## Usage accounting
 
 `TokenUsage` has exclusive buckets: uncached input, output, reasoning, cache read, cache write, and cost. Each engine normalizes its provider's numbers into those buckets (for example OpenAI's `prompt_tokens` includes cached tokens, Anthropic's `input_tokens` does not). The ledger keeps totals per engine/provider/model, per day and per session, in a file of `FileState` (see *Where state is kept*). `SessionUsage.own` splits off the requests OpenHub made itself, worked out from the ids it gives them (`title_`, `next_`, `aside_`, `compare_`, `opinion_`). It also keeps months, by billing kind, for the monthly spend and budget (see *Spend, debugger, tests and goals*).
@@ -183,9 +310,28 @@ For Direct BYOK and Copilot, `McpManager.toolsForTurn()` returns `TurnTools`: th
 - Messages the controller writes itself have ids starting with `local_`. They are shown as closable cards, are never sent to an engine and are left out of exports and digests.
 - `src/core/sessionDigest.ts` condenses a saved session without calling a model. `ChatController.attachSession` attaches the digest to the next message as an ordinary text attachment, so every engine handles it the same way.
 
+## Attached files
+
+A file comes into the chat in one of two ways. **By path**: `@`, the Explorer's menu, a drop from the Explorer (`addPaths`). **As content**: the computer's file window (an `<input type="file">` in the webview, `chooseFiles` in `webview/src/attach.ts`), a drop from outside VS Code, a paste (`addFiles`, one message per file, the bytes as an `ArrayBuffer`). Content is what makes WSL, SSH and containers work: the window's machine and the engine's machine share no paths. `AttachedFiles` (`src/core/attachedFiles.ts`) writes it to `<storageDir>/attachments/<hash>/<name>` on the engine's machine, and from there on it is a path like any other.
+
+`attachmentOf` (`src/core/attachFile.ts`) looks at the bytes and makes the attachment:
+
+- Plain UTF-8 text of the project: the path alone, as before. A kept copy carries its text too, because an agent would ask before reading outside the project.
+- A picture models take: `dataUrl`.
+- Everything else gets `fileType` (`src/shared/fileTypes.ts`), and `text` when `readFileText` (`src/core/fileText.ts`) can read it: Word, Excel, PowerPoint, OpenDocument, RTF, PDF (`pdfText.ts`), a ZIP's list, UTF-16 and Windows-1252. No dependency: `src/core/zip.ts` unpacks one part at a time with `node:zlib` and a size limit, and XML is read as tokens, with no entities but the plain ones.
+- `fileType` without `text`: nothing in it can be read. Engines send `nameOnlyNote`, the chip says "name only".
+
+An engine follows one rule: with `fileType`, send `text` or the note, never the file (`promptForAgent`, `toFilePart`, `toV2File`, `resolveAttachment`). The exception is a PDF for those that read one themselves: Claude Code by path, Direct BYOK with Anthropic as a `document` block. Claude Code gets `--add-dir` for the folder of the copies, so it does not ask to read what the user has just attached. Extracted text goes through the secret gate like all text of an attachment.
+
+A click on a chip posts `previewFile`; `previewOf` reads the file again and `FilePreview.tsx` shows it. opencode's history has the text it was sent but not the file's place, so the controller remembers that (`sentFiles` in the workspace state).
+
+`pdfText.ts` reads a PDF without a dependency too: it scans the file for objects (a broken cross-reference table does not matter), opens object streams, decodes Flate (with PNG predictors), ASCII85 and ASCIIHex, walks the page tree, and runs each page's text operators with its fonts: `ToUnicode` maps (one- and two-byte codes), `Differences`, WinAnsi, glyph widths to tell a gap between words from kerning, and form XObjects. Encrypted files are refused.
+
+`test/e2e/attachEveryEngine.test.ts` attaches real files of every kind to every engine and checks what the model received.
+
 ## Dropped files
 
-The chat is drawn where the window is; the extension reads files where the workspace is. In a window connected to WSL, SSH or a container these are two machines, and a drop names its files the way the one they came from does. The webview sends every name it finds (`droppedPaths` in `Composer.tsx`: `resourceurls`, `codefiles`, `text/uri-list`) and, for a drop from outside VS Code, the files' content too (`addPaths` with `files`). `droppedPath` (`src/core/dropPaths.ts`, pure, tested for every host) turns a name into a path of the extension's machine: a `vscode-remote://` address is its path, a Windows path in WSL goes through the drive mount (`wslMountRoot` reads `/etc/wsl.conf`), a `\\wsl.localhost\<distribution>\…` path is the Linux path. `ChatController.addPaths` attaches by path what it can read and falls back to the dropped content for the rest. VS Code delivers no drag events to a webview until `Shift` is held, which is why the drop frame cannot appear earlier.
+The chat is drawn where the window is; the extension reads files where the workspace is. In a window connected to WSL, SSH or a container these are two machines, and a drop names its files the way the one they came from does. The webview sends every name it finds (`droppedPaths` in `webview/src/attach.ts`: `resourceurls`, `codefiles`, `text/uri-list`) and, for a drop from outside VS Code, the files' content too (`addPaths` with `files`). `droppedPath` (`src/core/dropPaths.ts`, pure, tested for every host) turns a name into a path of the extension's machine: a `vscode-remote://` address is its path, a Windows path in WSL goes through the drive mount (`wslMountRoot` reads `/etc/wsl.conf`), a `\\wsl.localhost\<distribution>\…` path is the Linux path. `ChatController.addPaths` attaches by path what it can read and falls back to the dropped content for the rest. VS Code delivers no drag events to a webview until `Shift` is held, which is why the drop frame cannot appear earlier. Until then the page gets no events at all. A drag that enters the chat straight from outside VS Code's window is different: the webview gets it first, and `useFileDrag` stops `dragenter` and `dragover` at the document, before VS Code's own listener on the window hears of them and takes the page out of the way.
 
 ## Where the chat is shown
 
@@ -214,7 +360,7 @@ The view is contributed to an activity bar container (`opencodeHub`) and a secon
 
 ### The message box, the `/` menu and the model popup
 
-The header holds only the session title, History and New session. Everything else is on the bottom row of the message box (`Composer.tsx`): `+` (attach, mention, current file), `/` (`CommandMenu.tsx`), the model chip (`ModelPopup.tsx`), one button for what the next message goes out with (`NextMessage.tsx`: the agent, how far to go, approvals and Send later, each row opening choices of its own), and on the right the sub-agents pill, the context ring, the mic and Send. `Pickers.tsx` has what the two popups share: the effort slider (`EffortSlider`; its stops are "Default", sent as `setEffort` with `null`, and then the model's `efforts`), the engine list and the agent list.
+The header holds only the session title, History and New session. Everything else is on the bottom row of the message box (`Composer.tsx`): `+` (attach a file, terminal output, GitHub), `/` (`CommandMenu.tsx`), the model chip (`ModelPopup.tsx`), one button for what the next message goes out with (`NextMessage.tsx`: the agent, how far to go, approvals and Send later, each row opening choices of its own), and on the right the sub-agents pill, the context ring, the mic and Send. `Pickers.tsx` has what the two popups share: the effort slider (`EffortSlider`; its stops are "Default", sent as `setEffort` with `null`, and then the model's `efforts`), the engine list and the agent list.
 
 - Every row of the `/` menu is an action that already existed: a webview message (`pickFiles`, `newSession`, `manageProviders`, `setAvatar`, `openFeedback`, …), a panel of the webview (History, MCP servers), or a built-in slash command sent as a message (`/usage`, `/bookmarks`, `/export`, `/doctor`), which the host answers by opening a panel through `ViewState.panel`. The menu keeps the keyboard focus in its filter and marks the row the arrow keys are on (`aria-activedescendant`); typing also searches the slash commands. Something that needs the user now (an MCP server that failed or wants a sign-in) puts a dot on the `/` button itself (`menuNeedsAttention`).
 - The model popup lists the model in use, the models picked lately and then the newest of every provider in turn (`shortList` in `src/shared/modelOrder.ts`), five in all; "More models" opens the whole list in place. `ViewState.panel.name === 'models'` (from `/model`) opens this popup. A model's details are still a sheet (`ModelDetailsSheet` in `Panels.tsx`). The controller sorts every engine's models with `newestFirst` after `withReleaseDates` (`src/core/modelDates.ts`) has filled in the days the engine did not report, from `src/core/modelDates.json`. An undated model is placed next to its relatives by version; modes ("Default", "Opus Plan Mode") come last and never stand for a model.
@@ -323,8 +469,8 @@ Every answer is JSON; a failure is `{ ok: false, error: { code, message, cause? 
 What draws it is a bundle of its own (`webview/src/start/`, `dist/start.js`), loaded by `components/StartScene.tsx` once the chat is up and only while the start screen shows and the switch is on:
 
 - `sky.ts` paints sun, moon, stars and northern lights once; then only CSS animations of `transform` and `opacity` run. `stars.ts` has the shooting stars (Web Animations, one element each).
-- `weather.ts` draws snow and rain with one WebGL 2 canvas at 30 pictures a second: each flake's place follows from its number and the time, in the vertex shader. `storm.ts` has the clouds and the lightning: two flashes per strike at most, at least eight seconds apart.
-- `pile.ts` (pure) is the snow as a height per 2 px column; `ground.ts` draws it or the water on the message box and has a frame loop only while something moves. He and the ground know each other through `link.ts` only.
+- `weather.ts` draws snow and rain with one WebGL 2 canvas at 30 pictures a second: each flake's place follows from its number and the time, in the vertex shader. A graphics card can take seconds for its first picture, so `StartScene.tsx` lets the plain flakes of `Snow.tsx` fall until a fence says that it is drawn (`falling`). `storm.ts` has the clouds and the lightning: two flashes per strike at most, at least eight seconds apart.
+- `pile.ts` (pure) is the snow as a height per 2 px column; `ground.ts` draws it or the water on the message box, breaks it under a held pointer (`Pile.crack`), and has a frame loop only while something moves. He and the ground know each other through `link.ts` only.
 - `remarks.ts` holds his lines and the few-a-day rule (kept in the webview's state); `bubble.ts` shows one only where it covers no words.
 
 `leave()` removes all of it 0.6 s after a message is sent and gives the WebGL context back. `pause` holds it still when a panel covers it, nobody touched the chat for three minutes, or `ViewState.windowFocused` is false (VS Code's own window state: a webview cannot tell "another editor has the focus" from "another program has it").
@@ -372,13 +518,13 @@ Before it hands the message over, `steerItem` moves the commands of the reply to
 
 The controller labels a user message as steered when the engine marked it or when its text matches one in `steering` (`noteSteered`), keeps the ids per conversation in the workspace state (`steer.steered`) and sends them as `ViewState.steered`; `steeredSteps` (`src/shared/steer.ts`) counts the steps before each for its label. On engines without `steer`, "Stop and send" queues the message first with `afterStop: true` and stops the reply; at the end of that reply the queue is not held (`holdDue` is skipped) and goes on with it. `ViewState.steerNoAsk` lists the engines for which the webview skips the card.
 
-## More context: terminal, GitHub and PDF
+## More context: terminal and GitHub
 
-The + menu's four items post `addContext` (`terminalOutput`, `terminalSelection`, `github`, `pdf`); a pasted link to an issue or pull request posts `addContext` with its `url` (`pastedGithubLink` in `src/shared/context.ts`, called from the composer's paste handler). `MoreContext` (`src/ui/moreContext.ts`, owned by the controller) reads the source and adds an ordinary `Attachment` that carries the text, with `context` (`terminal`, `github`, `pdf`, for the chip's icon) and `label` (what the chip says). So every engine sends them the way it sends a selection: inlined as `<attachment>` text, through `resolveAttachment` or `promptForAgent`.
+The + menu's items post `addContext` (`terminal`: the selection, else the last command; `github`); a pasted link to an issue or pull request posts `addContext` with its `url` (`pastedGithubLink` in `src/shared/context.ts`, called from the composer's paste handler). `MoreContext` (`src/ui/moreContext.ts`, owned by the controller) reads the source and adds an ordinary `Attachment` that carries the text, with `context` (`terminal`, `github`, for the chip's icon) and `label` (what the chip says). So every engine sends them the way it sends a selection: inlined as `<attachment>` text, through `resolveAttachment` or `promptForAgent`.
 
 - **Terminal.** `src/extension.ts` follows `window.onDidStartTerminalShellExecution` and `onDidEndTerminalShellExecution`. A command's output can only be read by a reader started with it (`execution.read()`), so one is started for every command and fed to `TerminalRuns` (`src/core/terminalRuns.ts`): the last five finished commands per terminal, at most 512 KB of output each (the end is kept), in memory. `ControllerHost.terminalOutput` returns the active terminal's latest, or a sentence saying why there is none (no terminal, still running, shell integration off). `terminalContext` cleans and shortens it with the `!` command code (`cleanOutput`, `shellSummary` with `place`). `ControllerHost.terminalSelection` reads `Terminal.selection` where VS Code has it and otherwise copies the selection through the clipboard, which is put back.
 - **GitHub.** `src/core/github.ts` calls GitHub's REST API (`issues/:n`, its last comments, `pulls/:n` for a pull request) through `gh api` when `gh` is installed and signed in, otherwise with the token of VS Code's GitHub session (`ControllerHost.githubToken`, `authentication.getSession('github', ['repo'])`: silently first; with `createIfNone` only after the user said yes to a `confirm`). `#12` is read against the `origin` remote (`git remote get-url origin`, `parseGithubRemote`); the picker lists open issues and pull requests only when that needs no sign-in. `githubContext` caps the text (12,000 characters of description, ten comments of 2,000, 40,000 in all).
-- **PDF.** `src/core/pdfText.ts` reads text without a dependency: it scans the file for objects (a broken cross-reference table does not matter), opens object streams, decodes Flate (with PNG predictors), ASCII85 and ASCIIHex, walks the page tree, and runs each page's text operators with its fonts: `ToUnicode` maps (one- and two-byte codes), `Differences`, WinAnsi, glyph widths to tell a gap between words from kerning, and form XObjects. Encrypted files are refused. The attachment has the PDF's `path` and its text: Claude Code gets the path (its Read tool reads PDFs: `promptForAgent(input, { readsPdf: true })`), Direct BYOK with an Anthropic provider sends the file as a `document` block (`WireBlock` `document`, turned back into text if the conversation later goes to an OpenAI-style provider), opencode (both APIs), Codex and Copilot get the text.
+
 
 ## Next step
 
@@ -420,7 +566,7 @@ The tab is `ChatViewProvider.openPlan`: a `WebviewPanel` of type `opencodeHub.pl
 
 ## Where state is kept
 
-`QueuedState` (`src/core/queuedState.ts`) is the one way to VS Code's global state. VS Code keeps all of it as one object, and each write comes back and replaces that object, so a value changed while an older write is on its way is lost. The queue has one write on its way at a time and answers reads itself meanwhile. Never use `context.globalState` directly; a unit test models what VS Code does.
+`QueuedState` (`src/core/queuedState.ts`) is the one way to VS Code's global state. VS Code keeps all of it as one object, and each write comes back and replaces that object, so a value changed while an older write is on its way is lost. The queue has one write on its way at a time and answers reads itself meanwhile. VS Code's main process also sends each write back to all windows about 200 ms later, and the window takes it even when it has saved something newer: the queue knows its own older values for three seconds, ignores them and writes the newer one again. Never use `context.globalState` directly; a unit test models what VS Code does.
 
 `FileState` (`src/core/fileState.ts`) wraps VS Code's global state. VS Code reads all of an extension's state at every start and writes it whole on every change, so the large values (`LARGE`: `opencodeHub.usage.v1` and each folder's `drafts`, `sendLater` and `compare.runs`) are files in `<storage>/state`. A value an earlier version kept with VS Code is read from there until its file is written. A new large value belongs in `LARGE`. `dropDeletedFolders` removes the state of folders that have been missing for 90 days, only on the machine that had them open.
 
@@ -507,7 +653,7 @@ A list that could not be fetched is not an empty list. What is on screen stays (
 
 ### Attachments and pictures
 
-`SecretKeeper` (`src/ui/secretKeeper.ts`, `controller.keeper`) looks at every attachment when it is added and writes what it found to `Attachment.check`, never the values. A **file attached by its path** is read (up to 2 MB); with a secret in it, `outgoing` sends its masked text without the path, so no engine opens the file by itself. A **picture** goes to `PictureCheck` (`src/core/pictureCheck.ts`), a worker thread (`src/pictures/worker.ts` → `dist/pictureReader.js`) with Tesseract's recogniser (`dist/reader.wasm`) and its English data (`dist/reader-eng.gz`), started with the first picture and ended after 90 seconds without one. `forReading` makes it grey, dark on light and about 34 px high per line; text of another size is read a second time at the size that suits it. `secretsIn` runs `checkText` on the words and adds labelled values, because the reader confuses letters that look alike. `cover` paints the boxes into a new PNG; the attachment's `dataUrl` is the covered copy from then on and the original waits in memory. The webview draws WebP, GIF and other kinds as PNG first (`convert`). "Not readable" needs many doubtful words of one height on an even ground: photos of grass and fur are not text.
+`SecretKeeper` (`src/ui/secretKeeper.ts`, `controller.keeper`) looks at every attachment when it is added and writes what it found to `Attachment.check`, never the values. A **file attached by its path** is read (up to 2 MB), a document by the text that was taken out of it; with a secret in it, `outgoing` sends its masked text without the path and OpenHub's own copy is removed (`forget`), so no engine opens the file by itself. A **picture** goes to `PictureCheck` (`src/core/pictureCheck.ts`), a worker thread (`src/pictures/worker.ts` → `dist/pictureReader.js`) with Tesseract's recogniser (`dist/reader.wasm`) and its English data (`dist/reader-eng.gz`), started with the first picture and ended after 90 seconds without one. `forReading` makes it grey, dark on light and about 34 px high per line; text of another size is read a second time at the size that suits it. `secretsIn` runs `checkText` on the words and adds labelled values, because the reader confuses letters that look alike. `cover` paints the boxes into a new PNG; the attachment's `dataUrl` is the covered copy from then on and the original waits in memory. The webview draws WebP, GIF and other kinds as PNG first (`convert`). "Not readable" needs many doubtful words of one height on an even ground: photos of grass and fur are not text.
 
 `mask from now on` (`secrets.maskFromNow`, per project), the hashes of what was masked in this window, the grey notes and the Stop/Continue question live in the keeper too.
 

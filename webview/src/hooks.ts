@@ -81,8 +81,9 @@ const DRAG_SILENCE_MS = 800;
  * when the pointer leaves the chat, on a drop, when dragovers stop coming, and on the first click
  * or key press (neither can happen while a drag is still in progress).
  */
-export function useFileDrag(resetKey?: unknown): { dragging: boolean; over: (e: DragEvent) => void; leave: (e: DragEvent) => void; end: () => void } {
+export function useFileDrag(resetKey?: unknown): { dragging: boolean; /** Files in the drag, when it says so. */ count: number; over: (e: DragEvent) => void; leave: (e: DragEvent) => void; end: () => void } {
   const [dragging, setDragging] = useState(false);
+  const [count, setCount] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const end = () => {
     clearTimeout(timer.current);
@@ -94,12 +95,28 @@ export function useFileDrag(resetKey?: unknown): { dragging: boolean; over: (e: 
     e.preventDefault();
     clearTimeout(timer.current);
     timer.current = setTimeout(end, DRAG_SILENCE_MS);
+    setCount([...(e.dataTransfer?.items ?? [])].filter((i) => i.kind === 'file').length);
     setDragging(true);
   };
   const leave = (e: DragEvent) => {
     const to = e.relatedTarget as Node | null;
     if (!to || !(e.currentTarget as Node).contains(to)) end();
   };
+  // VS Code listens for drags on the window of its webviews and takes the page out of the way until
+  // Shift is held. A drag that enters the chat straight from the desktop is ours: it stops here.
+  useEffect(() => {
+    const ours = (e: DragEvent) => {
+      if (!e.dataTransfer || !DROP_TYPES.some((t) => e.dataTransfer!.types.includes(t))) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('dragenter', ours);
+    document.addEventListener('dragover', ours);
+    return () => {
+      document.removeEventListener('dragenter', ours);
+      document.removeEventListener('dragover', ours);
+    };
+  }, []);
   // Always listening, not only while the hint is up: an effect that starts with the hint runs a
   // moment after it is drawn, and a click in that moment would be missed.
   useEffect(() => {
@@ -114,7 +131,7 @@ export function useFileDrag(resetKey?: unknown): { dragging: boolean; over: (e: 
     };
   }, []);
   useEffect(end, [resetKey]);
-  return { dragging, over, leave, end };
+  return { dragging, count, over, leave, end };
 }
 
 export interface MoodInfo {

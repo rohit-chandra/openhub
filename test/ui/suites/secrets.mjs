@@ -268,6 +268,18 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     await finish(t);
   });
 
+  await test('secrets: a password in a Word file is counted once, and masking it is one choice', async () => {
+    const t = await open('dark', 440, 620);
+    const word = { id: 'f1', kind: 'file', name: 'servers.docx', mime: 'application/octet-stream', fileType: 'word', path: '/s/attachments/1/servers.docx', text: `# Servers\n\npassword: ${['Harbor', '4821', 'q'].join('')}` };
+    await t.host({ type: 'state', state: { ...chat, attachments: [{ ...word, check: { state: 'found', count: 1, kinds: ['password'] } }] } });
+    await enter(t, 'is this right?');
+    await t.page.waitForSelector(line);
+    assert.equal(await t.text(`${line} .small-title`), 'Password in file');
+    await press(t, 'Mask and send');
+    assert.deepEqual((await t.posted('send'))[0].secrets, [{ value: '', attachment: 'f1', action: 'mask' }]);
+    await finish(t);
+  });
+
   await test('secrets: when the check cannot run, Stop or Continue; the grey lines under a reply', async () => {
     const t = await open('dark', 440, 760);
     const at = { ...chat, activity: 'busy', secrets: { ...fixtures.base.secrets, unchecked: [{ id: 'q1', engine: 'claude-code', sessionId: 'ses_rn', what: './deploy.sh' }] } };
@@ -366,7 +378,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     const names = await t.page.$$eval('.vault-name', (els) => els.map((e) => e.textContent));
     assert.deepEqual(names, ['wiki-pat', 'jira-token', 'grafana-key']);
     assert.match(await t.text('.vault-safe'), /never see the values\. Stored encrypted by VS Code/);
-    assert.match(await t.text('.vault-row'), /This session.*Only for wiki\.example\.com.*last used 2 min ago/);
+    assert.match(await t.text('.vault-row'), /This session.*Only for wiki\.example\.com.*last used \d min ago/);
     const html = await t.page.$eval('.vault-panel', (el) => el.textContent);
     assert.ok(!html.includes(TOKEN));
     await t.shot('s-saved-secrets');

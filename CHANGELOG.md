@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.47.0 - 2026-12-25
+
+Attach any file, from any folder of your computer, and every engine can work with it. Click it to see what is in it.
+
+### Added
+
+- **Every kind of file.** Word, Excel, PowerPoint, OpenDocument, RTF and PDF files go to the model as their text, a ZIP as its list, and text in any common encoding as it is. OpenHub reads them on your computer. Before, the model got unreadable characters, or nothing. A video, a sound or a program is attached by its name and place, and its chip says **name only**.
+- **Click an attached file to see it**, before you send it and in the sent message: a picture, an Excel sheet as a table, a document with its headings, the text of anything else. Close it with ×, `Esc` or a click elsewhere.
+- **The file window of your own computer.** **Attach file** and `/attach` open it, also in a WSL, SSH or container window, where VS Code's dialog shows only the other machine and stays open when you click elsewhere. In WSL you go straight to your Windows folders.
+- **The message box says how to drop files**: "Ask OpenHub, or Shift + drop files". The frame says how many you are about to attach. A drag that enters the chat straight from another window needs no `Shift`.
+- **Hold the mouse button on the snow** of the start screen and it breaks off under the pointer and falls out of the view. Hold it still and the hole crumbles wider, or draw it along the snow to clear a way.
+
+### Changed
+
+- The **+** menu has three choices instead of eight: **Attach file**, **Terminal output** and **GitHub issue or PR**, plus **Debug session** and **Failed tests** while there is one. **Terminal output** takes what you selected in the terminal, else the last command. A PDF is attached like any other file; `@` finds the files of your project.
+- A file may hold 50 MB, up from 5 MB. A picture larger than 5 MB is attached by its name.
+- What you attach from outside the project is copied into OpenHub's own folder, where the engine can open it. Copies you have not used for 60 days are removed.
+- The secret check reads these files too: a password in a Word file is found, and when you mask it the engine gets the masked text and not the file.
+- Diagrams in replies are drawn by Mermaid 13. They look a little different, and the part of the extension that draws them is half the size.
+
+### Fixed
+
+- On a snow day the message box had snow on it while none was falling yet, for some seconds after OpenHub opened. Flakes now fall from the first moment, also while VS Code is still busy starting.
+- A lesson, a closed notice or another choice could be forgotten when something else was saved in the same moment. v0.45.0 fixed most of these cases; VS Code can also bring an old value back a fifth of a second later, and that is handled now.
+- A dropped file with `#` in its name could be attached under a shortened name.
+- An SVG was sent as a picture, which no model takes. It goes as text.
+- A PDF with a password in it could be sent whole when its text was masked. Now only the masked text goes to the model.
+
 ## v0.46.0 - 2026-12-25
 
 The secret check now covers attached files, pictures and what agents read, not only what you type. It asks in one line instead of a card, and mostly once. And the whole app shows one notice at a time.

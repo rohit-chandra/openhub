@@ -360,6 +360,58 @@ export async function run(): Promise<void> {
       assert.deepEqual(lessons().list, []);
     });
 
+    it('Copilot: a chat from start to finish through the models of VS Code, and no secret reaches the model', async function () {
+      const models = await vscode.extensions.getExtension('openhub-tests.openhub-models-fixture')!.activate() as { requests: { text: string; tools: string[] }[]; offered: boolean };
+      // An extension can offer chat models since VS Code 1.104.
+      if (!models.offered) return this.skip();
+      const cfg = vscode.workspace.getConfiguration('opencodeHub');
+      const folder = vscode.workspace.workspaceFolders![0].uri.fsPath;
+      const fixtures = process.env.OCHUB_TEST_FIXTURES!;
+      // Made up here, so that no scanner takes them for a leak.
+      const typed = ['Zebra', '2291', 'x'].join('');
+      const inFile = ['blue', 'mountain', '22'].join('');
+      writeFileSync(path.join(folder, 'config.yml'), `host: db.internal\npassword: ${inFile}\nport: 5432\n`);
+      const had = state().engine;
+      await cfg.update('approvals', 'auto', vscode.ConfigurationTarget.Global);
+      await cfg.update('mcp.servers', { files: { command: process.execPath, args: [path.join(fixtures, 'mock-mcp.mjs')], env: { MOCK_MCP_ROOT: folder, ELECTRON_RUN_AS_NODE: '1' } } }, vscode.ConfigurationTarget.Global);
+      try {
+        await api.controller.handleMessage({ type: 'setEngine', engine: 'vscode-lm' } as never);
+        await until('the stand-in model', () => state().engine === 'vscode-lm' && state().providers.some((p) => p.id === 'openhub-tests' && p.models.some((m) => m.modelId === 'stand-in')));
+        await api.controller.handleMessage({ type: 'setModel', model: { providerId: 'openhub-tests', modelId: 'stand-in' } });
+        await until('the MCP server', () => state().mcp.some((m) => m.name === 'files' && m.status === 'connected'));
+        const replies = () => state().messages.filter((m) => m.role === 'assistant' && m.completedAt).length;
+        const say = async (text: string, more: object = {}) => {
+          const [n, from] = [replies(), models.requests.length];
+          await api.controller.handleMessage({ type: 'send', text, ...more } as never);
+          await until(`the reply to "${text.slice(0, 40)}"`, () => {
+            const ask = state().permissions[0];
+            if (ask) void api.controller.handleMessage({ type: 'permissionReply', requestId: ask.id, reply: 'once' } as never);
+            return state().activity === 'idle' && replies() > n;
+          });
+          return models.requests.slice(from).map((r) => r.text).join('\n');
+        };
+
+        const first = await say(`mysql -h db.internal -u root -p${typed} fails, why?`, { secrets: [{ value: typed, action: 'mask' }] });
+        assert.match(first, /mysql -h db\.internal/);
+        assert.ok(!first.includes(typed), 'the typed password stays here');
+        assert.ok(texts(state().messages.at(-1)!.parts).join('').includes('Understood.'));
+
+        const read = await say('look [[tool:files__read_text {"file":"config.yml"}]]');
+        assert.match(read, /db\.internal/);
+        assert.match(read, /\[SECRET password-[0-9a-f]{4}: kept by OpenHub\]/);
+        assert.ok(!read.includes(inFile), 'the password of the file stays here');
+        assert.match(texts(state().messages.at(-1)!.parts).join(''), /The tool said: .*db\.internal/s);
+
+        await api.controller.addPaths([path.join(fixtures, 'attach', 'spec.docx')]);
+        await until('the document', () => state().attachments.length === 1);
+        assert.match(await say('and this document'), /MARK_WORD/);
+      } finally {
+        await cfg.update('mcp.servers', undefined, vscode.ConfigurationTarget.Global);
+        await cfg.update('approvals', undefined, vscode.ConfigurationTarget.Global);
+        await api.controller.handleMessage({ type: 'setEngine', engine: had } as never);
+      }
+    });
+
     it('opens the MCP and usage panels from commands', async () => {
       await vscode.commands.executeCommand('opencodeHub.showMcp');
       assert.equal(state().panel.name, 'mcp');

@@ -192,7 +192,10 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
   it('attaches files (picker, drop URI, selection) and sends them', async () => {
     const file = path.join(project.dir, 'hello.txt');
     host.filesToPick = [file];
+    // `/attach` opens the computer's file window; VS Code's dialog is what the chat asks for when it may not.
     await controller.handleMessage({ type: 'send', text: '/attach' });
+    expect(host.posted.at(-1)).toEqual({ type: 'openFileWindow' });
+    await controller.handleMessage({ type: 'pickFiles' });
     expect(host.view!.attachments).toMatchObject([{ kind: 'file', name: 'hello.txt', path: file }]);
     // Dropping the same file again (as a file:// URI) does not duplicate it.
     await controller.handleMessage({ type: 'addPaths', paths: [new URL(`file://${file}`).toString()] });
@@ -224,10 +227,12 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       expect(host.view!.notice?.nonce).toBe(nonce);
       // A file the extension's machine cannot read (a drive that is not there): the content dropped with it is attached.
       // `Q:` and not a POSIX path, so it is unreadable on every runner: on Linux and macOS a Windows path is not a path at all.
-      await controller.handleMessage({ type: 'addPaths', paths: ['file:///Q:/nowhere/notes.md'], files: [{ id: '', kind: 'file', name: 'notes.md', mime: 'text/plain', text: 'DROPPED_CONTENT', size: 15 }] });
+      await controller.handleMessage({ type: 'addPaths', paths: ['file:///Q:/nowhere/notes.md'], files: [{ name: 'notes.md', data: Buffer.from('DROPPED_CONTENT') }] });
       expect(host.view!.attachments).toHaveLength(2);
       expect(host.view!.attachments[1]).toMatchObject({ kind: 'file', name: 'notes.md', text: 'DROPPED_CONTENT' });
-      expect(host.view!.attachments[1].path).toBeUndefined();
+      // Written where the engines run, under its own name.
+      expect(readFileSync(host.view!.attachments[1].path!, 'utf8')).toBe('DROPPED_CONTENT');
+      expect(path.basename(host.view!.attachments[1].path!)).toBe('notes.md');
       expect(host.view!.notice?.nonce).toBe(nonce);
       // Neither readable nor carried: say so, and how to attach it instead.
       await controller.handleMessage({ type: 'addPaths', paths: ['file:///Q:/nowhere/gone.md'] });

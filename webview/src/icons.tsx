@@ -269,3 +269,9 @@ export const IconMic = svg(
     <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" />
   </>,
 );
+
+/** Kinds of attached files. */
+export const IconSheet = svg(<path d="M2.5 3h11v10h-11ZM2.5 6.3h11M2.5 9.7h11M6.5 3v10" />);
+export const IconSlides = svg(<path d="M2.5 3h11v7.5h-11ZM8 10.5V13M5.5 13.5h5" />);
+export const IconMedia = svg(<path d="M2.5 3.5h11v9h-11ZM6.8 6.2v3.6L9.8 8Z" />);
+export const IconArchive = svg(<path d="M2.5 3h11v3h-11ZM3.5 6v7h9V6M6.5 8.5h3" />);

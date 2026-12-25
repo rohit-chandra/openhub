@@ -1,6 +1,6 @@
 /**
  * The snow on the message box, as a height for each 2 px column. Pure code: how it piles up, slides,
- * takes a footprint, a landing or a click. Drawing it is `ground.ts`.
+ * takes a footprint, a landing, or breaks under the pointer. Drawing it is `ground.ts`.
  */
 export const COL = 2;
 /** The deepest it gets, and the room above that a landing may push it up to. */
@@ -19,6 +19,8 @@ export interface Thrown {
   vx: number;
   vy: number;
   r: number;
+  /** A piece that broke off: it falls past the box, out of the view. */
+  lump?: boolean;
 }
 
 export class Pile {
@@ -91,15 +93,27 @@ export class Pile {
     const c = Math.floor(x / COL), w = Math.ceil((wide * 1.6) / COL);
     for (let i = c - w; i <= c + w; i++) if (this.h[i] > 4) this.h[i] = Math.max(4, this.h[i] - deep * Math.exp(-((((i - c) * COL) / wide) ** 2)));
   }
-  /** A click: the snow under the pointer goes, and only that. @returns what flies off */
-  swipe(x: number): Thrown[] {
-    const c = Math.floor(x / COL), half = 24, reach = Math.ceil(half / COL), out: Thrown[] = [];
+  /**
+   * The pointer is pressed on it: the snow there breaks off, and only that. Lumps fall, powder flies.
+   * Called again while the button is held, a little wider each time.
+   * @param half how far it reaches on either side, px
+   */
+  crack(x: number, half = 24): Thrown[] {
+    const c = Math.floor(x / COL), reach = Math.ceil(half / COL), out: Thrown[] = [];
+    let loose = 0;
     for (let i = c - reach; i <= c + reach; i++) {
       const was = this.h[i];
       if (!(was > 0)) continue;
-      const q = Math.abs(i - c) / reach;
-      if (i % 2 === 0) for (let k = was > 8 ? 3 : 1; k > 0; k--) out.push({ x: i * COL + this.rand(-4, 4), up: was * this.rand(0.2, 0.9), vx: (i - c) * 5 + this.rand(-120, 120), vy: this.rand(-260, -10), r: this.rand(0.8, 2.6) });
-      this.h[i] = was - was * (q < 0.55 ? 1 : 1 - ((q - 0.55) / 0.45) ** 2);
+      const q = Math.abs(i - c) / reach, left = was - was * (q < 0.55 ? 1 : 1 - ((q - 0.55) / 0.45) ** 2);
+      loose += (was - left) * COL;
+      this.h[i] = left;
+      if (was - left > 3 && i % 3 === 0) out.push({ x: i * COL + this.rand(-3, 3), up: was * this.rand(0.3, 0.9), vx: (i - c) * 3 + this.rand(-60, 60), vy: this.rand(-150, -10), r: this.rand(0.8, 2.4) });
+      // As many lumps as there was snow.
+      while (loose > 70) {
+        const r = this.rand(2.6, 6.4);
+        loose -= r * r * 3.4;
+        out.push({ x: i * COL + this.rand(-8, 4), up: Math.max(r * 0.6, was * this.rand(0.15, 0.85)), vx: (i - c) * 1.6 + this.rand(-16, 16), vy: this.rand(-50, 10), r, lump: true });
+      }
     }
     this.sliding = 1.2;
     return out;

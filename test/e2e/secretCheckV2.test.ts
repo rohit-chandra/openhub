@@ -163,6 +163,55 @@ describe('secret check: messages and files', () => {
   });
 });
 
+describe('secret check: files from the computer\'s own file window', () => {
+  const add = (chat: ChatController, name: string, data: Buffer) => chat.handleMessage({ type: 'addFiles', files: [{ name, data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer }] });
+  const table = Buffer.from(`\ufeffhost,db.internal\npassword: ${PASSWORD}\nport,5432\n`, 'utf16le');
+
+  it('a document is known by its text: masked, it goes without its place, and OpenHub\'s copy is removed', async () => {
+    const { say, chat, checked } = await setup();
+    await add(chat, 'servers.csv', table);
+    const [a] = await checked();
+    expect(a.check).toMatchObject({ state: 'found', count: 1 });
+    const sent = await say('is this right?', { secrets: [{ value: '', attachment: a.id, action: 'mask' }] });
+    expect(sent).toContain('db.internal');
+    expect(sent).toContain('kept by OpenHub]');
+    expect(sent).not.toContain(PASSWORD);
+    expect(existsSync(a.path!)).toBe(false);
+    // "Send anyway" keeps the file, so a click on it later still opens it.
+    await add(chat, 'servers.csv', table);
+    const [b] = await checked();
+    expect(await say('it is a test server', { secrets: [{ value: '', attachment: b.id, action: 'send' }] })).toContain(PASSWORD);
+    expect(existsSync(b.path!)).toBe(true);
+  }, 60_000);
+
+  it('a copy that a waiting message still needs is kept', async () => {
+    const { say, chat, checked, host } = await setup();
+    await add(chat, 'servers.csv', table);
+    const [a] = await checked();
+    await chat.handleMessage({ type: 'schedule', text: 'later', at: Date.now() + 3_600_000, secrets: [{ value: '', attachment: a.id, action: 'send' }] } as never);
+    expect(host.view!.scheduled[0].attachments[0].path).toBe(a.path);
+    await add(chat, 'servers.csv', table);
+    await checked();
+    expect(await say('now masked')).not.toContain(PASSWORD);
+    expect(existsSync(a.path!)).toBe(true);
+  }, 60_000);
+
+  it('a picture: the covered copy is what goes out and what a click shows', async () => {
+    const { say, chat, checked, host } = await setup();
+    await add(chat, 'settings.png', picture('settings.png'));
+    const kept = host.view!.attachments[0].path!;
+    const [a] = await checked();
+    expect(a.check).toMatchObject({ state: 'covered', count: 2 });
+    expect(a.path).toBeUndefined();
+    await chat.handleMessage({ type: 'previewFile', key: 'k', id: a.id, name: a.name });
+    const shown = host.posted.filter((p) => p.type === 'filePreview').at(-1)!.preview.image!;
+    expect((await reader.find(Buffer.from(shown.split(',')[1], 'base64'), {})).count).toBe(0);
+    const sent = await say('which region?', { secrets: [{ value: '', attachment: a.id, action: 'mask' }] });
+    expect((await reader.find(sentPictures(sent).at(-1)!, {})).count).toBe(0);
+    expect(existsSync(kept)).toBe(false);
+  }, 60_000);
+});
+
 describe('secret check: pictures', () => {
   it('covers what it finds; the model gets a new picture with black boxes', async () => {
     const { say, paste, notes } = await setup();

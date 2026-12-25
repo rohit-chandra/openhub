@@ -31,6 +31,8 @@ export interface KeeperHost {
   local(): boolean;
   attachments(): Attachment[];
   setAttachments(list: Attachment[]): void;
+  /** A masked or covered copy goes out instead of this file: OpenHub's own copy of it can go. */
+  forget?(file: string): void;
   /** The secrets' part of the view changed. */
   refresh(): void;
 }
@@ -198,6 +200,7 @@ export class SecretKeeper {
     const now = new Map(this.host.attachments().map((a) => [a.id, a]));
     const more: SecretDecision[] = [];
     let covered = 0;
+    const replaced: string[] = [];
     const attachments = await Promise.all(
       list.map(async (was) => {
         const { check, ...a } = now.get(was.id) ?? was;
@@ -210,6 +213,7 @@ export class SecretKeeper {
           const boxes = check?.boxes?.filter((b) => !b.open).length ?? 0;
           if (!boxes) return plain;
           covered += Math.min(boxes, check?.count ?? boxes);
+          if (original.path) replaced.push(original.path);
           return a;
         }
         if (check?.state !== 'found') return a;
@@ -217,11 +221,15 @@ export class SecretKeeper {
         const found = text ? distinct(checkText(text, this.host.options())) : [];
         if (!found.length) return a;
         if (chosen && chosen !== 'save') more.push(...found.map((m) => ({ value: m.value, action: chosen })));
+        // The user let it through: a file OpenHub took the text from keeps its place too.
+        if (a.text !== undefined && (chosen === 'send' || chosen === 'allow')) return a;
+        replaced.push(a.path!);
         // Its text goes with the message; without the path no engine opens the file by itself.
         const { path: _path, ...inline } = a;
         return { ...inline, text: text! };
       }),
     );
+    for (const file of replaced) this.host.forget?.(file);
     if (this.passed.size > 500) for (const id of [...this.passed].slice(0, 250)) this.passed.delete(id);
     return { attachments, decisions: more.length ? [...(decisions ?? []).filter((d) => !d.attachment), ...more] : decisions, covered };
   }
@@ -323,9 +331,11 @@ export class SecretKeeper {
   }
 }
 
-const isFile = (a: Attachment) => a.kind === 'file' && !!a.path && a.text === undefined && !a.dataUrl && a.mime !== 'application/x-directory' && !a.mime.startsWith('image/');
+/** Also one with its text at hand (a Word file, a copy of OpenHub's own): the file itself must not go along with a secret in it. */
+const isFile = (a: Attachment) => a.kind === 'file' && !!a.path && !a.range && (a.text === undefined || !!a.fileType) && !a.dataUrl && a.mime !== 'application/x-directory' && !a.mime.startsWith('image/');
 
-async function readFile(a: Pick<Attachment, 'path'>): Promise<string | undefined> {
+async function readFile(a: Pick<Attachment, 'path' | 'text'>): Promise<string | undefined> {
+  if (a.text !== undefined) return a.text;
   try {
     const st = await fs.stat(a.path!);
     if (!st.isFile() || st.size > MAX_FILE) return undefined;

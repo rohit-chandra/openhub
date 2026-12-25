@@ -3,6 +3,7 @@ import { sendsCacheKey } from '../../shared/promptCache';
 import { promises as fs } from 'node:fs';
 import { EngineError } from '../../core/engine';
 import type { AsideAnswer, Logger, TitleSuggestion } from '../../core/engine';
+import { nameOnlyNote } from '../../core/attachments';
 import { fileUrlFor, hostOs, inlineAttachment, osOfPath } from './fileRef';
 import type { ServerOs } from './fileRef';
 import type { SessionElsewhere } from '../../shared/elsewhere';
@@ -874,8 +875,9 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 export async function toV2File(a: Attachment, os: ServerOs = hostOs(), platform: NodeJS.Platform = process.platform): Promise<{ uri: string; name: string }> {
   if (a.dataUrl) return { uri: a.dataUrl, name: a.name };
   const inline = (text: string) => ({ uri: `data:text/plain;base64,${Buffer.from(text, 'utf8').toString('base64')}`, name: a.name });
-  // A PDF from the + menu carries its text, which every model can read.
-  if (a.text !== undefined && (!a.path || a.range || a.mime === 'application/pdf')) return inline(a.text);
+  // A document carries what OpenHub read in it: the server drops anything that is not text, without a word.
+  if (a.fileType) return inline(a.text ?? nameOnlyNote(a));
+  if (a.text !== undefined && (!a.path || a.range)) return inline(a.text);
   if (a.path && a.range) {
     // The server takes whole files; a line range is cut here.
     try {

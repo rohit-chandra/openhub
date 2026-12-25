@@ -86,10 +86,9 @@ const FRAME_MS = 1000 / 30;
 export class Weather {
   private readonly canvas = Object.assign(document.createElement('canvas'), { className: 'weather' });
   private gl: WebGL2RenderingContext;
-  private readonly prog: Record<'snow' | 'rain' | 'hit', Program>;
+  private readonly prog: Partial<Record<'snow' | 'rain' | 'hit', Program>>;
   private raf = 0;
   private last = 0;
-  private shown = 0;
   private clock = Math.random() * 400 + 60;
   private fall = this.clock;
   /** How hard it rains, 0..1, and the strength it makes for. */
@@ -100,6 +99,12 @@ export class Weather {
   private box = [0, 1, 1];
   private pointer = { x: -999, y: -999, k: 0 };
   private on = false;
+  /** Waits until the graphics card has really drawn the first picture. */
+  private first: WebGLSync | undefined;
+  /** Seconds it has been falling, for the tests. */
+  get time(): number {
+    return this.clock;
+  }
   /** Pictures drawn, for the tests. */
   frames = 0;
 
@@ -107,13 +112,14 @@ export class Weather {
   constructor(
     readonly kind: 'snow' | 'rain',
     into: HTMLElement,
-    private readonly o: { range: readonly [number, number]; flash: (now: number) => number; light: () => boolean; lost: () => void },
+    private readonly o: { range: readonly [number, number]; flash: (now: number) => number; light: () => boolean; lost: () => void; falling: () => void },
   ) {
     this.hard = this.aim = o.range[0] + 0.15;
     const gl = this.canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no WebGL2');
     this.gl = gl;
-    this.prog = { snow: this.build(SNOW_V, SNOW_F), rain: this.build(RAIN_V, RAIN_F), hit: this.build(HIT_V, HIT_F) };
+    // Only what this day needs: a card can take a second for each of them.
+    this.prog = kind === 'snow' ? { snow: this.build(SNOW_V, SNOW_F) } : { rain: this.build(RAIN_V, RAIN_F), hit: this.build(HIT_V, HIT_F) };
     gl.bindVertexArray(gl.createVertexArray());
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -134,6 +140,8 @@ export class Weather {
   ground(tops: Float32Array, box: [number, number, number]): void {
     this.box = box;
     this.gl.texImage2D(this.gl.TEXTURE_2D, 0, this.gl.R32F, tops.length, 1, 0, this.gl.RED, this.gl.FLOAT, tops);
+    // Opened while another window is active: it holds still, but the sky is not empty over the snow on the box.
+    if (!this.on && !this.frames) this.paint(performance.now(), 0);
   }
   dispose(): void {
     this.run(false);
@@ -169,11 +177,20 @@ export class Weather {
   private readonly draw = (now: number): void => {
     if (!this.on) return;
     this.raf = requestAnimationFrame(this.draw);
+    if (this.first && this.gl.clientWaitSync(this.first, 0, 0) !== this.gl.TIMEOUT_EXPIRED) {
+      this.gl.deleteSync(this.first);
+      this.first = undefined;
+      this.o.falling();
+    }
     if (now - this.last < FRAME_MS - 4) return;
-    const gl = this.gl, dt = Math.min(0.07, (now - this.last) / 1000);
+    // The time that has really passed: with few pictures a second (VS Code is still starting) it falls as fast as ever.
+    const dt = Math.max(0, Math.min(0.5, (now - this.last) / 1000));
     this.last = now;
+    this.paint(now, dt);
+  };
+  private paint(now: number, dt: number): void {
+    const gl = this.gl;
     this.clock += dt;
-    this.shown = Math.min(1, this.shown + dt / 1.4);
     // Showers: every 9 to 24 s the rain makes for another strength, and takes several seconds to get there.
     if (now > this.turnAt) {
       this.turnAt = now + 9000 + Math.random() * 15_000;
@@ -196,28 +213,33 @@ export class Weather {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const area = (w * h) / (900 * 610), day = this.o.light() ? 1 : 0;
-    const use = (q: Program): void => {
+    const use = (name: 'snow' | 'rain' | 'hit'): void => {
+      const q = this.prog[name]!;
       gl.useProgram(q.p);
       const a = q.at;
       gl.uniform2f(a.R, w, h);
-      gl.uniform1f(a.T, q === this.prog.rain ? this.fall : this.clock);
+      gl.uniform1f(a.T, name === 'rain' ? this.fall : this.clock);
       gl.uniform1f(a.I, this.hard);
       gl.uniform1f(a.D, r);
-      gl.uniform1f(a.A, this.shown);
+      // The sky it is in fades in as a whole (`start-in`).
+      gl.uniform1f(a.A, 1);
       gl.uniform1f(a.F, this.o.flash(now));
       gl.uniform1f(a.day, day);
       gl.uniform4f(a.B, this.box[0], this.box[1], this.box[2], 0);
       gl.uniform3f(a.P, this.pointer.x, this.pointer.y, this.pointer.k * 26);
     };
     if (this.kind === 'snow') {
-      use(this.prog.snow);
+      use('snow');
       gl.drawArrays(gl.POINTS, 0, Math.round(Math.min(600, 260 * area)));
     } else {
-      use(this.prog.rain);
+      use('rain');
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(Math.min(1400, 560 * area)));
-      use(this.prog.hit);
+      use('hit');
       gl.drawArrays(gl.POINTS, 0, 5 * Math.round(Math.min(46, (this.box[1] - this.box[0]) / 26)));
     }
-    this.frames++;
-  };
+    if (!this.frames++) {
+      this.first = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? undefined;
+      gl.flush();
+    }
+  }
 }

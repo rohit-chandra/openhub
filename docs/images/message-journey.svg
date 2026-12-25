@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 374" width="1000" height="374" role="img" aria-label="Five steps of one message: send, work, ask, stream and finish" font-family="Inter,'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif">
+<title>Five steps of one message: send, work, ask, stream and finish</title>
+<style>.flow{stroke-dasharray:0 44;animation:flow 1.8s linear infinite}@keyframes flow{to{stroke-dashoffset:-44}}@media(prefers-reduced-motion:reduce){.flow{animation:none;opacity:0}}</style>
+<defs><linearGradient id="chat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#38a8f5"/></linearGradient><linearGradient id="host" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#60a5fa"/><stop offset="1" stop-color="#8b8cff"/></linearGradient><linearGradient id="disk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fbbf24"/><stop offset="1" stop-color="#f08a4b"/></linearGradient><linearGradient id="claude" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e08763"/><stop offset="1" stop-color="#d9577b"/></linearGradient><linearGradient id="codex" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#27c08d"/><stop offset="1" stop-color="#2db8c8"/></linearGradient><radialGradient id="g1" cx="0" cy="0" r="1" gradientTransform="translate(40 374) scale(520 336.6)" gradientUnits="userSpaceOnUse"><stop stop-color="#2dd4bf" stop-opacity=".15"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient><radialGradient id="g2" cx="0" cy="0" r="1" gradientTransform="translate(960 0) scale(560 374)" gradientUnits="userSpaceOnUse"><stop stop-color="#d97757" stop-opacity=".2"/><stop offset="1" stop-color="#d97757" stop-opacity="0"/></radialGradient></defs>
+<rect width="1000" height="374" rx="28" fill="#0d1020"/><rect width="1000" height="374" rx="28" fill="url(#g1)"/><rect width="1000" height="374" rx="28" fill="url(#g2)"/>
+<path d="M119.2,46L217.5,46" fill="none" stroke="#2dd4bf" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.00s" d="M119.2,46L217.5,46" fill="none" stroke="#2dd4bf" stroke-width="5" stroke-linecap="round"/><path d="M208.5,41L215.5,46L208.5,51" fill="none" stroke="#2dd4bf" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="30" y="84" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="30" y="174" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="30" y="264" width="174" height="72" rx="16" fill="#0d1020"/>
+<path d="M310.7,46L409,46" fill="none" stroke="#60a5fa" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.37s" d="M310.7,46L409,46" fill="none" stroke="#60a5fa" stroke-width="5" stroke-linecap="round"/><path d="M400,41L407,46L400,51" fill="none" stroke="#60a5fa" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="221.5" y="84" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="221.5" y="174" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="221.5" y="264" width="174" height="72" rx="16" fill="#0d1020"/>
+<path d="M492.9,46L600.5,46" fill="none" stroke="#fbbf24" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.74s" d="M492.9,46L600.5,46" fill="none" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/><path d="M591.5,41L598.5,46L591.5,51" fill="none" stroke="#fbbf24" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="413" y="84" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="413" y="174" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="413" y="264" width="174" height="72" rx="16" fill="#0d1020"/>
+<path d="M712.3,46L792,46" fill="none" stroke="#e08763" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.11s" d="M712.3,46L792,46" fill="none" stroke="#e08763" stroke-width="5" stroke-linecap="round"/><path d="M783,41L790,46L783,51" fill="none" stroke="#e08763" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="604.5" y="84" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="604.5" y="174" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="604.5" y="264" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="796" y="84" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="796" y="174" width="174" height="72" rx="16" fill="#0d1020"/>
+<rect x="796" y="264" width="174" height="72" rx="16" fill="#0d1020"/>
+<circle cx="45" cy="46" r="15" fill="url(#chat)"/>
+<text x="45" y="51" font-size="14" font-weight="700" fill="#0d1020" text-anchor="middle">1</text>
+<text x="69" y="52" font-size="16.5" font-weight="650" fill="#f1f3fb">Send</text>
+<rect x="30" y="84" width="174" height="72" rx="16" fill="#2dd4bf" fill-opacity=".1" stroke="url(#chat)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="41" y="102" width="34" height="34" rx="8.84" fill="url(#chat)"/><path transform="translate(48.480000000000004 109.48) scale(0.7933333333333334)" d="M6 3h8l4 4v14H6zM14 3v4h4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="85" y="118" font-size="14" font-weight="650" fill="#f1f3fb">Files read</text>
+<text x="85" y="138" font-size="11.5" font-weight="400" fill="#a9b0cd">Word, Excel, PDF</text>
+<rect x="30" y="174" width="174" height="72" rx="16" fill="#2dd4bf" fill-opacity=".1" stroke="url(#chat)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="41" y="192" width="34" height="34" rx="8.84" fill="url(#chat)"/><path transform="translate(48.480000000000004 199.48) scale(0.7933333333333334)" d="M12 3l7 3v5c0 5-3 8-7 10c-4-2-7-5-7-10V6zM9 12l2 2l4-4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="85" y="208" font-size="14" font-weight="650" fill="#f1f3fb">Secrets out</text>
+<text x="85" y="228" font-size="11.5" font-weight="400" fill="#a9b0cd">Masked or saved</text>
+<rect x="30" y="264" width="174" height="72" rx="16" fill="#2dd4bf" fill-opacity=".1" stroke="url(#chat)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="41" y="282" width="34" height="34" rx="8.84" fill="url(#chat)"/><path transform="translate(48.480000000000004 289.48) scale(0.7933333333333334)" d="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 5 5v1" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="85" y="298" font-size="14" font-weight="650" fill="#f1f3fb">Snapshot</text>
+<text x="85" y="318" font-size="11.5" font-weight="400" fill="#a9b0cd">To undo it later</text>
+<circle cx="236.5" cy="46" r="15" fill="url(#host)"/>
+<text x="236.5" y="51" font-size="14" font-weight="700" fill="#0d1020" text-anchor="middle">2</text>
+<text x="260.5" y="52" font-size="16.5" font-weight="650" fill="#f1f3fb">Work</text>
+<rect x="221.5" y="84" width="174" height="72" rx="16" fill="#60a5fa" fill-opacity=".1" stroke="url(#host)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="232.5" y="102" width="34" height="34" rx="8.84" fill="url(#host)"/><path transform="translate(239.98 109.48) scale(0.7933333333333334)" d="M4 6l6 6l-6 6M12 18h8" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="276.5" y="118" font-size="14" font-weight="650" fill="#f1f3fb">Your engine</text>
+<text x="276.5" y="138" font-size="11.5" font-weight="400" fill="#a9b0cd">Your plan or key</text>
+<rect x="221.5" y="174" width="174" height="72" rx="16" fill="#60a5fa" fill-opacity=".1" stroke="url(#host)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="232.5" y="192" width="34" height="34" rx="8.84" fill="url(#host)"/><path transform="translate(239.98 199.48) scale(0.7933333333333334)" d="M8 7l-5 5l5 5M16 7l5 5l-5 5" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="276.5" y="208" font-size="14" font-weight="650" fill="#f1f3fb">Edits, runs</text>
+<text x="276.5" y="228" font-size="11.5" font-weight="400" fill="#a9b0cd">In your project</text>
+<rect x="221.5" y="264" width="174" height="72" rx="16" fill="#60a5fa" fill-opacity=".1" stroke="url(#host)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="232.5" y="282" width="34" height="34" rx="8.84" fill="url(#host)"/><path transform="translate(239.98 289.48) scale(0.7933333333333334)" d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="276.5" y="298" font-size="14" font-weight="650" fill="#f1f3fb">MCP tools</text>
+<text x="276.5" y="318" font-size="11.5" font-weight="400" fill="#a9b0cd">The ones you left on</text>
+<circle cx="428" cy="46" r="15" fill="url(#disk)"/>
+<text x="428" y="51" font-size="14" font-weight="700" fill="#0d1020" text-anchor="middle">3</text>
+<text x="452" y="52" font-size="16.5" font-weight="650" fill="#f1f3fb">Ask</text>
+<rect x="413" y="84" width="174" height="72" rx="16" fill="#fbbf24" fill-opacity=".1" stroke="url(#disk)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="424" y="102" width="34" height="34" rx="8.84" fill="url(#disk)"/><path transform="translate(431.48 109.48) scale(0.7933333333333334)" d="M12 3v9M12 16h.010M4.500 20h15L12 4z" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="468" y="118" font-size="14" font-weight="650" fill="#f1f3fb">Approval</text>
+<text x="468" y="138" font-size="11.5" font-weight="400" fill="#a9b0cd">Allow, deny, always</text>
+<rect x="413" y="174" width="174" height="72" rx="16" fill="#fbbf24" fill-opacity=".1" stroke="url(#disk)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="424" y="192" width="34" height="34" rx="8.84" fill="url(#disk)"/><path transform="translate(431.48 199.48) scale(0.7933333333333334)" d="M12 3l7 3v5c0 5-3 8-7 10c-4-2-7-5-7-10V6zM9 12l2 2l4-4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="468" y="208" font-size="14" font-weight="650" fill="#f1f3fb">Guard</text>
+<text x="468" y="228" font-size="11.5" font-weight="400" fill="#a9b0cd">Catches rm -rf ~</text>
+<rect x="413" y="264" width="174" height="72" rx="16" fill="#fbbf24" fill-opacity=".1" stroke="url(#disk)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="424" y="282" width="34" height="34" rx="8.84" fill="url(#disk)"/><path transform="translate(431.48 289.48) scale(0.7933333333333334)" d="M9 9a3 3 0 1 1 4 2.800c-1 .400-1 1.200-1 2.200M12 17.500h.010" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="468" y="298" font-size="14" font-weight="650" fill="#f1f3fb">Questions</text>
+<text x="468" y="318" font-size="11.5" font-weight="400" fill="#a9b0cd">You answer in chat</text>
+<circle cx="619.5" cy="46" r="15" fill="url(#claude)"/>
+<text x="619.5" y="51" font-size="14" font-weight="700" fill="#0d1020" text-anchor="middle">4</text>
+<text x="643.5" y="52" font-size="16.5" font-weight="650" fill="#f1f3fb">Stream</text>
+<rect x="604.5" y="84" width="174" height="72" rx="16" fill="#e08763" fill-opacity=".1" stroke="url(#claude)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="615.5" y="102" width="34" height="34" rx="8.84" fill="url(#claude)"/><path transform="translate(622.98 109.48) scale(0.7933333333333334)" d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="659.5" y="118" font-size="14" font-weight="650" fill="#f1f3fb">One format</text>
+<text x="659.5" y="138" font-size="11.5" font-weight="400" fill="#a9b0cd">From every engine</text>
+<rect x="604.5" y="174" width="174" height="72" rx="16" fill="#e08763" fill-opacity=".1" stroke="url(#claude)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="615.5" y="192" width="34" height="34" rx="8.84" fill="url(#claude)"/><path transform="translate(622.98 199.48) scale(0.7933333333333334)" d="M4 5h16v14H4zM9 9l6 3l-6 3z" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="659.5" y="208" font-size="14" font-weight="650" fill="#f1f3fb">Each frame</text>
+<text x="659.5" y="228" font-size="11.5" font-weight="400" fill="#a9b0cd">Drawn at most once</text>
+<rect x="604.5" y="264" width="174" height="72" rx="16" fill="#e08763" fill-opacity=".1" stroke="url(#claude)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="615.5" y="282" width="34" height="34" rx="8.84" fill="url(#claude)"/><path transform="translate(622.98 289.48) scale(0.7933333333333334)" d="M12 6v-3M6 13a6 6 0 0 1 12 0v2a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM10 13v1.5M14 13v1.5" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="659.5" y="298" font-size="14" font-weight="650" fill="#f1f3fb">Agent Smith</text>
+<text x="659.5" y="318" font-size="11.5" font-weight="400" fill="#a9b0cd">Plays along</text>
+<circle cx="811" cy="46" r="15" fill="url(#codex)"/>
+<text x="811" y="51" font-size="14" font-weight="700" fill="#0d1020" text-anchor="middle">5</text>
+<text x="835" y="52" font-size="16.5" font-weight="650" fill="#f1f3fb">Finish</text>
+<rect x="796" y="84" width="174" height="72" rx="16" fill="#27c08d" fill-opacity=".1" stroke="url(#codex)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="807" y="102" width="34" height="34" rx="8.84" fill="url(#codex)"/><path transform="translate(814.48 109.48) scale(0.7933333333333334)" d="M5 13l4 4L19 7" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="851" y="118" font-size="14" font-weight="650" fill="#f1f3fb">Changes</text>
+<text x="851" y="138" font-size="11.5" font-weight="400" fill="#a9b0cd">Keep or undo each</text>
+<rect x="796" y="174" width="174" height="72" rx="16" fill="#27c08d" fill-opacity=".1" stroke="url(#codex)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="807" y="192" width="34" height="34" rx="8.84" fill="url(#codex)"/><path transform="translate(814.48 199.48) scale(0.7933333333333334)" d="M5 20V11M12 20V4M19 20v-6" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="851" y="208" font-size="14" font-weight="650" fill="#f1f3fb">Tokens, cost</text>
+<text x="851" y="228" font-size="11.5" font-weight="400" fill="#a9b0cd">Counted once</text>
+<rect x="796" y="264" width="174" height="72" rx="16" fill="#27c08d" fill-opacity=".1" stroke="url(#codex)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="807" y="282" width="34" height="34" rx="8.84" fill="url(#codex)"/><path transform="translate(814.48 289.48) scale(0.7933333333333334)" d="M4 7c0-2 16-2 16 0v10c0 2-16 2-16 0zM4 7c0 2 16 2 16 0M4 12c0 2 16 2 16 0" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="851" y="298" font-size="14" font-weight="650" fill="#f1f3fb">Saved</text>
+<text x="851" y="318" font-size="11.5" font-weight="400" fill="#a9b0cd">On your computer</text>
+</svg>

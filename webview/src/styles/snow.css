@@ -3,6 +3,15 @@
  * a script running for each frame: it stays smooth while the chat is busy, and costs nothing while
  * the view is hidden. Two sheets of small flakes repeat; a few six-armed ones fall one by one.
  */
+.snow.early {
+  animation: snow-in 0.5s ease-out both;
+  transition: opacity 0.8s;
+}
+/* Not `both` here: a filled animation would win over the fade. */
+.snow.early.leaving {
+  animation: none;
+  opacity: 0;
+}
 .snow i {
   position: absolute;
   display: block;

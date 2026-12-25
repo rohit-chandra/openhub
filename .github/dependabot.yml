@@ -22,6 +22,9 @@ updates:
       # Typings follow the Node.js version CI and the extension host run on.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # Version 4 needs Node.js 24.5; CI runs 22, like the extension host.
+      - dependency-name: '@vscode/test-electron'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

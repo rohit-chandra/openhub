@@ -7,7 +7,9 @@ import { LocalModels } from './localModels';
 import { NO_LOCAL_MODELS } from '../shared/localModels';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { MAX_IMAGE_BYTES, isImageMime, mimeForPath } from '../core/attachments';
+import { AttachedFiles, attachedFolder, safeFileName } from '../core/attachedFiles';
+import { attachmentOf, previewOf, previewOfContent } from '../core/attachFile';
+import { isImageMime } from '../core/attachments';
 import { droppedName, droppedPath, wslMountRoot } from '../core/dropPaths';
 import type { DropHost } from '../core/dropPaths';
 import { CatalogCache } from '../core/catalogCache';
@@ -56,8 +58,11 @@ import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../sh
 import { effortKey, effortLabel, isCostlyEffort, matchEffort, resolveEffort, savedEffort } from '../shared/effort';
 import type { SavedEfforts } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
-import type { AgentsView, AvatarStyle, FileLinkMode, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
+import type { AgentsView, AvatarStyle, FileLinkMode, HostToWebview, UploadedFile, ViewState, WebviewToHost } from '../shared/protocol';
 import { FILE_LINK_MODES } from '../shared/protocol';
+import { MAX_UPLOAD_BYTES, fileSize, fileTypeOf } from '../shared/fileTypes';
+import type { FilePreview } from '../shared/fileTypes';
+import { shortModelName } from '../shared/modelSource';
 import { onlyChanged, slimPatch } from '../shared/patch';
 import { CONTINUE_TEXT, endsWithQuestion, finalAnswer, keepsPartialTurn, notHeld, withMarks } from '../shared/sessionStates';
 import { SessionMarks } from './sessionMarks';
@@ -155,8 +160,8 @@ export interface ControllerHost {
   pick<T>(items: PickItem<T>[], options: { title: string; placeholder?: string }): Promise<T | undefined>;
   input(options: { title: string; prompt?: string; value?: string; password?: boolean; placeholder?: string }): Promise<string | undefined>;
   confirm(message: string, action: string): Promise<boolean>;
-  /** Choose files; `filters` like `{ PDF: ['pdf'] }`, `many: false` for one. */
-  pickFiles(options?: { title?: string; filters?: Record<string, string[]>; many?: boolean }): Promise<string[]>;
+  /** VS Code's own dialog for choosing files. */
+  pickFiles(): Promise<string[]>;
   findFiles(query: string, limit: number): Promise<{ path: string; relative: string }[]>;
   /** Open a file of a reply's link or a chip. `how`: where (default: the editor in front, as a preview tab). A `:line` or `#L12` after the path goes to that line. */
   openFile(file: string, how?: FileLinkMode): Promise<void>;
@@ -327,6 +332,7 @@ export class ChatController {
   private readonly catalog: CatalogCache;
   /** The last chat and session list of each engine, shown while the engine starts (see `startCopies.ts`). */
   private readonly copies: StartCopies;
+  private readonly attachedFiles: AttachedFiles | undefined;
   /** The start that is running (`activate`): until it is done a message waits in the queue. */
   private starting: Promise<void> | undefined;
   /** How often the model list has been asked for again since it last failed to arrive, or came back empty. */
@@ -402,6 +408,8 @@ export class ChatController {
       local: () => this.isLocalModel(this.state.engine, this.state.model),
       attachments: () => this.state.attachments,
       setAttachments: (attachments) => this.set({ attachments }),
+      // A message that waits may still need the same file.
+      forget: (file) => void (!this.state.scheduled.some((m) => m.attachments.some((x) => x.path === file)) && this.attachedFiles?.drop(file)),
       refresh: () => this.state && this.set({ secrets: this.secretsView() }),
     });
     // Every engine is used through the gate: no text reaches a model without the last check.
@@ -416,6 +424,8 @@ export class ChatController {
     });
     this.awake = new KeepAwake(host.log, host.awakePlatform ? host.awakePlatform() : awakePlatform());
     toolImages.configure(host.storageDir);
+    this.attachedFiles = host.storageDir ? new AttachedFiles(attachedFolder(host.storageDir)) : undefined;
+    void this.attachedFiles?.prune();
     this.catalog = new CatalogCache(host.storageDir ? path.join(host.storageDir, 'catalog') : undefined, host.log);
     this.copies = new StartCopies(host.storageDir ? path.join(host.storageDir, 'last-chat') : undefined, (text) => this.gate.forDisk(text), () => this.vault.values(), host.log);
     this.tasks = new BackgroundTasks({
@@ -2661,7 +2671,7 @@ export class ChatController {
    * window), and may carry the files' content too (`dropped`), which is used for a file that
    * cannot be read from here.
    */
-  async addPaths(paths: string[], dropped: Attachment[] = []): Promise<void> {
+  async addPaths(paths: string[], dropped: UploadedFile[] = []): Promise<void> {
     const cwd = this.host.cwd();
     const host = await this.hostForDrops();
     const added: Attachment[] = [];
@@ -2681,21 +2691,12 @@ export class ChatController {
           added.push({ id: newId('att'), kind: 'file', name: name + '/', mime: 'application/x-directory', path: p });
           continue;
         }
-        const mime = mimeForPath(p);
-        const att: Attachment = { id: newId('att'), kind: isImageMime(mime) ? 'image' : 'file', name, mime, path: p, size: st.size };
-        if (att.kind === 'image') {
-          if (st.size > MAX_IMAGE_BYTES) {
-            this.notify('warn', `${name} is larger than 5 MB and was not attached.`);
-            continue;
-          }
-          att.dataUrl = `data:${mime};base64,${(await fs.readFile(p)).toString('base64')}`;
-        }
-        added.push(att);
+        added.push({ id: newId('att'), ...(await attachmentOf(p, name)) });
       } catch (err) {
         // Not readable from where the extension runs: the content the drop carried will do.
         const name = droppedName(raw);
         const i = dropped.findIndex((a) => a.name === name);
-        if (i !== -1) added.push({ ...dropped.splice(i, 1)[0], id: newId('att') });
+        if (i !== -1) added.push(...(await this.keepFiles(dropped.splice(i, 1))));
         else if (!seen.has(`name:${name}`)) unread.push(p ? `${name}: ${errorMessage(err)}` : name);
         seen.add(`name:${name}`);
       }
@@ -2705,9 +2706,63 @@ export class ChatController {
     const failed = unread.filter((u) => !names.has(u.split(': ')[0]));
     if (failed.length) this.notify('warn', `Could not attach ${failed.join(', ')}. ${host.wslDistro ? 'This window runs in WSL and the file could not be read from there. ' : ''}Use + and "Attach file" instead.`);
     // Content the drop carried is held to the same rule as a pasted image.
-    const keep = this.state.capabilities.images ? added : added.filter((a) => a.path || !isImageMime(a.mime));
+    this.attach(added, (a) => !this.attachedFiles?.has(a.path ?? ''));
+  }
+
+  private attach(added: Attachment[], imageAnyway: (a: Attachment) => boolean = () => false): void {
+    const keep = this.state.capabilities.images ? added : added.filter((a) => !isImageMime(a.mime) || imageAnyway(a));
     if (keep.length < added.length) this.notify('warn', `${ENGINE_LABELS[this.state.engine]} does not accept images.`);
     if (keep.length) this.set({ attachments: [...this.state.attachments, ...keep] });
+  }
+
+  /**
+   * Files that came as content: chosen in the computer's file window, dropped from outside VS Code
+   * or pasted. They are written next to the engines first, so the attachment names a file that
+   * exists where the agent runs, whatever machine the window is on (WSL, SSH, a container).
+   */
+  async addFiles(files: UploadedFile[]): Promise<void> {
+    this.attach((await this.keepFiles(files)).filter((a) => !this.state.attachments.some((x) => x.path === a.path)));
+  }
+
+  private async keepFiles(files: UploadedFile[]): Promise<Attachment[]> {
+    const out: Attachment[] = [];
+    for (const f of files) {
+      const bytes = f?.data instanceof ArrayBuffer ? new Uint8Array(f.data) : ArrayBuffer.isView(f?.data) ? new Uint8Array(f.data.buffer, f.data.byteOffset, f.data.byteLength) : undefined;
+      const name = safeFileName(String(f?.name ?? ''));
+      try {
+        if (!bytes) throw new Error('its content did not arrive');
+        if (bytes.length > MAX_UPLOAD_BYTES) throw new Error(`it is larger than ${fileSize(MAX_UPLOAD_BYTES)}`);
+        if (!this.attachedFiles) throw new Error('OpenHub has no folder of its own here');
+        const file = await this.attachedFiles.keep(name, bytes);
+        out.push({ id: newId('att'), ...(await attachmentOf(file, name, { kept: true })) });
+      } catch (err) {
+        this.notify('warn', `${name} was not attached: ${errorMessage(err)}.`);
+      }
+    }
+    return out;
+  }
+
+  /** Where the files sent with a message are, for a click on them later: opencode keeps their text, not their place. */
+  private rememberSent(sessionId: string, attachments: Attachment[]): void {
+    const files = attachments.filter((a) => a.fileType && a.path);
+    if (!files.length) return;
+    const all = { ...this.host.state.get<Record<string, string>>('sentFiles') };
+    for (const a of files) {
+      const key = `${sessionId}\n${a.name}`;
+      delete all[key];
+      all[key] = a.path!;
+    }
+    void this.host.state.update('sentFiles', Object.fromEntries(Object.entries(all).slice(-300)));
+  }
+
+  /** A click on an attached file, before it is sent or in the message it went with. */
+  private async previewFile(m: { key: string; id?: string; name: string; path?: string; sessionId?: string }): Promise<void> {
+    const reader = shortModelName(this.currentModel()?.name ?? 'The model');
+    const a = m.id ? this.state.attachments.find((x) => x.id === m.id) : undefined;
+    const file = a ? (a.range ? undefined : a.path) : (m.path ?? this.host.state.get<Record<string, string>>('sentFiles')?.[`${m.sessionId}\n${m.name}`]);
+    const name = String(m.name).split(/[\\/]/).filter(Boolean).pop() ?? '';
+    const preview: FilePreview = await (file ? previewOf(file, name, reader) : Promise.resolve(a ? { ...previewOfContent(a), name } : { name, type: fileTypeOf(name), note: 'This file is not kept on this computer any more.' })).catch((err) => ({ name, type: fileTypeOf(name), note: `It could not be opened: ${errorMessage(err)}` }));
+    this.host.post({ type: 'filePreview', key: m.key, preview });
   }
 
   /** The editor's active file changed (or its selection did). Shown as a one-click chip. */
@@ -2787,6 +2842,15 @@ export class ChatController {
     const chosen = matches.length === 1 ? matches[0] : await this.host.pick<SessionInfo | typeof SIZE>([{ label: 'What is slowing my replies', description: 'What is sent before your first message', value: SIZE }, ...all.map((x) => ({ label: x.title, description: ENGINE_LABELS[x.engine], detail: new Date(x.updatedAt).toLocaleString(), value: x }))], { title: 'OpenHub: Context', placeholder: 'Pick a session: a condensed copy is attached to your next message' });
     if (chosen === SIZE) return this.tools.prompt.open();
     if (chosen) await this.attachSession(chosen.id, chosen.engine);
+  }
+
+  /**
+   * `/attach` and the command: the chat opens the computer's own file window. VS Code's dialog is
+   * for a chat that may not (no click or key in it just now): in a WSL or SSH window that one only
+   * shows the remote machine.
+   */
+  askForFiles(): void {
+    this.host.post({ type: 'openFileWindow' });
   }
 
   async pickFiles(): Promise<void> {
@@ -3193,6 +3257,7 @@ export class ChatController {
     this.turnTimer.begin(engine.id, sessionId);
     const untold = this.tasks.untoldOf(engine.id, sessionId);
     const item = this.deliveringItem;
+    this.rememberSent(sessionId, input.attachments);
     this.handed = { engine: engine.id, sessionId, text, attachments: input.attachments.filter((a) => a !== kept), item, own, restore: () => this.tasks.restoreNote(engine.id, sessionId, untold) };
     try {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
@@ -3451,8 +3516,9 @@ export class ChatController {
     if (this.state.scheduled.length >= MAX_SCHEDULED) return this.notify('warn', `There are already ${MAX_SCHEDULED} scheduled messages. Send or cancel some first.`);
     const id = newId('later');
     // Checked now, when it is kept: no raw secret is written to disk ("send anyway" values wait in Secret Storage).
-    const { text, attachments } = await this.prepare(raw, decisions, id);
-    // Pasted content travels with the message; large pastes would bloat VS Code's own storage.
+    const { text, ...prepared } = await this.prepare(raw, decisions, id);
+    // Pasted content travels with the message; large pastes would bloat VS Code's own storage. A picture that is a file is read again then.
+    const attachments = prepared.attachments.map((a) => (a.path && a.dataUrl ? { ...a, dataUrl: undefined } : a));
     const inline = attachments.reduce((n, a) => n + (a.dataUrl?.length ?? 0) + (a.path ? 0 : (a.text?.length ?? 0)), 0);
     if (inline > MAX_SCHEDULED_INLINE) return this.notify('warn', 'The pasted content is too large to keep for later (over 1 MB). Save it as a file and attach the file instead.');
     const session = this.state.sessions.find((s) => s.id === this.state.sessionId);
@@ -3599,6 +3665,7 @@ export class ChatController {
       this.set({ steering: [...this.state.steering, { id: item.id, sessionId: sid, text: item.text }] });
       let taken = false;
       try {
+        this.rememberSent(sid, input.attachments);
         taken = await this.engine.steer(sid, input);
       } catch (err) {
         this.host.log.warn(`Send now failed: ${errorMessage(err)}`);
@@ -4063,7 +4130,7 @@ export class ChatController {
         if (!args) return this.notify('info', 'Ask for designs with /design <request>, for example: /design a settings screen for this app, three options. They are drawn on a canvas while the model writes them.');
         return this.send(designPrompt(args));
       case 'attach':
-        return this.pickFiles();
+        return this.askForFiles();
       case 'context':
         return this.pickSessionContext(args);
       case 'providers':
@@ -5099,6 +5166,10 @@ export class ChatController {
         return this.addAttachment(msg.attachment);
       case 'addPaths':
         return this.addPaths(msg.paths, msg.files);
+      case 'addFiles':
+        return this.addFiles(msg.files);
+      case 'previewFile':
+        return this.previewFile(msg);
       case 'addContext':
         return this.moreContext.add(msg.kind, typeof msg.url === 'string' ? msg.url : undefined);
       case 'suggestion':

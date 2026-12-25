@@ -23,7 +23,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
 |  | [Queue and steering](#queue-and-steering) |  |  |
 |  | [Say how far to go](#say-how-far-to-go) |  |  |
-|  | [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf) |  |  |
+|  | [More context: terminal and GitHub](#more-context-terminal-and-github) |  |  |
 |  | [Monthly spend and a budget](#monthly-spend-and-a-budget) |  |  |
 |  | [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests) |  |  |
 |  | [Goal mode](#goal-mode) |  |  |
@@ -397,11 +397,30 @@ The arrow opens what switched it off, where, and what it costs.
 
 - **The file you have open** appears as a dashed chip above the message box (its selected lines, when you have a selection). Click it to add it, like Copilot's *current file*.
 - Type `@` to search workspace files and attach one.
-- Click `+` in the message box and choose **Attach file** (from your computer), **Mention file** (from this project) or **Add the current file**. Or drop files on the chat while holding `Shift`: VS Code keeps a drag away from an extension's view until `Shift` is held, so the "Drop to attach" frame appears only then. Right-clicking a file in the Explorer and choosing **Attach Files to Chat…** needs no drag at all. In a window connected to WSL, SSH or a container, files of the Explorer attach by path; a file dragged in from your own computer (from Windows into a WSL window, say) is read through WSL's drive mount when there is one, and otherwise its content is attached (up to 5 MB a file).
+- Click `+` in the message box and choose **Attach file**. Your computer's own file window opens, on Windows, macOS and Linux, and also when VS Code is connected to WSL, SSH or a container: pick any files, several at once.
+- Or **drop files** on the chat while holding `Shift`. VS Code keeps a drag away from an extension's view until `Shift` is held, so the "Let go to attach" frame appears only then. A drag that enters the chat straight from another window needs no `Shift`. Right-clicking a file in the Explorer and choosing **Attach Files to Chat…** needs no drag at all.
+- **Click an attached file to see it**, before you send it and later in the sent message. ×, `Esc` or a click elsewhere closes it; the name of a text file opens it in the editor.
 - Paste an image from the clipboard. A picture larger than 2000 pixels on its longer side is made smaller before it is sent.
-- A file over 5 MB is not attached, and the chat says so. That goes for a picture attached by its path too.
+- A file may hold 50 MB. A picture over 5 MB is attached by its name, because models refuse larger ones; one you paste or pick is made smaller first.
 - Select code and press `Ctrl+Alt+L`, or right-click → **Add Selection to Chat**.
-- Terminal output, a terminal selection, a GitHub issue or pull request, or a PDF: see [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf).
+- Terminal output, or a GitHub issue or pull request: see [More context: terminal and GitHub](#more-context-terminal-and-github).
+
+**What each engine gets.** OpenHub reads the file on your computer and gives every engine something it can use:
+
+| File | What the model gets |
+|---|---|
+| Code and other text, also in UTF-16 or an older Windows encoding, SVG | The text. An agent reads a file of the project itself, from its place |
+| PNG, JPEG, GIF, WebP | The picture, on engines and models that take pictures. BMP and AVIF are turned into PNG when you pick or paste them |
+| Word (`.docx`), OpenDocument text, RTF | The text with its headings, lists and tables |
+| Excel (`.xlsx`), OpenDocument sheets | Every sheet as rows and columns |
+| PowerPoint (`.pptx`), OpenDocument slides | The text of each slide |
+| PDF | The text of up to 100 pages. Claude Code and Direct BYOK with an Anthropic model get the file itself, so they also see its pictures. A scanned PDF has no text |
+| ZIP | The list of its files |
+| Video, sound, programs, the old `.doc`, `.xls` and `.ppt`, files with a password | The name and place only: the chip says **name only** |
+
+A very long file is cut at about 200,000 characters, and the model is told. Documents are read for their words: pictures, comments and speaker notes in them are left out.
+
+**Where the files are.** A file of your project is attached where it is. One from anywhere else is copied to OpenHub's own folder on the machine where the engine runs, so that the engine can open it, whatever the path was on your computer: a file from Windows works in a WSL window. The copies stay on that machine; those you have not used for 60 days are removed.
 
 ### Tokens and passwords in messages
 
@@ -438,13 +457,15 @@ Placeholders (`<your-key>`, `xxxx`, `changeme`, `${TOKEN}`), git commits, checks
 
 **Every way out is checked.** Messages that are not sent from the message box are checked too: queued and Send later messages (when they are queued or scheduled, so no token is written to disk; a "Send anyway" token waits in VS Code's secret storage until the message goes), steering messages, side questions, comparisons, session names, next steps and plan comments. Where nobody is asked (an edit of a queued message, a side question), a secret is masked and the chat says so. Unsent drafts are kept with `[SECRET]` instead of the value, and a restored draft says "A token was removed from this draft".
 
-**What is not checked:** messages to models that run on this computer (a provider at `localhost`, `127.0.0.1` or `::1`, or opencode's Ollama, LM Studio and llama.cpp providers), and an attached file over 2 MB, which the agent reads in parts (those are checked, see below).
+**What is not checked:** messages to models that run on this computer (a provider at `localhost`, `127.0.0.1` or `::1`, or opencode's Ollama, LM Studio and llama.cpp providers), and an attached text file over 2 MB, which the agent reads in parts (those are checked, see below).
+
+A Word, Excel, PowerPoint or PDF file is checked by its text. When something in it is masked, only the masked text goes to the model, not the file or its place, and OpenHub's own copy of the file is removed. Pictures inside such a file are not read, and a file with **name only** can't be checked.
 
 #### Secrets in pictures
 
 A picture you paste, drop or attach is read on this computer while you write; its chip says "Checking settings-page.png". When it shows a key or password, the picture is covered with black boxes at once, and Send asks: "2 secrets in picture · **Cover and send**". The arrow opens the picture as it would go out. Click a black box to uncover what is under it, or choose **Not secrets** or **Send anyway** to send it as it was. What is sent is a new picture: there is nothing under the boxes.
 
-The reader is part of OpenHub (Tesseract, about 6 MB): nothing is downloaded, and no picture leaves your computer for it. It starts with the first picture and leaves the memory again after a minute and a half. A picture usually takes a second or two. It reads printed text in Latin letters: handwriting, other scripts and a photo of a screen can pass. When a picture clearly has text that is too blurred to read, the line says "Picture not readable" and you decide. Pictures an agent opens by itself are not read.
+The reader is part of OpenHub (Tesseract, about 6 MB): nothing is downloaded, and no picture leaves your computer for it. It starts with the first picture and leaves the memory again after a minute and a half. A picture usually takes a second or two. It reads printed text in Latin letters. Long keys are found beside labels in any script, but a password whose label is in another script (Пароль, 密码) is not, since the reader cannot read the label. Of neat handwriting it finds about two in three; that and a photo of a screen can pass. When a picture clearly has text that is too blurred to read, the line says "Picture not readable" and you decide. Pictures an agent opens by itself are not read.
 
 #### What agents read
 
@@ -951,14 +972,12 @@ The info button next to each setting says the same in the sheet.
 
 Your choice becomes one short line at the end of the message, for example "This is final work: review it once yourself before you finish. Aim for about 1 hour.", and the list shows that line before you send. It is a request to the model, not a limit OpenHub enforces. With everything on its default nothing is added. The options go back to Normal after the message unless you tick **Keep for the messages after it**. They work with queued, scheduled and steered messages; slash commands and `!` commands are left alone.
 
-### More context: terminal, GitHub and PDF
+### More context: terminal and GitHub
 
-The `+` in the message box also adds these, each as a chip above the message box ("npm run build · exit 2 · 38 lines", "#212 Refunds off by 1¢", "VAT-rules-2026.pdf · 14 pages"). The text goes with your next message; `×` removes a chip.
+The `+` in the message box also adds these, each as a chip above the message box ("npm run build · exit 2 · 38 lines", "#212 Refunds off by 1¢"). The text goes with your next message; `×` removes a chip.
 
-- **Terminal output**: the last command that finished in the active terminal, with its output. OpenHub reads it through VS Code's shell integration, so it sees commands run after it started, in terminals where shell integration is on (`terminal.integrated.shellIntegration.enabled`, on by default; it shows as a small circle next to each command). Long output is shortened the way `!` command results are: the first lines, each error or warning with the lines around it, and the last lines. OpenHub keeps the last five commands of each terminal in memory, never on disk.
-- **Terminal selection**: what you selected in the active terminal.
+- **Terminal output**: what you selected in the active terminal; with nothing selected, the last command that finished there, with its output. OpenHub reads it through VS Code's shell integration, so it sees commands run after it started, in terminals where shell integration is on (`terminal.integrated.shellIntegration.enabled`, on by default; it shows as a small circle next to each command). Long output is shortened the way `!` command results are: the first lines, each error or warning with the lines around it, and the last lines. OpenHub keeps the last five commands of each terminal in memory, never on disk.
 - **GitHub issue or PR**: the title, state, labels, description and the last ten comments (for a pull request also its branches and size). Choose one of this repository's open issues and pull requests, paste a link, or type `#212`. Pasting a link to an issue or pull request into the message box turns it into a chip by itself. OpenHub reads GitHub through the GitHub CLI (`gh`) when it is installed and signed in, otherwise through the GitHub account VS Code is signed in to; if neither is, it asks before VS Code signs you in. Nothing else is sent anywhere.
-- **PDF**: the text of each page, up to 100 pages. Scanned PDFs (images of pages) have no text to read. Claude Code and Direct BYOK with an Anthropic model get the PDF file itself, so they also see its pictures and tables; the other engines get its text. Encrypted PDFs cannot be read.
 
 ### Monthly spend and a budget
 
@@ -1141,7 +1160,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 
 | From the left | What it does |
 |---|---|
-| `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), the file or selection you have open, **Terminal output**, **Terminal selection**, **GitHub issue or PR** and **PDF** (see [More context](#more-context-terminal-github-and-pdf)), and **Debug session** and **Failed tests** (see [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests)) |
+| `+` | Adds context: **Attach file** (your computer's file window, see [Attachments](#attachments)), **Terminal output** and **GitHub issue or PR** (see [More context](#more-context-terminal-and-github)), and while there is something to add, **Debug session** and **Failed tests** (see [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests)) |
 | `/` | Opens the menu below. A red dot on it means an MCP server failed or needs a sign-in |
 | The model's name | The model first, then who serves it: "Opus 5.5" for Claude Code and Codex (their own provider), "Sonnet 5.5 · Copilot" for the Copilot engine, "Qwen3 Coder · OpenRouter" for opencode and Direct BYOK. Claude models drop the word "Claude" ("Claude Sonnet 5.5" reads "Sonnet 5.5"); GitHub Copilot reads "Copilot". The engine is added only where the provider alone would be ambiguous: opencode's or Direct's GitHub Copilot shows "Copilot (opencode)", so it is not taken for the Copilot engine. The effort level follows ("Med"). Point at it for a card with the engine, the provider, how you are signed in and the model. Click it for the model picker: five models, **More models** with search, the engine switch in its header, the effort slider and the agent. The dot before the name is the engine's state. In a narrow side bar the engine, then the provider, give way to the model's name (the card still has them, and the full model name) |
 | The sliders | What the next message goes out with, each with its current value: the **Agent** (with opencode: **build**, **plan** and your own), [How far to go](#say-how-far-to-go), [Approvals](#ask-or-auto) and [Send later](#send-later). A row opens its choices; `Esc` goes back, then closes. The button has words only for what is not on its usual setting: another agent, how far to go, and always **Auto** when the agent does not ask |
@@ -1572,7 +1591,7 @@ The empty start screen greets you by the time of day and shows one scene for the
 - **Clear**: the sun where it stands by the clock, or the moon in its real phase with stars and a shooting star now and then.
 - **Rain**, sometimes gentle and sometimes harder, with a film of water on the message box. **Two days of every week** bring a thunderstorm.
 - **Northern lights** on **two nights of every week**, without the moon.
-- **Snow** on some days of the [winter season](#winter-look). It settles on the message box, a full drift in about ten minutes. Click it to clear that spot. Agent Smith stands on it, leaves footprints, and a hollow where you drop him.
+- **Snow** on some days of the [winter season](#winter-look). It settles on the message box, a full drift in about ten minutes. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view. Agent Smith stands on it, leaves footprints, and a hollow where you drop him.
 
 Which day gets what is drawn at random for each week, from the calendar alone: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
 
@@ -1623,7 +1642,7 @@ The character is an original design made for this project. Its name is a nod to 
 
 ### System design
 
-![How OpenHub is put together: the chat webview, the extension host with the chat controller, five interchangeable engines, and the CLIs, APIs and MCP servers outside the extension](images/architecture.png)
+<img src="images/architecture.svg" width="100%" alt="How OpenHub is put together, as a message goes through it: from the chat to the ChatController, which checks it for secrets and keeps a copy of your files, to the engine you chose and your own CLI, plan or key; the reply streams back the same way, questions and answers too, and the session is saved on your disk. MCP tools of Direct BYOK and Copilot run through OpenHub's MCP client">
 
 The extension has three layers:
 
@@ -1641,7 +1660,7 @@ The extension has three layers:
 
 ### What happens when you send a message
 
-![What happens when you send a message: from the chat webview through the chat controller and the engine to the backend, then the streamed reply and the token counts on the way back](images/message-flow.png)
+<img src="images/message-journey.svg" width="100%" alt="Five steps of a message: send, work, ask, stream and finish, with what happens in each">
 
 A few details that matter:
 
@@ -1819,6 +1838,7 @@ A custom provider looks like this:
 - Model output is sanitized before it is shown. The chat view loads no remote content.
 - HTML previews are model output too. Before one is drawn, scripts, event handlers, forms, frames, embedded media and link targets are removed, and so are `@import` and remote `url()` references in its CSS. It is drawn in a shadow root, so its styles cannot restyle the chat, inside a box that contains layout and paint, so nothing in it can be placed over the chat's own buttons. The chat view's content security policy allows no remote images, styles or fonts either way.
 - Live visuals run code the model wrote, in a frame with an origin of its own and no network, storage or access to the chat, with a guard in every loop and function. The guard cannot interrupt one endless built-in call, so code written to do that could still freeze the chat until you reload it. Pictures that tools return are kept in the extension's own folder.
+- Files you attach are read on your computer. Those from outside the project are copied into the extension's storage folder, readable by you only, and removed when they were not used for 60 days.
 - The copy of your last chat, shown while an engine starts, is a file in the extension's storage folder with secrets masked.
 - `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
 - A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
@@ -1872,7 +1892,7 @@ npm run build          # bundle extension + webview into dist/
 npm run watch          # rebuild on change, then press F5 in VS Code
 npm run lint && npm run typecheck
 npm run package        # → openhub.vsix
-npm run diagrams       # re-render the README diagrams from docs/diagrams/*.html
+npm run diagrams       # draw the diagrams of the docs again (scripts/draw-diagrams.mjs)
 npm run prices -- ../models.dev   # refresh the bundled list prices from a clone of github.com/anomalyco/models.dev
 npm run stats          # installs and downloads on the Marketplace, Open VSX and GitHub
 ```

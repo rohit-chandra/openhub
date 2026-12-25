@@ -360,7 +360,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 - **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, lessons that every engine remembers, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
-- **Context:** `@` file mentions, image paste, PDFs, terminal output, GitHub issues, failing tests, the debugger.
+- **Context:** any file (Word, Excel, PDF and more, with a preview), `@` file mentions, image paste, terminal output, GitHub issues, failing tests, the debugger.
 - **Safety:** protected files, a command guard, saved secrets an agent uses without seeing them, a secret check on messages, pictures and what agents read, another before an agent pushes, no AI co-author on commits and pull requests.
 - **Writing:** misspelled words are marked as you type, with a fix on click; nothing leaves your computer for it.
 - **Tools:** MCP servers with a switch each that stays as you set it, forms for MCP servers that need details, Explain / Fix Selection and a lightbulb fix.
@@ -426,11 +426,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.47** | Attach any file from any folder: Word, Excel, PowerPoint, PDF and more go to every engine as text. Click an attached file to see it. |
 | **v0.46** | The secret check covers attached files, screenshots and what agents read. It asks in one line, mostly once. One notice at a time in the whole app. |
 | **v0.45** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
 | **v0.44** | Lessons: correct an agent once, and every engine knows it in every new chat. A card when a reply switched off a test, a lint rule or a type check. |
 | **v0.43** | Codex works again with the desktop app's plugins. Install and sign in from one small card on every engine, and every notice in the same small style. Two skills: before/after pictures for pull requests, and finding bugs in a running app. |
-| **v0.42** | A design canvas you watch being drawn: click a part to change it, build the one you like. The agents of a reply as a diagram, each with a name and a look of its own. A quieter start screen, and models ordered by release day. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

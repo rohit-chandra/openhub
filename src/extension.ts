@@ -314,8 +314,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     input: (o) => Promise.resolve(vscode.window.showInputBox({ title: o.title, prompt: o.prompt, value: o.value, password: o.password, placeHolder: o.placeholder, ignoreFocusOut: true })),
     confirm: async (message, action) => (await vscode.window.showWarningMessage(message, { modal: true }, action)) === action,
-    pickFiles: async (options) =>
-      ((await vscode.window.showOpenDialog({ canSelectMany: options?.many ?? true, canSelectFolders: false, defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri, openLabel: 'Attach', title: options?.title, filters: options?.filters })) ?? []).map((u) => u.fsPath),
+    pickFiles: async () =>
+      ((await vscode.window.showOpenDialog({ canSelectMany: true, canSelectFolders: false, defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri, openLabel: 'Attach' })) ?? []).map((u) => u.fsPath),
     findFiles: async (query, limit) => {
       // The search before this one is for a name that has been typed on since: stop it.
       fileSearch?.cancel();
@@ -807,7 +807,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     const picked = (uris?.length ? uris : uri ? [uri] : []).filter((u) => u.scheme === 'file').map((u) => u.fsPath);
     await host.focusView();
     if (picked.length) await controller.addPaths(picked);
-    else await controller.pickFiles();
+    else controller.askForFiles();
   });
 
   context.subscriptions.push(

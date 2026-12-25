@@ -1,3 +1,4 @@
+import type { FilePreview } from './fileTypes';
 import type { SetupState } from './setup';
 import type { AgentNode } from './subagents';
 import type { DesignAction, DesignUpdate } from './design';
@@ -252,8 +253,18 @@ export type HostToWebview =
   | { type: 'voice'; event: VoiceEvent }
   /** The bytes of a tool's picture, in answer to `toolImage`; without `dataUrl` when it is not kept any more. */
   | { type: 'toolImage'; id: string; dataUrl?: string }
+  /** What a click on an attached file shows, in answer to `previewFile`. */
+  | { type: 'filePreview'; key: string; preview: FilePreview }
+  /** `/attach`: open the computer's own file window. */
+  | { type: 'openFileWindow' }
   /** The dictation shortcut, from VS Code's keybinding (the webview also sees the key itself while it has the focus). */
   | { type: 'dictateKey' };
+
+/** A file as its content: the chat's window may be on another machine than the engines. */
+export interface UploadedFile {
+  name: string;
+  data: ArrayBuffer | Uint8Array;
+}
 
 export type WebviewToHost =
   | { type: 'ready' }
@@ -375,13 +386,18 @@ export type WebviewToHost =
   /** The model picker was opened: a good moment to check the list is current. */
   | { type: 'modelsShown' }
   | { type: 'setAgent'; agent: string }
+  /** VS Code's own dialog, for when the chat may not open the computer's file window. */
   | { type: 'pickFiles' }
   | { type: 'addAttachment'; attachment: Attachment }
   /** `files`: what a drop carried of the files themselves, for paths the extension's machine cannot read. */
-  | { type: 'addPaths'; paths: string[]; files?: Attachment[] }
+  | { type: 'addPaths'; paths: string[]; files?: UploadedFile[] }
+  /** Files as content: from the computer's file window, a drop from outside VS Code, or a paste. */
+  | { type: 'addFiles'; files: UploadedFile[] }
+  /** A click on an attached file: `id` before it is sent, `path` or `name` in a sent message. Answered with `filePreview`. */
+  | { type: 'previewFile'; key: string; id?: string; name: string; path?: string; sessionId?: string }
   | { type: 'removeAttachment'; id: string }
-  /** The + menu's terminal, GitHub and PDF items; `url` is a pasted GitHub link. */
-  | { type: 'addContext'; kind: 'terminalOutput' | 'terminalSelection' | 'github' | 'pdf'; url?: string }
+  /** The + menu's terminal (what is selected there, else the last command) and GitHub items; `url` is a pasted GitHub link. */
+  | { type: 'addContext'; kind: 'terminal' | 'github'; url?: string }
   /** The buttons of the "Suggested next" card. */
   | { type: 'suggestion'; id: string; action: 'new' | 'here' | 'dismiss' }
   | { type: 'searchFiles'; requestId: number; query: string }

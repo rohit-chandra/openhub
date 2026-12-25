@@ -129,10 +129,7 @@ export class FakeHost implements ControllerHost {
   async confirm(): Promise<boolean> {
     return this.confirms.shift() ?? true;
   }
-  /** The options of the last file picker. */
-  pickOptions: { title?: string; filters?: Record<string, string[]>; many?: boolean } | undefined;
-  async pickFiles(options?: { title?: string; filters?: Record<string, string[]>; many?: boolean }): Promise<string[]> {
-    this.pickOptions = options;
+  async pickFiles(): Promise<string[]> {
     return this.filesToPick;
   }
   async findFiles(query: string, limit: number) {

@@ -221,9 +221,9 @@
     "to": 1
   },
   "context-menu": {
-    "screenshot": "100-context-menu",
-    "from": 0.47,
-    "to": 0.9
+    "screenshot": "files-1-menu",
+    "from": 0.6,
+    "to": 1
   },
   "context-ring": {
     "screenshot": "21-context-meter-dark",
@@ -341,10 +341,20 @@
     "from": 0,
     "to": 1
   },
+  "file-chips": {
+    "screenshot": "files-3-chips",
+    "from": 0.76,
+    "to": 1
+  },
   "file-links": {
     "screenshot": "r-file-links-menu",
     "from": 0.17,
     "to": 0.885
+  },
+  "file-preview": {
+    "screenshot": "files-4-excel",
+    "from": 0.44,
+    "to": 1
   },
   "goal-copilot": {
     "screenshot": "w-4b-goal-copilot",

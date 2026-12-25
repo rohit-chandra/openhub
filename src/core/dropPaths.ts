@@ -90,6 +90,9 @@ export function droppedPath(raw: string, host: DropHost): string | undefined {
 
 /** The name of a dropped item, however its machine writes paths. */
 export function droppedName(raw: string): string {
-  const path = decode(raw.trim().replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '').replace(/[?#].*$/, ''));
+  const trimmed = raw.trim();
+  // `#` and `%` are ordinary letters in a plain path; only a URI ends its path there and encodes the rest.
+  const uri = /^[a-z][a-z0-9+.-]+:\/\//i.test(trimmed);
+  const path = uri ? decode(trimmed.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '').replace(/[?#].*$/, '')) : trimmed;
   return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '';
 }

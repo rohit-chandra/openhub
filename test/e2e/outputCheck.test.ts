@@ -6,6 +6,7 @@ import { KnownSecrets } from '../../src/core/knownSecrets';
 import { OutputCheck } from '../../src/core/outputCheck';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
+import { CodexServer } from '../../src/engines/cli/codexServer';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { PLACEHOLDER, STOPPED_COMMAND, STOPPED_UNCHECKED, placeholdersIn } from '../../src/shared/secretOutput';
 import type { ToolPart } from '../../src/shared/types';
@@ -32,6 +33,23 @@ const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
 const opencodeBin = await findBin('opencode', 'OPENCODE_BIN');
 const opencode2Bin = await findBin('opencode2', 'OPENCODE2_BIN');
+
+/** `elevated` or `unelevated`: Codex's own sandbox on Windows is set up first, and every command runs in it. */
+const winSandbox = windows ? process.env.OCHUB_CODEX_WINDOWS_SANDBOX : undefined;
+
+/** What Codex's own app does when the user switches the Windows sandbox on. */
+async function setUpSandbox(ctx: TestContext, home: string, project: string): Promise<void> {
+  const server = new CodexServer({ exe: codexBin!, args: [], cwd: project, env: ctx.env!, stamp: '' }, { version: '0.0.0', log: (m) => ctx.log.info(m) });
+  try {
+    await server.ready;
+    const done = new Promise<{ success?: boolean; error?: string }>((resolve) => server.listen((method, p) => method === 'windowsSandbox/setupCompleted' && resolve(p as { success?: boolean; error?: string })));
+    await server.request('windowsSandbox/setupStart', { mode: winSandbox, cwd: project }, 60_000);
+    const r = await Promise.race([done, sleep(180_000).then(() => ({ success: false, error: 'no answer in 3 minutes' }))]);
+    if (!r.success) throw new Error(`Codex could not set up its ${winSandbox} sandbox in ${home}: ${r.error}`);
+  } finally {
+    await server.end();
+  }
+}
 
 function cleanEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -144,14 +162,15 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
       const home = path.join(ctx.dir, 'codex-home');
       mkdirSync(project, { recursive: true });
       mkdirSync(home, { recursive: true });
-      writeFileSync(path.join(home, 'config.toml'), ['model = "mock-small"', 'model_provider = "mock"', '', '[model_providers.mock]', 'name = "Mock"', `base_url = "http://127.0.0.1:${port}/v1"`, 'env_key = "MOCK_KEY"', 'wire_api = "responses"', ''].join('\n'));
+      writeFileSync(path.join(home, 'config.toml'), ['model = "mock-small"', 'model_provider = "mock"', '', '[model_providers.mock]', 'name = "Mock"', `base_url = "http://127.0.0.1:${port}/v1"`, 'env_key = "MOCK_KEY"', 'wire_api = "responses"', '', ...(winSandbox ? ['[windows]', `sandbox = "${winSandbox}"`, '[sandbox_workspace_write]', 'exclude_tmpdir_env_var = true', 'exclude_slash_tmp = true', ''] : [])].join('\n'));
       Object.assign(ctx, { cwd: () => project, env: cleanEnv({ CODEX_HOME: home, MOCK_KEY: 'sk-mock' }) });
-      Object.assign(ctx.settings, { 'codex.path': codexBin, 'codex.sandbox': windows ? 'danger-full-access' : 'workspace-write' }); // Codex's sandbox is off on a new Windows, and it then runs no command.
+      Object.assign(ctx.settings, { 'codex.path': codexBin, 'codex.sandbox': windows && !winSandbox ? 'danger-full-access' : 'workspace-write' }); // Codex's sandbox is off on a new Windows, and it then runs no command.
       // VS Code keeps the extension's files in the user's folder, whose name can hold anything.
       ctx.storageDir = path.join(ctx.dir, 'R&D files (1)', 'storage');
       const side = checkSide(ctx, () => project);
       const engine = new CodexEngine(ctx);
       expect((await engine.start()).state).toBe('ready');
+      if (winSandbox) await setUpSandbox(ctx, home, project);
       return {
         engine, mock, side, project,
         model: { providerId: 'codex', modelId: 'mock-small' },

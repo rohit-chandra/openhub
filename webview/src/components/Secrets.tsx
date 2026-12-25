@@ -21,7 +21,8 @@ export function findSecrets(s: ViewState, text: string, quote?: string): Outboun
   if (shellCommand(text) !== undefined) return [];
   const slash = parseSlash(text.trim());
   if (slash && isBuiltin(slash.name)) return [];
-  const all = scanOutbound({ text: quote ? `${quote}\n\n${text}` : text, attachments: s.attachments }, optionsOf(s));
+  // An attachment the host has looked at is counted there (`findAll`), not a second time here.
+  const all = scanOutbound({ text: quote ? `${quote}\n\n${text}` : text, attachments: s.attachments.filter((a) => !a.check) }, optionsOf(s));
   // One row per value: the same token twice is one decision.
   const seen = new Set<string>();
   return all.filter((m) => (seen.has(m.value) ? false : (seen.add(m.value), true)));
