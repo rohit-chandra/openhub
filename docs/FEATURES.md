@@ -505,9 +505,9 @@ Under a reply that changed files, a fresh agent reads your request and the diff 
 #### Agent helpers
 <sub>Since v0.39 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
 
-Ten ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
+Eleven ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
 
-<img src="images/features/agent-helpers.png" alt="Agent helpers: a switch for each helper, skill suggestions, the list of lessons, and the project card">
+<img src="images/features/agent-helpers.png" alt="Agent helpers: a switch for each helper, skill suggestions, the memory, and the project card">
 
 </td>
 </tr>
@@ -560,12 +560,16 @@ Ask for the same task a third time, and OpenHub offers to write it down. You edi
 <tr>
 <td width="50%" valign="top">
 
-#### Lessons
-<sub>Since v0.44 · <a href="GUIDE.md#lessons">In the guide</a></sub>
+#### Memory
+<sub>Since v0.44, wider in v0.50 · <a href="GUIDE.md#memory">In the guide</a></sub>
 
-Correct an agent once. One click saves it for this project or for all of them, and every engine gets it with every new chat.
+Correct an agent once, or say "remember that". A few rules go with every chat, the others only with a message they fit, on every engine. Nothing is lost: what you remove can come back.
+
+<img src="images/readme/gifs/learns.gif" alt="One rule in four steps: corrected once, known by every agent, a slip noticed, and the next one stopped">
 
 <img src="images/features/lessons.png" alt="One line over the message box: Remember: Use pnpm, never npm, with Save">
+
+<img src="images/features/memory.png" alt="Memory: two suggestions that wait, and the rules that go with every chat">
 
 </td>
 <td width="50%" valign="top">
@@ -576,6 +580,28 @@ Correct an agent once. One click saves it for this project or for all of them, a
 A reply switched off a test, a lint rule or a type check to get a pass: OpenHub shows which, and has the agent restore it when you say so.
 
 <img src="images/features/weakened-checks.png" alt="3 checks were weakened: a test switched off, a lint rule switched off and a test removed, with Restore them, Show change and Skip">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Rules that are held
+<sub>Since v0.50 · <a href="GUIDE.md#memory">In the guide</a></sub>
+
+"Use pnpm, never npm": when an agent runs npm all the same, OpenHub says so and has it set right. After three times it asks whether to stop such commands.
+
+<img src="images/features/memory-rule.png" alt="Broke your rule: Use pnpm, never npm, with Fix it, opened to show the command, It was fine and Change rule">
+
+</td>
+<td width="50%" valign="top">
+
+#### Change OpenHub by asking
+<sub>Since v0.50 · <a href="GUIDE.md#change-openhub-by-asking">In the guide</a></sub>
+
+"Turn the sound off", "switch to Opus", "forget that rule": any agent does it, with Undo. What touches safety or money waits for your click, also in Auto mode.
+
+<img src="images/features/ask-openhub.png" alt="Turn on Auto mode? with Turn on, and under it: Agents then run commands without asking you, Keep asking">
 
 </td>
 </tr>
@@ -1084,7 +1110,7 @@ Run several sessions at once. A thin line over the message box names the one wai
 
 A weakened test, a sign-in that ends soon, a budget: only the most important one shows, in one line, with the others behind **+3**. **×** hides one for the day, a second time for good. Offers come once a day at most, never while an agent works.
 
-<img src="images/features/notices.png" alt="Over the message box: A test was switched off, with Restore it, and three more opened as rows: the budget, a sign-in that ends in 2 days, and a lesson to save">
+<img src="images/features/notices.png" alt="Over the message box: A test was switched off, with Restore it, and three more opened as rows: the budget, a sign-in that ends in 2 days, and a rule to remember">
 
 </td>
 </tr>

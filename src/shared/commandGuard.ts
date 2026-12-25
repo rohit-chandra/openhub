@@ -32,13 +32,13 @@ export interface GuardOptions {
 }
 
 /** The rules' names, for the line under the card. */
-export const GUARD_RULES = ['delete outside the project', 'force push', 'reset --hard', 'clean -fdx', 'drop table', 'curl | sh', 'chmod -R 777', 'disk wipes', 'printing the environment', 'reading protected files', 'push without the secret check'];
+export const GUARD_RULES = ['delete outside the project', 'force push', 'reset --hard', 'clean -fdx', 'drop table', 'curl | sh', 'chmod -R 777', 'disk wipes', 'printing the environment', 'reading protected files', 'push without the secret check', "OpenHub's memory"];
 
 /** The line under a dangerous command's card. */
 export const RULES_LINE = 'Rules: delete outside the project, force push, reset --hard, drop table, curl | sh…';
 
 /** Split on `;`, `&&`, `||`, `|`, `&` and new lines, outside quotes. */
-function segments(command: string): string[] {
+export function commandSegments(command: string): string[] {
   const out: string[] = [];
   let cur = '';
   let quote: string | undefined;
@@ -70,7 +70,7 @@ function segments(command: string): string[] {
 }
 
 /** Words of one command, quotes removed. */
-export function words(segment: string): string[] {
+export function commandWords(segment: string): string[] {
   const out: string[] = [];
   let cur = '';
   let quote: string | undefined;
@@ -103,7 +103,7 @@ export function words(segment: string): string[] {
 /** Prefixes that run the rest as a command of its own. */
 const WRAPPERS = new Set(['sudo', 'doas', 'nohup', 'time', 'command', 'exec', 'nice', 'xargs', 'builtin']);
 
-function stripWrappers(w: string[]): string[] {
+export function withoutWrappers(w: string[]): string[] {
   let i = 0;
   while (i < w.length) {
     const word = w[i];
@@ -131,7 +131,7 @@ function stripWrappers(w: string[]): string[] {
   return w.slice(i);
 }
 
-const base = (word: string) => (word.split(/[\\/]/).pop() ?? word).toLowerCase().replace(/\.exe$/, '');
+export const baseCommand = (word: string) => (word.split(/[\\/]/).pop() ?? word).toLowerCase().replace(/\.exe$/, '');
 
 /** Where a delete target lies: inside the project, or somewhere it should not reach. */
 function outside(target: string, o: GuardOptions): string | undefined {
@@ -157,7 +157,7 @@ function outside(target: string, o: GuardOptions): string | undefined {
 
 function deleteDanger(w: string[], o: GuardOptions): CommandDanger | undefined {
   if (w.length === 0) return undefined;
-  const cmd = base(w[0]);
+  const cmd = baseCommand(w[0]);
   let recursive: boolean;
   let targets: string[];
   const flags = w.slice(1).filter((x) => x.startsWith('-') && x !== '--');
@@ -205,14 +205,14 @@ function readsProtected(w: string[], raw: string, o: GuardOptions): CommandDange
   // `cmd < .env` reads it whatever the command is.
   const redirect = /<\s*("[^"]+"|'[^']+'|\S+)/.exec(raw);
   const viaRedirect = redirect ? check(redirect[1].replace(/^["']|["']$/g, '')) : undefined;
-  const reader = READERS.has(base(w[0]));
+  const reader = READERS.has(baseCommand(w[0]));
   const file = viaRedirect ?? (reader ? w.slice(1).map(check).find(Boolean) : undefined);
   if (!file) return undefined;
   return { rule: 'reading protected files', reason: `Reads ${file}, a protected file. Its secrets would go to the model.`, emphasis: 'a protected file' };
 }
 
 function envDanger(w: string[], raw: string): CommandDanger | undefined {
-  const cmd = base(w[0] ?? '');
+  const cmd = baseCommand(w[0] ?? '');
   const args = w.slice(1);
   const print = { rule: 'printing the environment', reason: 'Prints every environment variable, which can include tokens and keys, for the model to read.', emphasis: 'every environment variable' };
   if (cmd === 'env' && args.every((a) => a.startsWith('-'))) return print;
@@ -232,7 +232,7 @@ const SKIPS_PUSH_CHECK = { rule: 'push without the secret check', reason: "Pushe
  * away on the same command line. Only while the check is on.
  */
 function pushCheckDanger(w: string[]): CommandDanger | undefined {
-  if (base(w[0] ?? '') !== 'git') return undefined;
+  if (baseCommand(w[0] ?? '') !== 'git') return undefined;
   let i = 1;
   let hooksPath = false;
   while (i < w.length && w[i].startsWith('-')) {
@@ -246,7 +246,7 @@ function pushCheckDanger(w: string[]): CommandDanger | undefined {
 }
 
 function gitDanger(w: string[]): CommandDanger | undefined {
-  if (base(w[0] ?? '') !== 'git') return undefined;
+  if (baseCommand(w[0] ?? '') !== 'git') return undefined;
   // Global options before the subcommand (-C dir, -c k=v).
   let i = 1;
   while (i < w.length && w[i].startsWith('-')) i += /^-(C|c)$/.test(w[i]) || w[i] === '--git-dir' || w[i] === '--work-tree' ? 2 : 1;
@@ -264,7 +264,7 @@ function gitDanger(w: string[]): CommandDanger | undefined {
 }
 
 function otherDanger(w: string[], raw: string): CommandDanger | undefined {
-  const cmd = base(w[0] ?? '');
+  const cmd = baseCommand(w[0] ?? '');
   if (cmd === 'chmod' && w.includes('777') && w.some((a) => /^-[a-zA-Z]*R/.test(a) || a === '--recursive')) return { rule: 'chmod -R 777', reason: 'Makes every file below it writable by every user on this computer.', emphasis: 'writable by every user' };
   if (/^mkfs(\.|$)/.test(cmd) || cmd === 'format' || cmd === 'diskpart' || cmd === 'fdisk' || cmd === 'wipefs') return { rule: 'disk wipes', reason: 'Formats or rewrites a disk; everything on it is lost.', emphasis: 'everything on it is lost' };
   if (cmd === 'dd' && w.some((a) => /^of=\/dev\//.test(a))) return { rule: 'disk wipes', reason: 'Writes straight onto a disk device; what was on it is lost.', emphasis: 'straight onto a disk device' };
@@ -311,19 +311,25 @@ function unsetsPushCheck(raw: string): CommandDanger | undefined {
   return undefined;
 }
 
+/** OpenHub's memory belongs to the user: no command of an agent has any business there. */
+function memoryDanger(raw: string): CommandDanger | undefined {
+  if (!/\.openhub[\\/]+memory\b/i.test(raw)) return undefined;
+  return { rule: "OpenHub's memory", reason: "Reaches into OpenHub's own memory, where your rules are kept.", emphasis: "OpenHub's own memory" };
+}
+
 /** Whether `command` is dangerous, and why; undefined when it looks like ordinary work. */
 export function checkCommand(command: string, options: GuardOptions = {}, depth = 0): CommandDanger | undefined {
   const raw = command.trim();
   if (!raw) return undefined;
-  const whole = wholeDanger(raw) ?? extraDanger(raw, options.extra) ?? (options.pushCheck ? unsetsPushCheck(raw) : undefined);
+  const whole = wholeDanger(raw) ?? memoryDanger(raw) ?? extraDanger(raw, options.extra) ?? (options.pushCheck ? unsetsPushCheck(raw) : undefined);
   if (whole) return whole;
-  for (const seg of segments(raw)) {
-    const w = stripWrappers(words(seg));
+  for (const seg of commandSegments(raw)) {
+    const w = withoutWrappers(commandWords(seg));
     if (w.length === 0) continue;
     const found = deleteDanger(w, options) ?? gitDanger(w) ?? (options.pushCheck ? pushCheckDanger(w) : undefined) ?? otherDanger(w, seg) ?? envDanger(w, seg) ?? readsProtected(w, seg, options);
     if (found) return found;
     // `bash -c "…"`, `pwsh -Command "…"`: the command inside counts.
-    const shell = base(w[0]);
+    const shell = baseCommand(w[0]);
     if (depth < 2 && ['sh', 'bash', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd'].includes(shell)) {
       const at = w.findIndex((x) => /^(-[a-z]*c|-command|\/c|\/k)$/i.test(x));
       if (at > 0 && w[at + 1]) {

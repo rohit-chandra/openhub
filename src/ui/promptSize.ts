@@ -139,7 +139,7 @@ export class PromptSize {
     const own = [...VAULT_TOOLS, ...AGENT_TOOLS].filter((t) => names.includes(t.name)).map((t) => ({ ...t, server: VAULT_SERVER, tool: t.name, inputSchema: t.inputSchema as Record<string, unknown> }));
     if (own.length) {
       const size = toolsSize(VAULT_SERVER, own);
-      parts.push({ id: 'openhub', kind: 'mcp', name: 'OpenHub', tokens: namesOnly ? size.names : size.full, detail: `${own.length} of its own ${own.length === 1 ? 'tool' : 'tools'}${namesOnly ? ', names only' : ''}`, note: 'Switch them off in Agent helpers (the / menu), or by removing the saved secrets.' });
+      parts.push({ id: 'openhub', kind: 'mcp', name: 'OpenHub', tokens: namesOnly ? size.names : size.full, detail: `${own.length} of its own tools${namesOnly ? ', names only' : ''}`, note: 'Switch them off in Agent helpers (the / menu), or by removing the saved secrets.' });
     }
     parts.sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1) || a.name.localeCompare(b.name));
     for (const f of files) parts.push({ id: `file:${f.path}`, kind: 'file', name: f.path.split(/[\\/]/).pop()!, detail: f.personal ? 'your own, in every project' : 'this project', tokens: roughTokens('x'.repeat(f.chars)), path: f.path });

@@ -4,7 +4,7 @@ import { errorMessage } from '../core/engine';
 import type { Logger } from '../core/engine';
 import { hasWebApp } from '../core/projectScan';
 import type { ToolAnswer, VaultCaller } from '../core/vaultBridge';
-import { CODE_SEARCH_TOOL, LOOK_TOOL, RENAME_TOOL } from '../shared/agentTools';
+import { APP_TOOL, CODE_SEARCH_TOOL, LOOK_TOOL, RENAME_TOOL } from '../shared/agentTools';
 import type { AgentTool } from '../shared/agentTools';
 import type { EngineId } from '../shared/types';
 
@@ -44,6 +44,8 @@ export interface AgentToolsHost {
   /** `no`: the agent may change nothing now; `ask`: the user is asked first; `yes`: like its own edits. */
   mayEdit(engine: EngineId): 'yes' | 'ask' | 'no';
   ask(caller: VaultCaller, title: string, detail: string, signal: AbortSignal): Promise<boolean>;
+  /** OpenHub itself, for "turn on sound" or "remember that" (`src/ui/appTool.ts`). */
+  app(caller: VaultCaller, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolAnswer>;
   /** The tool changed these files (relative to `root`). */
   edited(files: string[]): void;
 }
@@ -80,10 +82,12 @@ export class AgentTools {
 
   /** The tools offered now. Each costs a few words in every chat, so only the ones that can work. */
   offered(): AgentTool[] {
-    if (!this.c.trusted() || !this.c.cwd()) return [];
+    if (!this.c.trusted()) return [];
+    const own = this.c.config<boolean>('agentTools.openhub', true) !== false ? ([APP_TOOL] as const) : [];
+    if (!this.c.cwd()) return [...own];
     const code = !!this.c.code && this.c.config<boolean>('agentTools.code', true) !== false;
     const app = this.web && !!this.chrome && this.c.config<boolean>('agentTools.app', true) !== false;
-    return [...(code ? [CODE_SEARCH_TOOL, RENAME_TOOL] as const : []), ...(app ? [LOOK_TOOL] as const : [])];
+    return [...(code ? [CODE_SEARCH_TOOL, RENAME_TOOL] as const : []), ...(app ? [LOOK_TOOL] as const : []), ...own];
   }
 
   /** The folder the caller works in: the project's, or one of its worktrees. */
@@ -94,6 +98,7 @@ export class AgentTools {
   }
 
   async call(caller: VaultCaller, tool: AgentTool, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolAnswer> {
+    if (tool === APP_TOOL && this.offered().includes(tool)) return this.c.app(caller, args, signal).catch((err) => no(errorMessage(err)));
     const root = this.root(caller);
     if (!root || !this.offered().includes(tool)) return no('This tool is switched off now.');
     try {

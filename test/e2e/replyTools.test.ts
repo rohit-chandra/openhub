@@ -262,11 +262,11 @@ describe('what is sent before the first message', () => {
     await act({ kind: 'promptOpen' });
     const view = await host.until((s) => !!s.replyTools.prompt && !s.replyTools.prompt.busy, 20_000, 'the sizes').then((s) => s.replyTools.prompt!);
     expect(host.view!.panel.name).toBe('promptSize');
-    expect(view.parts.filter((p) => p.kind === 'mcp')).toMatchObject([{ name: 'mockmcp', detail: '3 tools', timing: 'next' }, { name: 'other', detail: '3 tools', timing: 'next' }]);
+    expect(view.parts.filter((p) => p.kind === 'mcp' && p.id !== 'openhub')).toMatchObject([{ name: 'mockmcp', detail: '3 tools', timing: 'next' }, { name: 'other', detail: '3 tools', timing: 'next' }]);
     // The size shown is that of what really went out: the request's own tools, to within the wrapping.
     const tools = (mock.log.at(-1)!.body.tools as { function: { name: string } }[]).filter((t) => t.function.name.startsWith('mockmcp'));
     const really = JSON.stringify(tools).length / 4;
-    expect(Math.abs(view.parts[0].tokens! - really) / really).toBeLessThan(0.25);
+    expect(Math.abs(view.parts.find((p) => p.name === 'mockmcp')!.tokens! - really) / really).toBeLessThan(0.25);
 
     await act({ kind: 'promptApply', mcpOff: ['mockmcp', 'not-there'], skillsOff: false });
     expect(host.view!.replyTools.prompt!.parts.find((p) => p.name === 'mockmcp')).toMatchObject({ off: true });
@@ -392,9 +392,9 @@ describe('what is sent before the first message', () => {
     await act({ kind: 'promptOpen' });
     await host.until((s) => !!s.replyTools.prompt && !s.replyTools.prompt.busy, 30_000, 'the sheet');
     expect(host.view!.replyTools.prompt!.measurable).toEqual(['mockmcp']);
-    expect(host.view!.replyTools.prompt!.parts.find((p) => p.kind === 'mcp')!.tokens, 'no number before it is measured').toBeUndefined();
+    expect(host.view!.replyTools.prompt!.parts.find((p) => p.kind === 'mcp' && p.id !== 'openhub')!.tokens, 'no number before it is measured').toBeUndefined();
     await act({ kind: 'promptMeasure' });
-    const part = host.view!.replyTools.prompt!.parts.find((p) => p.kind === 'mcp')!;
+    const part = host.view!.replyTools.prompt!.parts.find((p) => p.kind === 'mcp' && p.id !== 'openhub')!;
     expect(part).toMatchObject({ detail: '3 tools', timing: 'next' });
     expect(part.tokens).toBeGreaterThan(50);
 

@@ -19,7 +19,7 @@ import type { ElsewhereView } from '../../../src/shared/elsewhere';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { splitDesigns } from '../../../src/shared/design';
 import { DesignCard } from '../design/Card';
-import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
+import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget, stoppedByRule } from '../../../src/shared/steps';
 import { agentTurn, agentsOf } from '../../../src/shared/subagents';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { AgentTeamCard } from '../agents/TeamCard';
@@ -27,7 +27,7 @@ import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
 import { readNote } from '../../../src/shared/agentNote';
 import { CircleCard, NoteLine } from './AgentHelpers';
-import { LessonLine } from './Lessons';
+import { LessonLine, MemoryChip } from './Lessons';
 import { SkillLine } from './SkillOffer';
 import { WeakCard } from './WeakChecks';
 import { KeptLines, MaskedNotes, UncheckedLine } from './SecretCheck';
@@ -245,7 +245,7 @@ const VERB_KINDS = new Set<StepKind>(['read', 'search', 'run', 'edit', 'web']);
 function toolState(part: ToolPartT, live: boolean): StepState {
   // A sub-agent can outlive the call that started it; once the reply is over nothing runs any more.
   const running = part.status === 'running' || part.status === 'pending' || (part.sub?.status === 'running' && live);
-  const failed = part.status === 'error' || part.sub?.status === 'error';
+  const failed = (part.status === 'error' && !stoppedByRule(part)) || part.sub?.status === 'error';
   return failed ? 'failed' : running ? 'running' : 'done';
 }
 
@@ -273,7 +273,8 @@ function ToolStep({ part, live, inGroup }: { part: ToolPartT; live: boolean; inG
   const kind = stepKind(part.tool, !!part.sub);
   const state = toolState(part, live);
   const target = stepTarget(part, kind, store.state.folder);
-  const phrase = stepPhrase(kind, part.tool, state, !!target.text);
+  const stopped = stoppedByRule(part);
+  const phrase = stopped ? 'Stopped by your rule' : stepPhrase(kind, part.tool, state, !!target.text);
   // A verb ("Reading", "Command failed") says how the step stands; a bare tool name needs the word.
   const named = phrase === stepLabel(part.tool);
   const meta = state === 'done' ? stepDuration(part) : named ? state : undefined;
@@ -454,14 +455,7 @@ function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
   // opencode keeps what it was sent, not where it was: the host knows the files it sent itself.
   const canOpen = !!path || (!!extensionOf(part.filename) && !/\s/.test(extensionOf(part.filename)) && !/^(Terminal|Session|Tests?|Debug)\b.*:/.test(part.filename));
   // OpenHub's own: what was sent is in the list.
-  if (!path && /^\d+ lessons?$/.test(part.filename)) {
-    return (
-      <button type="button" class="chip file" title="Your lessons were sent with this message. Click to see them." onClick={() => send({ type: 'aids', action: { kind: 'cardOpen' } })}>
-        <IconBrain size={13} />
-        <span>{part.filename}</span>
-      </button>
-    );
-  }
+  if (!path && /^\d+ (?:lessons?|memor(?:y|ies))(?: taken back)?$/.test(part.filename)) return <MemoryChip name={part.filename} />;
   return (
     <button type="button" class="chip file" data-file-chip disabled={!canOpen} title={path ?? part.filename} onClick={() => openPreview({ name: part.filename, path })}>
       <FileIcon type={isImage ? 'image' : fileTypeOf(part.filename)} />

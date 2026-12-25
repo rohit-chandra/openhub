@@ -230,7 +230,7 @@ describe("OpenHub's own tools", () => {
       rename: async () => ({ files: [{ file: path.join(root, 'src/auth.ts'), places: 1 }, { file: path.join(root, 'src/use.ts'), places: 2 }], unsaved: [], also: [path.join(root, 'src/old.ts'), path.join(root, 'secret.env')], apply: async () => (applied++, true) }),
       ...code,
     };
-    const tools = new AgentTools({ log, code: intel, cwd: () => root, folders: () => [], config: (_k, f) => f, env: () => process.env, trusted: () => true, protectedBy: (f) => (f.endsWith('.env') ? '*.env' : undefined), mayEdit: () => 'yes', ask: async () => true, edited: (f) => edited.push(f), ...over });
+    const tools = new AgentTools({ log, code: intel, cwd: () => root, folders: () => [], config: (_k, f) => f, env: () => process.env, trusted: () => true, protectedBy: (f) => (f.endsWith('.env') ? '*.env' : undefined), mayEdit: () => 'yes', ask: async () => true, edited: (f) => edited.push(f), app: async () => ({ text: 'app', isError: false }), ...over });
     const call = (tool: (typeof AGENT_TOOLS)[number]['name'], args: Record<string, unknown>) => tools.call({ engine: 'codex' }, tool, args, new AbortController().signal);
     return { root, tools, call, edited, applied: () => applied };
   }
@@ -272,13 +272,13 @@ describe("OpenHub's own tools", () => {
     await none(setup({ cwd: () => s.root }, with_([path.join(s.root, 'src/auth.ts')], [path.join(s.root, 'src/auth.ts')])), args, /unsaved/);
   });
   it('offers only what can work here', async () => {
-    const s = setup({ config: (k, f) => (k === 'agentTools.code' ? (false as typeof f) : f) });
+    const s = setup({ config: (k, f) => (k === 'agentTools.code' || k === 'agentTools.openhub' ? (false as typeof f) : f) });
     expect(s.tools.offered()).toEqual([]);
     expect(setup({ trusted: () => false }).tools.offered()).toEqual([]);
-    expect(setup({ code: undefined }).tools.offered()).toEqual([]);
+    expect(setup({ code: undefined }).tools.offered()).toEqual(['openhub_app']);
     expect((await s.call('openhub_code_search', { find: 'uses', symbol: 'x' })).isError).toBe(true);
     // The descriptions go out with every chat: they stay small.
-    expect(JSON.stringify(AGENT_TOOLS).length).toBeLessThan(2600);
+    expect(JSON.stringify(AGENT_TOOLS).length).toBeLessThan(3300);
   });
 });
 

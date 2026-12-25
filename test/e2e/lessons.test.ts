@@ -19,7 +19,7 @@ import { createMockLlm } from '../fixtures/mock-llm.mjs';
  * lesson is what the model's server received; for a check, a file that really changed on disk.
  */
 type LessonMock = Mock & { lessons: { reply?: string; requests: { text: string; model: string }[] } };
-const SENT = 'Lessons from earlier chats, kept by the user in OpenHub';
+const SENT = "From the user's memory in OpenHub";
 const TEST = "it('pays back', () => {\n  check(1);\n});\n\nit('pays part of an order back', () => {\n  check(2);\n});\n";
 
 for (const e of EVERY_ENGINE) {

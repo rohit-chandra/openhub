@@ -18,7 +18,7 @@ const SAME_FILE_EDITS = 6;
 
 /** Whether a finished command failed, by what the engine says or what the output ends with. */
 export function commandFailed(p: ToolPart): boolean {
-  if (p.status === 'error') return !/declined|not allowed|denied|rejected|interrupted|aborted/i.test(p.error ?? '');
+  if (p.status === 'error') return !/declined|not allowed|denied|rejected|interrupted|aborted|rule stopped this/i.test(p.error ?? '');
   if (p.status !== 'completed') return false;
   const out = p.output ?? '';
   const code = /(?:^|\n)\s*(?:exit(?:ed)?(?: with)?(?: code)?|<exit_code>|process exited with code)[:\s]*(\d+)/i.exec(out.slice(0, 300)) ?? /(?:exit(?:ed)?(?: with)?(?: code)?|<exit_code>|command exited with code)[:\s]*(\d+)[^\n]*\s*$/i.exec(out.slice(-300));

@@ -11,6 +11,7 @@ import type { AgentSystem } from '../../src/ui/agentSetup';
 import type { DiffSide } from '../../src/ui/changeTracker';
 import type { CompareRun } from '../../src/shared/compare';
 import type { DebugSnapshot } from '../../src/core/debugContext';
+import { settingsOf } from '../../src/shared/appSettings';
 import { applyPatch } from '../../src/shared/patch';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
@@ -187,6 +188,13 @@ export class FakeHost implements ControllerHost {
 
   async openSourceControl(): Promise<void> {
     this.sourceControl++;
+  }
+  settings() {
+    return settingsOf(JSON.parse(readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')));
+  }
+  /** Never the real home folder. */
+  get memoryDir(): string {
+    return path.join(path.dirname(this.ctx.storageDir), 'home', '.openhub', 'memory');
   }
   readonly settingsOpened: { query: string; scope?: 'workspace' }[] = [];
   async openSettings(query: string, scope?: 'workspace'): Promise<void> {

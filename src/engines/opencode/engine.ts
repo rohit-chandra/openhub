@@ -212,7 +212,7 @@ export class OpencodeEngine implements Engine {
   /** OpenCode 1 on its first start: the secret check's plugin has to wait for a download of opencode's own. Once that is there and nothing runs, the server starts again with it. */
   private awaitCheckPlugin(): void {
     const server = this.server;
-    if (!this.ctx.outputs?.on || !server?.owned || server.check || server.api === 'v2') return;
+    if (!this.ctx.outputs?.hooked || !server?.owned || server.check || server.api === 'v2') return;
     const env = this.ctx.env ?? process.env;
     const until = Date.now() + 10 * 60_000;
     const look = async () => {
@@ -224,6 +224,14 @@ export class OpencodeEngine implements Engine {
       setTimeout(look, 3000).unref?.();
     };
     setTimeout(look, 3000).unref?.();
+  }
+
+  /** The secret check is off, so the server runs without the plugin: a rule that stops commands needs it. */
+  async rulesChanged(): Promise<void> {
+    if (!this.ctx.outputs?.hooked || !this.server?.owned || this.server.check) return;
+    // OpenCode 1 may still wait for its own download; `awaitCheckPlugin` restarts it then.
+    if (this.server.api !== 'v2' && !pluginReady(this.ctx.env ?? process.env, this.ctx.cwd() ?? this.ctx.storageDir, this.server.version)) return this.awaitCheckPlugin();
+    await this.restartWhenQuiet('A rule of the user stops commands now: starting opencode again with the plugin that does.');
   }
 
   /** OpenCode 1 lists skills once, when its server starts. OpenCode 2 looks by itself. */

@@ -217,6 +217,8 @@ export interface Engine {
    * at its start, Codex per process) reads them again, without ending a reply. The others notice by themselves.
    */
   skillsChanged?(): Promise<void>;
+  /** A rule of the user's stops commands now, or none does any more: an engine that was started without its hooks gets them (opencode). */
+  rulesChanged?(): Promise<void>;
   /** Run an engine-defined slash command. */
   runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void>;
   abort(sessionId: string): Promise<void>;

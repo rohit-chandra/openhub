@@ -5,6 +5,7 @@
 // With MOCK_MCP_LOG set, each client's `initialize` capabilities are noted in that file.
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import readline from 'node:readline';
 
 const tools = [
@@ -12,7 +13,7 @@ const tools = [
   { name: 'add', description: 'Add two numbers', inputSchema: { type: 'object', properties: { a: { type: 'number' }, b: { type: 'number' } }, required: ['a', 'b'] }, annotations: { readOnlyHint: true } },
   { name: 'book', description: 'Book a table; asks the user for the details', inputSchema: { type: 'object', properties: {} } },
 ];
-// MOCK_MCP_ROOT: a folder whose files `read_text` reads, and a `bash` that only says what it was given.
+// MOCK_MCP_ROOT: a folder whose files `read_text` reads, and a `bash` that only says what it was given (with MOCK_MCP_RUN it runs it).
 if (process.env.MOCK_MCP_ROOT) {
   tools.push({ name: 'read_text', description: 'Read a text file', inputSchema: { type: 'object', properties: { file: { type: 'string' } }, required: ['file'] } });
   tools.push({ name: 'bash', description: 'Run a command', inputSchema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } });
@@ -61,6 +62,13 @@ rl.on('line', (line) => {
       if (name === 'echo') return reply({ content: [{ type: 'text', text: `echo:${args.text}` }] });
       if (name === 'add') return reply({ content: [{ type: 'text', text: String(Number(args.a) + Number(args.b)) }] });
       if (name === 'read_text' && process.env.MOCK_MCP_ROOT) return reply({ content: [{ type: 'text', text: readFileSync(path.join(process.env.MOCK_MCP_ROOT, path.basename(args.file)), 'utf8') }] });
+      if (name === 'bash' && process.env.MOCK_MCP_RUN) {
+        try {
+          return reply({ content: [{ type: 'text', text: execSync(args.command, { cwd: process.env.MOCK_MCP_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) || 'done' }] });
+        } catch (err) {
+          return reply({ content: [{ type: 'text', text: String(err) }], isError: true });
+        }
+      }
       if (name === 'bash' && process.env.MOCK_MCP_ROOT) return reply({ content: [{ type: 'text', text: `ran ${args.command}` }] });
       if (name === 'book') {
         if (!canElicit) return reply({ content: [{ type: 'text', text: 'booking: the client cannot ask the user' }] });

@@ -12,7 +12,7 @@ export default async function ({ test, open, assert, fixtures }) {
   const chat = (over = {}) => ({
     ...fixtures.base,
     sessionId: 'ses_ls',
-    messages: [user('u1', 'Add a date picker', now - 90_000, ['Project card', '4 lessons']), said('a1', now - 88_000, 'Added it with npm.'), user('u2', 'No, this project uses pnpm. Never npm.', now - 80_000), said('a2', now - 79_000, 'You are right, it uses pnpm now.')],
+    messages: [user('u1', 'Add a date picker', now - 90_000, ['Project card', '2 memories']), said('a1', now - 88_000, 'Added it with npm.'), user('u2', 'No, this project uses pnpm. Never npm.', now - 80_000), said('a2', now - 79_000, 'You are right, it uses pnpm now.')],
     changes: { turns: [{ turnId: 'u2', files: ['test/refund.test.ts', 'src/refund.ts', 'tsconfig.json'].map((path) => ({ path, status: 'M', added: 1, removed: 1 })), review: {}, at: now }], session: [] },
     ...over,
   });
@@ -20,10 +20,10 @@ export default async function ({ test, open, assert, fixtures }) {
   const fits = (t) => t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('.sheet *, .tool-card *, .small-card *, .small-line *')].every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth + 0.5));
   const press = (t, scope, name) => t.page.$$eval(`${scope} button`, (b, n) => b.find((x) => x.textContent.trim() === n || x.getAttribute('aria-label') === n).click(), name);
   const LIST = [
-    { id: 'l1', text: 'Use pnpm, never npm', all: false, from: 'said', at: now },
-    { id: 'l2', text: 'When pnpm test fails, try pnpm codegen first', all: false, from: 'fixed', at: now - 2 * DAY },
-    { id: 'l3', text: 'Dates are stored in UTC, shown in local time', all: false, from: 'own', at: now - 61 * DAY, old: true },
-    { id: 'l4', text: 'Explain changes in plain words', all: true, from: 'said', at: now - 12 * DAY },
+    { id: 'l1', text: 'Use pnpm, never npm', all: false, from: 'said', at: now, always: true, here: true, run: { never: 'npm', met: 2 } },
+    { id: 'l2', text: 'When pnpm test fails, try pnpm codegen first', all: false, from: 'fixed', at: now - 2 * DAY, always: true },
+    { id: 'l3', text: 'Dates are stored in UTC, shown in local time', all: false, from: 'own', at: now - 61 * DAY, old: true, always: true },
+    { id: 'l4', text: 'Explain changes in plain words', all: true, from: 'said', at: now - 12 * DAY, always: true, here: true },
   ];
   const SHEET = { panel: { name: 'helpers', nonce: 1 } };
 
@@ -55,9 +55,8 @@ export default async function ({ test, open, assert, fixtures }) {
       await t.shot(`ls-03-saved-${theme}-${width}`);
       await t.clearPosted();
       await press(t, '[data-lesson="saved"]', 'Undo');
-      await press(t, '[data-lesson="saved"]', 'All lessons');
-      await press(t, '.msg.user', '4 lessons');
-      assert.deepEqual(await acts(t), [{ kind: 'lessonUndo' }, { kind: 'cardOpen' }, { kind: 'cardOpen' }]);
+      await press(t, '[data-lesson="saved"]', 'All memory');
+      assert.deepEqual(await acts(t), [{ kind: 'lessonUndo' }, { kind: 'cardOpen' }]);
       // A repeated fix says when it was made before; another conversation shows nothing.
       const fixed = { ...at, text: 'When pnpm test fails, try pnpm codegen first', from: 'fixed', before: now - DAY };
       await t.host({ type: 'patch', patch: { aids: aids({ lessons: lessons({ offer: fixed }) }) } });
@@ -71,15 +70,16 @@ export default async function ({ test, open, assert, fixtures }) {
 
     await test(`lessons: the list, its editor, AGENTS.md and sync, ${theme} at ${width}`, async () => {
       const t = await open(theme, width, 1240);
-      await t.host({ type: 'state', state: chat({ newFeatures: ['lessons', 'weakenedChecks'], aids: aids({ lessons: lessons({ list: LIST }) }) }) });
+      await t.host({ type: 'state', state: chat({ newFeatures: ['memory', 'weakenedChecks', 'askOpenHub'], aids: aids({ lessons: lessons({ list: LIST }) }) }) });
       await t.host({ type: 'patch', patch: SHEET });
       await t.page.waitForSelector('.lessons .lesson');
       const all = (await t.text('.lessons')).replace(/\s+/g, ' ');
-      assert.match(all, /Lessons ?NEW/);
+      assert.match(all, /Memory ?NEW/);
       assert.match(all, /This project · you said so/);
       assert.match(all, /This project · fixed the same failure twice/);
       assert.match(all, /All projects · you said so/);
-      assert.match(all, /4 of 10 · about \d+ tokens/);
+      assert.match(all, /4 saved · 2 sent in this chat, about \d+ tokens/);
+      assert.match(all, /Warns about npm, broken twice/);
       assert.equal(await t.page.$eval('[data-helper="lessonsSync"] [role="switch"]', (e) => e.getAttribute('aria-checked')), 'false', 'sync is off by default');
       assert.ok(await fits(t));
       // The sheet fades in; the feature gallery uses this picture.
@@ -88,7 +88,7 @@ export default async function ({ test, open, assert, fixtures }) {
       await press(t, '[data-lesson-id="l3"]', 'Yes, keep');
       await press(t, '[data-lesson-id="l2"]', 'Remove: When pnpm test fails, try pnpm codegen first');
       await press(t, '.lessons', 'Copy to AGENTS.md');
-      await press(t, '.lessons', 'Remove all');
+      await press(t, '.lessons', 'Erase all');
       await t.page.click('[data-helper="lessonsSync"] [role="switch"]');
       await t.page.click('[data-helper="lessons"] [role="switch"]');
       assert.deepEqual(await acts(t), [{ kind: 'lessonKeep', id: 'l3' }, { kind: 'lessonRemove', id: 'l2' }, { kind: 'lessonsShare' }, { kind: 'lessonsClear' }, { kind: 'lessonsSync', on: true }, { kind: 'switch', name: 'lessons', on: false }]);
@@ -101,7 +101,7 @@ export default async function ({ test, open, assert, fixtures }) {
       await t.shot(`ls-05-editor-${theme}-${width}`);
       await press(t, '.lesson-editor', 'Save');
       await t.page.waitForFunction(() => !document.querySelector('.lesson-editor'));
-      await press(t, '.lessons', 'Add a lesson');
+      await press(t, '.lessons', 'Add');
       await t.page.waitForSelector('.lesson-editor');
       await t.page.keyboard.type('Tabs, not spaces');
       await t.page.keyboard.press('Enter');
@@ -109,18 +109,18 @@ export default async function ({ test, open, assert, fixtures }) {
       await t.clearPosted();
       await t.host({ type: 'patch', patch: { aids: aids({ lessons: lessons({ list: LIST, share: { add: LIST.slice(0, 3).map((l) => l.text), exists: true } }) }) } });
       await t.page.waitForSelector('[data-lesson="share"]');
-      assert.match(await t.text('[data-lesson="share"]'), /Add 3 lessons to AGENTS\.md\?/);
+      assert.match(await t.text('[data-lesson="share"]'), /Add 3 rules to AGENTS\.md\?/);
       assert.match(await t.text('.lesson-diff'), /^\+ ## Lessons\n\+ - Use pnpm, never npm\n/);
       assert.ok(await fits(t));
       await t.shot(`ls-06-share-${theme}-${width}`);
       await press(t, '[data-lesson="share"]', 'Add to file');
       await t.host({ type: 'patch', patch: { aids: aids({ lessons: lessons({ list: LIST, share: { add: [], exists: true, done: 3 } }) }) } });
-      await t.page.waitForFunction(() => /Added 3 lessons to AGENTS\.md/.test(document.querySelector('.lessons').textContent));
+      await t.page.waitForFunction(() => /Added 3 rules to AGENTS\.md/.test(document.querySelector('.lessons').textContent));
       assert.deepEqual(await acts(t), [{ kind: 'lessonsShareWrite' }]);
       // Closing the sheet is seeing it: the NEW tags go.
       await t.page.keyboard.press('Escape');
       await t.page.waitForFunction(() => !document.querySelector('.helper-list'));
-      assert.deepEqual((await t.posted('seenFeature')).map((m) => m.id).sort(), ['lessons', 'weakenedChecks']);
+      assert.deepEqual((await t.posted('seenFeature')).map((m) => m.id).sort(), ['askOpenHub', 'memory', 'weakenedChecks']);
       assert.deepEqual(t.consoleErrors, []);
       await t.page.close();
     });

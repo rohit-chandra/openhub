@@ -1,4 +1,4 @@
-import { words } from './commandGuard';
+import { commandWords as words } from './commandGuard';
 import { pathArgs, protectedBy, shortFile } from './protectedFiles';
 import type { EngineProtection, PathContext } from './protectedFiles';
 import type { EngineId, ToolPart } from './types';

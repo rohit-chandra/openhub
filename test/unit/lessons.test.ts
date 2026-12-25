@@ -24,7 +24,7 @@ describe('noticing a correction', () => {
   });
   it('does not read rules out of pasted code', () => expect(maybeLesson('What does this do?\n```\n// never call this\n```', true)).toBe(false));
   it('takes only a lesson out of the model’s answer', () => {
-    expect(parseLesson('Sure:\n```json\n{"lesson": " - Use pnpm,\\n never npm "}\n```')).toBe('Use pnpm, never npm');
+    expect(parseLesson('Sure:\n```json\n{"lesson": " - Use pnpm,\\n never npm "}\n```')?.text).toBe('Use pnpm, never npm');
     for (const none of ['{"lesson": ""}', '{"lesson": 5}', 'none', '{broken']) expect(parseLesson(none)).toBeUndefined();
     expect(cleanLesson('x'.repeat(500))).toHaveLength(200);
   });
@@ -110,17 +110,24 @@ describe('keeping lessons', () => {
     await b.store.put(les('3', 'From b', { at: now + 2, changed: now + 2 }));
     // Settings Sync keeps one of the two values.
     await carry(a, b);
-    expect(b.texts()).toEqual(['One', 'From a', 'From b']);
+    expect(b.texts()).toEqual(['From b', 'From a', 'One']);
     await carry(b, a);
-    expect(a.texts()).toEqual(['One', 'From a', 'From b']);
+    expect(a.texts()).toEqual(['From b', 'From a', 'One']);
   });
-  it('removes on both, and the text is gone from storage', async () => {
+  it('removes on both, restores on both, and once erased the text is gone from storage', async () => {
     const [a, b] = [computer(), computer()];
     await a.store.put(les('1', 'One', { at: now, changed: now }));
     await carry(a, b);
     await b.store.remove('1');
     await carry(b, a);
     expect(a.texts()).toEqual([]);
+    expect(a.store.removed('p:1').map((l) => l.text)).toEqual(['One']);
+    await a.store.restore('1');
+    expect(a.texts()).toEqual(['One']);
+    await a.store.erase('1');
+    expect([a.texts(), a.store.removed('p:1')]).toEqual([[], []]);
+    await carry(a, b);
+    expect([b.texts(), b.store.removed('p:1')]).toEqual([[], []]);
     expect(JSON.stringify([...a.state.data])).not.toContain('One');
   });
   it('syncs nothing by default, and takes the copy back when switched off', async () => {
@@ -145,7 +152,7 @@ describe('keeping lessons', () => {
   it('shows the project’s lessons first, one text once, and drops what is not a lesson', () => {
     const a = computer(false);
     a.state.update('lessons.v1', [les('1', 'Everywhere', { scope: 'all' }), les('2', 'Mine'), les('3', 'everywhere!'), les('4', 'Other', { scope: 'p:2' }), null, { id: 5 }, { ...les('6', ''), text: { a: 1 } }]);
-    expect(a.texts()).toEqual(['Mine', 'everywhere!']);
+    expect(a.texts()).toEqual(['everywhere!', 'Mine']);
     expect(a.store.others('p:1')).toBe(1);
   });
   it('the later change wins', () => {
@@ -172,13 +179,20 @@ describe('the same fix twice', () => {
       enabled: () => true,
       view: () => view,
       show: (p) => void (view = { ...view, ...p }),
-      open: () => ({ engine: 'direct', sessionId: 's', busy: false }),
+      open: () => ({ engine: 'direct', sessionId: 's', busy: false, messages: [] }),
       model: async () => {
         throw new Error('no model is asked');
       },
       recordUsage: () => undefined,
       masked: async (t) => t,
       confirm: async () => true,
+      memoryDir: undefined,
+      changed: () => [],
+      tell: async () => false,
+      followUp: async () => false,
+      notify: () => undefined,
+      saveText: async () => undefined,
+      rulesChanged: () => undefined,
     });
     const messages = (id: string): ChatMessage[] => [{ id, sessionId: 's', role: 'user', createdAt: 0, parts: [{ id: 't', type: 'text', text: 'Run the tests' }] }, ...turn(run('pnpm test', false), run('pnpm codegen'), run('pnpm test'))];
     await lessons.turnEnded('direct', 's', messages('u1'), 0);

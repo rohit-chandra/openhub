@@ -1,9 +1,12 @@
 /**
- * Lessons: what the user taught an agent once, sent with the first message of every new chat on
- * any engine. A lesson is offered after a correction, or when the same failure was fixed the same
- * way before; nothing is kept without a click. Pure; no `vscode`, no Node.
+ * Memory (called lessons in the code): what the user taught an agent once, for every engine. A few
+ * go with every chat, the others with a message they fit (`memoryPick.ts`). One is offered after a
+ * correction, or when the same failure was fixed the same way before. It counts once the user says
+ * so, or when they asked for it ("remember that…"). Pure; no `vscode`, no Node.
  */
 import { LOOKING, commandFailed, sameCommand } from './circles';
+import { commandOfRule } from './ruleCheck';
+import type { RunRule } from './ruleCheck';
 import { stepCommand, stepKind } from './steps';
 import type { ChatMessage, EngineId, ToolPart } from './types';
 
@@ -19,9 +22,21 @@ export interface Lesson {
   at: number;
   /** When it was last changed or confirmed: the later one wins where two computers differ. */
   changed: number;
-  /** Removed: kept for a while without its text, so another computer removes it too. */
+  /** Erased: kept for a while without its text, so another computer erases it too. */
   gone?: boolean;
+  /** What it is about, in a few words of a request it matters for ("adding a package, package.json"). */
+  when?: string;
+  /** Goes with every chat. One without this and without `when` does too: it is from before both. */
+  always?: boolean;
+  /** Offered and not answered: it waits in the list and counts for nothing until it is kept. */
+  wait?: boolean;
+  /** In "Removed" since then; the user can restore or erase it. */
+  out?: number;
+  /** A command the rule forbids: OpenHub notices it, or stops it. */
+  run?: RunRule;
 }
+
+export const isAlways = (l: Pick<Lesson, 'always' | 'when'>): boolean => l.always ?? !l.when;
 
 /** As the list shows it. */
 export interface LessonView {
@@ -32,6 +47,15 @@ export interface LessonView {
   at: number;
   /** Not confirmed for a long time. */
   old?: boolean;
+  always: boolean;
+  when?: string;
+  run?: RunRule;
+  /** Went with a message of the open chat. */
+  here?: boolean;
+  /** The user left it out of the open chat. */
+  skipped?: boolean;
+  /** It says the opposite of this one, found after it was written. */
+  against?: { id: string; text: string };
 }
 
 export interface LessonOffer {
@@ -41,13 +65,41 @@ export interface LessonOffer {
   from: 'said' | 'fixed';
   /** When the same fix was made before. */
   before?: number;
+  when?: string;
+  always?: boolean;
+  /** The command it forbids. */
+  never?: string;
+  /** Kept instead of this one, which says the opposite. */
+  replaces?: { id: string; text: string };
+}
+
+/** A rule about commands that the open chat's reply met. */
+export interface RuleMet {
+  engine: EngineId;
+  sessionId: string;
+  id: string;
+  text: string;
+  command: string;
+  /** `broke`: the command ran. `ask`: it was right often enough to stop such commands. `stopped`: it did not run. */
+  kind: 'broke' | 'ask' | 'stopped';
+  /** How many commands of the reply. */
+  times: number;
 }
 
 export interface LessonsState {
+  /** What counts here: this project's and those for all projects. */
   list: LessonView[];
+  /** Offered, not answered. */
+  waiting: LessonView[];
+  removed: LessonView[];
+  /** A week went by with suggestions nobody looked at. */
+  nudge: boolean;
   offer: LessonOffer | undefined;
-  /** Just saved, until the next message. */
-  saved: { engine: EngineId; sessionId: string; id: string; all: boolean } | undefined;
+  /** Just saved, until the next message. `asked`: the user told the agent to remember it. */
+  saved: { engine: EngineId; sessionId: string; id: string; all: boolean; asked?: string } | undefined;
+  met: RuleMet | undefined;
+  /** This many came back from the second copy when OpenHub started. */
+  restored?: number;
   sync: boolean;
   /** What "Copy to AGENTS.md" would add; `exists`: the file is there. `done`: lessons were added. */
   share: { add: string[]; exists: boolean; done?: number } | undefined;
@@ -56,25 +108,40 @@ export interface LessonsState {
   error?: string;
 }
 
-export const NO_LESSONS: LessonsState = { list: [], offer: undefined, saved: undefined, sync: false, share: undefined, others: 0 };
+export const NO_LESSONS: LessonsState = { list: [], waiting: [], removed: [], nudge: false, met: undefined, offer: undefined, saved: undefined, sync: false, share: undefined, others: 0 };
 
 export type LessonsAction =
   | { kind: 'lessonSave'; text: string; all: boolean }
   | { kind: 'lessonNo' }
   | { kind: 'lessonUndo' }
   | { kind: 'lessonAdd'; text: string; all: boolean }
-  | { kind: 'lessonEdit'; id: string; text: string; all: boolean }
+  | { kind: 'lessonEdit'; id: string; text: string; all: boolean; always?: boolean }
   | { kind: 'lessonKeep'; id: string }
   | { kind: 'lessonRemove'; id: string }
+  | { kind: 'lessonRestore'; id: string }
+  | { kind: 'lessonErase'; id: string }
+  /** Leave it out of the open chat, or take it back in. */
+  | { kind: 'lessonSkip'; id: string; on: boolean }
+  /** A rule about commands: only warn, or stop them. */
+  | { kind: 'lessonStop'; id: string; on: boolean }
+  /** The line about a rule that was met: have it fixed, it was fine, allow it once, close it. */
+  | { kind: 'ruleFix' }
+  | { kind: 'ruleFine' }
+  | { kind: 'ruleOnce' }
+  | { kind: 'ruleClose' }
+  | { kind: 'lessonsLooked' }
+  | { kind: 'lessonsExport' }
+  | { kind: 'lessonsImport'; content: string }
   | { kind: 'lessonsClear' }
   | { kind: 'lessonsSync'; on: boolean }
   | { kind: 'lessonsShare' }
   | { kind: 'lessonsShareWrite' }
   | { kind: 'lessonsShareClose' };
 
-/** Sent with a new chat: the first of the project's lessons, then those for all projects. */
-export const LESSONS_SENT = 10;
+/** At most this many go with every chat. */
+export const ALWAYS_SENT = 10;
 export const LESSON_CHARS = 200;
+export const WHEN_CHARS = 160;
 const OLD_DAYS = 60;
 const DAY = 86_400_000;
 
@@ -99,40 +166,106 @@ const REFUSES = /^(?:no(?! (?:problem|worries|need|rush))|nope|stop|wrong|don['�
 const RULE = /\b(?:never|always|(?:this|our|the) (?:project|repo|repository|codebase|team) (?:uses?|needs?|has|doesn['’]?t|does not)|we (?:only |always |never )?(?:use|prefer|don['’]?t|do not)|in (?:this|our) (?:project|repo|repository|codebase|team)|i (?:already )?(?:told|said|asked)|as i said|you should(?:n['’]?t| not) |stop \w+ing|instead of|rather than)\b/i;
 /** It asks to be remembered: that counts in a first message too. */
 const LASTING = /\b(?:from now on|remember (?:that|to|this)|next time)\b/i;
+/** The user tells OpenHub to remember it: no further question. A question about the past is none ("do you remember that…?"). */
+const TOLD = /(?:^|[.!\n]\s*|\b(?:please|and|also)[\s,]+)(?:remember (?:that|to|this)|from now on)\b/i;
+
+/** What happened before a message, which needs no language: a change taken back, a reply that was stopped, the same lines written again. */
+export interface Signs {
+  undid?: boolean;
+  stopped?: boolean;
+  again?: boolean;
+}
+
+const plain = (text: string): string => text.replace(/```[\s\S]*?(?:```|$)/g, ' ').trim();
+/** The commonest English words: without any of them the patterns above cannot tell. */
+const ENGLISH = /\b(?:the|a|an|is|are|it|this|that|to|of|and|in|for|with|you|i|we|my|on|use|please|not|no|add|fix|make|why|what|how)\b/i;
 
 /** Whether a message is worth asking a model about; `answered`: the agent had said something before it. */
-export function maybeLesson(text: string, answered: boolean): boolean {
-  const t = text.replace(/```[\s\S]*?(?:```|$)/g, ' ').trim();
+export function maybeLesson(text: string, answered: boolean, signs: Signs = {}): boolean {
+  const t = plain(text);
   if (!t || t.length > 3000 || t.startsWith('/')) return false;
-  return LASTING.test(t) || (answered && (REFUSES.test(t) || RULE.test(t)));
+  if (LASTING.test(t) || (answered && (REFUSES.test(t) || RULE.test(t)))) return true;
+  if (!answered || t.length > 600) return false;
+  return !!signs.undid || !!signs.stopped || (!!signs.again && !ENGLISH.test(t));
 }
+
+export const toldToRemember = (text: string): boolean => TOLD.test(plain(text));
 
 export const LESSON_SYSTEM = 'You decide whether a message teaches a coding agent something it has to know in later chats. Answer with the JSON you are asked for and nothing else.';
 
 const tail = (t: string, n: number): string => (t.length > n ? `…${t.slice(-n)}` : t);
 
+/** How a rule is described, the same whether it comes from a message or was written by hand. */
+const FIELDS = [
+  '"when": up to 12 words that a request would hold when this matters, separated by commas, with the usual other words for the same thing ("adding a package, dependency, install, package.json"). In the language of the lesson, and in English too.',
+  '"always": true only when it matters for nearly every request, whatever it is about (how to write answers, which package manager). Otherwise false.',
+  '"never": the command it forbids, as it is typed ("npm", "git push"), or "" when it forbids none.',
+  '"replaces": the number of the rule in <kept> that says the opposite, or 0.',
+];
+const kept = (list: readonly string[]): string => (list.length ? `<kept>\n${list.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n</kept>` : '');
+
 export function lessonRequest(input: { message: string; before: string; kept: readonly string[] }): string {
   return [
     'A user wrote the message below to a coding agent, after the answer above it. Does the message state a lasting rule or fact about how work is done in this project, or for this user, that a new agent would otherwise get wrong again?',
-    'It does not when it only corrects this one task, asks a question, or repeats a rule from <kept>. Take only what the user stated; do not guess. When unsure, it does not.',
-    'Answer with only this JSON: {"lesson": "Use pnpm, never npm"}. The lesson is one plain instruction of at most 20 words, in the language of the message, without names, passwords or addresses of people. When there is none: {"lesson": ""}.',
+    'It does not when it only corrects this one task or this one chat, asks a question, or repeats a rule from <kept>. Take only what the user stated; do not guess. When unsure, it does not.',
+    'Answer with only this JSON: {"lesson": "Use pnpm, never npm", "when": "adding a package, dependency, install", "always": true, "never": "npm", "replaces": 0}. The lesson is one plain instruction of at most 20 words, in the language of the message, without names, passwords or addresses of people. When there is none: {"lesson": ""}.',
+    FIELDS.join('\n'),
     input.before.trim() ? `<answer>\n${tail(input.before.trim(), 1500)}\n</answer>` : '',
     `<message>\n${input.message.trim().slice(0, 3000)}\n</message>`,
-    input.kept.length ? `<kept>\n${input.kept.map((k) => `- ${k}`).join('\n')}\n</kept>` : '',
+    kept(input.kept),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
-export function parseLesson(answer: string): string | undefined {
+/** For rules the user wrote themselves, or that are from before OpenHub asked when they matter. */
+export function describeRequest(texts: readonly string[]): string {
+  return [
+    'A user keeps the rules below for coding agents. Say for each when it matters.',
+    'Answer with only this JSON, with one entry for each rule in the same order: {"rules": [{"when": "adding a package, dependency, install", "always": true, "never": "npm", "replaces": 0}]}.',
+    FIELDS.join('\n'),
+    kept(texts),
+  ].join('\n\n');
+}
+
+export interface FoundLesson {
+  text: string;
+  when?: string;
+  always?: boolean;
+  never?: string;
+  /** Its place in the list that was sent along, from 0. */
+  replaces?: number;
+}
+
+const objectIn = (answer: string): Record<string, unknown> | undefined => {
   const m = /\{[\s\S]*\}/.exec(answer);
-  if (!m) return undefined;
   try {
-    const { lesson } = JSON.parse(m[0]) as { lesson?: unknown };
-    return (typeof lesson === 'string' && cleanLesson(lesson)) || undefined;
+    const o: unknown = m ? JSON.parse(m[0]) : undefined;
+    return o && typeof o === 'object' ? (o as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
   }
+};
+
+/** What a model says beside the lesson is only taken when it can be true. */
+function described(o: Record<string, unknown>, text: string, count: number): FoundLesson {
+  const when = typeof o.when === 'string' ? cleanLesson(o.when).slice(0, WHEN_CHARS).trim() : '';
+  const never = commandOfRule(text, typeof o.never === 'string' ? o.never : undefined);
+  const at = Number(o.replaces);
+  return { text, ...(when ? { when } : {}), ...(o.always === true ? { always: true } : when ? { always: false } : {}), ...(never ? { never } : {}), ...(Number.isInteger(at) && at >= 1 && at <= count ? { replaces: at - 1 } : {}) };
+}
+
+/** The lesson in a model's answer. `count`: how many kept rules it was shown. */
+export function parseLesson(answer: string, count = 0): FoundLesson | undefined {
+  const o = objectIn(answer);
+  const text = typeof o?.lesson === 'string' ? cleanLesson(o.lesson) : '';
+  return text ? described(o!, text, count) : undefined;
+}
+
+export function parseDescribed(answer: string, texts: readonly string[]): (FoundLesson | undefined)[] {
+  const list = objectIn(answer)?.rules;
+  if (!Array.isArray(list) || list.length !== texts.length) return [];
+  return list.map((o, i) => (o && typeof o === 'object' ? described(o as Record<string, unknown>, texts[i], texts.length) : undefined));
 }
 
 /* ------------------------------------------------------- noticing a repeated fix */
@@ -171,8 +304,12 @@ export const fixLesson = (f: Fix): string => cleanLesson(`When ${f.failed} fails
 
 /* ------------------------------------------------------------------- sending */
 
-export function lessonsForAgent(texts: readonly string[]): string {
-  return `Lessons from earlier chats, kept by the user in OpenHub. Follow them unless the user says otherwise:\n${texts.map((t) => `- ${t}`).join('\n')}`;
+export const MEMORY_HEAD = 'From the user\'s memory in OpenHub. Follow this unless the user says otherwise in this chat:';
+
+/** `over`: sent earlier in this chat and not true any more, or left out of this chat by the user. */
+export function lessonsForAgent(texts: readonly string[], over: readonly string[] = []): string {
+  const list = (l: readonly string[]) => l.map((t) => `- ${t}`).join('\n');
+  return [texts.length ? `${MEMORY_HEAD}\n${list(texts)}` : '', over.length ? `From the user's memory in OpenHub, these do not count in this chat any more:\n${list(over)}` : ''].filter(Boolean).join('\n\n');
 }
 
 /* ----------------------------------------------------------------- AGENTS.md */

@@ -58,6 +58,9 @@ const ALLOWED_KEY = 'environment.allowed';
  * the chat controller: the clean environment and its allow list, protected files and the
  * one-time passes the user gave for them, and the command guard's options.
  */
+/** The second copy of the user's memory (`memoryFile.ts`): always among the protected files. */
+export const MEMORY_FILES = '~/.openhub/memory/**';
+
 export class Safety {
   private reports = new Map<EngineId, EnvReport>();
   private listeners: ((report: EnvReport) => void)[] = [];
@@ -217,7 +220,7 @@ export class Safety {
 
   /** The patterns in force: none when protection is off. */
   activePatterns(): string[] {
-    return this.protectedEnabled() ? this.protectedPatterns() : [];
+    return this.protectedEnabled() ? [...this.protectedPatterns(), MEMORY_FILES] : [];
   }
 
   paths(directory?: string): PathContext {

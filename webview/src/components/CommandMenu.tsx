@@ -175,7 +175,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
           id: 'helpers',
           label: 'Agent helpers',
           tag: 'agentHelpers',
-          hint: 'Checks, reviewer, lessons, project card',
+          hint: 'Checks, reviewer, memory, project card',
           value: `${Object.values(s.aids.on).filter(Boolean).length} on`,
           more: true,
           run: done(() => {

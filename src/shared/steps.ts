@@ -1,4 +1,5 @@
-import { CODE_SEARCH_TOOL, LOOK_TOOL, RENAME_TOOL, agentToolOf } from './agentTools';
+import { APP_TOOL, CODE_SEARCH_TOOL, LOOK_TOOL, RENAME_TOOL, agentToolOf } from './agentTools';
+import { STOPPED_RULE } from './ruleCheck';
 import { searchPattern } from './searchResults';
 import { vaultStep } from './vault';
 import type { ToolPart } from './types';
@@ -25,7 +26,7 @@ export function stepKind(tool: string, startsAgent = false): StepKind {
   if (/openhub_request$/.test(tool)) return 'web';
   // OpenHub's own tools look like what they do, not like a server's.
   const own = agentToolOf(tool);
-  if (own) return own === CODE_SEARCH_TOOL ? 'search' : own === RENAME_TOOL ? 'tool' : 'web';
+  if (own) return own === CODE_SEARCH_TOOL ? 'search' : own === RENAME_TOOL || own === APP_TOOL ? 'tool' : 'web';
   if (MCP.test(tool) || tool.includes(' › ')) return 'mcp';
   const n = tool.toLowerCase().replace(/[\s-]+/g, '_');
   if (/^(task|agent|subagent|spawn_agent|wait|wait_agent|close_agent|send_input|resume_agent)$/.test(n)) return 'agent';
@@ -41,6 +42,7 @@ export function stepKind(tool: string, startsAgent = false): StepKind {
 /** The name shown for a tool: `bash` → `Bash`, `web_search` → `Web search`, `mcp__docs__find` → `docs › find`. */
 export function stepLabel(tool: string): string {
   if (agentToolOf(tool) === RENAME_TOOL) return 'Rename';
+  if (agentToolOf(tool) === APP_TOOL) return 'OpenHub';
   const mcp = MCP.exec(tool);
   if (mcp) return `${mcp[1]} › ${mcp[2]}`;
   if (!tool) return 'Tool';
@@ -49,6 +51,9 @@ export function stepLabel(tool: string): string {
   const words = tool.replace(/_+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** A command one of the user's own rules stopped: it is no failure of the agent. */
+export const stoppedByRule = (p: Pick<ToolPart, 'status' | 'error' | 'output'>): boolean => `${p.error ?? ''}\n${(p.output ?? '').slice(0, 2000)}`.includes(STOPPED_RULE);
 
 /** The command a `run` step executed, when its input says. */
 export function stepCommand(input: unknown): string | undefined {
@@ -123,6 +128,11 @@ export function stepTarget(part: Pick<ToolPart, 'title' | 'input'>, kind: StepKi
     const text = typeof own.new_name === 'string' ? `${own.symbol} to ${own.new_name}` : own.symbol;
     return { text, full: text, name: text, mono: true };
   }
+  const app = part.input as { action?: unknown; what?: unknown } | undefined;
+  if (kind === 'tool' && typeof app?.action === 'string' && /^(?:find|set|open|remember|forget)$/.test(app.action)) {
+    const text = `${app.action} ${typeof app.what === 'string' ? app.what : ''}`.trim();
+    return { text, full: text, name: text, mono: false };
+  }
   const title = (part.title ?? '').trim();
   if (kind === 'read' || kind === 'edit') {
     const file = stepFile(part.input) ?? (/^(\/|~|[A-Za-z]:[\\/])|^[^\s]+[\\/][^\s]+$/.test(title) ? title : undefined);
@@ -166,6 +176,7 @@ export function stepPhrase(kind: StepKind, tool: string, state: StepState, about
   const words = (done: string, running: string, failed: string) => (state === 'done' ? done : state === 'running' ? running : failed);
   const own = agentToolOf(tool);
   if (own === LOOK_TOOL) return words('Looked at', 'Looking at', 'Look failed');
+  if (own === APP_TOOL) return 'OpenHub';
   if (own === RENAME_TOOL) return words('Renamed', 'Renaming', 'Rename failed');
   switch (kind) {
     case 'read':

@@ -269,7 +269,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   /** The hooks that hand every tool call and its result to the secret check. A CLI without them gets none, and the chat says so. */
   private async checkHooks(): Promise<Record<string, unknown>> {
     const check = this.ctx.outputs;
-    if (!check?.on) return {};
+    if (!check?.hooked) return {};
     const version = this.status().version;
     if (version && olderThan(version, HOOKS_SINCE)) {
       check.noteCoverage('claude-code', { level: 'none', note: `Needs Claude Code ${HOOKS_SINCE} or newer` });
