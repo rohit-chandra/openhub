@@ -77,6 +77,8 @@ In print mode the CLI connects its MCP servers before it answers, so a process p
 
 `runOnServer` returns false, and `runExec` runs the message with `codex exec`, only when `turn/start` was never written or was refused. After that a failure is reported and nothing is sent again. The translator turns items into the shape of `codex exec --json` and hands them to `CodexStreamTranslator`, so both ways look the same in the chat. Requests from Codex (approvals, forms) are refused, as `codex exec` does. `opencodeHub.codex.stream` off always uses `runExec`.
 
+**Who approves.** From 0.180 on, `codex app-server` with OpenAI's own provider and `workspace-write` picks `auto_review` as `approvalsReviewer`: a model of Codex approves what wants out of the sandbox and no request reaches OpenHub. `overrides()` passes `-c approvals_reviewer=user` unless the user's own `config.toml` names a reviewer, so `CodexServer.refuse` keeps answering. The mock provider never gets `auto_review`; `test/e2e/codexReviewer.test.ts` reads the reviewer from `thread/start` of the real CLI instead.
+
 ## How soon a reply starts
 
 `TurnTimer` (`src/core/turnTiming.ts`) measures every reply of every engine in the controller: from handing the message to the engine to the engine's first event about the session, the reply's first output and its first text. One line per reply goes to the Output log (`Claude Code: first text after 412 ms (process reused; CLI ready after 3 ms; engine answered after 1 ms)`), and `/doctor` shows the last reply and the average of the last five per engine. The part in the middle is the engine's own note (`Engine.turnNote`, optional); only Claude Code has one. The lines hold numbers only.

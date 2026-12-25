@@ -269,11 +269,11 @@ export class CodexEngine extends LocalEngine {
   }
 
   /** Whether config.toml sets `developer_instructions` itself (at the top level). */
-  private async ownDeveloperInstructions(): Promise<boolean> {
+  private async ownSetting(name: 'developer_instructions' | 'approvals_reviewer'): Promise<boolean> {
     const env = this.env();
     const home = env.CODEX_HOME || path.join(env.HOME ?? env.USERPROFILE ?? '', '.codex');
     const toml = await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => '');
-    return /^\s*developer_instructions\s*=/m.test(toml.split(/^\s*\[/m)[0]);
+    return new RegExp(`^\\s*${name}\\s*=`, 'm').test(toml.split(/^\s*\[/m)[0]);
   }
 
   async listProviders(): Promise<ProviderInfo[]> {
@@ -455,6 +455,10 @@ export class CodexEngine extends LocalEngine {
     // words survive every shell (the CLI is a .cmd shim on Windows).
     const sandbox = this.ctx.config<string>('codex.sandbox', 'workspace-write');
     config.push('-c', `sandbox_mode=${['read-only', 'workspace-write', 'danger-full-access'].includes(sandbox) ? sandbox : 'workspace-write'}`);
+    // From 0.180 on, Codex lets a model of its own approve what wants out of the sandbox, unless
+    // told who does. Nobody would see it: OpenHub answers those requests (`CodexServer.refuse`),
+    // and only when Codex sends them. A reviewer in the user's own config.toml stays.
+    if (!(await this.ownSetting('approvals_reviewer'))) config.push('-c', 'approvals_reviewer=user');
     const [state, mcp] = await Promise.all([this.stateFile.read(), this.mcpEntries().catch(() => [])]);
     const off = this.ctx.projectOff?.('codex');
     config.push(...(await this.mcpSwitches(mcp, (s) => codexMcpOn(s, state, off?.mcp ?? []))));
@@ -465,7 +469,7 @@ export class CodexEngine extends LocalEngine {
     // setting of its own for it (0.179 refuses `commit_attribution`), and `-c developer_instructions`
     // would replace the user's own, so it is left out when config.toml sets them. No quotes, as
     // above: a value that is not TOML is taken as the literal text.
-    if (attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' && !(await this.ownDeveloperInstructions())) config.push('-c', `developer_instructions=${ATTRIBUTION_INSTRUCTION}`);
+    if (attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' && !(await this.ownSetting('developer_instructions'))) config.push('-c', `developer_instructions=${ATTRIBUTION_INSTRUCTION}`);
 
     return config;
   }
