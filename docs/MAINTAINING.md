@@ -7,7 +7,7 @@ For the person who owns the repository: publishing to the stores, keeping the pi
 Releases are automatic. There is nothing to tag or draft.
 
 1. A change that users will see raises `version` (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z - YYYY-MM-DD` heading at the top of `CHANGELOG.md`, dated the day it ships. Claude does this as part of the change, in a session and in the pull requests of the issue agent.
-2. The change reaches `main` (a push, or a merged pull request) and CI runs.
+2. The change reaches `main` (a push, or a merged pull request) and CI runs. It takes a few minutes when the pull request already tested exactly these files ([below](#how-ci-runs)), and the full time otherwise.
 3. When CI is green and that version has no release yet, the **Release** workflow creates the tag `vX.Y.Z` on that commit, builds `openhub-X.Y.Z.vsix`, creates the GitHub release with the changelog section as its notes, attaches the file, its checksum and a copy named `openhub.vsix` (the name the README's Download button fetches from `releases/latest/download/`), and publishes to the stores that are set up (below).
 
 A push that does not change the version releases nothing. To see what happened, open **Actions → Release**; each run says in its summary whether it released, and why not when it did not.
@@ -18,6 +18,15 @@ A push that does not change the version releases nothing. To see what happened, 
 | You want to hold a version back | Leave `version` as it is until you are ready; several changes can share one version |
 | A release run failed half-way | **Actions → Release → Run workflow** on `main` builds and attaches whatever is missing |
 | You created a tag or a release by hand | It still works as long as the tag is `v` plus the `version` on that commit; otherwise the run fails and says which of the two to change |
+
+### How CI runs
+
+`ci.yml` tests a pull request once per push. A branch without a pull request is not tested: open a draft pull request, or start **Actions → CI → Run workflow** on the branch.
+
+- **A merge does not test the same files twice.** When everything passed, the last job leaves an artifact named `ci-passed-` plus git's checksum of all files (the tree). On `main`, the first job looks for that name (`scripts/ci-already-tested.mjs`). If a green CI run of this repository, started in the last 24 hours, tested exactly these files, the test jobs are skipped and only the package is built. In every other case all tests run: `main` moved on in the meantime, the run is older, still going, red or from a fork, or GitHub could not be asked. The run's summary says which run it relied on.
+- **To test `main` in full anyway**, use **Run workflow** on `main`; that never skips anything. The price for skipping: a new release of opencode, Claude Code or Codex that breaks something between the pull request's run and the merge shows in the next run, not before the release.
+- **The long suites run in parts.** The end-to-end files are shared between 2 Linux, 3 macOS and 4 Windows machines by how long each file takes (`scripts/e2e-parts.mjs`, times in `test/e2e/timings.json`), the UI tests between 2 machines (`UI_PART=1/2`). A new test file needs nothing: it is in one part by itself, counted as a long one. When one part takes minutes longer than the others, measure again with `node scripts/e2e-parts.mjs refresh <id of a green CI run>` (it needs `gh`); `node scripts/e2e-parts.mjs show 4 win32` prints the parts. To change the number of parts, change the `matrix` in `ci.yml`. A unit test fails when a part is missing there.
+- **Dependabot** does not update its open pull requests after each merge (`rebase-strategy: disabled`), because every update ran all of CI. Comment `@dependabot rebase` on one before you merge it.
 
 ### OpenHub Voice, the dictation add-on
 
@@ -262,7 +271,7 @@ To run it now: **Actions → Upstream changelogs → Run workflow**. To pause it
 | Open a bug report yourself (owner or collaborator) | The same, straight away, without the label |
 | Write `@claude …` in a comment on an issue or pull request | Claude answers or makes the change you asked for |
 
-Nothing is merged automatically. You review the pull request, CI runs on it, and you merge.
+Nothing is merged automatically. You review the pull request, CI runs on it (the workflow starts it, because GitHub does not for a pull request opened by a workflow), and you merge.
 
 ### Why issues from other people wait for the label
 

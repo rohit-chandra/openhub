@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Otherwise every merge to main updates the open pull request and runs all of CI again.
+    # To bring one up to date before merging it, comment `@dependabot rebase` on it.
+    rebase-strategy: disabled
     groups:
       dev-dependencies:
         patterns: ['*']
@@ -29,3 +32,4 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    rebase-strategy: disabled

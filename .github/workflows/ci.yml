@@ -1,11 +1,13 @@
 name: CI
 
 on:
+  # Branches are tested through their pull request, once per push. Do not add them here as well:
+  # every push would then run everything twice.
   push:
-    # claude/**: branches the Claude agent pushes for an issue (see claude.yml). The pull
-    # request opened for them by a workflow does not start CI by itself, a push does.
-    branches: [main, 'claude/**']
+    branches: [main]
   pull_request:
+  # By hand, always with every test. Also how claude.yml and prices.yml start CI, because what a
+  # workflow pushes or opens itself does not.
   workflow_dispatch:
 
 permissions:
@@ -23,8 +25,30 @@ env:
 # GitHub retires the Intel image one day: go back to `macos-latest` when its jobs start again.
 
 jobs:
+  tested:
+    # A merged pull request usually puts exactly the files on main that its last CI run tested.
+    # Then the test jobs are skipped, and only the package is built (scripts/ci-already-tested.mjs).
+    # On pull requests and manual runs this job is skipped and everything runs.
+    name: Were these files tested already?
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # find the earlier run
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: look
+        run: node scripts/ci-already-tested.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   check:
     name: Lint, types, unit tests, build
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +64,8 @@ jobs:
 
   unit-cross-platform:
     name: Unit tests (${{ matrix.os }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -57,13 +83,27 @@ jobs:
   e2e:
     # Drives the real opencode, Claude Code and Codex CLIs against a local mock model
     # server, so no account or secret is needed.
-    name: End to end with real CLIs (${{ matrix.os }})
+    name: End to end with real CLIs (${{ matrix.os }}, ${{ matrix.part }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ${{ matrix.os }}
     # Windows, macOS and Linux are all supported platforms, so all three must pass.
+    # The files run one after another, so each system shares them between machines, by the times in
+    # test/e2e/timings.json (scripts/e2e-parts.mjs). More parts for the slower systems; a unit test
+    # checks that no part is missing here. GitHub runs at most 5 macOS jobs at once: these 3 and 2 others.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
+        include:
+          - { os: ubuntu-latest, part: 1/2 }
+          - { os: ubuntu-latest, part: 2/2 }
+          - { os: windows-latest, part: 1/4 }
+          - { os: windows-latest, part: 2/4 }
+          - { os: windows-latest, part: 3/4 }
+          - { os: windows-latest, part: 4/4 }
+          - { os: macos-15-intel, part: 1/3 }
+          - { os: macos-15-intel, part: 2/3 }
+          - { os: macos-15-intel, part: 3/3 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -83,15 +123,23 @@ jobs:
       # The picture reader and OpenHub's tool server are tested as they ship, from dist/. The start
       # screen test joins the built webview, in Chrome, to each CLI: on Linux, where the runner has Chrome.
       - run: npm run build
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.part }}
         env:
           OCHUB_REQUIRE_CHROME: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
           # A missing OpenCode 2 fails the run here instead of skipping its tests.
           OCHUB_REQUIRE_OPENCODE2: '1'
 
   ui:
-    name: Webview UI tests (headless Chrome)
+    name: Webview UI tests (headless Chrome, ${{ matrix.part }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 1/2, number: 1 }
+          - { part: 2/2, number: 2 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -101,16 +149,20 @@ jobs:
       - run: npm ci
       - run: npm run build:prod
       - run: npm run test:ui
+        env:
+          UI_PART: ${{ matrix.part }}
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ui-screenshots
+          name: ui-screenshots-${{ matrix.number }}
           path: test-results/ui
           if-no-files-found: ignore
 
   integration:
     name: Inside VS Code ${{ matrix.vscode }} (${{ matrix.os }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ${{ matrix.os }}
     # Linux is the gate. Windows and macOS are informational until they have a track record.
     continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
@@ -151,6 +203,8 @@ jobs:
     # server, a real download and unpack from a local server, then the same tests against the
     # packaged linux-x64 VSIX. Its unit tests run with everyone else's in `npm test`.
     name: OpenHub Voice end to end (Linux x64)
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     env:
       ASSETS: ${{ github.workspace }}/.voice-assets
@@ -202,6 +256,8 @@ jobs:
     # The Local models sheet and a chat against a real Ollama with a real, small model (270 MB).
     # Informational: a download that fails is no reason to hold a release back.
     name: Local models with a real Ollama
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 20
@@ -226,7 +282,9 @@ jobs:
 
   package:
     name: Package .vsix
-    needs: [check, e2e, ui, integration, voice]
+    needs: [tested, check, unit-cross-platform, e2e, ui, integration, voice]
+    # Also when the tests were skipped, which only `tested` can cause; never after a failed one.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -249,3 +307,19 @@ jobs:
           name: openhub-vsix
           path: openhub.vsix
           if-no-files-found: error
+      # Everything passed: leave a note under the checksum of the tested files, for `tested` above.
+      # Not when the tests were skipped, so that one test run never counts for longer than a day.
+      - name: Note which files passed
+        id: files
+        if: needs.tested.outputs.tested != 'true'
+        run: |
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > ci-passed.txt
+      - uses: actions/upload-artifact@v7
+        if: needs.tested.outputs.tested != 'true'
+        with:
+          name: ci-passed-${{ steps.files.outputs.tree }}
+          path: ci-passed.txt
+          retention-days: 2
+          # "Re-run jobs" uploads it again under the same name.
+          overwrite: true

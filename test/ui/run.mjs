@@ -111,9 +111,17 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
 
 /** `UI_ONLY=agents npm run test:ui` runs only the tests whose name contains that text. */
 const only = process.env.UI_ONLY?.toLowerCase();
+/** `UI_PART=1/2` runs every second test, `UI_PART=2/2` the others: CI does each half on a machine of its own. */
+const [part, parts] = (process.env.UI_PART || '1/1').split('/').map(Number);
+if (!(Number.isInteger(part) && Number.isInteger(parts) && part >= 1 && part <= parts)) {
+  console.error(`UI_PART is "${process.env.UI_PART}"; it should look like 1/2.`);
+  process.exit(1);
+}
+let turn = 0;
 
 async function test(name, fn) {
   if (only && !name.toLowerCase().includes(only)) return;
+  if (turn++ % parts !== part - 1) return;
   const started = Date.now();
   lastOpened = undefined;
   try {
