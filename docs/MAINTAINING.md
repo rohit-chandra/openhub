@@ -14,7 +14,7 @@ A push that does not change the version releases nothing. To see what happened, 
 
 | If | Then |
 |---|---|
-| CI is red | Nothing is released. Fix `main`; the next green run releases |
+| CI is red | Nothing is released. Fix `main`; the next green run releases. Jobs that only got no machine run again by themselves ([below](#how-ci-runs)) |
 | You want to hold a version back | Leave `version` as it is until you are ready; several changes can share one version |
 | A release run failed half-way | **Actions → Release → Run workflow** on `main` builds and attaches whatever is missing |
 | You created a tag or a release by hand | It still works as long as the tag is `v` plus the `version` on that commit; otherwise the run fails and says which of the two to change |
@@ -26,6 +26,7 @@ A push that does not change the version releases nothing. To see what happened, 
 - **A merge does not test the same files twice.** When everything passed, the last job leaves an artifact named `ci-passed-` plus git's checksum of all files (the tree). On `main`, the first job looks for that name (`scripts/ci-already-tested.mjs`). If a green CI run of this repository, started in the last 24 hours, tested exactly these files, the test jobs are skipped and only the package is built. In every other case all tests run: `main` moved on in the meantime, the run is older, still going, red or from a fork, or GitHub could not be asked. The run's summary says which run it relied on.
 - **To test `main` in full anyway**, use **Run workflow** on `main`; that never skips anything. The price for skipping: a new release of opencode, Claude Code or Codex that breaks something between the pull request's run and the merge shows in the next run, not before the release.
 - **The long suites run in parts.** The end-to-end files are shared between 2 Linux, 3 macOS and 4 Windows machines by how long each file takes (`scripts/e2e-parts.mjs`, times in `test/e2e/timings.json`), the UI tests between 2 machines (`UI_PART=1/2`). A new test file needs nothing: it is in one part by itself, counted as a long one. When one part takes minutes longer than the others, measure again with `node scripts/e2e-parts.mjs refresh <id of a green CI run>` (it needs `gh`); `node scripts/e2e-parts.mjs show 4 win32` prints the parts. To change the number of parts, change the `matrix` in `ci.yml`. A unit test fails when a part is missing there.
+- **No machine is not a failure.** GitHub cancels a job that gets no machine within about 15 to 20 minutes, mostly on macOS, and the run is red. `ci-no-machine.yml` (`scripts/no-machine.mjs`) then runs only those jobs again, up to 4 attempts in all, on `main` and on pull requests of this repository. It goes by GitHub's own note on the job, and leaves the run alone when a test failed or the branch has a newer commit. After the last attempt its summary says so: use **Re-run failed jobs** later.
 - **Dependabot** does not update its open pull requests after each merge (`rebase-strategy: disabled`), because every update ran all of CI. Comment `@dependabot rebase` on one before you merge it.
 
 ### Apple silicon, every night
