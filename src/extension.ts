@@ -11,6 +11,7 @@ import { collectDebugSnapshot } from './core/debugContext';
 import type { TestItemInfo } from './shared/testRuns';
 import { LEGACY_EXTENSION_ID, migrateLegacyStorage } from './core/legacyStorage';
 import { FileState, dropDeletedFolders } from './core/fileState';
+import { QueuedState } from './core/queuedState';
 import { UsageLedger, folderScopedState } from './core/usageLedger';
 import { ClaudeCodeEngine } from './engines/cli/claudeCode';
 import { CodexEngine } from './engines/cli/codex';
@@ -92,7 +93,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
 
   // The clean environment, protected files and the command guard: one instance for the engines and the chat.
   // Large values (usage, drafts, messages for later, comparisons) are kept in files, not in VS Code's settings storage.
-  const largeState = new FileState(path.join(context.globalStorageUri.fsPath, 'state'), context.globalState, log);
+  // The one way to VS Code's global state (see `QueuedState`): nothing below may use `context.globalState` itself.
+  const globalState = new QueuedState(context.globalState);
+  const largeState = new FileState(path.join(context.globalStorageUri.fsPath, 'state'), globalState, log);
   void largeState
     .moveOut()
     .then(() => dropDeletedFolders(largeState, createHash('sha256').update(`${os.hostname()}|${process.platform}|${vscode.env.remoteName ?? ''}`).digest('hex').slice(0, 16), cwd()))
@@ -295,20 +298,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     openFolder: async (directory, then) => {
       // Kept for the window that opens next: the extension starts again there and asks for it.
-      await context.globalState.update(PENDING_SESSION, then ? { ...then, directory, at: Date.now() } : undefined);
+      await globalState.update(PENDING_SESSION, then ? { ...then, directory, at: Date.now() } : undefined);
       // In a remote window (WSL, SSH, a container) the folder is on that machine, not on this one.
       const here = vscode.workspace.workspaceFolders?.[0]?.uri;
       const uri = here && here.scheme !== 'file' ? here.with({ path: directory.replace(/\\/g, '/') }) : vscode.Uri.file(directory);
       await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: false });
     },
     takePendingSession: () => {
-      const pending = context.globalState.get<{ engine: EngineId; sessionId: string; directory: string; at: number }>(PENDING_SESSION);
+      const pending = globalState.get<{ engine: EngineId; sessionId: string; directory: string; at: number }>(PENDING_SESSION);
       const folder = cwd();
       if (!pending || !folder) return undefined;
       const same = (a: string, b: string) => a.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase() === b.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
       // Only in the folder it was meant for, and only right after it was asked for.
       if (!same(pending.directory, folder) || Date.now() - pending.at > 10 * 60_000) return undefined;
-      void context.globalState.update(PENDING_SESSION, undefined);
+      void globalState.update(PENDING_SESSION, undefined);
       return { engine: pending.engine, sessionId: pending.sessionId };
     },
     openFile: async (file, how) => {
@@ -326,7 +329,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     openExternal: async (url) => void (await vscode.env.openExternal(vscode.Uri.parse(url))),
     copy: async (text) => vscode.env.clipboard.writeText(text),
     readClipboard: async () => vscode.env.clipboard.readText(),
-    globalState: context.globalState,
+    globalState,
     syncKeys: (keys) => context.globalState.setKeysForSync(keys),
     insertIntoEditor: async (text) => {
       const editor = vscode.window.activeTextEditor;
