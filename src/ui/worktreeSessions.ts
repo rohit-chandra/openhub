@@ -115,8 +115,9 @@ export class WorktreeSessions {
   async turnEnded(engine: EngineId, sessionId: string): Promise<WorktreeInfo | undefined> {
     const wt = this.of(engine, sessionId);
     if (!wt) return undefined;
-    const stats = await this.git.stats(wt).catch(() => undefined);
-    if (!stats) return wt;
+    const stats = await this.git.stats(wt).catch((err) => this.host.log.warn(`Could not count the changes in ${wt.path}: ${errorMessage(err)}`));
+    // Not counted is not "nothing changed": who asked must not be told an earlier turn's number.
+    if (!stats) return { ...wt, changes: undefined };
     const next: WorktreeInfo = { ...wt, changes: { files: stats.files, added: stats.added, removed: stats.removed } };
     this.update(next);
     return next;

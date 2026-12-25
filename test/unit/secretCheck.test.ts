@@ -132,6 +132,11 @@ describe('keys of any format', () => {
 });
 
 describe('ordinary text is left alone', () => {
+  it('takes no product with its version for a key, alone or in a sentence', () => {
+    expect(checkText('Tokens: llama3.3:70b', {})).toEqual([]);
+    for (const name of ['Galaxy-S24-Ultra', 'iPhone-15-Pro-Max', 'Claude-Opus-5.6', 'GPT-5.5-Pro']) for (const text of [name, `My phone is a ${name}.`, `model: ${name}`]) expect(checkText(text, {}), text).toEqual([]);
+  });
+
   it('what people write to an agent', () => {
     const fine = [
       'fix the login flow, the password field is empty after a refresh', 'the token is expired after 15 minutes, make it 30', 'add an api key setting to the options page', 'the secret is to keep it simple', 'rename getUserAuthenticationToken to getToken',

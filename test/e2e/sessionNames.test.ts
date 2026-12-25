@@ -43,7 +43,7 @@ describe('Session names (ChatController + Direct BYOK + mock model server)', () 
   async function setup(settings: Record<string, unknown> = {}) {
     const mock: Mock = createMockLlm();
     const port = await mock.listen();
-    const ctx = makeContext({ cwd: process.cwd(), settings: { defaultEngine: 'direct', providers: [{ id: 'mockoai', name: 'Mock OpenAI', type: 'openai-compatible', baseUrl: `http://127.0.0.1:${port}/v1`, pricing: { 'mock-small': { input: 1, output: 2 } } }], ...settings } });
+    const ctx = makeContext({ project: true, settings: { defaultEngine: 'direct', providers: [{ id: 'mockoai', name: 'Mock OpenAI', type: 'openai-compatible', baseUrl: `http://127.0.0.1:${port}/v1`, pricing: { 'mock-small': { input: 1, output: 2 } } }], ...settings } });
     await ctx.secrets.set(secretKeyFor('mockoai'), 'k');
     const mcp = new McpManager({ log: ctx.log, cwd: ctx.cwd, readConfig: () => ({}), writeEnabled: async () => undefined });
     const engine = new DirectEngine(ctx, mcp);

@@ -119,6 +119,9 @@ function AnswersCard({ run }: { run: CompareRun }) {
   );
 }
 
+/** The agent is done, but git could not tell what it changed: not the same as no change. */
+const uncounted = (s: CompareSide) => s.status === 'done' && s.files === undefined;
+
 /** Two agents that edit, each in its own worktree; nothing reaches the project folder until one is kept. */
 function AgentsCard({ run }: { run: CompareRun }) {
   const running = run.sides.some((s) => s.status === 'running');
@@ -153,11 +156,11 @@ function AgentsCard({ run }: { run: CompareRun }) {
           ) : (
             <div class="compare-files">
               <span class="compare-fact">
-                <IconFile size={12} /> {s.files ?? 0} {(s.files ?? 0) === 1 ? 'file' : 'files'}
+                <IconFile size={12} /> {uncounted(s) ? 'Changes not counted' : `${s.files ?? 0} ${s.files === 1 ? 'file' : 'files'}`}
               </span>
-              <Counts added={s.added ?? 0} removed={s.removed ?? 0} />
+              {!uncounted(s) && <Counts added={s.added ?? 0} removed={s.removed ?? 0} />}
               <span class="spacer" />
-              {!closed && (s.files ?? 0) > 0 && (
+              {!closed && ((s.files ?? 0) > 0 || uncounted(s)) && (
                 <button type="button" class="btn small compare-review" onClick={() => act(run, 'review', s.key)}>
                   Review changes
                 </button>
@@ -173,7 +176,7 @@ function AgentsCard({ run }: { run: CompareRun }) {
         <>
           <div class="compare-actions">
             {run.sides.map((s, i) => (
-              <button key={s.key} type="button" class={`btn small ${i === 0 ? 'primary' : ''}`} disabled={s.status !== 'done' || !(s.files ?? 0)} onClick={() => act(run, 'keep', s.key)}>
+              <button key={s.key} type="button" class={`btn small ${i === 0 ? 'primary' : ''}`} disabled={s.status !== 'done' || s.files === 0} onClick={() => act(run, 'keep', s.key)}>
                 {i === 0 ? `Keep ${short(s.name)}'s changes` : `Keep ${short(s.name)}'s`}
               </button>
             ))}

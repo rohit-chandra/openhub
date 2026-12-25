@@ -66,6 +66,12 @@ let bits: Float32Array | undefined;
 /** a–z (either case), a digit, anything else. */
 const letter = (c: number): number => (c >= 97 && c <= 122 ? c - 97 : c >= 65 && c <= 90 ? c - 65 : c >= 48 && c <= 57 ? 26 : 27);
 
+/** A product with its version: `Galaxy-S24-Ultra`, `iPhone-15-Pro-Max`, `Claude-Opus-5.6`. */
+const PRODUCT = /^(?=.*[A-Z][a-z]{2})(?:i?[A-Z][a-z]+|[A-Z]{2,4})(?:[-_](?:[A-Z][a-z]+|[A-Z]{1,3}|[A-Za-z]{0,2}\d{1,4}(?:\.\d{1,2}){0,2}[a-z]?)){1,5}$/;
+
+/** A local model and its size: `llama3.3:70b`, below a heading that says "tokens". */
+const MODEL_TAG = /^[a-z][a-z0-9._/-]*:(?:e?\d{1,3}(?:\.\d)?[bm]|latest)$/i;
+
 /** Bits of surprise per letter, given the two before it: about 2.5 for words and names in code, 5 and more for random text. */
 export function surprise(s: string): number {
   if (s.length < 4) return 0;
@@ -237,6 +243,7 @@ function* randomValues(text: string): Generator<Found> {
     if (text[m.index - 1] === '\\' && IN_WINDOWS_PATH.test(text.slice(Math.max(0, m.index - 400), m.index))) continue;
     const near = NEAR_WORDS.test(before) || /\s(?:-H|--header|-u|--user)\s+\S*[^"']*$/.test(before);
     const alone = all.length < value.length + 4;
+    if (!near && PRODUCT.test(value)) continue;
     if (UUID.test(value) || (looksHex(value) && value.length >= 16)) {
       if (HARMLESS.test(before) || /sha\d+[-:]$/i.test(before)) continue;
       // A list of checksums: `<hash>  file`.
@@ -297,7 +304,7 @@ function* knownValues(text: string, known: HashedValues | undefined): Generator<
 export function checkText(text: string, options: CheckOptions = {}): SecretMatch[] {
   if (!text || text.trim().length < 4) return [];
   const out: SecretMatch[] = [];
-  const allowed = (v: string) => holds(options.allowed, v) || isIgnored(v, options.ignore);
+  const allowed = (v: string) => MODEL_TAG.test(v) || holds(options.allowed, v) || isIgnored(v, options.ignore);
   const taken = (s: number, e: number) => out.some((f) => s < f.end && e > f.start);
   const add = (f: Found) => {
     if (taken(f.start, f.end) || allowed(f.value)) return;

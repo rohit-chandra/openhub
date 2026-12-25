@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Snapshots } from '../../src/core/snapshots';
 import { parseDiff, sessionReview, splitPath, toReview, totals } from '../../src/shared/changes';
 
@@ -130,6 +130,63 @@ describe.skipIf(!hasGit)('Snapshots', () => {
     await write('f.ts', 'one\nTWO and mine\nthree\nfour\nfive\nsix\n');
     expect(await snaps.restore('f.ts', before, after2, remove)).toBe('conflict');
     expect(await read('f.ts')).toBe('one\nTWO and mine\nthree\nfour\nfive\nsix\n');
+  });
+
+  const objects = () => {
+    const out = execFileSync('git', ['--git-dir', Snapshots.dirFor(path.join(root, 'storage'), work), 'count-objects', '-v']).toString();
+    return Object.fromEntries(out.trim().split(/\r?\n/).map((l) => [l.split(': ')[0], Number(l.split(': ')[1])]));
+  };
+
+  it('sets its own repository up with one git start, once', async () => {
+    const run = vi.spyOn(Snapshots.prototype as unknown as { run(args: string[]): unknown }, 'run');
+    await write('a.txt', 'a\n');
+    await snaps.snapshot();
+    expect(run.mock.calls.map(([args]) => args.find((a) => /^[a-z]+(-[a-z]+)*$/.test(a)))).toEqual(['init', 'add', 'write-tree']);
+    run.mockRestore();
+    const dir = Snapshots.dirFor(path.join(root, 'storage'), work);
+    const get = (k: string) => execFileSync('git', ['--git-dir', dir, 'config', '--get', k]).toString().trim();
+    expect(['core.autocrlf', 'core.safecrlf', 'core.quotepath', 'core.longpaths', 'gc.autoDetach'].map(get)).toEqual(['false', 'false', 'false', 'true', 'false']);
+    const before = await fs.readFile(path.join(dir, 'config'), 'utf8');
+    await new Snapshots({ storageDir: path.join(root, 'storage'), cwd: work, log, git: 'git' }).snapshot();
+    expect(await fs.readFile(path.join(dir, 'config'), 'utf8')).toBe(before);
+  });
+
+  it('writes the files of the first snapshot into one pack, and later ones one by one', async () => {
+    for (let i = 0; i < 40; i++) await write(`src/f${i}.ts`, `export const v = ${i};\n`);
+    await write('empty.txt', '');
+    const before = (await snaps.snapshot())!;
+    // Loose are only the two folders, and an empty file at most.
+    expect(objects()).toMatchObject({ packs: 1 });
+    expect(objects().count).toBeLessThanOrEqual(3);
+    expect(String(await snaps.show(before, 'src/f7.ts'))).toBe('export const v = 7;\n');
+    expect(String(await snaps.show(before, 'empty.txt'))).toBe('');
+    await write('src/f7.ts', 'export const v = 8;\n');
+    const after = (await snaps.snapshot())!;
+    expect(objects()).toMatchObject({ packs: 1 });
+    expect(await snaps.changes(before, after)).toEqual([{ path: 'src/f7.ts', status: 'M', added: 1, removed: 1 }]);
+    expect(await snaps.patch(before, after, ['src/f7.ts'])).toContain('+export const v = 8;');
+    // Another window with the same folder starts from the index that is there.
+    const second = new Snapshots({ storageDir: path.join(root, 'storage'), cwd: work, log, git: 'git' });
+    expect(await second.snapshot()).toBe(after);
+    expect(objects()).toMatchObject({ packs: 1 });
+  });
+
+  it('puts line endings back as they were, whatever .gitattributes says, also after an update of OpenHub', async () => {
+    await write('.gitattributes', '* text=auto eol=lf\n');
+    await write('win.txt', 'one\r\ntwo\r\n');
+    await snaps.snapshot();
+    // As older versions left it: the file converted, and no attributes of our own.
+    const dir = Snapshots.dirFor(path.join(root, 'storage'), work);
+    await fs.rm(path.join(dir, 'info', 'attributes'));
+    await fs.rm(path.join(dir, 'index'));
+    execFileSync('git', ['--git-dir', dir, '--work-tree', work, 'add', '-A', '.'], { cwd: work, stdio: 'ignore' });
+    snaps = new Snapshots({ storageDir: path.join(root, 'storage'), cwd: work, log, git: 'git' });
+    const before = (await snaps.snapshot())!;
+    await write('win.txt', 'one\r\ntwo\r\nthree\r\n');
+    const after = (await snaps.snapshot())!;
+    expect(await snaps.changes(before, after)).toEqual([{ path: 'win.txt', status: 'M', added: 1, removed: 0 }]);
+    expect(await snaps.restore('win.txt', before, after, (f) => fs.rm(f))).toBe('restored');
+    expect(await read('win.txt')).toBe('one\r\ntwo\r\n');
   });
 
   it('writes a short patch of what changed', async () => {

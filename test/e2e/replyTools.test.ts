@@ -91,6 +91,9 @@ async function chat(options: { settings?: Record<string, unknown>; mcp?: Record<
   const engines = new Map<EngineId, Engine>([['direct', new DirectEngine(ctx, manager)], ...(options.engines?.(ctx, port) ?? [])]);
   const ledger = new UsageLedger(new MemoryStore());
   const controller = new ChatController(engines, ledger, host);
+  // These tests are about what a reply changed. On a busy CI machine the first snapshot can take
+  // longer than a message waits, and then the turn is rightly "not tracked": there is no diff to review.
+  (controller as unknown as { changeTracker: { waitMs: number } }).changeTracker.waitMs = 30_000;
   cleanups.push(async () => {
     controller.dispose();
     for (const e of engines.values()) await e.dispose();
