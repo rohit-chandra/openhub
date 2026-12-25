@@ -1,0 +1,21 @@
+name: Extra tests (scratch)
+on: push
+permissions:
+  contents: read
+jobs:
+  switch:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/install-clis.mjs @anthropic-ai/claude-code=claude
+      - run: npx vitest run --config vitest.e2e.config.mts zzswitch
+        env: { CI: '', N: '120' }
