@@ -1682,12 +1682,12 @@ The same moods as a row of dots, for a quieter chat.
 <tr>
 <td width="50%" valign="top">
 
-#### Snow on the start screen
-<sub>Since v0.40 · <a href="GUIDE.md#winter-look">In the guide</a></sub>
+#### A start screen with weather
+<sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
-From December 15, 2026 to February 28, 2027 snow falls behind the empty start screen. It is gone as soon as you send a message. **Winter look** in the `/` menu switches it off.
+One scene a day, from your computer’s clock: sun, moon and stars, rain, snow in winter, and two storms every week. It is gone as soon as you send a message.
 
-<img src="images/features/winter-start.png" alt="The start screen with snowflakes behind the greeting, and Agent Smith in a hat and a scarf on the message box">
+<img src="images/features/start-snow.png" alt="Snow falling on the start screen and lying on the message box, with Agent Smith standing in it">
 
 </td>
 <td width="50%" valign="top">
@@ -1698,6 +1698,28 @@ From December 15, 2026 to February 28, 2027 snow falls behind the empty start sc
 In the same weeks he wears a hat, a scarf and mittens, and has winter moves: a snowball, a present, a snowman, a cocoa and a dance with a candy cane.
 
 <img src="images/features/winter-smith.png" alt="Agent Smith in his winter clothes, warming up with a cup of cocoa">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Northern lights
+<sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+Two nights a week, on random days, with stars and a shooting star now and then.
+
+<img src="images/features/start-aurora.png" alt="Green and violet northern lights over the start screen">
+
+</td>
+<td width="50%" valign="top">
+
+#### Agent Smith’s remarks
+<sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+A dry or a kind line now and then, at most six a day. They come with the extension; no model writes them.
+
+<img src="images/features/start-remark.png" alt="Agent Smith on the start screen with a speech bubble">
 
 </td>
 </tr>

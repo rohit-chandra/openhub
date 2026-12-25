@@ -106,12 +106,16 @@ export interface ViewState {
   sessionUsage: SessionUsage | undefined;
   usage: UsageSummary | undefined;
   /** `moves`: `opencodeHub.avatar.moves` (see `src/shared/avatarMoves.ts`); absent means all. */
-  avatar: { enabled: boolean; style: AvatarStyle; moves?: MovesSetting };
+  avatar: { enabled: boolean; style: AvatarStyle; moves?: MovesSetting; /** `opencodeHub.avatar.remarks`: he says a line now and then on the start screen; absent means yes. */ remarks?: boolean };
   /** Something the companion shows that the rest of the state does not say: a rewind or fork, a compaction. Its `nonce` goes up each time. */
   companionCue: { kind: 'rewind' | 'compact'; nonce: number } | undefined;
   /** Tint the chat's frame with the colour of the model's provider (Claude orange, OpenAI green, …). */
   providerColors: boolean;
-  /** `opencodeHub.winterLook`: snow on the start screen and Agent Smith's winter outfit, on the days of `src/shared/winter.ts`. */
+  /** `opencodeHub.chat.livingStart`: the start screen shows the time of day and the day's weather (`src/shared/startScene.ts`). */
+  livingStart: boolean;
+  /** VS Code's window is the active one: the start screen moves only then. */
+  windowFocused: boolean;
+  /** `opencodeHub.winterLook`: days with snow on the start screen and Agent Smith's winter outfit, on the days of `src/shared/winter.ts`. */
   winterLook: boolean;
   /** `opencodeHub.suggestNext`: one next step under a reply that left something undone. */
   suggestNext: boolean;
@@ -316,6 +320,8 @@ export type WebviewToHost =
   | { type: 'backgroundOutput'; taskId: string }
   /** "Stop all…": every background task of the open conversation, asked first. */
   | { type: 'backgroundStopAll' }
+  /** "Living start screen" in the `/` menu. */
+  | { type: 'livingStart'; on: boolean }
   /** "Winter look" in the `/` menu. */
   | { type: 'winterLook'; on: boolean }
   /** "Suggest next step" in the `/` menu. */
@@ -429,7 +435,7 @@ export type WebviewToHost =
   /** A picture a tool returned (`ToolPart.images`): its bytes, to show it, or a copy in a file of the user's choice. */
   | { type: 'toolImage'; id: string }
   | { type: 'saveImage'; id: string }
-  | { type: 'setAvatar'; enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting }
+  | { type: 'setAvatar'; enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean }
   | { type: 'moveView'; to: 'left' | 'right' | 'editor' }
   | { type: 'zoom'; delta: number }
   | { type: 'manageProviders' }

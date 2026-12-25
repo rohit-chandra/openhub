@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.45.0 - 2026-12-24
+
+The start screen is alive: it greets you by the time of day and has a sky of its own for each day. All of it is gone as soon as you send a message.
+
+### Added
+
+- **Living start screen.** Good morning with the sun where it stands, a night with stars, the moon in its real phase and a shooting star now and then, rain that swells and eases, snow in winter. Each week has two days with a thunderstorm and two nights with northern lights, on random days. It goes by your computer's clock and calendar only: no location and no network.
+- **Snow settles on the message box**, a full drift in about ten minutes. Click it to clear that spot. Agent Smith stands on it, leaves footprints, and a hollow where you drop him. In the rain he splashes.
+- **He brings what fits**: a coffee in the morning, an umbrella in the rain, a lantern late at night. He waves hello and follows a big shooting star with his eyes.
+- **Remarks.** Now and then he says a dry or a kind line, at most six a day, none twice until he has used them all up. They come with the extension; no model writes them and nothing is sent.
+- Two switches in the `/` menu: **Living start screen** (`opencodeHub.chat.livingStart`) for all of it, and **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`).
+- It holds still while another window is active, while a panel is open and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting.
+
+### Changed
+
+- Snow falls on some winter days, no longer on every one. **Winter look** now means those days and his winter clothes.
+- Agent Smith stands in front of an open menu instead of behind it, and a click there still goes to the menu.
+
+### Fixed
+
+- **Two files were missing from the published extension**: agents could not use saved secrets or OpenHub's own tools, and the secret check before a push did nothing. A test now compares the package with what the build makes.
+- **Lessons, spelling words and other small settings could be lost** when OpenHub saved two things at the same moment: VS Code then put an older copy of all of them back. OpenHub now saves one after the other.
+- Agent Smith slept on after the first click or key press on the start screen. He wakes up at once.
+
 ## v0.44.1 - 2026-12-24
 
 With Codex 0.180.0, a command could leave Codex's sandbox without you being asked. It can't any more.

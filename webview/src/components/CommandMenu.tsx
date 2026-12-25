@@ -244,7 +244,9 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
               },
             ]
           : []),
-        ...(inWinter() ? [{ id: 'winter', label: 'Winter look', hint: 'Snow, and a hat for him', title: 'Snow on the start screen, and Agent Smith in a hat and scarf with winter moves. Until February 28, 2027.', on: s.winterLook, keep: true, run: () => send({ type: 'winterLook', on: !s.winterLook }) }] : []),
+        ...(s.avatar.enabled ? [{ id: 'avatar-remarks', label: 'Agent Smith’s remarks', hint: 'A few a day, on the start screen', title: 'A short line now and then on the start screen, at most six a day. They are part of OpenHub: no model writes them.', on: s.avatar.remarks !== false, keep: true, run: () => send({ type: 'setAvatar', remarks: s.avatar.remarks === false }) }] : []),
+        { id: 'living-start', label: 'Living start screen', hint: 'The time of day, and a sky for each day', title: 'Sun, moon, stars, rain and snow behind the start screen, from your computer’s clock alone. Gone as soon as you send a message.', on: s.livingStart, keep: true, tag: 'livingStart' as const, run: () => (seenFeature('livingStart', s.newFeatures), send({ type: 'livingStart', on: !s.livingStart })) },
+        ...(inWinter() ? [{ id: 'winter', label: 'Winter look', hint: 'Snow days, and a hat for him', title: 'Days with snow on the start screen, and Agent Smith in a hat and scarf with winter moves. Until February 28, 2027.', on: s.winterLook, keep: true, run: () => send({ type: 'winterLook', on: !s.winterLook }) }] : []),
         ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
       ],
     },

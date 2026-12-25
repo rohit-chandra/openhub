@@ -68,6 +68,15 @@ describe('privacy: where the extension can make a network request', () => {
     }
   });
 
+  // v0.44.0 was published without vaultServer.js and prePush.js. Every test runs from this folder, where they are.
+  it('everything the build makes is in the package', () => {
+    const shipped = new Set(readFileSync('.vscodeignore', 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('!')).map((l) => l.slice(1)));
+    const made = [...readFileSync('scripts/build.mjs', 'utf8').matchAll(/['"`](dist\/[\w.-]+\.(?:js|css|wasm|gz|txt))['"`]/g)].map((m) => m[1]);
+    const used = readFileSync('src/extension.ts', 'utf8').match(/'dist', '[\w.]+'/g)?.map((m) => m.replace("'dist', '", 'dist/').slice(0, -1)) ?? [];
+    expect(made.length).toBeGreaterThan(12);
+    expect([...new Set([...made, ...used])].filter((f) => !shipped.has(f))).toEqual([]);
+  });
+
   // KaTeX's fonts (woff2) are the one kind of file besides code: math in replies is drawn with them.
   it('the package ships code and documentation only', () => {
     const allowed = readFileSync('.vscodeignore', 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('!'));

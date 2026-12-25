@@ -209,7 +209,7 @@ The view is contributed to an activity bar container (`opencodeHub`) and a secon
 - Markdown is rendered with marked and sanitized with DOMPurify. Links never navigate: clicks are posted to the host, which opens files in the editor or URLs in the browser.
 - The content security policy allows only the extension's own scripts and styles and `data:`/`blob:` images.
 - Math: `webview/src/mathMarkdown.ts` adds marked extensions (`mathBlock`: `$$…$$`, `\[…\]` on their own lines; `mathInline`: `$$…$$`, `\[…\]`, `\(…\)`, `$…$`) that render a placeholder holding the escaped source and `data-tex`. `$…$` counts only when `isInlineMath` agrees: no space just inside either `$`, not an amount followed by words, and no digit right after the closing `$`. Code spans and code blocks are lexed before the extensions see them. `MdBlock` calls `mountMath` (`webview/src/math.ts`) for a block whose HTML has `data-tex`: it loads `dist/katex.js` and `dist/katex.css` once (the location is `data-katex-src` on `#root`, set by `chatView.ts`), renders each formula with `trust: false`, `maxSize` 20 and `maxExpand` 500, sanitizes the output with DOMPurify (HTML, MathML and SVG profiles; no links, images, styles or scripts) and caches it per formula. A formula that throws is shown as code with the reason in its title. The KaTeX bundle is its own esbuild entry (`webview/src/katex/index.ts`); a small plugin drops the woff and ttf fonts from KaTeX's stylesheet so only the woff2 files are shipped (`dist/katex-fonts/`, listed in `.vscodeignore`, allowed by the privacy test). `copy-tex` on the block's button posts `copy` with the source.
-  Bundle sizes (production): `katex.js` 262 KB, `katex.css` 22 KB, fonts 254 KB (20 woff2 files), all loaded only on demand. At v0.37.0 `webview.js` is 661 KB, `webview.css` 158 KB, `avatar.js` 595 KB and `extension.js` 1.3 MB; `visual.js` (166 KB) and `visualThree.js` (754 KB) load only for a live visual. The third-party notices already listed `katex@0.18.10` (Mermaid bundles it); it is now a direct dev dependency, and the fonts are part of the same MIT-licensed package.
+  Bundle sizes (production): `katex.js` 262 KB, `katex.css` 22 KB, fonts 254 KB (20 woff2 files), all loaded only on demand. At v0.37.0 `webview.js` is 661 KB, `webview.css` 158 KB, `avatar.js` 595 KB and `extension.js` 1.3 MB; `start.js` (52 KB, since v0.44.0) loads only for the start screen; `visual.js` (166 KB) and `visualThree.js` (754 KB) load only for a live visual. The third-party notices already listed `katex@0.18.10` (Mermaid bundles it); it is now a direct dev dependency, and the fonts are part of the same MIT-licensed package.
 - `webview/src/avatar/` is a separate bundle (Three.js) loaded after the chat is interactive, and only when the companion is on (the store's start-up state has it off until the host's first state arrives).
 
 ### The message box, the `/` menu and the model popup
@@ -308,9 +308,22 @@ Every answer is JSON; a failure is `{ ok: false, error: { code, message, cause? 
 
 `src/shared/spelling.ts` decides what is a word of prose (`wordsToCheck`), what is right besides the dictionary (British forms, the words of programming), which fixes to offer and in which order (`bestFixes`), and whether the text is English at all (`looksEnglish`). `nspell` with `dictionary-en` runs in a worker made from `dist/spell.js`, loaded with the first word typed (about 15 MB of memory); the content security policy has `worker-src blob:` for it, and a worker has no network under `default-src 'none'`. `webview/src/components/Spelling.tsx` draws the lines on an invisible copy of the text over the textarea, and the list. The user's own words are `ViewState.spellWords` (global state `spell.words`).
 
+## Living start screen
+
+`src/shared/startScene.ts` is pure: `sceneOf(now)` gives the day's one scene. Each week's seven days are put in an order by a hash of the week; the first two are storms, the next two have northern lights, the rest is rain, snow (in the winter season) or clear by a hash of the date. Every window shows the same sky, and a test needs only a date. `greetingOf` gives the words and what he holds, `sunAt` and `moonPhase` the sun and the moon.
+
+What draws it is a bundle of its own (`webview/src/start/`, `dist/start.js`), loaded by `components/StartScene.tsx` once the chat is up and only while the start screen shows and the switch is on:
+
+- `sky.ts` paints sun, moon, stars and northern lights once; then only CSS animations of `transform` and `opacity` run. `stars.ts` has the shooting stars (Web Animations, one element each).
+- `weather.ts` draws snow and rain with one WebGL 2 canvas at 30 pictures a second: each flake's place follows from its number and the time, in the vertex shader. `storm.ts` has the clouds and the lightning: two flashes per strike at most, at least eight seconds apart.
+- `pile.ts` (pure) is the snow as a height per 2 px column; `ground.ts` draws it or the water on the message box and has a frame loop only while something moves. He and the ground know each other through `link.ts` only.
+- `remarks.ts` holds his lines and the few-a-day rule (kept in the webview's state); `bubble.ts` shows one only where it covers no words.
+
+`leave()` removes all of it 0.6 s after a message is sent and gives the WebGL context back. `pause` holds it still when a panel covers it, nobody touched the chat for three minutes, or `ViewState.windowFocused` is false (VS Code's own window state: a webview cannot tell "another editor has the focus" from "another program has it").
+
 ## Winter look
 
-`src/shared/winter.ts` has the dates and decides which winter move he plays; `webview/src/avatar/winter.ts` puts the clothes on the character (`setWinter`), and `components/Snow.tsx` with `styles/snow.css` draws the snow as CSS animations of `transform` only, which the compositor runs even while the page is busy. It is mounted only with the empty start screen. To bring it back another year, change `FROM` and `UNTIL` there and the texts that name the dates (settings, guide).
+`src/shared/winter.ts` has the dates and decides which winter move he plays; `webview/src/avatar/winter.ts` puts the clothes on the character (`setWinter`). Its snow days are part of the living start screen. To bring it back another year, change `FROM` and `UNTIL` there and the texts that name the dates (settings, guide).
 
 ## `!` commands
 
@@ -398,6 +411,8 @@ The tab is `ChatViewProvider.openPlan`: a `WebviewPanel` of type `opencodeHub.pl
 
 
 ## Where state is kept
+
+`QueuedState` (`src/core/queuedState.ts`) is the one way to VS Code's global state. VS Code keeps all of it as one object, and each write comes back and replaces that object, so a value changed while an older write is on its way is lost. The queue has one write on its way at a time and answers reads itself meanwhile. Never use `context.globalState` directly; a unit test models what VS Code does.
 
 `FileState` (`src/core/fileState.ts`) wraps VS Code's global state. VS Code reads all of an extension's state at every start and writes it whole on every change, so the large values (`LARGE`: `opencodeHub.usage.v1` and each folder's `drafts`, `sendLater` and `compare.runs`) are files in `<storage>/state`. A value an earlier version kept with VS Code is read from there until its file is written. A new large value belongs in `LARGE`. `dropDeletedFolders` removes the state of folders that have been missing for 90 days, only on the machine that had them open.
 

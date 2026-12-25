@@ -65,6 +65,9 @@ const EMPTY: ViewState = {
   htmlPreview: true,
   liveVisuals: true,
   providerColors: true,
+  // Not before the setting has arrived: with the switch off, nothing of it is even loaded.
+  livingStart: false,
+  windowFocused: true,
   winterLook: true,
   suggestNext: false,
   spellWords: [],
@@ -191,6 +194,14 @@ class Store {
     if (!wasTyping) this.emit();
   }
 
+  /** The first touch after a quiet while is drawn at once: he wakes up. */
+  touched(): void {
+    const now = Date.now();
+    const quiet = now - this.lastInteraction > 60_000;
+    this.lastInteraction = now;
+    if (quiet) this.emit();
+  }
+
   receive(msg: HostToWebview): void {
     switch (msg.type) {
       case 'state':
@@ -305,4 +316,4 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   // A live visual runs in a frame without an origin of its own ("null"): whatever it posts is not the host speaking.
   if (e.origin !== 'null') store.receive(e.data);
 });
-for (const type of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, () => (store.lastInteraction = Date.now()), { passive: true });
+for (const type of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, () => store.touched(), { passive: true });

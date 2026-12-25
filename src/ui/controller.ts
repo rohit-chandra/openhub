@@ -558,6 +558,8 @@ export class ChatController {
       htmlPreview: host.config<boolean>('chat.htmlPreview', true) !== false,
       liveVisuals: host.config<boolean>('chat.liveVisuals', true) !== false,
       providerColors: host.config<boolean>('chat.providerColors', true) !== false,
+      livingStart: host.config<boolean>('chat.livingStart', true) !== false,
+      windowFocused: host.presence().focused,
       winterLook: host.config<boolean>('winterLook', true) !== false,
       suggestNext: host.config<boolean>('suggestNext', false) === true,
       spellWords: spellWords((host.globalState ?? host.state).get(SPELL_WORDS_KEY)),
@@ -2080,6 +2082,8 @@ export class ChatController {
 
   /** The chat was shown or hidden, or the window gained or lost the focus. */
   presenceChanged(): void {
+    const { focused } = this.host.presence();
+    if (focused !== this.state.windowFocused) this.set({ windowFocused: focused });
     this.checkSeen();
     this.dictation.presenceChanged(this.host.presence().visible);
     if (this.host.presence().visible) this.elsewhere.changed();
@@ -4154,18 +4158,19 @@ export class ChatController {
     await this.host.updateConfig('chat.zoom', zoom);
   }
 
-  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting }): Promise<void> {
-    const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves) };
+  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean }): Promise<void> {
+    const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves), remarks: typeof patch.remarks === 'boolean' ? patch.remarks : undefined };
     const avatar = { ...this.state.avatar, ...Object.fromEntries(Object.entries(clean).filter(([, v]) => v !== undefined)) };
     this.set({ avatar });
     if (clean.enabled !== undefined) await this.host.updateConfig('avatar.enabled', avatar.enabled);
     if (clean.style !== undefined) await this.host.updateConfig('avatar.style', avatar.style);
     if (clean.moves !== undefined) await this.host.updateConfig('avatar.moves', avatar.moves);
+    if (clean.remarks !== undefined) await this.host.updateConfig('avatar.remarks', avatar.remarks);
   }
 
   /** The companion's settings: on or off, its style, and which of Agent Smith's moves he plays. */
   private avatarSetting(): ViewState['avatar'] {
-    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')) };
+    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false };
   }
 
   /** Tells the companion about something the rest of the state does not show (a rewind or fork, a compaction). */
@@ -4187,7 +4192,7 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
-    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, livingStart: this.host.config<boolean>('chat.livingStart', true) !== false, winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     this.aids.configChanged();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
@@ -5131,6 +5136,8 @@ export class ChatController {
         await this.guard('Could not save the picture', () => this.host.saveImage(`picture${path.extname(msg.id)}`, bytes));
         return;
       }
+      case 'livingStart':
+        return this.guard('Could not change the setting', () => this.host.updateConfig('chat.livingStart', msg.on === true)).then(() => undefined);
       case 'winterLook':
         return this.guard('Could not change the setting', () => this.host.updateConfig('winterLook', msg.on === true)).then(() => undefined);
       case 'spellAdd': {

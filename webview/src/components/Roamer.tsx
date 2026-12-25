@@ -3,18 +3,24 @@ import type { MovesSetting } from '../../../src/shared/avatarMoves';
 import type { AvatarStyle } from '../../../src/shared/protocol';
 import type { AvatarHandle } from '../avatar/index';
 import type { Mood, WorkKind } from '../avatar/face';
+import type { Hold } from '../../../src/shared/startScene';
 import { useCompanionMoves } from '../companionMoves';
+import { hush } from '../start/bubble';
+import { link } from '../start/link';
 import { vscode } from '../store';
 import { Avatar } from './Avatar';
 
 /** What the character can do besides its moods. Optional: an older avatar bundle simply stands still. */
 type RoamHandle = AvatarHandle & {
   /** Walk on the spot, turned left (-1) or right (1); 0 stands. */
-  setWalk?(dir: -1 | 0 | 1): void;
+  setWalk?(dir: -1 | 0 | 1, wade?: boolean): void;
   setCarried?(on: boolean): void;
   /** Float down under the propeller; `false` lands. */
-  setFalling?(on: boolean): void;
+  setFalling?(on: boolean, speed?: number): void;
 };
+const GRAVITY = 1400;
+/** This far above the ground the propeller stops, and he drops the rest. */
+const CUT_PX = 74;
 interface RoamInfo {
   /** Body widths per second. */
   walkSpeed?: number;
@@ -60,7 +66,7 @@ const standsOn = (app: Element | null | undefined): Element | null | undefined =
  * Nothing runs while he stands: one timer waits for the next stroll, and an animation frame
  * loop exists only while he walks or falls. Moving him is a transform, never layout.
  */
-export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter }: { /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
+export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter, hold, snowing }: { /** What he holds on the start screen. */ hold?: Hold; /** Snow falls on the start screen now. */ snowing?: boolean; /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
   const layer = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<RoamHandle | undefined>(undefined);
@@ -71,8 +77,10 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const idle = useRef(false);
   const press = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | undefined>(undefined);
+  const latest = useRef({ hold, gaze, hidden });
+  latest.current = { hold, gaze, hidden };
   // His moves: what calls for one, the manners, copies and aura for sub-agents, singing (companionMoves.ts).
-  const act = useCompanionMoves(handle, { moves, winter: !!winter, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' });
+  const act = useCompanionMoves(handle, { moves, winter: !!winter, snowing: !!snowing, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' });
   /**
    * A move that draws beside him needs a wider canvas: it grows evenly on both sides, so he stays
    * where he is, and the hit area and his place on the edge stay those of the 60 px square.
@@ -107,6 +115,8 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     if (!node) return;
     node.style.transform = `translate3d(${at.current.x.toFixed(1)}px, ${at.current.y.toFixed(1)}px, 0)`;
     node.dataset.state = at.current.mode;
+    if (at.current.mode !== 'stand') hush();
+    link.moved?.();
   };
   /** Put him on the edge at his spot (unless he is in someone's hand or in the air). */
   const stand = () => {
@@ -147,10 +157,11 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     const e = edge();
     if (!e || a.mode !== 'stand') return;
     const dir = e.min + spot * (e.max - e.min) > a.x ? 1 : -1;
-    const speed = (info().walkSpeed ?? WALK_SPEED) * (info().layout?.bodyWidth ?? BODY_WIDTH) * SIZE;
+    const deep = !!link.ground?.deep;
+    const speed = (deep ? 0.7 : 1) * (info().walkSpeed ?? WALK_SPEED) * (info().layout?.bodyWidth ?? BODY_WIDTH) * SIZE;
     const canvas = el.current?.querySelector('canvas');
     a.mode = 'walk';
-    handle.current?.setWalk?.(dir);
+    handle.current?.setWalk?.(dir, deep);
     let last = performance.now();
     let pace = 0;
     let refused = 0;
@@ -164,7 +175,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
       // An avatar that reports its walk and is not walking: ask again, and give up after a second of asking.
       const walking = canvas?.dataset.walk === undefined || canvas.dataset.walk === (dir > 0 ? 'right' : 'left');
       if (!walking) {
-        handle.current?.setWalk?.(dir);
+        handle.current?.setWalk?.(dir, deep);
         refused += dt;
         pace = 0;
       } else {
@@ -213,7 +224,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     const e = edge();
     handle.current?.setCarried?.(false);
     if (!e) return;
-    const x = Math.min(e.max, Math.max(e.min, a.x));
+    let x = Math.min(e.max, Math.max(e.min, a.x));
     const land = () => {
       a.x = x;
       a.y = e.ground;
@@ -229,15 +240,22 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     handle.current?.setFalling?.(true);
     const started = performance.now();
     let last = started;
+    // On snow or water he lets go of the propeller for the last bit and lands with both feet.
+    const heavy = link.ground;
+    let v = heavy && e.ground - a.y < CUT_PX ? 0 : FALL_PX_PER_S;
     const step = (now: number) => {
       const g = edge();
       if (!g || a.mode !== 'fall') return;
-      a.y += FALL_PX_PER_S * Math.min(0.1, (now - last) / 1000);
-      a.x = Math.min(g.max, Math.max(g.min, x + Math.sin((now - started) / 260) * 5));
+      const dt = Math.min(0.05, (now - last) / 1000);
+      if (heavy && g.ground - a.y < CUT_PX) v += GRAVITY * dt;
+      a.y += v * dt;
+      if (v <= FALL_PX_PER_S) a.x = Math.min(g.max, Math.max(g.min, x + Math.sin((now - started) / 260) * 5));
       last = now;
       if (a.y >= g.ground) {
-        handle.current?.setFalling?.(false);
-        return land();
+        handle.current?.setFalling?.(false, heavy ? v : 0);
+        if (heavy) x = a.x; // the hollow is where his feet are
+        land();
+        return link.ground?.land(v);
       }
       draw();
       raf.current = requestAnimationFrame(step);
@@ -245,6 +263,29 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
     draw();
     raf.current = requestAnimationFrame(step);
   };
+
+  // For the start screen: where he is, a glance at a shooting star, and hello.
+  useEffect(() => {
+    let back: ReturnType<typeof setTimeout>[] = [];
+    link.him = () => {
+      const frame = layer.current?.getBoundingClientRect();
+      if (!frame || !el.current) return undefined;
+      const a = at.current;
+      return { x: frame.left + a.x + SIZE / 2, y: frame.top + a.y + (info().layout?.footline ?? FOOTLINE) * SIZE, mode: a.mode, el: el.current, hold: latest.current.hold };
+    };
+    link.glance = (dir, ms) => {
+      const free = () => !latest.current.gaze && at.current.mode === 'stand' && !latest.current.hidden;
+      if (!free()) return;
+      back.forEach(clearTimeout);
+      handle.current?.setGaze?.(-dir * 0.9, -0.95);
+      back = [setTimeout(() => free() && handle.current?.setGaze?.(dir * 0.9, -0.9), ms * 0.5), setTimeout(() => !latest.current.gaze && handle.current?.clearGaze?.(), ms + 700)];
+    };
+    link.wave = () => act.play('wave');
+    return () => {
+      back.forEach(clearTimeout);
+      link.him = link.glance = link.wave = undefined;
+    };
+  }, []);
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || at.current.mode === 'fall') return;
@@ -338,6 +379,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter 
           gaze={gaze}
           covered={hidden}
           winter={winter}
+          hold={hold}
           mood={mood}
           work={work}
           style={style}
