@@ -359,7 +359,7 @@ export class CompareRunner {
     const summary = replyOf(messages.filter((m) => m.role === 'assistant'));
     const wt = await this.host.worktrees.turnEnded(side.engine, side.sessionId);
     const ch = wt?.changes;
-    this.side(runId, side.key, { status: summary.error && !summary.text ? 'failed' : 'done', endedAt: Date.now(), text: summary.text, error: summary.error, cost: summary.cost, tokens: summary.tokens, readFiles: summary.readFiles, files: ch?.files ?? 0, added: ch?.added ?? 0, removed: ch?.removed ?? 0 });
+    this.side(runId, side.key, { status: summary.error && !summary.text ? 'failed' : 'done', endedAt: Date.now(), text: summary.text, error: summary.error, cost: summary.cost, tokens: summary.tokens, readFiles: summary.readFiles, files: ch?.files, added: ch?.added, removed: ch?.removed });
   }
 
   /* ---------------------------------------------------------------- actions */
@@ -390,7 +390,7 @@ export class CompareRunner {
           if (!side) return;
           return run.kind === 'agents' ? this.keepAgent(run, side) : this.keepAnswer(run, side);
         case 'review':
-          if (side?.worktree) return this.host.worktrees.review(side.worktree, `${side.name}'s changes`);
+          if (side?.worktree) return await this.host.worktrees.review(side.worktree, `${side.name}'s changes`);
           return;
         case 'discard':
           return this.discardAgents(run);
