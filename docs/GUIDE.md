@@ -1606,7 +1606,7 @@ The character is an original design made for this project. Its name is a nod to 
 
 ### System design
 
-![How OpenHub is put together, as a message goes through it: from the chat to the ChatController, which checks it for secrets and keeps a copy of your files, to the engine you chose and your own CLI, plan or key; the reply streams back the same way, questions and answers too, and the session is saved on your disk. MCP tools of Direct BYOK and Copilot run through OpenHub's MCP client](images/architecture.gif)
+<img src="images/architecture.svg" width="100%" alt="How OpenHub is put together, as a message goes through it: from the chat to the ChatController, which checks it for secrets and keeps a copy of your files, to the engine you chose and your own CLI, plan or key; the reply streams back the same way, questions and answers too, and the session is saved on your disk. MCP tools of Direct BYOK and Copilot run through OpenHub's MCP client">
 
 The extension has three layers:
 
@@ -1624,7 +1624,7 @@ The extension has three layers:
 
 ### What happens when you send a message
 
-![What happens when you send a message: from the chat webview through the chat controller and the engine to the backend, then the streamed reply and the token counts on the way back](images/message-flow.png)
+<img src="images/message-journey.svg" width="100%" alt="Five steps of a message: send, work, ask, stream and finish, with what happens in each">
 
 A few details that matter:
 
@@ -1798,6 +1798,7 @@ A custom provider looks like this:
 - Model output is sanitized before it is shown. The chat view loads no remote content.
 - HTML previews are model output too. Before one is drawn, scripts, event handlers, forms, frames, embedded media and link targets are removed, and so are `@import` and remote `url()` references in its CSS. It is drawn in a shadow root, so its styles cannot restyle the chat, inside a box that contains layout and paint, so nothing in it can be placed over the chat's own buttons. The chat view's content security policy allows no remote images, styles or fonts either way.
 - Live visuals run code the model wrote, in a frame with an origin of its own and no network, storage or access to the chat, with a guard in every loop and function. The guard cannot interrupt one endless built-in call, so code written to do that could still freeze the chat until you reload it. Pictures that tools return are kept in the extension's own folder.
+- Files you attach are read on your computer. Those from outside the project are copied into the extension's storage folder, readable by you only, and removed when they were not used for 60 days.
 - The copy of your last chat, shown while an engine starts, is a file in the extension's storage folder with secrets masked.
 - `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
 - A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
@@ -1851,7 +1852,7 @@ npm run build          # bundle extension + webview into dist/
 npm run watch          # rebuild on change, then press F5 in VS Code
 npm run lint && npm run typecheck
 npm run package        # → openhub.vsix
-npm run diagrams       # re-render the README diagrams from docs/diagrams/*.html
+npm run diagrams       # draw the diagrams of the docs again (scripts/draw-diagrams.mjs)
 npm run prices -- ../models.dev   # refresh the bundled list prices from a clone of github.com/anomalyco/models.dev
 npm run stats          # installs and downloads on the Marketplace, Open VSX and GitHub
 ```

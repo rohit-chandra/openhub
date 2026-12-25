@@ -1547,7 +1547,8 @@
     "package": "npm run build:prod && vsce package --no-dependencies -o openhub.vsix",
     "vscode:prepublish": "npm run build:prod",
     "icon": "node scripts/render-icon.mjs",
-    "diagrams": "node scripts/render-diagrams.mjs",
+    "diagrams": "node scripts/draw-diagrams.mjs",
+    "hero": "node scripts/render-hero.mjs",
     "stats": "node scripts/stats.mjs",
     "prices": "node scripts/update-prices.mjs",
     "secret-formats": "node scripts/update-secret-formats.mjs",
@@ -1563,7 +1564,7 @@
     "@types/three": "^0.187.0",
     "@types/vscode": "1.98",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^4.1.1",
+    "@vscode/vsce": "4.1.2-15",
     "acorn": "^8.19.0",
     "dictionary-en": "^4.0.0",
     "dompurify": "^3.5.1",
@@ -1573,7 +1574,7 @@
     "jsonc-parser": "^3.3.1",
     "katex": "^0.18.10",
     "marked": "^18.4.1",
-    "mocha": "^11.8.0",
+    "mocha": "^11.8.2",
     "nspell": "^2.1.5",
     "preact": "^11.3.0",
     "puppeteer-core": "^26.1.0",
@@ -1586,5 +1587,13 @@
   },
   "dependencies": {
     "mermaid": "^12.4.1"
+  },
+  "overrides": {
+    "mocha": {
+      "diff": "^8.0.4",
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.22",
+      "serialize-javascript": "^7.1.6"
+    }
   }
 }

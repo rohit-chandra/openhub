@@ -1420,6 +1420,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   assert.equal(await cursor(), 'attach');
   // The computer's own file window, not VS Code's dialog.
   await t.clearPosted();
+  await t.page.bringToFront();
   const [attachWindow] = await Promise.all([t.page.waitForFileChooser(), t.page.keyboard.press('Enter')]);
   assert.ok(attachWindow.isMultiple());
   await attachWindow.cancel();

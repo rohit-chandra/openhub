@@ -1,10 +1,141 @@
 # Architecture
 
-![How OpenHub is put together, with a message going through it step by step](images/architecture.gif)
+**Last updated December 24, 2026**
+
+How OpenHub is built, for people who want to change it. For what it does, see the [guide](GUIDE.md) and the [features in pictures](FEATURES.md); to add an engine, see [CONTRIBUTING.md](../CONTRIBUTING.md). The first half of this page is the overview; [In detail](#in-detail) has every part on its own.
+
+## The idea
+
+- **One chat, five engines.** The chat never knows which engine answers. Each engine turns what its backend says into the same few events.
+- **No server of ours.** OpenHub talks to the programs, plans and keys you already have, and to nobody else.
+- **Your agent, not a copy of it.** opencode, Claude Code and Codex run as themselves, with their own settings, tools and sessions. Direct BYOK and Copilot are the two engines where OpenHub runs the loop.
+- **Nothing leaves unchecked.** Every text for a model passes one place that takes secrets out.
+- **It runs without an editor.** Only one file touches VS Code, so the tests drive the real chat, controller and engines from the command line.
+
+## The parts, and what travels between them
+
+<img src="images/architecture.svg" width="100%" alt="The chat view, Agent Smith and the editor tabs on top. The chat sends messages and files to the ChatController, which holds the secret check, approvals, snapshots and the MCP client, and gets the reply live. The controller hands the new message to opencode, Claude Code or Codex, or the whole chat to Direct BYOK or Copilot. These talk to opencode serve over HTTP, to claude in JSON lines, to codex in JSON-RPC, to model APIs over HTTPS and to VS Code's model API. Below are OpenHub's folder, your project, which the agents edit, and the MCP servers">
+
+| Part | What it does | Technology |
+|---|---|---|
+| Chat view | Draws the chat and holds nothing secret. It cannot reach the network | Preact in a VS Code webview, `webview/src` |
+| Agent Smith | Shows what the agent is doing, on the message box | Three.js, a bundle of its own, loaded once the chat is there |
+| Editor tabs | The agents as a diagram, the design canvas, compared replies, plans | The same bundle in an editor tab |
+| ChatController | Holds the one state of the chat, runs `/` commands, talks to the engines | TypeScript without VS Code, `src/ui/controller.ts` |
+| Secret check | Finds keys and passwords in every text, and masks or saves them | Rules and arithmetic, no AI model, `src/shared/secretCheck.ts` |
+| Approvals | Asks you, or decides in Auto mode. The command guard asks even then before something destructive | `src/shared/commandGuard.ts` |
+| Snapshots | A copy of your files before each message, for **Changes**, Undo and Rewind | A private git repository, `src/core/snapshots.ts` |
+| Attached files | Reads Word, Excel, PowerPoint, PDF and more as text | `node:zlib`, no dependency, `src/core/fileText.ts` |
+| MCP client | Runs MCP servers for the engines without one of their own | Direct BYOK and Copilot only, `src/mcp` |
+| Usage | Counts tokens and cost once per message | `src/core/usageLedger.ts` |
+
+The other agents that a CLI starts, its own MCP servers and its own login stay with the CLI. opencode edits files and runs commands in your project the same way as the two next to it.
+
+## Five engines, one interface
+
+Everything outside `src/engines` is shared. An engine implements `Engine` (`src/core/engine.ts`) and emits the types of `src/shared/types.ts`; the chat and the usage numbers never see anything else.
+
+| | opencode | Claude Code | Codex | Direct BYOK | Copilot |
+|---|---|---|---|---|---|
+| Talks to | `opencode serve`, versions 1 and 2 | `claude -p`, one process per chat | `codex app-server`, one for all | OpenAI-style or Anthropic API | `vscode.lm` |
+| Over | HTTP and an event stream | JSON lines on stdin and stdout | JSON-RPC | HTTPS and an event stream | VS Code's API |
+| Is sent | The new message | The new message | The new message | The whole chat | The whole chat |
+| Edits files, runs commands | Yes | Yes | Yes | No, MCP tools only | No, MCP tools only |
+| Keeps the session | opencode | The CLI, copied by OpenHub | The CLI, copied by OpenHub | OpenHub | OpenHub |
+| Pays with | What opencode is signed in to | Your Claude plan or a key | Your ChatGPT plan or a key | Your key, or a local model | Your Copilot plan |
+
+## From a message to a finished reply
+
+<img src="images/message-journey.svg" width="100%" alt="Five steps: Send reads the files, takes secrets out and makes a snapshot. Work gives it to your engine, which edits and runs commands in your project and uses the MCP tools you left on. Ask brings approvals, the command guard and questions to you. Stream turns every engine's reply into one format, drawn at most once a frame, with Agent Smith playing along. Finish shows the changes, the tokens and cost, and saves the chat">
+
+1. **Send.** Attached files are read on your computer. The secret check goes over the message and its attachments; when it finds something, a card asks before anything leaves. Then a snapshot of the workspace is taken.
+2. **Work.** The controller hands the message to the engine. A CLI got ready while you typed, so it starts at once.
+3. **Ask.** A request for approval or a question comes back as an event, waits in the chat, and your answer goes the same way in the other direction. Auto mode answers approvals, never questions.
+4. **Stream.** Each piece of the reply is a small event. The controller and the chat view run the same code over the same events, so a long reply is never sent again as a whole.
+5. **Finish.** A second snapshot shows what the turn changed. The tokens are counted once per message, and the session is saved.
+
+[Data flow of one message](#data-flow-of-one-message) names the functions.
+
+## Processes
+
+A crash or a slow part should not take the rest with it.
+
+| Process | What runs in it | Lives | Why it is separate |
+|---|---|---|---|
+| Extension host | Controller, engines, MCP client, snapshots | As long as the VS Code window; on the remote machine with WSL, SSH and containers | Next to your files |
+| Chat webview | The chat and Agent Smith | While the view exists | Sandboxed. It draws the state it is sent |
+| Visual frame | HTML, charts and 3D a model wrote | While the reply is on screen | No network, files or chat: the code in it is not trusted |
+| `opencode serve` | opencode | As long as the window, unless you run your own | Your own program |
+| `claude` | One conversation | Kept between messages, ends when unused | Your own program |
+| `codex app-server` | All Codex conversations of the window | Kept between messages | Your own program |
+| MCP servers | One each | As long as they are on | Other people's programs |
+| OpenHub Voice | Dictation | While you dictate, a little longer | A separate add-on on the computer with the microphone; native code |
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `src/extension.ts` | The only place that wires VS Code into the rest |
+| `src/ui/controller.ts` | The state of the chat, slash commands, sending |
+| `src/ui/chatView.ts` | The webview's host: side bar and editor tab |
+| `src/ui` (the rest) | One file for each feature the controller owns: queue, compare, lessons, secrets, backup… |
+| `src/core` | Without VS Code: sessions, usage, processes, snapshots, files, skills |
+| `src/engines` | One folder per engine |
+| `src/mcp` | The MCP client |
+| `src/shared` | Types, the protocol and pure rules, used on both sides |
+| `webview/src` | The chat, the companion (`avatar`), the start screen (`start`) and visuals |
+| `voice` | OpenHub Voice, with its own version and release |
+| `test` | `unit`, `e2e`, `ui`, `integration`, and the mock model server they share |
+| `scripts` | Builds, prices, the skills catalog, and the pictures in these docs: `draw-diagrams.mjs` draws the diagrams |
+
+**Rules between them**, which ESLint checks: `src/core`, `src/mcp`, `src/shared`, the engines other than Copilot and the controller never import `vscode`; `src/shared` imports no Node either.
+
+## Contracts between the parts
+
+Change one of these and both sides have to change.
+
+| Between | Defined in |
+|---|---|
+| Controller and engines | `Engine` and `EngineContext` in `src/core/engine.ts` |
+| Controller and VS Code | `ControllerHost` in `src/ui/controller.ts`, implemented in `src/extension.ts` and, for the tests, in `test/helpers/fakeHost.ts` |
+| Extension and webview | `ViewState`, `HostToWebview` and `WebviewToHost` in `src/shared/protocol.ts` |
+| Everything and a message | `ChatMessage` and its parts in `src/shared/types.ts` |
+| OpenHub and OpenHub Voice | The API of `voice/README.md` |
+
+## What is stored, and where
+
+| What | Where |
+|---|---|
+| Sessions of Claude Code, Codex, Direct BYOK and Copilot | JSON files in OpenHub's folder. opencode keeps its own |
+| Snapshots, copies of attached files, pictures from tools | OpenHub's folder. Old ones are removed by themselves |
+| API keys and saved secrets | VS Code's Secret Storage, which uses the keychain of your system |
+| Usage, drafts, scheduled messages | Files next to VS Code's own state |
+| Lessons | A file in your home folder, shared by Windows and WSL |
+| Settings | VS Code's settings, `opencodeHub.*` |
+
+OpenHub's folder is VS Code's global storage of the extension, on the machine where the extension runs. [Where state is kept](#where-state-is-kept) has the names.
+
+## Privacy and security
+
+- No telemetry, and no request to anyone but the engine and model you chose. The few exceptions happen on your click and are listed in the [guide](GUIDE.md#security-and-privacy).
+- What a model writes is not trusted: Markdown is cleaned, links ask the extension instead of opening, and visuals run in a sealed frame.
+- Programs an agent starts don't get your secret environment variables, and files you protect stay closed to it.
+- An agent uses a saved secret without seeing it: OpenHub makes the request.
+- An agent's `git push` is checked for secrets first.
+
+## Tests and releases
+
+<img src="images/releases.svg" width="100%" alt="Every push runs lint, types and unit tests on three systems, the real engines, and real windows in Chrome and VS Code. When main is green and has a new version, a release with one .vsix is made and published to the stores">
+
+- `npm test` covers the pure parts, on Windows, macOS and Linux.
+- `npm run test:e2e` runs the real CLIs against a mock model server, so what an engine sends is what is checked.
+- `npm run test:ui` drives the real chat in headless Chrome, and takes the pictures of these docs.
+- `npm run test:integration` runs inside VS Code.
+- A merge to `main` that raises the version releases itself once its tests are green. Nobody tags by hand.
+
+# In detail
 
 `extension.ts` is the only file that touches the VS Code API on behalf of the rest: it wires VS Code into two small interfaces, `EngineContext` (what an engine needs) and `ControllerHost` (what the chat controller needs: pickers, dialogs, files, the environment). Everything behind those interfaces runs in the tests without an editor.
-
-The diagrams are drawn in `docs/diagrams/*.html` and rendered with `npm run diagrams` (to PNG, or to a GIF when the drawing moves), because the Marketplace page renders neither Mermaid nor SVG.
 
 ## Engines
 
@@ -109,10 +240,6 @@ On for every engine and model. Claude Code, Codex, Copilot and opencode do it th
 3. The engine emits `message.updated`, `part.updated`, `part.delta`, `session.status` and finally `usage`.
 4. The controller applies message events with `applyMessageEvent` (`src/shared/reducer.ts`) and forwards the event itself to the webview, which runs the same reducer. Streaming therefore never re-sends whole messages.
 5. `usage` events go to the `UsageLedger`, which is idempotent per message id: history reloads and repeated stream updates only apply the difference.
-
-## Data flow, drawn
-
-![What happens when you send a message](images/message-flow.png)
 
 ## Usage accounting
 

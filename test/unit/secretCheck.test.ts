@@ -169,7 +169,11 @@ describe('ordinary text is left alone', () => {
   };
 
   it('code and documents of other people: at most a few in a million characters', () => {
-    const r = perMillion(files('node_modules', /\.(js|ts|md|mjs|cjs)$/).filter((_, i) => i % 18 === 9).slice(0, 700).map((f) => readFileSync(f, 'utf8')));
+    // Picked by name, not by place in the list, so an update of one package does not change the rest of the sample.
+    // A program compiled into a string (WebAssembly in a .js file) is neither code nor a document.
+    const picked = (f: string) => parseInt(createHash('sha1').update(f.split(path.sep).join('/')).digest('hex').slice(0, 6), 16) % 18 === 0;
+    const texts = files('node_modules', /\.(js|ts|md|mjs|cjs)$/).filter(picked).map((f) => readFileSync(f, 'utf8'));
+    const r = perMillion(texts.filter((t) => !/[A-Za-z0-9+/:]{2000}/.test(t)).slice(0, 700));
     expect(r.chars).toBeGreaterThan(3e6);
     expect(r.rate, r.some).toBeLessThan(16);
   }, 60_000);

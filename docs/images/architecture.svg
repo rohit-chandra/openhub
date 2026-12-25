@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 868" width="1000" height="868" role="img" aria-label="The parts of OpenHub and what travels between them, from the chat down to your own tools" font-family="Inter,'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif">
+<title>The parts of OpenHub and what travels between them, from the chat down to your own tools</title>
+<style>.flow{stroke-dasharray:0 44;animation:flow 1.8s linear infinite}@keyframes flow{to{stroke-dashoffset:-44}}@media(prefers-reduced-motion:reduce){.flow{animation:none;opacity:0}}</style>
+<defs><linearGradient id="chat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#38a8f5"/></linearGradient><linearGradient id="claude" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e08763"/><stop offset="1" stop-color="#d9577b"/></linearGradient><linearGradient id="host" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#60a5fa"/><stop offset="1" stop-color="#8b8cff"/></linearGradient><linearGradient id="opencode" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8c547"/><stop offset="1" stop-color="#f0a13a"/></linearGradient><linearGradient id="calm" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8d95b8"/><stop offset="1" stop-color="#aab1cf"/></linearGradient><linearGradient id="codex" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#27c08d"/><stop offset="1" stop-color="#2db8c8"/></linearGradient><linearGradient id="byok" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#4b8dff"/></linearGradient><linearGradient id="copilot" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a371f7"/><stop offset="1" stop-color="#c95be0"/></linearGradient><linearGradient id="disk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fbbf24"/><stop offset="1" stop-color="#f08a4b"/></linearGradient><linearGradient id="tools" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f472b6"/><stop offset="1" stop-color="#c76bff"/></linearGradient><radialGradient id="g1" cx="0" cy="0" r="1" gradientTransform="translate(40 868) scale(520 781.2)" gradientUnits="userSpaceOnUse"><stop stop-color="#2dd4bf" stop-opacity=".15"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient><radialGradient id="g2" cx="0" cy="0" r="1" gradientTransform="translate(960 0) scale(560 868)" gradientUnits="userSpaceOnUse"><stop stop-color="#d97757" stop-opacity=".2"/><stop offset="1" stop-color="#d97757" stop-opacity="0"/></radialGradient></defs>
+<rect width="1000" height="868" rx="28" fill="#0d1020"/><rect width="1000" height="868" rx="28" fill="url(#g1)"/><rect width="1000" height="868" rx="28" fill="url(#g2)"/>
+<rect x="30" y="56" width="300" height="74" rx="16" fill="#0d1020"/>
+<rect x="350" y="56" width="300" height="74" rx="16" fill="#0d1020"/>
+<rect x="670" y="56" width="300" height="74" rx="16" fill="#0d1020"/>
+<rect x="30" y="222" width="940" height="138" rx="16" fill="#0d1020"/>
+<path d="M105,130L105,222" fill="none" stroke="#2dd4bf" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.00s" d="M105,130L105,222" fill="none" stroke="#2dd4bf" stroke-width="5" stroke-linecap="round"/><path d="M100,213L105,220L110,213" fill="none" stroke="#2dd4bf" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M250,222L250,130" fill="none" stroke="#e08763" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.37s" d="M250,222L250,130" fill="none" stroke="#e08763" stroke-width="5" stroke-linecap="round"/><path d="M255,139L250,132L245,139" fill="none" stroke="#e08763" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M500,222L500,130" fill="none" stroke="#e08763" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.74s" d="M500,222L500,130" fill="none" stroke="#e08763" stroke-width="5" stroke-linecap="round"/><path d="M505,139L500,132L495,139" fill="none" stroke="#e08763" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M820,222L820,130" fill="none" stroke="#60a5fa" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.11s" d="M820,222L820,130" fill="none" stroke="#60a5fa" stroke-width="5" stroke-linecap="round"/><path d="M825,139L820,132L815,139" fill="none" stroke="#60a5fa" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="30" y="440" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M116,360L116,440" fill="none" stroke="#e8c547" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.48s" d="M116,360L116,440" fill="none" stroke="#e8c547" stroke-width="5" stroke-linecap="round"/><path d="M111,431L116,438L121,431" fill="none" stroke="#e8c547" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="30" y="594" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M94,514L94,594" fill="none" stroke="#e8c547" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.05s" d="M94,514L94,594" fill="none" stroke="#e8c547" stroke-width="5" stroke-linecap="round"/><path d="M89,585L94,592L99,585" fill="none" stroke="#e8c547" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M138,594L138,514" fill="none" stroke="#e8c547" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.42s" d="M138,594L138,514" fill="none" stroke="#e8c547" stroke-width="5" stroke-linecap="round"/><path d="M143,523L138,516L133,523" fill="none" stroke="#e8c547" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="222" y="440" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M308,360L308,440" fill="none" stroke="#e08763" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.79s" d="M308,360L308,440" fill="none" stroke="#e08763" stroke-width="5" stroke-linecap="round"/><path d="M303,431L308,438L313,431" fill="none" stroke="#e08763" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="222" y="594" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M286,514L286,594" fill="none" stroke="#e08763" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.16s" d="M286,514L286,594" fill="none" stroke="#e08763" stroke-width="5" stroke-linecap="round"/><path d="M281,585L286,592L291,585" fill="none" stroke="#e08763" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M330,594L330,514" fill="none" stroke="#e08763" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.53s" d="M330,594L330,514" fill="none" stroke="#e08763" stroke-width="5" stroke-linecap="round"/><path d="M335,523L330,516L325,523" fill="none" stroke="#e08763" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="414" y="440" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M500,360L500,440" fill="none" stroke="#27c08d" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.10s" d="M500,360L500,440" fill="none" stroke="#27c08d" stroke-width="5" stroke-linecap="round"/><path d="M495,431L500,438L505,431" fill="none" stroke="#27c08d" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="414" y="594" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M478,514L478,594" fill="none" stroke="#27c08d" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.47s" d="M478,514L478,594" fill="none" stroke="#27c08d" stroke-width="5" stroke-linecap="round"/><path d="M473,585L478,592L483,585" fill="none" stroke="#27c08d" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M522,594L522,514" fill="none" stroke="#27c08d" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.84s" d="M522,594L522,514" fill="none" stroke="#27c08d" stroke-width="5" stroke-linecap="round"/><path d="M527,523L522,516L517,523" fill="none" stroke="#27c08d" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="606" y="440" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M692,360L692,440" fill="none" stroke="#22d3ee" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.21s" d="M692,360L692,440" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/><path d="M687,431L692,438L697,431" fill="none" stroke="#22d3ee" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="606" y="594" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M670,514L670,594" fill="none" stroke="#22d3ee" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.58s" d="M670,514L670,594" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/><path d="M665,585L670,592L675,585" fill="none" stroke="#22d3ee" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M714,594L714,514" fill="none" stroke="#22d3ee" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.15s" d="M714,594L714,514" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/><path d="M719,523L714,516L709,523" fill="none" stroke="#22d3ee" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="798" y="440" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M884,360L884,440" fill="none" stroke="#a371f7" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.52s" d="M884,360L884,440" fill="none" stroke="#a371f7" stroke-width="5" stroke-linecap="round"/><path d="M879,431L884,438L889,431" fill="none" stroke="#a371f7" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="798" y="594" width="172" height="74" rx="16" fill="#0d1020"/>
+<path d="M862,514L862,594" fill="none" stroke="#a371f7" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.89s" d="M862,514L862,594" fill="none" stroke="#a371f7" stroke-width="5" stroke-linecap="round"/><path d="M857,585L862,592L867,585" fill="none" stroke="#a371f7" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M906,594L906,514" fill="none" stroke="#a371f7" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.26s" d="M906,594L906,514" fill="none" stroke="#a371f7" stroke-width="5" stroke-linecap="round"/><path d="M911,523L906,516L901,523" fill="none" stroke="#a371f7" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="30" y="764" width="300" height="74" rx="16" fill="#0d1020"/>
+<rect x="350" y="764" width="300" height="74" rx="16" fill="#0d1020"/>
+<rect x="670" y="764" width="300" height="74" rx="16" fill="#0d1020"/>
+<path d="M212,360L212,764" fill="none" stroke="#fbbf24" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.63s" d="M212,360L212,764" fill="none" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/><path d="M207,755L212,762L217,755" fill="none" stroke="#fbbf24" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M788,360L788,764" fill="none" stroke="#f472b6" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.20s" d="M788,360L788,764" fill="none" stroke="#f472b6" stroke-width="5" stroke-linecap="round"/><path d="M783,755L788,762L793,755" fill="none" stroke="#f472b6" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M330,668C330,720.8 420,711.2 420,764" fill="none" stroke="#e08763" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.57s" d="M330,668C330,720.8 420,711.2 420,764" fill="none" stroke="#e08763" stroke-width="5" stroke-linecap="round"/><path d="M415,755L420,762L425,755" fill="none" stroke="#e08763" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M510,668L510,764" fill="none" stroke="#27c08d" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-0.94s" d="M510,668L510,764" fill="none" stroke="#27c08d" stroke-width="5" stroke-linecap="round"/><path d="M505,755L510,762L515,755" fill="none" stroke="#27c08d" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M570,668C570,720.8 730,711.2 730,764" fill="none" stroke="#27c08d" stroke-opacity=".34" stroke-width="2"/><path class="flow" style="animation-delay:-1.31s" d="M570,668C570,720.8 730,711.2 730,764" fill="none" stroke="#27c08d" stroke-width="5" stroke-linecap="round"/><path d="M725,755L730,762L735,755" fill="none" stroke="#27c08d" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="30" y="36" font-size="13" font-weight="600" fill="#8f97b8">What you see</text>
+<rect x="30" y="56" width="300" height="74" rx="16" fill="#2dd4bf" fill-opacity=".1" stroke="url(#chat)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="44" y="73" width="40" height="40" rx="10.4" fill="url(#chat)"/><path transform="translate(52.8 81.8) scale(0.9333333333333335)" d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="96" y="90" font-size="16" font-weight="650" fill="#f1f3fb">Chat view</text>
+<text x="96" y="110" font-size="12.5" font-weight="400" fill="#a9b0cd">Sandboxed, no network of its own</text>
+<rect x="350" y="56" width="300" height="74" rx="16" fill="#e08763" fill-opacity=".1" stroke="url(#claude)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="364" y="73" width="40" height="40" rx="10.4" fill="url(#claude)"/><path transform="translate(372.8 81.8) scale(0.9333333333333335)" d="M12 6v-3M6 13a6 6 0 0 1 12 0v2a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM10 13v1.5M14 13v1.5" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="416" y="90" font-size="16" font-weight="650" fill="#f1f3fb">Agent Smith</text>
+<text x="416" y="110" font-size="12.5" font-weight="400" fill="#a9b0cd">Shows what the agent is doing</text>
+<rect x="670" y="56" width="300" height="74" rx="16" fill="#60a5fa" fill-opacity=".1" stroke="url(#host)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="684" y="73" width="40" height="40" rx="10.4" fill="url(#host)"/><path transform="translate(692.8 81.8) scale(0.9333333333333335)" d="M3 6h7l2 2h9v11H3zM3 11h18" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="736" y="90" font-size="16" font-weight="650" fill="#f1f3fb">Editor tabs</text>
+<text x="736" y="110" font-size="12.5" font-weight="400" fill="#a9b0cd">Agents, designs, compared replies</text>
+<text x="30" y="210" font-size="13" font-weight="600" fill="#8f97b8">In VS Code</text>
+<rect x="30" y="222" width="940" height="138" rx="16" fill="#60a5fa" fill-opacity=".1" stroke="url(#host)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="44" y="239" width="40" height="40" rx="10.4" fill="url(#host)"/><path transform="translate(52.8 247.8) scale(0.9333333333333335)" d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 3v6M12 15v6M3 12h6M15 12h6" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="96" y="256" font-size="16" font-weight="650" fill="#f1f3fb">ChatController</text>
+<text x="96" y="276" font-size="12.5" font-weight="400" fill="#a9b0cd">Holds the state of the chat, and hands each message to the engine you picked</text>
+<rect x="44" y="296" width="217" height="50" rx="11" fill="#0d1020" fill-opacity=".72"/>
+<text x="56" y="317" font-size="13.5" font-weight="600" fill="#f1f3fb">Secret check</text>
+<text x="56" y="335" font-size="12" font-weight="400" fill="#a9b0cd">Every text, before it leaves</text>
+<rect x="275.7" y="296" width="217" height="50" rx="11" fill="#0d1020" fill-opacity=".72"/>
+<text x="287.7" y="317" font-size="13.5" font-weight="600" fill="#f1f3fb">Approvals</text>
+<text x="287.7" y="335" font-size="12" font-weight="400" fill="#a9b0cd">Ask or Auto, command guard</text>
+<rect x="507.4" y="296" width="217" height="50" rx="11" fill="#0d1020" fill-opacity=".72"/>
+<text x="519.4" y="317" font-size="13.5" font-weight="600" fill="#f1f3fb">Snapshots</text>
+<text x="519.4" y="335" font-size="12" font-weight="400" fill="#a9b0cd">Your files, to undo a reply</text>
+<rect x="739.0999999999999" y="296" width="217" height="50" rx="11" fill="#0d1020" fill-opacity=".72"/>
+<text x="751.0999999999999" y="317" font-size="13.5" font-weight="600" fill="#f1f3fb">MCP client</text>
+<text x="751.0999999999999" y="335" font-size="12" font-weight="400" fill="#a9b0cd">For the last two engines</text>
+<rect x="52.3" y="165.0" width="105.4" height="22" rx="11" fill="#12162a" stroke="#2dd4bf" stroke-opacity=".5"/>
+<text x="105.0" y="180.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">message, files</text>
+<rect x="194.3" y="165.0" width="111.5" height="22" rx="11" fill="#12162a" stroke="#e08763" stroke-opacity=".5"/>
+<text x="250.0" y="180.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">the reply, live</text>
+<rect x="453.4" y="165.0" width="93.2" height="22" rx="11" fill="#12162a" stroke="#e08763" stroke-opacity=".5"/>
+<text x="500.0" y="180.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">steps, moods</text>
+<rect x="767.3" y="165.0" width="105.4" height="22" rx="11" fill="#12162a" stroke="#60a5fa" stroke-opacity=".5"/>
+<text x="820.0" y="180.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">the same state</text>
+<text x="30" y="427" font-size="13" font-weight="600" fill="#8f97b8">Engines</text>
+<rect x="30" y="440" width="172" height="74" rx="16" fill="#e8c547" fill-opacity=".1" stroke="url(#opencode)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="41" y="458" width="34" height="34" rx="8.84" fill="url(#opencode)"/><path transform="translate(48.480000000000004 465.48) scale(0.7933333333333334)" d="M4 6l6 6l-6 6M12 18h8" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="85" y="474" font-size="14" font-weight="650" fill="#f1f3fb">opencode</text>
+<text x="85" y="494" font-size="11.5" font-weight="400" fill="#a9b0cd">The default</text>
+<rect x="72.5" y="389.0" width="87.1" height="22" rx="11" fill="#12162a" stroke="#e8c547" stroke-opacity=".5"/>
+<text x="116.0" y="404.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">new message</text>
+<rect x="30" y="594" width="172" height="74" rx="16" fill="#8d95b8" fill-opacity=".1" stroke="url(#calm)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="41" y="612" width="34" height="34" rx="8.84" fill="url(#calm)"/><path transform="translate(48.480000000000004 619.48) scale(0.7933333333333334)" d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.010M8 16h.010" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="85" y="628" font-size="14" font-weight="650" fill="#f1f3fb">opencode serve</text>
+<text x="85" y="648" font-size="11.5" font-weight="400" fill="#a9b0cd">Local server</text>
+<rect x="69.4" y="543.0" width="93.2" height="22" rx="11" fill="#12162a" stroke="#e8c547" stroke-opacity=".5"/>
+<text x="116.0" y="558.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">HTTP, events</text>
+<rect x="222" y="440" width="172" height="74" rx="16" fill="#e08763" fill-opacity=".1" stroke="url(#claude)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="233" y="458" width="34" height="34" rx="8.84" fill="url(#claude)"/><path transform="translate(240.48 465.48) scale(0.7933333333333334)" d="M12 3l2 6.5L20.500 12L14 14.500L12 21l-2-6.500L3.500 12L10 9.500z" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="277" y="474" font-size="14" font-weight="650" fill="#f1f3fb">Claude Code</text>
+<text x="277" y="494" font-size="11.5" font-weight="400" fill="#a9b0cd">Your Claude plan</text>
+<rect x="264.4" y="389.0" width="87.1" height="22" rx="11" fill="#12162a" stroke="#e08763" stroke-opacity=".5"/>
+<text x="308.0" y="404.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">new message</text>
+<rect x="222" y="594" width="172" height="74" rx="16" fill="#8d95b8" fill-opacity=".1" stroke="url(#calm)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="233" y="612" width="34" height="34" rx="8.84" fill="url(#calm)"/><path transform="translate(240.48 619.48) scale(0.7933333333333334)" d="M4 6l6 6l-6 6M12 18h8" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="277" y="628" font-size="14" font-weight="650" fill="#f1f3fb">claude</text>
+<text x="277" y="648" font-size="11.5" font-weight="400" fill="#a9b0cd">A process per chat</text>
+<rect x="267.5" y="543.0" width="81.0" height="22" rx="11" fill="#12162a" stroke="#e08763" stroke-opacity=".5"/>
+<text x="308.0" y="558.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">JSON lines</text>
+<rect x="414" y="440" width="172" height="74" rx="16" fill="#27c08d" fill-opacity=".1" stroke="url(#codex)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="425" y="458" width="34" height="34" rx="8.84" fill="url(#codex)"/><path transform="translate(432.48 465.48) scale(0.7933333333333334)" d="M20 12a8 8 0 1 1-2.500-5.800M20 3v4h-4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="469" y="474" font-size="14" font-weight="650" fill="#f1f3fb">Codex</text>
+<text x="469" y="494" font-size="11.5" font-weight="400" fill="#a9b0cd">Your ChatGPT plan</text>
+<rect x="456.4" y="389.0" width="87.1" height="22" rx="11" fill="#12162a" stroke="#27c08d" stroke-opacity=".5"/>
+<text x="500.0" y="404.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">new message</text>
+<rect x="414" y="594" width="172" height="74" rx="16" fill="#8d95b8" fill-opacity=".1" stroke="url(#calm)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="425" y="612" width="34" height="34" rx="8.84" fill="url(#calm)"/><path transform="translate(432.48 619.48) scale(0.7933333333333334)" d="M4 6l6 6l-6 6M12 18h8" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="469" y="628" font-size="14" font-weight="650" fill="#f1f3fb">codex</text>
+<text x="469" y="648" font-size="11.5" font-weight="400" fill="#a9b0cd">One app-server</text>
+<rect x="465.0" y="543.0" width="70.0" height="22" rx="11" fill="#12162a" stroke="#27c08d" stroke-opacity=".5"/>
+<text x="500.0" y="558.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">JSON-RPC</text>
+<rect x="606" y="440" width="172" height="74" rx="16" fill="#22d3ee" fill-opacity=".1" stroke="url(#byok)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="617" y="458" width="34" height="34" rx="8.84" fill="url(#byok)"/><path transform="translate(624.48 465.48) scale(0.7933333333333334)" d="M8 15m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 12l8-8M16 7l3 3" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="661" y="474" font-size="14" font-weight="650" fill="#f1f3fb">Direct BYOK</text>
+<text x="661" y="494" font-size="11.5" font-weight="400" fill="#a9b0cd">Your own keys</text>
+<rect x="639.3" y="389.0" width="105.4" height="22" rx="11" fill="#12162a" stroke="#22d3ee" stroke-opacity=".5"/>
+<text x="692.0" y="404.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">the whole chat</text>
+<rect x="606" y="594" width="172" height="74" rx="16" fill="#8d95b8" fill-opacity=".1" stroke="url(#calm)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="617" y="612" width="34" height="34" rx="8.84" fill="url(#calm)"/><path transform="translate(624.48 619.48) scale(0.7933333333333334)" d="M7 18a4 4 0 0 1 0-8a5.500 5.500 0 0 1 10.500 1A3.600 3.600 0 0 1 17 18z" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="661" y="628" font-size="14" font-weight="650" fill="#f1f3fb">Model APIs</text>
+<text x="661" y="648" font-size="11.5" font-weight="400" fill="#a9b0cd">Or a local model</text>
+<rect x="657.0" y="543.0" width="70.0" height="22" rx="11" fill="#12162a" stroke="#22d3ee" stroke-opacity=".5"/>
+<text x="692.0" y="558.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">HTTPS</text>
+<rect x="798" y="440" width="172" height="74" rx="16" fill="#a371f7" fill-opacity=".1" stroke="url(#copilot)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="809" y="458" width="34" height="34" rx="8.84" fill="url(#copilot)"/><path transform="translate(816.48 465.48) scale(0.7933333333333334)" d="M4 8h6v8H4zM14 8h6v8h-6zM10 12h4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="853" y="474" font-size="14" font-weight="650" fill="#f1f3fb">Copilot</text>
+<text x="853" y="494" font-size="11.5" font-weight="400" fill="#a9b0cd">VS Code models</text>
+<rect x="831.3" y="389.0" width="105.4" height="22" rx="11" fill="#12162a" stroke="#a371f7" stroke-opacity=".5"/>
+<text x="884.0" y="404.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">the whole chat</text>
+<rect x="798" y="594" width="172" height="74" rx="16" fill="#8d95b8" fill-opacity=".1" stroke="url(#calm)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="809" y="612" width="34" height="34" rx="8.84" fill="url(#calm)"/><path transform="translate(816.48 619.48) scale(0.7933333333333334)" d="M8 7l-5 5l5 5M16 7l5 5l-5 5" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="853" y="628" font-size="14" font-weight="650" fill="#f1f3fb">VS Code</text>
+<text x="853" y="648" font-size="11.5" font-weight="400" fill="#a9b0cd">Copilot, others</text>
+<rect x="846.5" y="543.0" width="74.9" height="22" rx="11" fill="#12162a" stroke="#a371f7" stroke-opacity=".5"/>
+<text x="884.0" y="558.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">model API</text>
+<text x="30" y="581" font-size="13" font-weight="600" fill="#8f97b8">Yours</text>
+<text x="30" y="751" font-size="13" font-weight="600" fill="#8f97b8">Files and tools</text>
+<rect x="30" y="764" width="300" height="74" rx="16" fill="#fbbf24" fill-opacity=".1" stroke="url(#disk)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="44" y="781" width="40" height="40" rx="10.4" fill="url(#disk)"/><path transform="translate(52.8 789.8) scale(0.9333333333333335)" d="M4 7c0-2 16-2 16 0v10c0 2-16 2-16 0zM4 7c0 2 16 2 16 0M4 12c0 2 16 2 16 0" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="96" y="798" font-size="16" font-weight="650" fill="#f1f3fb">OpenHub’s folder</text>
+<text x="96" y="818" font-size="12.5" font-weight="400" fill="#a9b0cd">Sessions, usage, attached files</text>
+<rect x="350" y="764" width="300" height="74" rx="16" fill="#27c08d" fill-opacity=".1" stroke="url(#codex)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="364" y="781" width="40" height="40" rx="10.4" fill="url(#codex)"/><path transform="translate(372.8 789.8) scale(0.9333333333333335)" d="M3 6h6l2 2h10v11H3z" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="416" y="798" font-size="16" font-weight="650" fill="#f1f3fb">Your project</text>
+<text x="416" y="818" font-size="12.5" font-weight="400" fill="#a9b0cd">The files the agent works on</text>
+<rect x="670" y="764" width="300" height="74" rx="16" fill="#f472b6" fill-opacity=".1" stroke="url(#tools)" stroke-opacity=".6" stroke-width="1.500"/>
+<rect x="684" y="781" width="40" height="40" rx="10.4" fill="url(#tools)"/><path transform="translate(692.8 789.8) scale(0.9333333333333335)" d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" fill="none" stroke="#0d1020" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="736" y="798" font-size="16" font-weight="650" fill="#f1f3fb">MCP servers</text>
+<text x="736" y="818" font-size="12.5" font-weight="400" fill="#a9b0cd">Started here, or on the web</text>
+<rect x="177.0" y="391.4" width="70.0" height="22" rx="11" fill="#12162a" stroke="#fbbf24" stroke-opacity=".5"/>
+<text x="212.0" y="406.4" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">saves</text>
+<rect x="747.5" y="391.4" width="81.0" height="22" rx="11" fill="#12162a" stroke="#f472b6" stroke-opacity=".5"/>
+<text x="788.0" y="406.4" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">tool calls</text>
+<rect x="319.3" y="705.0" width="111.5" height="22" rx="11" fill="#12162a" stroke="#e08763" stroke-opacity=".5"/>
+<text x="375.0" y="720.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">edits, commands</text>
+<rect x="454.3" y="705.0" width="111.5" height="22" rx="11" fill="#12162a" stroke="#27c08d" stroke-opacity=".5"/>
+<text x="510.0" y="720.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">edits, commands</text>
+<rect x="622.5" y="713.0" width="111.5" height="22" rx="11" fill="#12162a" stroke="#27c08d" stroke-opacity=".5"/>
+<text x="678.2" y="728.0" font-size="12" font-weight="500" fill="#d5d9ea" text-anchor="middle">their own tools</text>
+</svg>
