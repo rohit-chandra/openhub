@@ -49,7 +49,8 @@ const later = { title: 'Skip for now', on: () => act({ kind: 'skillLater' }) };
 const never = { label: 'Never suggest', on: () => act({ kind: 'skillNever' }) };
 
 function Fits({ o, installing, error }: { o: FitsOffer; installing: boolean; error: string | undefined }) {
-  const more = [`By ${o.publisher}. ${o.description}.`, o.needs.length ? `Needs ${o.needs.join(', ')}.` : '', o.also.length ? `Adds ${o.also.join(', ')} too.` : '', `~${100 * (1 + o.also.length)} tokens a chat.`].filter(Boolean).join(' ');
+  // What it adds and costs comes first: a long description is cut at the end, never those.
+  const more = [o.needs.length ? `Needs ${o.needs.join(', ')}.` : '', o.also.length ? `Adds ${o.also.join(', ')} too.` : '', `~${100 * (1 + o.also.length)} tokens a chat.`, `By ${o.publisher}. ${o.description}.`].filter(Boolean).join(' ');
   return (
     <SmallCard
       notice="offer"
@@ -64,7 +65,7 @@ function Fits({ o, installing, error }: { o: FitsOffer; installing: boolean; err
         </>
       }
       primary={{ label: installing ? 'Installing…' : 'Install', title: 'For all your projects, on every engine', disabled: installing, on: () => act({ kind: 'skillInstall', id: o.id, all: true }) }}
-      note={error ? <span class="lesson-error">{error}</span> : more}
+      note={error ? <span class="lesson-error">{error}</span> : <span class="skill-about" title={more}>{more}</span>}
       links={[{ label: 'This project only', disabled: installing, on: () => act({ kind: 'skillInstall', id: o.id, all: false }) }, { label: 'Read it', title: 'Opens its SKILL.md on GitHub', on: () => act({ kind: 'skillRead', id: o.id }) }, never]}
       close={later}
     />

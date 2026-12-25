@@ -28,7 +28,7 @@ export default async function ({ test, open, assert, fixtures }) {
       assert.ok(await fits(t));
       await t.shot(`sk-01-fits-${theme}-${width}`);
       await t.page.click('[data-skill="fits"] .small-fold');
-      assert.match(await t.text('[data-skill="fits"]'), /By Matt Pocock\. Reviews changes .* Adds setup-matt-pocock-skills too\. ~200 tokens a chat\./);
+      assert.match(await t.text('[data-skill="fits"]'), /Adds setup-matt-pocock-skills too\. ~200 tokens a chat\. By Matt Pocock\. Reviews changes .* side by side\./);
       assert.ok(await fits(t));
       await t.shot(`sk-02-fits-open-${theme}-${width}`);
       await press(t, '[data-skill="fits"]', 'Install');
@@ -51,6 +51,22 @@ export default async function ({ test, open, assert, fixtures }) {
       await press(t, '[data-skill="done"]', 'Undo');
       assert.deepEqual(await acts(t), [{ kind: 'skillUse' }, { kind: 'skillUndo' }]);
       assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    });
+
+    // CI found this one: its font is a little wider, and the card grew by a line. `shot` holds every notice to its size.
+    await test(`skills: the card stays small with the longest text and a wider font, ${theme} at ${width}`, async () => {
+      const t = await open(theme, width, 460);
+      await t.page.addStyleTag({ content: '* { letter-spacing: 0.35px !important; }' });
+      const long = { ...FITS, id: 'x', publisher: 'GitHub Awesome Copilot', description: 'One-time per-repo setup: issue tracker, triage labels and doc folder for all the other skills' };
+      await t.host({ type: 'state', state: chat({ offer: long }, { messages: review }) });
+      await t.page.waitForSelector('[data-skill="fits"]');
+      await t.page.click('[data-skill="fits"] .small-fold');
+      const about = await t.page.$eval('.skill-about', (e) => ({ cut: e.scrollHeight > e.clientHeight, title: e.title }));
+      assert.ok(about.cut, 'the text is long enough to be cut');
+      assert.match(about.title, /for all the other skills\.$/);
+      assert.ok(await fits(t));
+      await t.shot(`sk-02-fits-long-${theme}-${width}`);
       await t.page.close();
     });
 
