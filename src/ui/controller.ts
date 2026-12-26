@@ -76,7 +76,7 @@ import { providerBrand } from '../shared/providerColors';
 import { chartFileName } from '../shared/chartSvg';
 import { withNote, withoutNote } from '../shared/htmlPreview';
 import { BackgroundTasks } from './backgroundTasks';
-import { toolImages } from '../core/toolImages';
+import { sniffImage, toolImages } from '../core/toolImages';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
 import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
@@ -297,6 +297,8 @@ const STEERED_KEEP = 100;
 const MAX_SCHEDULED = 50;
 const MAX_SCHEDULED_INLINE = 1024 * 1024;
 
+/** A diagram as a PNG: the chat caps its pixels, and flat colours pack well. */
+const MAX_PICTURE_BYTES = 60 * 1024 * 1024;
 const MAX_BOOKMARKS = 200;
 const MAX_BOOKMARKED_SESSIONS = 300;
 const EMPTY_CAPS = { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false, steer: false };
@@ -2806,7 +2808,7 @@ export class ChatController {
   private async keepFiles(files: UploadedFile[]): Promise<Attachment[]> {
     const out: Attachment[] = [];
     for (const f of files) {
-      const bytes = f?.data instanceof ArrayBuffer ? new Uint8Array(f.data) : ArrayBuffer.isView(f?.data) ? new Uint8Array(f.data.buffer, f.data.byteOffset, f.data.byteLength) : undefined;
+      const bytes = bytesOf(f?.data);
       const name = safeFileName(String(f?.name ?? ''));
       try {
         if (!bytes) throw new Error('its content did not arrive');
@@ -5387,6 +5389,12 @@ export class ChatController {
         await this.guard('Could not save the picture', () => this.host.saveImage(`picture${path.extname(msg.id)}`, bytes));
         return;
       }
+      case 'savePicture': {
+        const bytes = bytesOf(msg.data);
+        if (!bytes || bytes.length > MAX_PICTURE_BYTES || sniffImage(bytes) !== 'image/png') return this.notify('warn', 'This diagram could not be saved as a picture.');
+        await this.guard('Could not save the picture', () => this.host.saveImage('diagram.png', bytes));
+        return;
+      }
       case 'livingStart':
         return this.guard('Could not change the setting', () => this.host.updateConfig('chat.livingStart', msg.on === true)).then(() => undefined);
       case 'winterLook':
@@ -5488,6 +5496,11 @@ export class ChatController {
   activeSession(): SessionInfo | undefined {
     return this.state.sessions.find((s) => s.id === this.state.sessionId);
   }
+}
+
+/** Bytes the chat posted: VS Code hands them on as they were sent, or as a view of a buffer. */
+function bytesOf(data: unknown): Uint8Array | undefined {
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : undefined;
 }
 
 /** Who is signed in and how it is paid for: a change means another list of models. */

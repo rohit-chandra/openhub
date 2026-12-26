@@ -1,3 +1,5 @@
+import { questionSaid } from '../spoken';
+import { Say } from './Say';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanDoc } from '../../../src/shared/plan';
 import type { PermissionRequest, QuestionRequest } from '../../../src/shared/types';
@@ -67,7 +69,7 @@ function Permission({ request: p, first }: { request: PermissionRequest; first: 
   };
   if (p.danger) return <DangerCard request={p} danger={p.danger} onAnswer={onPress} />;
   return (
-    <div class="request" role="alertdialog" aria-label={p.title}>
+    <div class="request" role="group" aria-label={p.title}>
       <div class="request-title">{p.title}</div>
       {p.detail && <pre class="request-detail">{p.detail}</pre>}
       {p.readOnlyServer && (
@@ -166,11 +168,12 @@ function Question({ request }: { request: QuestionRequest }) {
   };
   return (
     <div class="request question-card" role="dialog" aria-label="Question from the agent" ref={card}>
+      {step > 0 && <Say text={questionSaid(q, step, total)} />}
       {(total > 1 || q.header) && (
         <div class="question-top">
           {q.header && <span class="question-header" dir="auto">{q.header}</span>}
           {total > 1 && (
-            <span class="question-progress" aria-live="polite">
+            <span class="question-progress">
               Question {step + 1} of {total}
             </span>
           )}

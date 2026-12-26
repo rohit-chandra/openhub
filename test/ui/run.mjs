@@ -8,6 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { agentsState, base, conversation, foldState, nestedAgentsState, stepsState, turnState, usageSummary } from './fixtures.mjs';
+import { nameless } from './a11y.mjs';
 import * as fixtures from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -101,6 +102,7 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
         return w && ((!c.querySelector('.small-detail, .secret-form, .secret-picture') && c.offsetHeight > max) || cut) ? [`${c.getAttribute('aria-label')}: ${w}×${c.offsetHeight}${cut ? ', cut' : ''}`] : [];
       }),
     );
+    if (process.env.UI_A11Y) for (const n of await nameless(page)) console.log(`A11Y ${name}: ${n}`);
     await page.screenshot({ path: path.join(outDir, `${name}.png`) });
     assert.deepEqual(bad, [], `notices on ${name} (at most 108 px, 136 in a narrow view)`);
   };
@@ -1852,8 +1854,9 @@ await test('companion: dots style, poke, listening, and the Agent Smith switch i
   await t.page.click('.roamer-hit');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.reaction === 'poke');
   assert.deepEqual(await t.posted(), []);
-  assert.equal(await t.page.$eval('canvas.oki', (c) => c.getAttribute('role')), 'img');
-  assert.match(await t.page.$eval('canvas.oki', (c) => c.getAttribute('aria-label')), /^Companion: /);
+  // The drawing is decoration; the button over it has the name.
+  assert.equal(await t.page.$eval('canvas.oki', (c) => c.getAttribute('aria-hidden')), 'true');
+  assert.match(await t.page.$eval('.roamer-hit', (b) => b.getAttribute('aria-label')), /^Agent Smith\. /);
   // Typing makes it pay attention, and it relaxes again afterwards.
   await t.page.focus('textarea');
   await t.page.keyboard.type('hel');
@@ -3683,7 +3686,8 @@ await test('steps: quiet one-line steps with an icon each, complete output on cl
   assert.equal(colours[5], RED);
   assert.equal(await t.page.$eval('.step.failed .step-label', (el) => getComputedStyle(el).color), RED);
   assert.equal(await t.page.$eval('.step.running .step-icon', (el) => getComputedStyle(el, '::after').borderTopColor), YELLOW);
-  assert.deepEqual(await t.page.$$eval('.step-icon', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Done', 'Done', 'Done', 'Done', 'Done', 'Failed', 'Running']);
+  // Colour is not all that says how a step went: its name does.
+  assert.deepEqual(await t.page.$$eval('.step-head', (els) => els.map((e) => /, (failed|running)$/.exec(e.getAttribute('aria-label'))?.[1] ?? 'done')), ['done', 'done', 'done', 'done', 'done', 'failed', 'running']);
   // The rest of the chat takes the same accent: top line, message box, send button, links.
   // (The top line fades to its colour over a quarter second.)
   await t.page.waitForFunction((c) => getComputedStyle(document.querySelector('.app')).borderTopColor === c, {}, YELLOW);

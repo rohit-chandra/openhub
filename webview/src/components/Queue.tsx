@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { asTyped } from '../../../src/shared/htmlPreview';
 import type { SecretDecision } from '../../../src/shared/vault';
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -128,7 +129,8 @@ export function Queue({ s }: { s: ViewState }) {
   return (
     <section class="queue" aria-label="Queued messages">
       {ask && (
-        <div class="queue-ask" role="alertdialog" aria-label="Stop and send">
+        <div class="queue-ask" role="group" aria-label="Stop and send">
+          <Say text={`${engine} can't take a message during a reply. Stop the reply and send yours now, or keep it queued?`} />
           <span class="queue-ask-icon">
             <IconWarn size={14} />
           </span>
@@ -399,6 +401,7 @@ function LaterButton({ m, busy }: { m: ScheduledMessage; busy: boolean }) {
         <WhenMenu
           busy={busy}
           label="Move"
+          onClose={() => setOpen(false)}
           onPick={(at) => (
             setOpen(false),
             send({ type: "scheduledReschedule", id: m.id, at })

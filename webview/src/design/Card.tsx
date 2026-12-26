@@ -24,7 +24,7 @@ export function DesignCard({ blocks, live }: { blocks: DesignBlock[]; live: bool
         <span class="design-card-title" dir="auto" title={title}>
           {title}
         </span>
-        <span class="design-card-status" role="status">
+        <span class="design-card-status">
           {at >= 0 && <span class="spinner" />}
           {status}
         </span>

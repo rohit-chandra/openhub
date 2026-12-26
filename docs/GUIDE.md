@@ -43,6 +43,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [What the agent is doing right now](#what-the-agent-is-doing-right-now) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
+|  | [Screen readers](#screen-readers) |  |  |
 |  | [Steps of a reply](#steps-of-a-reply) |  |  |
 |  | [Sub-agents](#sub-agents) |  |  |
 |  | [MCP servers](#mcp-servers) |  |  |
@@ -974,7 +975,7 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 | ![Searching the conversation with Ctrl+F: matches marked, "1 of 4", including one inside an open step](images/readme/search.png) | ![A mermaid flowchart drawn in a reply, with Code, Expand and Copy](images/readme/diagram.png) |
 
 - **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. The same goes for a finished turn's work line ("Worked for 3m 42s") and for a folded group of steps: the search stops on the line, and `Enter` opens it and goes on inside. In a very long chat it says *Searching…* for a moment while the older messages are read.
-- **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** copies it. The drawing library ships with the extension and loads only when a reply has a diagram.
+- **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** opens a small menu: **Copy as picture**, **Save as picture…** (a PNG) and **Copy code**. The picture is the whole diagram at twice its size, on the chat's background, so it reads well in a document or a ticket; only a very large diagram is made smaller. Where the system does not let the chat copy pictures, the menu says so and **Save as picture…** is left. The drawing library ships with the extension and loads only when a reply has a diagram.
 - **Math.** Replies draw LaTeX: `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` as blocks. A block has **LaTeX** (copy) at its top right, which copies the formula's source. Only clear math is drawn: dollar amounts stay text (`$5 and $10`, `$5-$10`, `US$5`), and nothing inside code spans or code blocks changes. A formula KaTeX cannot read shows as code, in red, with the reason on hover. The renderer (KaTeX, about 260 KB plus 250 KB of fonts) loads only when a reply has math. Formulas are model output: KaTeX runs with `trust` off (no `\href`, `\url`, `\includegraphics`), sizes and macro expansion are capped, and what it draws is sanitized again before it is shown.
 - **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
 
@@ -1442,7 +1443,7 @@ The line names what is actually happening, with an icon for the kind of state an
 | *Waiting for your approval*, *Waiting for your answer*, *Plan waiting for you* | The agent needs you (see [Ask or Auto](#ask-or-auto)) | |
 | *That did not work* | The turn ended with an error | |
 
-Only a state in which something is being computed spins. The timer is not read out by a screen reader every second; the words are, when they change.
+Only a state in which something is being computed spins. A [screen reader](#screen-readers) is told that work started and how it ended, not every change of this line.
 
 #### Commands in the background
 
@@ -1670,6 +1671,15 @@ Pick a **Backup model** in the `/` menu: any model of any engine. When a reply e
 - **Wait** sends your message when the limit resets, if the engine said when that is. VS Code has to be open then.
 
 OpenHub always asks first, and the card says how the backup is paid for: included in a plan, or billed per token to your key. A limit or an outage is recognised from the engine's own error message, so one in words OpenHub does not know shows as an ordinary failed reply. The setting is `opencodeHub.backup.model`.
+
+### Screen readers
+
+The chat is made to be used with a screen reader (NVDA, JAWS, VoiceOver, Orca) as well, without a setting.
+
+- **What is announced:** that work started, a step that takes longer than ten seconds, an approval, a question or a plan (with what is asked), a background task that ended, and the end of a reply with its text. A long reply is announced with its first sentences; the rest is in the chat. Errors interrupt what is being read. Each is said once, and nothing is read word by word while it is written.
+- **Moving around:** every message is a heading ("You: …", "Reply: …"), so the reader's key for the next heading goes from message to message. Headings inside a reply are below it. A step is a button that says what was done and how it went, and opens with `Enter`.
+- **The keyboard:** a sheet or a menu takes it when it opens, `Esc` closes it, and it goes back to where you were. An approval never takes it: **Alt+1** allows once, **Alt+3** denies.
+- With VS Code's screen reader mode on, or with *reduce motion*, a reply's text appears as it arrives instead of at an even pace.
 
 ### Agent Smith, the companion
 

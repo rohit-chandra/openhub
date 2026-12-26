@@ -1,3 +1,4 @@
+import { Say, Spoken } from './Say';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -149,9 +150,9 @@ export function MicButton({ d }: { d: DictationView }) {
         <IconMic />
       </button>
       {d.warming && (
-        <span class="mic-tip" role="status">
+        <Spoken as="span" class="mic-tip">
           Getting ready
-        </span>
+        </Spoken>
       )}
     </span>
   );
@@ -162,9 +163,9 @@ export function DictationLoading({ d, empty }: { d: DictationView; empty: boolea
   const text = loadingText(d.recording);
   if (!text) return null;
   return (
-    <div class={empty ? 'dict-sr' : 'dict-line info dict-loading'} role="status">
+    <Spoken class={empty ? 'dict-sr' : 'dict-line info dict-loading'}>
       <span class="dict-line-text">{text}</span>
-    </div>
+    </Spoken>
   );
 }
 
@@ -172,7 +173,8 @@ export function DictationLoading({ d, empty }: { d: DictationView; empty: boolea
 
 export function DictationLineView({ line }: { line: DictationLine }) {
   return (
-    <div class={`dict-line ${line.level}`} role={line.level === 'error' ? 'alert' : 'status'}>
+    <div class={`dict-line ${line.level}`}>
+      <Say text={[line.text, line.hint].filter(Boolean).join(' ')} now={line.level === 'error'} />
       {line.level !== 'info' && <IconWarn size={13} />}
       <span class="dict-line-text">
         {line.text}
@@ -206,7 +208,8 @@ export function DownloadBar({ d }: { d: DictationView }) {
   const dl = d.download!;
   const pct = Math.max(0, Math.min(100, Math.floor((dl.received / Math.max(1, dl.total)) * 100)));
   return (
-    <div class="dict-download" role="status" aria-label={`Getting the speech model, ${pct}%`}>
+    <div class="dict-download" role="group" aria-label="Getting the speech model">
+      <Say text={`Getting the speech model, ${sizeLabel(dl.total)}`} />
       <div class="dict-dl-row">
         <span>Getting the speech model</span>
         <span class="dict-dl-pct">
@@ -626,7 +629,7 @@ export function DictationSheet({ s, onClose }: { s: ViewState; onClose: () => vo
                 </button>
               ))}
               {speed.text && (
-                <p class="dict-speed" role="status">
+                <Spoken as="p" class="dict-speed">
                   {speed.text}
                   {speed.measured && (
                     <>
@@ -636,7 +639,7 @@ export function DictationSheet({ s, onClose }: { s: ViewState; onClose: () => vo
                       </button>
                     </>
                   )}
-                </p>
+                </Spoken>
               )}
             </fieldset>
           </>
@@ -681,14 +684,14 @@ export function DictationSheet({ s, onClose }: { s: ViewState; onClose: () => vo
               {d.test?.running ? 'Listening…' : 'Test with a short recording'}
             </button>
             {d.test && !d.test.running && (
-              <span class={`dict-test-result ${d.test.ok ? 'ok' : 'bad'}`} role="status">
+              <Spoken as="span" class={`dict-test-result ${d.test.ok ? 'ok' : 'bad'}`}>
                 {d.test.error ? d.test.error : d.test.mic === 'denied' ? 'VS Code may not use the microphone.' : d.test.mic === 'none' ? 'No microphone found.' : d.test.ok ? 'Heard you' : 'Nothing heard'}
                 {!d.test.error && d.test.mic !== 'denied' && d.test.mic !== 'none' && (
                   <span class="dict-meter" aria-label={`Loudest: ${Math.round(d.test.peak * 100)}%`}>
                     <span style={{ width: `${Math.round(d.test.peak * 100)}%` }} />
                   </span>
                 )}
-              </span>
+              </Spoken>
             )}
             {d.test && !d.test.running && d.test.message && <span class="dict-test-msg">{d.test.message}</span>}
           </div>

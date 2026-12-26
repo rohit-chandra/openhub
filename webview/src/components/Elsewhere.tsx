@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { useEffect, useState } from 'preact/hooks';
 import { elsewhereCard, elsewhereLine, lasted } from '../../../src/shared/elsewhere';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -21,7 +22,8 @@ export function OpenElsewhere({ s }: { s: ViewState }) {
   const now = Date.now();
   if (at.shared) {
     return (
-      <div class="status-line elsewhere-line" role="status" data-state={at.state}>
+      <div class="status-line elsewhere-line" data-state={at.state}>
+        <Say text={elsewhereLine(at)} />
         <IconTerminal size={13} class="status-icon" />
         <span class="status-text">{elsewhereLine(at)}</span>
         {at.since && (

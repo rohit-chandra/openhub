@@ -451,6 +451,11 @@
     "from": 0,
     "to": 0.535
   },
+  "diagram-picture": {
+    "screenshot": "dp-menu-460-dark",
+    "from": 0.18,
+    "to": 0.715
+  },
   "mcp-sign-in": {
     "screenshot": "mcp-panel-400",
     "from": 0,

@@ -5,8 +5,10 @@ import type { Pacer } from '../../src/shared/streamPacing';
 import { store } from './store';
 
 const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
-/** No pacing for someone who asked for less motion, nor while nobody is looking. */
-export const still = (): boolean => !!reducedMotion?.matches || document.hidden;
+/** VS Code's own "reduce motion" setting, and its mode for screen readers (`editor.accessibilitySupport`): it puts these on the page. */
+const calm = (): boolean => /\bvscode-(?:reduce-motion|using-screen-reader)\b/.test(document.body.className);
+/** No pacing for someone who asked for less motion or listens to the chat, nor while nobody is looking. */
+export const still = (): boolean => !!reducedMotion?.matches || document.hidden || calm();
 
 /**
  * A text that appears with more than this at once was not written just now, whatever brought

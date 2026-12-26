@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useFocusInside } from '../focus';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { FileChange, ReviewMark, SessionFileChange, TurnChanges } from '../../../src/shared/changes';
 import { splitPath, totals } from '../../../src/shared/changes';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -64,9 +65,12 @@ function FileName({ f }: { f: FileChange }) {
 /** "Undo 3 files?" before anything is put back (the session sheet). */
 function ConfirmUndo({ files, onYes, onNo }: { files: FileChange[]; onYes: () => void; onNo: () => void }) {
   const names = files.map((f) => splitPath(f.path).name);
+  const root = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useFocusInside(root, '.quiet');
   return (
-    <div class="change-confirm" role="alertdialog" aria-label="Undo the changes">
-      <span>
+    <div class="change-confirm" ref={root} role="alertdialog" aria-label="Undo the changes" aria-describedby={id}>
+      <span id={id}>
         Put back {files.length === 1 ? names[0] : `${files.length} files`} as before the agent changed {files.length === 1 ? 'it' : 'them'}? {files.length > 1 && <span class="change-confirm-list">{names.slice(0, 6).join(', ') + (names.length > 6 ? `, and ${names.length - 6} more` : '')}. </span>}
         Your own later edits stay.
       </span>
@@ -122,6 +126,26 @@ export function decidedTitle(kept: number, undone: number): string {
   if (undone === 0) return `Kept ${filesWord(kept)}`;
   if (kept === 0) return `Undid ${filesWord(undone)}`;
   return `Kept ${kept} · undid ${undone}`;
+}
+
+/** "Undo all 3 files?" in the foot of a turn's card. Cancel has the keyboard. */
+function UndoQuestion({ names, onYes, onNo }: { names: string[]; onYes: () => void; onNo: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useFocusInside(root, 'button', '.change-undo-all');
+  return (
+    <div class="change-foot confirming" ref={root} role="alertdialog" aria-label="Undo the changes" aria-describedby={id}>
+      <span class="change-foot-text" id={id}>
+        {names.length === 1 ? `Undo ${names[0]}? It goes back as it was before this turn.` : `Undo all ${names.length} files? They go back as they were before this turn.`}
+      </span>
+      <button type="button" class="btn small" onClick={onNo}>
+        Cancel
+      </button>
+      <button type="button" class="btn small danger change-undo-yes" onClick={onYes}>
+        {names.length === 1 ? 'Undo' : 'Undo all'}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -193,30 +217,18 @@ export function TurnChangesCard({ replyId, userId }: { replyId: string; userId?:
               <FileRow key={f.path} f={f} turnId={turn.turnId} mark={turn.review[f.path]} open={changes.reviewing?.turnId === turn.turnId && changes.reviewing.path === f.path} />
             ))}
           </ul>
-          <div class={`change-foot ${confirming ? 'confirming' : ''}`} role={confirming ? 'alertdialog' : undefined} aria-label={confirming ? 'Undo the changes' : undefined}>
-            {confirming ? (
-              <>
-                <span class="change-foot-text">
-                  {undoable.length === 1 ? `Undo ${splitPath(undoable[0].path).name}? It goes back as it was before this turn.` : `Undo all ${undoable.length} files? They go back as they were before this turn.`}
-                </span>
-                <button type="button" class="btn small" onClick={() => setConfirming(false)}>
-                  Cancel
+          {confirming ? (
+            <UndoQuestion names={undoable.map((f) => splitPath(f.path).name)} onYes={undoAll} onNo={() => setConfirming(false)} />
+          ) : (
+            <div class="change-foot">
+              <span class="change-foot-text muted">Keep only marks a file as reviewed. Nothing is committed.</span>
+              {undoable.length > 0 && (
+                <button type="button" class="change-undo-all" onClick={() => setConfirming(true)}>
+                  Undo all…
                 </button>
-                <button type="button" class="btn small danger change-undo-yes" onClick={undoAll}>
-                  {undoable.length === 1 ? 'Undo' : 'Undo all'}
-                </button>
-              </>
-            ) : (
-              <>
-                <span class="change-foot-text muted">Keep only marks a file as reviewed. Nothing is committed.</span>
-                {undoable.length > 0 && (
-                  <button type="button" class="change-undo-all" onClick={() => setConfirming(true)}>
-                    Undo all…
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>

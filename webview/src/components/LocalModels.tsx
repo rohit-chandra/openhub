@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import { useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import { FIT_LABEL, GOOD_CONTEXT, LOCAL_RUNTIME_NAMES, contextBytes, contextLabel, contextOf, contextStops, fitOf, gb, gib, localKey } from '../../../src/shared/localModels';
@@ -104,7 +105,7 @@ function Details({ m, v, onBack, onClose }: { m: LocalModel; v: LocalModelsView;
         </>
       )}
       {m.tools === false && <p class="local-note"><IconWarn size={13} /><span>Without tools it can answer questions, but not use your MCP servers.</span></p>}
-      {v.error && <p class="local-note bad" role="alert"><IconWarn size={13} /><span>{v.error}</span></p>}
+      {v.error && <Spoken as="p" class="local-note bad" now><IconWarn size={13} /><span>{v.error}</span></Spoken>}
       <div class="sheet-actions">
         <button type="button" class="btn primary" disabled={!!v.busy} onClick={() => act({ kind: 'use', runtime: m.runtime, id: m.id, context })}>
           {busy ? 'Working… a large model takes a while' : 'Use this model'}
@@ -137,9 +138,9 @@ export function LocalModelsSheet({ s, onClose }: { s: ViewState; onClose: () => 
       }
     >
       {v.state !== 'ready' && (
-        <p class="sheet-lede" role="status">
+        <Spoken as="p" class="sheet-lede">
           <span class="spinner small" /> Looking for Ollama and LM Studio…
-        </p>
+        </Spoken>
       )}
       {v.machine && (
         <div class="local-machine">

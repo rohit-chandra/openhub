@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -172,7 +173,8 @@ const LinkTo = ({ onClick, title, children }: { onClick: () => void; title?: str
 /** The line itself, in the look of every notice (`NoticeStack.tsx`). */
 export function Shell({ title, label, tone = '', open, onToggle, rest, more, onClose, closeTitle, children }: { title: string; label: string; tone?: string; open: boolean; onToggle?: () => void; rest: ComponentChildren; more: ComponentChildren; onClose?: () => void; closeTitle?: string; children: ComponentChildren }) {
   return (
-    <section class={`small-card notice-line secret-line ${tone}`} role="group" aria-label={label} aria-live="assertive">
+    <section class={`small-card notice-line secret-line ${tone}`} role="group" aria-label={label}>
+      <Say text={`${label}. ${title}`} now />
       <div class="notice-main">
         <span class="small-dot" aria-hidden="true" />
         <span class="small-title">{title}</span>

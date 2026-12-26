@@ -30,7 +30,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       for (const b of ['Sign in: linear', 'Fix: serena', 'Try again: headroom']) await press(t, b);
       assert.deepEqual(await t.posted('mcpDo'), [{ type: 'mcpDo', name: 'linear', what: 'signIn' }, { type: 'mcpDo', name: 'serena', what: 'fix' }, { type: 'mcpDo', name: 'headroom', what: 'retry' }]);
       await t.host({ type: 'patch', patch: { mcp: servers({ linear: { signingIn: { url: 'https://linear.app/oauth' } } }) } });
-      await t.page.waitForSelector('.mcp-help [role="status"]');
+      await t.page.waitForFunction(() => /Finish the sign-in/.test(document.querySelector('.mcp-help')?.textContent));
       assert.match((await help(t))[0], /^Finish the sign-in in your browser\.Open it againCopy the linkCancel$/);
       await sleep(550);
       await t.shot(`mcp-signing-in-${width}`);

@@ -1,3 +1,4 @@
+import { Spoken } from '../components/Say';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import type { AgentsView, HostToWebview } from '../../../src/shared/protocol';
 import { AgentDetails, agentMeta } from '../components/AgentMap';
@@ -32,7 +33,7 @@ export function AgentsLarge() {
     <div class={`agents-large ${view.accent ? 'branded' : ''}`} style={view.accent ? { '--oh-provider': view.accent } : undefined}>
       <div class="agents-large-flow">
         <div class="agents-large-bar">
-          <span role="status">{running ? `${total} agents are working on this` : `${total} agents worked on this`}</span>
+          <Spoken as="span">{running ? `${total} agents are working on this` : `${total} agents worked on this`}</Spoken>
           <span class="agents-large-side">{running && running < total ? `${total - running} finished` : ''}</span>
           <span class="agents-large-title" title={view.title}>
             {view.title}

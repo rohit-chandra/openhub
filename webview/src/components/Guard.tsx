@@ -244,7 +244,7 @@ export function ProtectedPanel({ s, onClose }: { s: ViewState; onClose: () => vo
 export function DangerCard({ request: p, danger, onAnswer }: { request: PermissionRequest; danger: CommandDanger; onAnswer: (e: MouseEvent, reply: 'once' | 'reject') => void }) {
   const tool = /^bash$/i.test(p.kind) ? 'Bash' : p.kind === 'mcp' ? 'MCP tool' : p.kind;
   return (
-    <div class="request danger-card" role="alertdialog" aria-label="Dangerous command">
+    <div class="request danger-card" role="group" aria-label="Dangerous command">
       <div class="danger-head">
         <IconWarn size={14} />
         <span class="danger-title">Dangerous command</span>

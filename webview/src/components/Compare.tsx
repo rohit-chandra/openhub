@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { CompareAction, CompareRun, CompareSide } from '../../../src/shared/compare';
 import { compareVerdict, costLabel, distinctSentences, durationLabel, firstLines } from '../../../src/shared/compare';
@@ -349,7 +350,8 @@ export function CompareTabView() {
           </section>
         ))}
       </div>
-      <div class="compare-status" role="status">
+      <div class="compare-status">
+        <Say wait={400} text={[verdict.faster && `Faster: ${verdict.faster}`, verdict.cheaper && `Cheaper: ${verdict.cheaper}`].filter(Boolean).join('. ')} />
         <span>OpenHub · comparing {run.sides.length} models</span>
         {verdict.total !== undefined && <span>Total {costLabel(verdict.total)}</span>}
         <span class="spacer" />

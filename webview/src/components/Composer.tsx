@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { compareKind, compareLabel } from '../../../src/shared/compare';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { shellCommand } from '../../../src/shared/shell';
@@ -521,10 +522,10 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
     <div class="composer">
       <FilePreview />
       {popup && !(goalShown && popup.kind === 'slash') && (
-        <div class="popup" role="listbox" aria-label={popup.kind === 'slash' ? 'Commands' : 'Files'}>
+        <div class="popup" id="oh-complete" role="listbox" aria-label={popup.kind === 'slash' ? 'Commands' : 'Files'}>
           {popup.kind === 'slash'
             ? popup.items.map((c, i) => (
-                <button type="button" role="option" aria-selected={i === popup.index} aria-disabled={c.name === 'goal' && !!goalUnsupportedReason(s.engine)} key={c.name} class={`popup-item ${i === popup.index ? 'active' : ''} ${c.name === 'goal' && goalUnsupportedReason(s.engine) ? 'wf-greyed' : ''}`} onMouseDown={(e) => (e.preventDefault(), accept(popup, i))} ref={(el) => {
+                <button type="button" role="option" id={`oh-complete-${i}`} tabIndex={-1} aria-selected={i === popup.index} aria-disabled={c.name === 'goal' && !!goalUnsupportedReason(s.engine)} key={c.name} class={`popup-item ${i === popup.index ? 'active' : ''} ${c.name === 'goal' && goalUnsupportedReason(s.engine) ? 'wf-greyed' : ''}`} onMouseDown={(e) => (e.preventDefault(), accept(popup, i))} ref={(el) => {
                     if (i === popup.index) el?.scrollIntoView({ block: 'nearest' });
                   }}>
                   <span class="popup-name">
@@ -536,7 +537,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
                 </button>
               ))
             : popup.items.map((f, i) => (
-                <button type="button" role="option" aria-selected={i === popup.index} key={f.path} class={`popup-item ${i === popup.index ? 'active' : ''}`} onMouseDown={(e) => (e.preventDefault(), accept(popup, i))} ref={(el) => {
+                <button type="button" role="option" id={`oh-complete-${i}`} tabIndex={-1} aria-selected={i === popup.index} key={f.path} class={`popup-item ${i === popup.index ? 'active' : ''}`} onMouseDown={(e) => (e.preventDefault(), accept(popup, i))} ref={(el) => {
                     if (i === popup.index) el?.scrollIntoView({ block: 'nearest' });
                   }}>
                   <IconFile size={13} />
@@ -594,7 +595,8 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
       )}
 
       {restored && (
-        <div class="draft-restored" role="status">
+        <div class="draft-restored">
+          <Say text={`Draft restored from before the reload.${draftMasked ? ' A token was removed from it.' : ''}`} />
           <IconRewind size={12} />
           <span>Draft restored from before the reload</span>
           {draftMasked && <span class="draft-masked">A token was removed from this draft</span>}
@@ -668,6 +670,10 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
           readOnly={dict.recording}
           placeholder={dict.recording ? (loadingText(s.dictation.recording) ?? 'Listening… speak now') : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Add to the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : s.attachments.length ? 'Ask OpenHub' : 'Ask OpenHub, or Shift + drop files'}
           aria-label="Message"
+          // The list of commands or files is walked with the arrow keys while the cursor stays here.
+          aria-autocomplete="list"
+          aria-controls={popup ? 'oh-complete' : undefined}
+          aria-activedescendant={popup ? `oh-complete-${popup.index}` : undefined}
           onInput={(e) => {
             const el = e.currentTarget;
             store.typing();
