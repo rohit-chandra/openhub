@@ -1,6 +1,9 @@
+import { clearOf } from './bubble';
 import type { Him, Link } from './link';
-import { COL, PEAK, Pile } from './pile';
+import { COL, PEAK, Pile, corner } from './pile';
 import type { Thrown } from './pile';
+import { BALL_G, SnowPlay, snowball } from './play';
+import type { Play } from './play';
 
 /*
  * What lies on the message box: snow that piles up, or a film of water in the rain. Nothing runs
@@ -17,15 +20,23 @@ const WIDER = 27;
 /** It breaks in bites: held still the hole gets this much wider at a time, drawn along the snow the pointer goes at least this far. */
 const BITE = 9;
 const ALONG = 15;
-const G = 1250;
+const G = BALL_G;
+/** His play in the snow. */
+const PLAYS = ['snowAngel', 'packLeft', 'packRight', 'tossLeft', 'tossRight'] as const;
 /** Broken snow falls a little slower: it is light. */
 const SNOW_G = 760;
 /** A free fall as an easing: the way fallen grows with the square of the time. */
 const FALL = 'cubic-bezier(.3333,0,.6667,.3333)';
 /** Pieces in the air at once, at most. */
 const PIECES = 48;
-/** The message box's own corner radius. */
-const CORNER = 10;
+/** The box's round corners reach this far down at most, and the snow goes down with them. */
+const ROUND = 16;
+/** The snow lies on the box's border, not above it. */
+const REST = 1;
+/** The drift's canvas below the box's edge. */
+const UNDER = LAP + ROUND + 4;
+/** No message box is this narrow: the view is being hidden or shown. */
+const NARROW = 120;
 /** One footprint every step length of his walk. */
 const STEP = 6.2;
 /** Notices over the message box: he stands on them, and no snow lies there. */
@@ -44,6 +55,8 @@ interface Bit extends Pick<Thrown, 'x' | 'vx' | 'vy' | 'r' | 'lump'> {
   off?: boolean;
   /** Lands back in the snow. */
   ball?: boolean;
+  /** His snowball: it lands in the drift, or falls past the box. */
+  thrown?: boolean;
 }
 
 export class GroundLayer {
@@ -51,6 +64,8 @@ export class GroundLayer {
   /** The message box in the window, with a few px on either side. */
   origin = { x: 0, y: 0 };
   private width = 0;
+  /** The message box's own corner radius. */
+  private round = 10;
   private readonly drift = Object.assign(document.createElement('canvas'), { className: 'drift' });
   private readonly fx = Object.assign(document.createElement('canvas'), { className: 'snow-fx' });
   private readonly hit = Object.assign(document.createElement('div'), { className: 'drift-hit' });
@@ -88,11 +103,12 @@ export class GroundLayer {
   private readonly box: HTMLElement;
   private readonly app: Element;
   running = true;
+  readonly play: SnowPlay;
   /** A notice is on the box: nothing lies on it now. */
   covered = false;
   /** What is in the air, for the tests. */
-  get flying(): { x: number; y: number; lump: boolean }[] {
-    return this.bits.map((b) => ({ x: b.x, y: b.y, lump: !!b.lump }));
+  get flying(): { x: number; y: number; lump: boolean; thrown: boolean }[] {
+    return this.bits.map((b) => ({ x: b.x, y: b.y, lump: !!b.lump, thrown: !!b.thrown }));
   }
   /** Pieces that are falling, for the tests. */
   get falling(): number {
@@ -107,11 +123,31 @@ export class GroundLayer {
     /** Behind the message box: whatever falls past it falls there, never over its words. */
     private readonly back: HTMLElement,
     private readonly link: Link,
-    private readonly o: { light: () => boolean; shape: () => void; hard: () => number; landed: (kind: 'snow' | 'rain', speed: number) => void },
+    private readonly o: { light: () => boolean; shape: () => void; hard: () => number; landed: (kind: 'snow' | 'rain', speed: number) => void; played: (what: 'angel' | 'manUp' | 'manDown') => void },
   ) {
     this.root = front;
     this.app = front.closest('.app')!;
     this.box = this.app.querySelector<HTMLElement>('.input-box')!;
+    this.play = new SnowPlay({
+      pile: this.pile,
+      him: () => this.himX(),
+      light: o.light,
+      act: (move) => !!link.act?.(move),
+      clear: (from, to, up) => clearOf(this.origin.x + from, this.origin.y - up, this.origin.x + to, this.origin.y),
+      hop: (dx, ms) => link.hop?.(dx, ms),
+      before: (on) => link.him?.()?.el.parentElement?.classList.toggle('in-snow', on),
+      piece: (x, up, r, draw, p) => this.fallen(x, up, r, draw, p),
+      puff: (x, up, k, vx, vy, r) => this.puff(this.origin.x + x, this.origin.y - up, k, vx, vy, r),
+      ball: (x, up, vx, vy, r) => {
+        this.bits.push({ x: this.origin.x + x, y: this.origin.y - up, vx, vy, r, life: 1, thrown: true, turn: 0, spin: vx / 22 });
+        this.wake();
+      },
+      changed: () => {
+        this.dirty = true;
+        this.wake();
+      },
+      tell: o.played,
+    });
     front.append(this.hit, this.drift);
     back.append(this.fx);
     window.addEventListener('pointerdown', this.onDown);
@@ -128,17 +164,33 @@ export class GroundLayer {
     this.wake();
   }
 
-  /** How high what lies there stands over the box at x px of the window. */
-  topAt(x: number): number {
-    if (this.covered || x < this.origin.x || x > this.origin.x + this.width) return -1;
-    return this.kind === 'snow' ? this.pile.at(x - this.origin.x) : this.film - 0.5;
+  /** How high what lies there stands over the box's top edge at x px of the window (below it at the round corners). Beside the box: nothing. */
+  topAt(x: number): number | undefined {
+    if (this.covered || x < this.origin.x + OVER || x > this.origin.x + this.width - OVER) return undefined;
+    return (this.kind === 'snow' ? this.pile.at(x - this.origin.x) : this.film - 0.5) - this.floor(x - this.origin.x);
+  }
+  /** How far the box's own surface lies under its top edge at x px of the pile: its round corners. */
+  private floor(x: number): number {
+    return corner(Math.min(x - OVER, this.width - OVER - x), this.round);
+  }
+  /** Where the snow's surface and its underside are drawn at a column. */
+  private surface(i: number, h: number): number {
+    return TALL + this.floor(i * COL) + (h > 0.3 ? 0 : REST) - h;
+  }
+  private base(i: number, h: number): number {
+    return TALL + REST + this.floor(i * COL) + this.lap(i, h);
   }
   /**
    * The drift breaks into slabs that fall past the box and out of the view. The browser moves them by
    * itself, so the chat may be busy meanwhile.
    */
   private shed(): void {
-    if (this.kind !== 'snow' || this.pile.amount < 0.01) return this.pile.clear();
+    this.link.stop?.(PLAYS);
+    this.play.end();
+    if (this.kind !== 'snow' || this.pile.amount < 0.01) {
+      this.play.clear();
+      return this.pile.clear();
+    }
     const was = this.pile.h.slice(), n = was.length, now = new Array<number>(n).fill(0), mid = rand(0.3, 0.7) * n;
     let ms = 0;
     this.pile.clear();
@@ -151,7 +203,8 @@ export class GroundLayer {
       cut = next;
       i = to;
     }
-    this.falls = performance.now() + ms;
+    this.play.clear();
+    this.falls = Math.max(this.falls, performance.now() + ms);
     this.dirty = true;
   }
   /** When the last slab is out of the view. */
@@ -175,7 +228,8 @@ export class GroundLayer {
     }
     this.lift = this.rise = this.lean = 0;
     this.left = true;
-    this.bits = [];
+    // A snowball in the air goes on, past the box and out of the view.
+    this.bits = this.bits.filter((b) => b.thrown);
     this.dirty = true;
     this.running = true;
     this.wake();
@@ -191,25 +245,40 @@ export class GroundLayer {
     // A sliver would look like a thread: the crumbs and the powder show it.
     if (much < 40 || this.pieces >= PIECES) return 0;
     const [a, b] = o.cuts ?? [0, 0], pad = 9, x0 = from * COL - pad, w = (to - from) * COL + pad * 2, r = Math.min(2, devicePixelRatio || 1);
-    const c = document.createElement('canvas'), g = c.getContext('2d')!, frame = this.back.getBoundingClientRect(), up = tall + 3, h = up + LAP + 3;
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, frame = this.back.getBoundingClientRect(), up = tall + 3, h = up + UNDER;
     c.className = 'snow-piece';
     size(c, g, this.origin.x - frame.left + x0, this.origin.y - frame.top - up, w, h, r);
     g.translate(-x0, up - TALL);
     g.beginPath();
-    g.moveTo(from * COL + a, TALL - was[from]);
-    for (let i = from; i < to; i++) g.lineTo(i * COL + (i === from ? a : 0), TALL - was[i]);
-    g.lineTo(to * COL + b, TALL - was[to - 1]);
+    g.moveTo(from * COL + a, this.surface(from, was[from]));
+    for (let i = from; i < to; i++) g.lineTo(i * COL + (i === from ? a : 0), this.surface(i, was[i]));
+    g.lineTo(to * COL + b, this.surface(to - 1, was[to - 1]));
     // Down to what stays, or over the edge when nothing does.
-    g.lineTo(to * COL - b, TALL - now[to - 1] + (now[to - 1] < 1 ? this.lap(to - 1, was[to - 1]) : 0));
-    for (let i = to - 1; i >= from; i -= 2) g.lineTo(i * COL, TALL - now[i] + (now[i] < 1 ? this.lap(i, was[i]) : 0));
-    g.lineTo(from * COL - a, TALL - now[from] + (now[from] < 1 ? this.lap(from, was[from]) : 0));
+    const under = (i: number): number => (now[i] < 1 ? this.base(i, was[i]) : this.surface(i, now[i]));
+    g.lineTo(to * COL - b, under(to - 1));
+    for (let i = to - 1; i >= from; i -= 2) g.lineTo(i * COL, under(i));
+    g.lineTo(from * COL - a, under(from));
     g.closePath();
     g.clip();
-    g.drawImage(this.texture(), 0, 0, this.width, TALL + LAP + 4);
+    g.drawImage(this.texture(), 0, 0, this.width, TALL + UNDER);
+    this.play.imprint(g, TALL);
+    return this.letGo(c, up + w * 0.35, o);
+  }
+  /** Something of his that stood on the snow, painted with its middle at 0,0. */
+  private fallen(x: number, up: number, r: number, draw: (g: CanvasRenderingContext2D) => void, o: { push: number; delay: number }): void {
+    if (this.pieces >= PIECES) return;
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, frame = this.back.getBoundingClientRect();
+    c.className = 'snow-piece';
+    size(c, g, this.origin.x - frame.left + x - r, this.origin.y - frame.top - up - r, r * 2, r * 2, Math.min(2, devicePixelRatio || 1));
+    g.translate(r, r);
+    draw(g);
+    this.falls = Math.max(this.falls, performance.now() + this.letGo(c, up + r * 2, o));
+  }
+  /** A free fall behind the box and out of the view, whichever way it has turned. @returns how long that takes, ms */
+  private letGo(c: HTMLCanvasElement, from: number, o: { delay?: number; push?: number }): number {
     this.back.append(c);
     this.pieces++;
-    // Out of the view, whichever way it has turned.
-    const way = this.below + up + w * 0.35 + 12, ms = Math.sqrt((2 * way) / SNOW_G) * 1000;
+    const way = this.below + from + 12, ms = Math.sqrt((2 * way) / SNOW_G) * 1000;
     const done = (): void => {
       if (!c.isConnected) return;
       c.remove();
@@ -220,6 +289,7 @@ export class GroundLayer {
     return ms + (o.delay ?? 0);
   }
   dispose(): void {
+    this.play.cancel();
     this.stand(false);
     window.removeEventListener('pointerdown', this.onDown);
     window.removeEventListener('pointermove', this.onMove);
@@ -251,7 +321,10 @@ export class GroundLayer {
   measure(): void {
     if (this.raf === -1 || this.left) return;
     const frame = this.root.getBoundingClientRect(), b = this.box.getBoundingClientRect(), w = b.width + OVER * 2;
+    // Hidden, or squeezed flat for a moment: the snow would come back in steps.
+    if (b.width < NARROW) return;
     this.origin = { x: b.left - OVER, y: b.top };
+    this.round = Math.min(ROUND, parseFloat(getComputedStyle(this.box).borderTopLeftRadius) || 0);
     const covered = !!this.app.querySelector(CARDS);
     if (covered !== this.covered) {
       this.covered = covered;
@@ -261,25 +334,29 @@ export class GroundLayer {
       this.stand(true);
     }
     if (Math.abs(w - this.width) > 1) {
+      if (this.width) this.play.resized(w / this.width);
       this.width = w;
-      this.pile.resize(w);
+      this.pile.resize(w, OVER);
       const cells = Math.floor(w / 4) + 1;
       this.sea = new Array<number>(cells).fill(0);
       this.pull = new Array<number>(cells).fill(0);
     }
     const r = Math.min(2, devicePixelRatio || 1), x = this.origin.x - frame.left, y = this.origin.y - frame.top;
-    size(this.drift, this.d, x, y - TALL, w, TALL + LAP + 4, r);
+    size(this.drift, this.d, x, y - TALL, w, TALL + UNDER, r);
     this.below = Math.max(60, frame.height - y);
     const behind = this.back.getBoundingClientRect();
     size(this.fx, this.f, frame.left - behind.left, this.origin.y - behind.top - FX.up, frame.width, FX.up + this.below, Math.min(1.5, r));
+    this.play.room();
     this.dirty = true;
     this.wake();
   }
   /** Twice a second is plenty: how it piles up is far too slow to see. */
   private every(): void {
     if (!this.running || this.covered || this.left || document.hidden) return;
-    if (this.kind === 'snow') this.pile.fall(0.5);
-    else {
+    if (this.kind === 'snow') {
+      this.pile.fall(0.5);
+      this.play.snowed(0.5);
+    } else {
       // The water follows the rain, and now and then a drop gathers at a corner and lets go.
       const hard = this.o.hard();
       this.film += (1.8 + 2.4 * hard - this.film) * 0.08;
@@ -291,12 +368,15 @@ export class GroundLayer {
 
   /* ----- him ----- */
   private goal(him: Him | undefined): number {
-    return him && this.kind === 'snow' && !this.covered ? Math.max(0, this.pile.under(this.himX(him)) - 4) : 0;
+    if (!him || this.kind !== 'snow' || this.covered) return 0;
+    const g = this.pile.under(this.himX(him));
+    return Math.max(0, (g - 4) * (1 - 0.85 * this.play.sunk(performance.now())));
   }
   private moved(): void {
     const him = this.link.him?.();
     if (!him || this.covered) return;
     const x = him.x;
+    if (him.mode === 'carried') this.play.cancel();
     if (him.mode === 'walk' && this.lastX !== undefined) {
       this.walked += Math.abs(x - this.lastX);
       if (this.walked >= STEP) {
@@ -305,7 +385,7 @@ export class GroundLayer {
         const dir = Math.sign(x - this.lastX) || 1, at = x + dir * 5;
         if (this.kind === 'snow') {
           this.pile.dent(at - this.origin.x, 3.4, 3.2 + this.foot);
-          const h = this.topAt(at);
+          const h = this.topAt(at) ?? 0;
           if (h > 6) this.puff(at - dir * 4, this.origin.y - h, 2, -dir * 45, -28, 1.7);
         } else {
           this.ripple(at, 0.9);
@@ -321,6 +401,7 @@ export class GroundLayer {
   private land(v: number): void {
     const x = this.link.him?.()?.x ?? 0;
     if (this.kind === 'snow') for (const t of this.pile.stomp(x - this.origin.x, v)) this.throw(t, true);
+    if (this.kind === 'snow') this.play.landed(x - this.origin.x, v);
     else {
       this.ripple(x, -v / 26);
       this.splash(x, v * 0.95, Math.round(clamp(v / 9, 10, 44)));
@@ -342,7 +423,7 @@ export class GroundLayer {
       this.rise += ((to - this.lift) * 420 - this.rise * 34) * (dt / 3);
       this.lift += this.rise * (dt / 3);
     }
-    const x = him.x, slope = him.mode === 'walk' && this.kind === 'snow' ? Math.atan((this.topAt(x + 10) - this.topAt(x - 10)) / 20) : 0;
+    const x = him.x, slope = him.mode === 'walk' && this.kind === 'snow' ? Math.atan(((this.topAt(x + 10) ?? 0) - (this.topAt(x - 10) ?? 0)) / 20) : 0;
     this.lean += (clamp(-slope * 0.8, -0.26, 0.26) - this.lean) * Math.min(1, dt * 9);
     him.el.style.setProperty('--on-snow', `${(-this.lift).toFixed(2)}px`);
     him.el.style.setProperty('--lean', `${this.lean.toFixed(3)}rad`);
@@ -350,7 +431,7 @@ export class GroundLayer {
 
   /* ----- the pointer: a click, a long press, and drawing it along the snow ----- */
   private onSnow(x: number, y: number): boolean {
-    return this.kind === 'snow' && !this.covered && x > this.origin.x && x < this.origin.x + this.width && y < this.origin.y + LAP && y > this.origin.y - Math.max(12, this.topAt(x) + 10);
+    return this.kind === 'snow' && !this.covered && x > this.origin.x && x < this.origin.x + this.width && y < this.origin.y + LAP && y > this.origin.y - Math.max(12, (this.topAt(x) ?? 0) + 10);
   }
   private readonly onDown = (e: PointerEvent): void => {
     const on = e.target === this.hit;
@@ -386,8 +467,16 @@ export class GroundLayer {
       this.drop(was, this.pile.h, i, j, { push: ((to - from) / steps) * 1.5 });
       i = j;
     }
+    // Last: the pieces above took their part of the angel along.
+    this.play.broke((c) => was[c] - this.pile.h[c] > 0.6, ((to - from) / steps) * 1.5);
     this.dirty = true;
     this.wake();
+  }
+  /** He plays in it by himself. @returns what he does, or undefined when there is no snow or no room for it */
+  amuse(only?: Play): Play | undefined {
+    const him = this.link.him?.();
+    if (this.kind !== 'snow' || !this.running || this.left || this.covered || this.press || him?.mode !== 'stand') return undefined;
+    return this.play.begin(performance.now(), only);
   }
   private throw(t: Thrown, ball = false): void {
     if (this.bits.length > 600) return;
@@ -454,14 +543,26 @@ export class GroundLayer {
       this.pile.slide(dt);
       this.dirty = true;
     }
+    if (this.play.live) this.play.frame(now);
     if (this.wet) this.waves(dt);
     const { x: left, y: edge } = this.origin;
     for (const b of this.bits) {
       // Powder is slowed by the air; drops and clumps mostly fall free.
-      b.vy += (b.water || b.ball ? G : b.lump ? SNOW_G : 620) * dt;
-      b.vx *= 1 - (b.water ? 0.3 : b.ball || b.lump ? 0.8 : 1.6) * dt;
+      b.vy += (b.water || b.ball || b.thrown ? G : b.lump ? SNOW_G : 620) * dt;
+      b.vx *= 1 - (b.thrown ? 0 : b.water ? 0.3 : b.ball || b.lump ? 0.8 : 1.6) * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
+      if (b.thrown) {
+        b.turn! += b.spin! * dt;
+        const x = b.x - left, top = this.left || x < 0 || x > this.width ? -99 : this.pile.at(x);
+        if (b.vy > 0 && top > 0 && b.y > edge - top) {
+          b.life = 0;
+          this.pile.give(x, 7, Math.PI * b.r ** 2);
+          this.puff(b.x, edge - top, 7, b.vx * 0.15, -45, 2);
+          this.dirty = true;
+        } else if (b.y > edge + this.below + b.r * 2) b.life = 0;
+        continue;
+      }
       if (b.lump) {
         b.turn! += b.spin! * dt;
         if (b.y > edge + this.below + b.r * 2) b.life = 0;
@@ -487,7 +588,7 @@ export class GroundLayer {
     }
     this.drawBits();
     if (!this.left) this.place(dt);
-    const moving = this.bits.length || this.press?.on || this.pile.sliding > 0 || this.wet || (!this.left && Math.abs(this.lift - this.goal(this.link.him?.())) > 0.15) || Math.abs(this.rise) > 2;
+    const moving = this.bits.length || this.play.live || this.press?.on || this.pile.sliding > 0 || this.wet || (!this.left && Math.abs(this.lift - this.goal(this.link.him?.())) > 0.15) || Math.abs(this.rise) > 2;
     if (this.raf !== -1) this.raf = moving ? requestAnimationFrame(this.frame) : 0;
   };
 
@@ -495,35 +596,45 @@ export class GroundLayer {
   /** Where a click lands on snow: its outline, not the box around it. */
   private outline(): void {
     if (this.kind !== 'snow' || this.pile.amount < 0.06) return void (this.hit.style.display = 'none');
-    const frame = this.root.getBoundingClientRect(), pts = [`0px ${TALL}px`];
-    for (let i = 0; i < this.pile.h.length; i += 4) pts.push(`${i * COL}px ${(TALL - this.pile.h[i] - 1).toFixed(1)}px`);
-    pts.push(`${this.width}px ${TALL}px`);
-    this.hit.style.cssText = `left:${this.origin.x - frame.left}px;top:${this.origin.y - TALL - frame.top}px;width:${this.width}px;height:${TALL}px;clip-path:polygon(${pts.join(',')})`;
+    const frame = this.root.getBoundingClientRect(), pts = [`${OVER}px ${TALL + this.round}px`], n = this.pile.h.length;
+    for (let i = OVER / COL; i < n - OVER / COL; i += i < 12 || i > n - 14 ? 1 : 4) pts.push(`${i * COL}px ${Math.min(TALL + this.floor(i * COL), this.surface(i, this.pile.h[i]) - 1).toFixed(1)}px`);
+    pts.push(`${this.width - OVER}px ${TALL + this.round}px`);
+    for (let i = n - OVER / COL - 1; i >= OVER / COL; i -= i < 12 || i > n - 14 ? 1 : 8) pts.push(`${i * COL}px ${(TALL + this.floor(i * COL)).toFixed(1)}px`);
+    this.hit.style.cssText = `left:${this.origin.x - frame.left}px;top:${this.origin.y - TALL - frame.top}px;width:${this.width}px;height:${TALL + this.round}px;clip-path:polygon(${pts.join(',')})`;
   }
   private path(): void {
     const { d } = this, { h } = this.pile, n = h.length;
+    // Finer at the ends, where it goes down with the box's round corners.
+    const first = OVER / COL, last = n - 1 - first, step = (i: number): number => (i < 14 || i > n - 16 ? 1 : 2);
     d.beginPath();
-    d.moveTo(0, TALL);
-    d.lineTo(0, TALL - h[0]);
-    for (let i = 0; i < n; i += 2) {
-      const j = Math.min(n - 1, i + 2);
-      d.quadraticCurveTo(i * COL, TALL - h[i], ((i + j) * COL) / 2, TALL - (h[i] + h[j]) / 2);
+    // A soft lip at either end: it leans over the round corner and closes on the box's side.
+    const lip = (side: 1 | -1): number => clamp(h[side > 0 ? last - 4 : first + 4] / 14, 0, 1);
+    const [a, b] = [first + 1, last - 1], [l, r] = [lip(-1), lip(1)], end = TALL + REST + this.round;
+    d.moveTo(OVER + 0.4, end + 1.5 * l);
+    d.bezierCurveTo(OVER - 2.2 * l, end - 3 * l, a * COL - 2.4 * l, this.surface(a, h[a]) + 4 * l, a * COL, this.surface(a, h[a]));
+    for (let i = a; i < b; i += step(i)) {
+      const j = Math.min(b, i + step(i));
+      d.quadraticCurveTo(i * COL, this.surface(i, h[i]), ((i + j) * COL) / 2, (this.surface(i, h[i]) + this.surface(j, h[j])) / 2);
     }
-    d.lineTo(this.width, TALL);
+    d.lineTo(b * COL, this.surface(b, h[b]));
+    d.bezierCurveTo(b * COL + 2.4 * r, this.surface(b, h[b]) + 4 * r, this.width - OVER + 2.2 * r, end - 3 * r, this.width - OVER - 0.4, end + 1.5 * r);
+    // Back along the round corner itself.
+    for (let e = 0.5; this.width - OVER - e > b * COL; e += 0.5) d.lineTo(this.width - OVER - e, TALL + REST + corner(e, this.round));
     // It hangs over the box's edge a little.
-    for (let i = n - 1; i >= 0; i -= 2) d.lineTo(i * COL, TALL + this.lap(i, h[i]));
+    for (let i = b; i >= a; i -= step(i)) d.lineTo(i * COL, this.base(i, h[i]));
+    for (let e = a * COL - OVER; e > 0; e -= 0.5) d.lineTo(OVER + e, TALL + REST + corner(e, this.round));
     d.closePath();
   }
   /** How far snow of this height hangs over the edge there: not at all while it is thin. */
   private lap(i: number, h: number): number {
-    return LAP * (0.55 + 0.3 * Math.sin((i * COL) / 43) + 0.15 * Math.sin((i * COL) / 19 + 2)) * clamp((h - 2) / 9, 0, 1);
+    return LAP * (0.55 + 0.3 * Math.sin((i * COL) / 43) + 0.15 * Math.sin((i * COL) / 19 + 2)) * clamp((h - 2) / 9, 0, 1) * clamp((Math.min(i * COL, this.width - i * COL) - OVER) / 30, 0, 1);
   }
   /** Light from above, soft blue hollows between the humps, and the grain: painted again only for another width or theme. */
   private texture(): HTMLCanvasElement {
     const day = this.o.light(), r = Math.min(2, devicePixelRatio || 1), key = `${this.width} ${r} ${day}`;
     if (key === this.snowFor) return this.snow;
     this.snowFor = key;
-    const h = TALL + LAP + 4, d = this.snow.getContext('2d')!;
+    const h = TALL + UNDER, d = this.snow.getContext('2d')!;
     this.snow.width = this.width * r;
     this.snow.height = h * r;
     d.setTransform(r, 0, 0, r, 0, 0);
@@ -546,12 +657,13 @@ export class GroundLayer {
   }
   private drawGround(): void {
     const { d } = this;
-    d.clearRect(0, 0, this.width, TALL + LAP + 4);
+    d.clearRect(0, 0, this.width, TALL + UNDER);
     if (this.covered) return;
     if (this.kind === 'rain') return this.sea.length ? this.drawWater() : undefined;
     const most = Math.max(...this.pile.h);
     if (most < 0.3) return;
     const day = this.o.light();
+    this.play.behind(d, TALL, performance.now());
     // The shadow under it: the same outline a little lower, without a blur to work out in every frame.
     d.save();
     d.globalAlpha = Math.min(1, most / 6);
@@ -567,7 +679,8 @@ export class GroundLayer {
     d.save();
     this.path();
     d.clip();
-    d.drawImage(this.texture(), 0, 0, this.width, TALL + LAP + 4);
+    d.drawImage(this.texture(), 0, 0, this.width, TALL + UNDER);
+    this.play.imprint(d, TALL);
     d.restore();
     if (!day) return;
     this.path();
@@ -578,13 +691,9 @@ export class GroundLayer {
   /** The water lies on the box's edge, follows its round corners and thins out to both ends. */
   private drawWater(): void {
     const { d, sea, film, width: w } = this, from = OVER + 1.5, to = w - OVER - 1.5, end = sea.length - 1, pts: [number, number, number][] = [];
-    const corner = (x: number): number => {
-      const e = Math.min(x - OVER, w - OVER - x);
-      return e >= CORNER ? 0 : CORNER - Math.sqrt(Math.max(0, CORNER ** 2 - (CORNER - Math.max(0, e)) ** 2));
-    };
     for (let x = from; ; x = Math.min(to, x + (x < from + 26 || x > to - 26 ? 1 : 4))) {
       const e = Math.min(x - from, to - x), k = e >= 24 ? 1 : Math.sin((Math.PI / 2) * (e / 24)) ** 0.8, c = clamp((x / w) * end, 0, end), i = Math.floor(c), wave = sea[i] + ((sea[i + 1] ?? sea[i]) - sea[i]) * (c - i);
-      pts.push([x, TALL + corner(x) + 0.5, Math.max(0, film + wave) * k]);
+      pts.push([x, TALL + this.floor(x) + 0.5, Math.max(0, film + wave) * k]);
       if (x >= to) break;
     }
     const top = (): void => {
@@ -630,6 +739,10 @@ export class GroundLayer {
     for (const b of this.bits) {
       f.globalAlpha = clamp(b.life / 0.35, 0, 1);
       f.fillStyle = b.water ? (day ? '#4f7fb8' : '#c4defa') : day ? '#a9bfdf' : '#f1f4f8';
+      if (b.thrown) {
+        snowball(f, b.x, b.y, b.r, b.turn!, day);
+        continue;
+      }
       if (b.lump) {
         lump(f, b, day);
         continue;

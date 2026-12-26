@@ -17,6 +17,7 @@ import { Sheet } from './Panels';
 import { SkillsList } from './SkillOffer';
 import { SmallCard } from './SmallCard';
 import { Switch } from './Switch';
+import { WorkRow } from './WorkCheck';
 import '../styles/replyTools.css';
 import '../styles/agentHelpers.css';
 
@@ -87,10 +88,11 @@ const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature
 export function AgentHelpersSheet({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const a = s.aids;
   // Seen once the sheet closes: its rows are read, not clicked.
-  useEffect(() => () => (['skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
+  useEffect(() => () => (['checkWork', 'skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
   return (
     <Sheet title="Agent helpers" onClose={onClose}>
       <ul class="list helper-list">
+        <WorkRow s={s} />
         {SWITCHES.map((x) => (
           <li class="helper-row" key={x.name} data-helper={x.name}>
             <div>

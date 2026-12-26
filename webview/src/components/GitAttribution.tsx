@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import { useEffect, useState } from 'preact/hooks';
 import { AI_LINE_EXAMPLES } from '../../../src/shared/gitAttribution';
 import type { GitAction, GitNote } from '../../../src/shared/gitAttribution';
@@ -225,9 +226,9 @@ function PrCard({ note }: { note: GitNote }) {
       strike
       note={
         pr.state === 'failed' && pr.error ? (
-          <span class="git-error" role="alert">
+          <Spoken as="span" class="git-error" now>
             {pr.error}
-          </span>
+          </Spoken>
         ) : undefined
       }
       primary={{ label: working ? 'Removing…' : 'Remove', title: 'Edits the pull request text with gh pr edit; nothing else changes', disabled: working, on: () => act({ kind: 'prRemove', id: note.id }) }}

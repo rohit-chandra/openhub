@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { foldedMatches, noteMatches } from '../../../src/shared/find';
 import { IconChevron, IconClose } from '../icons';
@@ -230,7 +231,8 @@ export function FindBar() {
           }
         }}
       />
-      <span class="find-count" aria-live="polite">
+      <Say wait={400} text={!query || reading ? undefined : total === 0 ? 'No matches' : `Match ${before + 1} of ${total}`} />
+      <span class="find-count">
         {!query ? '' : reading ? 'Searching…' : total === 0 ? 'No matches' : `${before + 1} of ${total}`}
       </span>
       {current?.step && (

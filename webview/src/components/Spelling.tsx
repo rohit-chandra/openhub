@@ -95,12 +95,18 @@ export function SpellMenu({ word, box, keys, onFix, onIgnore, onClose }: { word:
     return false;
   };
   useEffect(() => () => void (keys.current = undefined), []);
+  // The cursor stays in the message box while the arrow keys walk this list: say which row they are on.
+  useEffect(() => {
+    const input = box.current?.querySelector('textarea');
+    input?.setAttribute('aria-activedescendant', `oh-spell-${index}`);
+    return () => input?.removeAttribute('aria-activedescendant');
+  }, [index, rows.length]);
   return (
     <div class="spell-menu" ref={root} role="listbox" aria-label={`Spelling of ${word.text}`} style={place ? { left: `${place.left}px`, bottom: `${place.bottom}px` } : { visibility: 'hidden' }}>
       {fixes === undefined && <div class="spell-none">Looking it up…</div>}
       {fixes?.length === 0 && <div class="spell-none">No suggestion</div>}
       {rows.map((r, i) => (
-        <button type="button" key={r.label} role="option" tabIndex={-1} aria-selected={i === index} class={`spell-row ${r.fix ? 'fix' : ''} ${i === index ? 'on' : ''} ${!r.fix && i === (fixes?.length ?? 0) ? 'first' : ''}`} onPointerDown={(e) => e.preventDefault()} onMouseEnter={() => setIndex(i)} onClick={r.run}>
+        <button type="button" key={r.label} id={`oh-spell-${i}`} role="option" tabIndex={-1} aria-selected={i === index} class={`spell-row ${r.fix ? 'fix' : ''} ${i === index ? 'on' : ''} ${!r.fix && i === (fixes?.length ?? 0) ? 'first' : ''}`} onPointerDown={(e) => e.preventDefault()} onMouseEnter={() => setIndex(i)} onClick={r.run}>
           <span>{r.label}</span>
           {r.fix && i === index && <kbd>Enter</kbd>}
         </button>

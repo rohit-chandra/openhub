@@ -1,5 +1,6 @@
 import type { AriaRole, ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { announce } from '../announcer';
 import { IconCheck, IconChevron, IconClose, IconCopy } from '../icons';
 import { useNotice } from '../notices';
 import type { NoticeRank } from '../notices';
@@ -16,7 +17,7 @@ import '../styles/smallCard.css';
  *    `quiet` for plain information.
  * With `notice` it is one line over the message box, one at a time (`NoticeStack.tsx`).
  * What only informs is a `SmallLine`, without a box. What the user has to decide from its full
- * text (approvals, questions, plans) is not a notice and has its own card.
+ * text is not a notice: an approval is two lines of its own (`Ask.tsx`), questions and plans have cards.
  */
 export interface CardAction {
   label: string;
@@ -101,6 +102,26 @@ export function CardRest({ p }: { p: SmallCardProps }) {
   );
 }
 
+/** `status` and `alert` say that a card is told to a screen reader; the announcer does that, so the element itself is no live region. */
+export const roleOf = (p: { role?: AriaRole }): AriaRole | undefined => (p.role === 'status' || p.role === 'alert' ? undefined : p.role);
+
+/** The same card comes back when another one over it goes, or the start screen is shown again: that is not news. */
+const TOLD_FOR_MS = 10 * 60_000;
+
+/** Tells a card once, when it appears: its first line and its fact. Not again when a number in it changes. Offers and plain information are there to be found, and are not told. */
+export function NoticeSaid({ p }: { p: SmallCardProps }) {
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (p.notice === 'offer' && !p.role) return;
+    const card = mark.current?.parentElement;
+    const words = ['.small-title', '.small-note'].map((c) => card?.querySelector(c)?.textContent?.trim()).filter(Boolean);
+    const text = words.join('. ').replace(/([.!?…])\./g, '$1');
+    const now = p.role === 'alert' || p.notice === 'stops';
+    announce(text, now ? { now } : { again: TOLD_FOR_MS, key: `${p.label} ${text.replace(/[\d.,]+/g, '#')}` });
+  }, [p.label]);
+  return <span ref={mark} hidden />;
+}
+
 export function SmallCard(p: SmallCardProps) {
   return p.notice ? <InLine {...p} /> : <Card {...p} />;
 }
@@ -122,7 +143,8 @@ function Card(p: SmallCardProps) {
   const links = (p.links ?? []).filter((l): l is CardAction => !!l);
   const second = p.command || p.code || p.note || links.length > 0;
   return (
-    <section class={`small-card ${p.tone ?? ''} ${p.pending ? 'pending' : ''} ${p.cls ?? ''}`} aria-label={p.label} role={p.role} {...p.data}>
+    <section class={`small-card ${p.tone ?? ''} ${p.pending ? 'pending' : ''} ${p.cls ?? ''}`} aria-label={p.label} role={roleOf(p)} {...p.data}>
+      {roleOf(p) !== p.role && <NoticeSaid p={p} />}
       <div class="small-head">
         {p.detail && (
           <button type="button" class="small-fold" aria-expanded={open} aria-label={open ? 'Hide details' : 'Show details'} title={open ? 'Hide details' : 'Show details'} onClick={toggle}>
@@ -170,7 +192,7 @@ export interface SmallLineProps {
 export function SmallLine(p: SmallLineProps) {
   const [open, setOpen] = useState(false);
   return (
-    <div class={`small-line ${p.cls ?? ''}`} aria-label={p.label} role={p.role ?? 'region'} {...p.data}>
+    <div class={`small-line ${p.cls ?? ''}`} aria-label={p.label} role={roleOf(p) ?? 'region'} {...p.data}>
       <span class="small-line-text">
         {p.icon}
         {p.text}

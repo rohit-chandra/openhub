@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.50.0",
+  "version": "0.51.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -797,10 +797,10 @@
           "enumDescriptions": [
             "Codex can read files but not change them or reach the network.",
             "Codex can change files in the project folder only (the default).",
-            "Warning: no sandbox. Codex can change any file on this computer and reach the network, and it runs commands without asking OpenHub, so the command guard can only stop a reply after a command started."
+            "Warning: no sandbox. Codex can change any file on this computer and reach the network, and it runs commands without asking you, so the command guard can only stop a reply after a command started."
           ],
           "default": "workspace-write",
-          "markdownDescription": "Sandbox policy passed to Codex. Codex runs commands without asking OpenHub, so its sandbox is what keeps it inside the project. **Warning:** `danger-full-access` turns the sandbox off."
+          "markdownDescription": "Sandbox policy passed to Codex. Inside it Codex works without asking; in Ask mode it asks before a command or an edit leaves it, in Auto mode Codex's own reviewer decides. **Warning:** `danger-full-access` turns the sandbox off."
         },
         "opencodeHub.environment.clean": {
           "type": "boolean",
@@ -1059,6 +1059,11 @@
           "default": true,
           "description": "Agent Smith says a short line now and then on the start screen, at most six a day. The lines are part of the extension; no model writes them."
         },
+        "opencodeHub.avatar.memes": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Adds meme lines to Agent Smith's remarks (while `#opencodeHub.avatar.remarks#` is on). There are still at most six remarks a day, all of them part of the extension."
+        },
         "opencodeHub.avatar.moves": {
           "type": "string",
           "enum": [
@@ -1067,8 +1072,8 @@
             "off"
           ],
           "enumDescriptions": [
-            "Agent Smith plays short moves for what happens: a power-up when a big job starts, a shuffle when tests pass, a pratfall when they fail, a copy of himself for each running sub-agent, singing while you dictate, and more.",
-            "The short moves only: no dances, no aura and no copies of himself.",
+            "Agent Smith plays short moves for what happens: a power-up when a big job starts, a shuffle when tests pass, a pratfall when they fail, a copy of himself for each running sub-agent, singing while you dictate, play in the snow on the start screen, and more.",
+            "The short moves only: no dances, no snow play, no aura and no copies of himself.",
             "No moves; only his moods."
           ],
           "default": "all",
@@ -1242,6 +1247,12 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Send later: when a scheduled message's time passed while VS Code was closed, send it as soon as the chat is running again. Turn this off to keep missed messages under **Scheduled** until you send them yourself."
+        },
+        "opencodeHub.agentHelpers.checkWork": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Check the work after a change: when a reply of opencode, Claude Code or Codex changed code, run the project's own test and lint commands on this computer, without asking each time, and hand a failure to the agent once. Choose the commands in the `/` menu under **Agent helpers**. Never in an untrusted workspace, in plan mode, or after a reply you stopped. A project's own settings cannot turn this on."
         },
         "opencodeHub.agentHelpers.editorChecks": {
           "type": "boolean",

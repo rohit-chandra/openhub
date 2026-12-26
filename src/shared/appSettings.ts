@@ -57,6 +57,8 @@ export const SETTING_LEVELS: Record<string, SettingLevel> = {
   'changes.cardStartsOpen': 'now',
   'fileLinks.open': 'now',
   agentHelpers: 'now',
+  // It runs the project's code after every change, without asking again.
+  'agentHelpers.checkWork': 'ask',
   'lessons.sync': 'ask',
   'agentTools.code': 'now',
   'agentTools.app': 'now',
@@ -96,6 +98,7 @@ const CAREFUL: Record<string, readonly unknown[]> = {
   'git.secretCheckBeforePush': [true, false],
   'budget.askAtLimit': [true, false],
   'lessons.sync': [false, true],
+  'agentHelpers.checkWork': [false, true],
 };
 export function moreCareful(key: string, from: unknown, to: unknown): boolean {
   const order = CAREFUL[key];
@@ -122,6 +125,7 @@ const MEANS: Record<string, string> = {
   'claudeCode.auth': 'This decides whether your plan or your API key pays.',
   'codex.auth': 'This decides whether your plan or your API key pays.',
   systemPrompt: 'Sent with every message of Direct BYOK and Copilot.',
+  'agentHelpers.checkWork': 'Your tests and lint then run after each change, without asking.',
   'goal.check': 'OpenHub runs this command during /goal.',
   'dictation.source': 'This decides whether your voice leaves this computer.',
 };

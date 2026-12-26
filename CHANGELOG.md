@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.51.0 - 2026-12-25
+
+Approvals take two slim lines, Codex asks you in the chat, and a change is checked by your own tests before it counts as done.
+
+### Added
+
+- **Codex asks in the chat** before a command or an edit leaves its sandbox, and before it uses a tool of an MCP server that does more than read. Until now OpenHub refused all of these. "no sandbox" behind the buttons gives Codex's reason.
+- **Codex in Auto mode:** its own reviewer decides what may leave the sandbox (Codex 0.180 and newer), and the reply says so: "Codex's reviewer let 1 command out of the sandbox · Show". What it refused can be allowed once.
+- **Done means checked.** After a reply that changed code, OpenHub runs your project's own tests and lint. A failure goes to the agent once, and the checks run again after its fix; if they still fail, you decide. It is off until you turn it on: one quiet line offers it, and the switch is the first one in **/ → Agent helpers**, where **Choose** picks the commands. For opencode, Claude Code and Codex. Once on, the checks run without asking each time, also on code the agent just wrote.
+- **A diagram as a picture.** **Copy** on a diagram opens a small menu: **Copy as picture**, **Save as picture…** and **Copy code**. It is made in the chat; nothing is sent anywhere.
+- **Screen readers.** The end of a reply is announced with its text, and approvals, questions, plans, finished background tasks and errors once each, with what is asked. Every message is a heading to jump to, and every step says what was done and how it went.
+- **Agent Smith plays in the snow** on the start screen: an angel, a snowman from the snow he stands in, a snowball. Break the snow under them or send a message, and they fall with it, behind the message box.
+- **He has moods.** Replies that end well cheer him up, failures get him down, and it fades within minutes. Three failures in a row put a small rain cloud over his own head, once. Five quick pats are too many. Double-click him: now and then he juggles.
+- **Meme lines**, a pack for his remarks, off until you switch it on in the **/** menu (`opencodeHub.avatar.memes`). There are still at most six remarks a day.
+
+### Changed
+
+- **Approvals are two slim lines instead of a card**, with every engine: what the agent wants, always in full, then **Allow once**, **Deny** and **Always**. **Change** opens what an edit would change before you answer; **Details** shows what is sent to a tool. A dangerous command is red, with **Deny** as the button. Alt+1, Alt+2 and Alt+3 work as before; **Switch to Auto** is behind the sliders button.
+- In Ask mode you decide what leaves Codex's sandbox, also when `approvals_reviewer` in `~/.codex/config.toml` names Codex's reviewer. To keep that reviewer, use Auto mode.
+- Switching to Auto while a dangerous command waits no longer approves it.
+- **The snow on the start screen rests on the message box.** It follows the box's round corners down and thins out there; its ends used to stand in the air beside them.
+- **The keyboard follows what opens.** Sheets and small menus take it, arrow keys walk a menu, and `Esc` gives it back to what opened it.
+
+### Fixed
+
+- A screen reader was read every change of the status line, and was never told that a reply had finished.
+- Snow came back in flat steps when the view got another width or was squeezed for a moment. It keeps its outline now.
+- With many memories, every start and every saved memory held OpenHub up, about a second with a thousand of them.
+
 ## v0.50.0 - 2026-12-25
 
 OpenHub now improves itself as you use it: it remembers what you taught it, checks that agents keep to it, and does what you ask of it, from any engine. What it is built on is in the [README](README.md#research-behind-it).

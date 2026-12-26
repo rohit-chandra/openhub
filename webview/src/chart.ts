@@ -391,7 +391,6 @@ export function mountChart(host: HTMLElement, source: string): string | undefine
   const extra = many && spec.series.length > MAX_SERIES ? `${spec.series.length - MAX_SERIES} more series are under Numbers.` : '';
   const line = el('div', 'chart-pick');
   const said = el('div', 'chart-said');
-  said.setAttribute('aria-live', 'polite');
   host.append(head, ...(many ? [legend] : []), stage, line, said);
 
   function zoom(from: number, to: number): void {

@@ -17,6 +17,7 @@ import { AgentTools } from './agentTools';
 import { AppTool } from './appTool';
 import type { AppToolHost } from './appTool';
 import type { AgentToolsHost } from './agentTools';
+import { DoneChecks } from './doneChecks';
 import { EditorChecks } from './editorChecks';
 import type { ProblemSource } from './editorChecks';
 import { Lessons } from './lessons';
@@ -51,6 +52,10 @@ export interface AidsHost {
   shared: KeyValueStore;
   /** Which of the shared values VS Code's Settings Sync carries. */
   syncKeys(keys: string[]): void;
+  /** What a command printed, through the check of what agents read. Throws when it cannot be checked. */
+  checkedOutput(text: string): Promise<string>;
+  /** Something of the open chat goes first: a queued message, an agent or a command of the turn that still works. */
+  waiting(since: number): boolean;
   /** A text with every secret taken out. */
   masked(text: string): Promise<string>;
   storageDir: string | undefined;
@@ -113,6 +118,7 @@ export function turnStart(messages: readonly ChatMessage[], steered: (id: string
 export class AgentAids {
   readonly tools: AgentTools;
   readonly checks: EditorChecks;
+  readonly done: DoneChecks;
   readonly cards: ProjectCards;
   readonly lessons: Lessons;
   readonly app: AppTool;
@@ -148,6 +154,25 @@ export class AgentAids {
         const { engine, sessionId } = c.open();
         if (sessionId) c.set({ check: { engine, sessionId, status, note } });
       },
+    });
+    this.done = new DoneChecks({
+      log: c.log,
+      state: c.state,
+      shared: c.shared,
+      memory: c.notices,
+      enabled: () => this.on('checkWork'),
+      turnOn: () => this.handle({ kind: 'switch', name: 'checkWork', on: true }),
+      view: () => c.view().work,
+      show: (patch) => !this.disposed && c.set({ work: { ...c.view().work, ...patch } }),
+      open: () => c.open(),
+      folder: () => c.open().folder ?? c.tools.cwd(),
+      may: () => c.tools.trusted() && !c.readOnly() && !c.goal(),
+      waiting: (since) => c.waiting(since),
+      shellPath: () => c.shellPath(),
+      env: () => c.tools.env(),
+      checked: (t) => c.checkedOutput(t),
+      followUp: (t) => c.followUp(t),
+      notify: (t) => c.notify(t),
     });
     this.cards = new ProjectCards({
       log: c.log,
@@ -258,6 +283,8 @@ export class AgentAids {
   }
 
   private on(name: AidSwitch): boolean {
+    // Running the project's commands is the one helper the user turns on first.
+    if (name === 'checkWork') return this.c.config<boolean>(AID_SETTINGS[name], false) === true;
     return this.c.config<boolean>(AID_SETTINGS[name], true) !== false;
   }
 
@@ -278,12 +305,14 @@ export class AgentAids {
 
   configChanged(): void {
     this.c.set({ on: this.switches() });
+    if (!this.on('checkWork')) this.done.stop();
     void this.prepare().catch(() => undefined);
   }
 
   dispose(): void {
     this.disposed = true;
     this.checks.stop();
+    this.done.dispose();
     this.cards.dispose();
     this.lessons.dispose();
     this.app.dispose();
@@ -300,6 +329,7 @@ export class AgentAids {
       case 'switch':
         if (!(action.name in AID_SETTINGS)) return;
         await this.c.updateConfig(AID_SETTINGS[action.name], action.on === true);
+        if (action.name === 'checkWork') await this.done.switched(action.on === true);
         return this.c.set({ on: { ...this.switches(), [action.name]: action.on === true } });
       case 'mix':
         this.c.set({ mix: action.on === true });
@@ -319,7 +349,17 @@ export class AgentAids {
       case 'cardOpen':
         void this.lessons.refresh(true).catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
         void this.skills.refresh().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
+        void this.done.refresh().catch((err) => this.c.log.warn(`Checks after a change: ${errorMessage(err)}`));
         return this.cards.open();
+      case 'workOn':
+      case 'workNo':
+      case 'workStop':
+      case 'workAgain':
+      case 'workClose':
+      case 'workPick':
+      case 'workAdd':
+      case 'workRemove':
+        return this.done.handle(action);
       case 'cardWrite':
         return this.cards.write();
       case 'cardSave':
@@ -361,6 +401,7 @@ export class AgentAids {
   async sending(engine: EngineId, sessionId: string, input: PromptInput, how: { own: boolean; command: boolean; first: boolean }): Promise<PromptInput> {
     this.seen.clear();
     this.checks.turnStarted(how.own);
+    this.done.sending(how.own);
     let out = input;
     if (!how.own) {
       this.circlesTold.clear();
@@ -459,6 +500,7 @@ export class AgentAids {
         void this.lessons.turnEnded(engine, sessionId, messages, turnStart(messages, steered), { stopped: true }).catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
       }
       this.checks.stop();
+      this.done.reset();
       this.large = undefined;
       over();
       return;
@@ -474,8 +516,10 @@ export class AgentAids {
     const startId = messages[start]?.id;
     const changed = this.c.turns().find((t) => t.turnId === startId);
     this.noteLarge(engine, sessionId, startId, changed);
+    // Without a snapshot in time the turn's files are not known: its edit steps say them.
+    this.done.turnEnded(engine, sessionId, changed?.untracked ? editedIn(messages.slice(start + 1)) : (changed?.files.map((f) => f.path) ?? []));
     // A rule to remember goes before a skill to install: one offer a day.
-    void this.lessons
+    const offers = this.lessons
       .turnEnded(engine, sessionId, messages, start)
       .catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`))
       .then(() => (this.c.view().lessons.offer || this.disposed ? undefined : this.skills.turnEnded(engine, sessionId, messages, start)))
@@ -492,6 +536,8 @@ export class AgentAids {
     if (!here()) return;
     this.setMix(undefined);
     if (await this.checks.turnEnded()) return;
+    void offers.then(() => (this.c.view().lessons.offer || this.c.view().skills.offer || !here() ? undefined : this.done.offer())).catch((err) => this.c.log.warn(`Checks after a change: ${errorMessage(err)}`));
+    if ((await this.done.check()) !== 'over') return;
     const large = this.large;
     this.large = undefined;
     if (!large || !here() || !this.on('reviewer') || this.c.overBudget()) return;
@@ -508,6 +554,11 @@ export class AgentAids {
     const lines = changed.files.reduce((n, f) => n + f.added + f.removed, 0);
     if (changed.files.length >= REVIEW_FILES || lines >= REVIEW_LINES) this.large = { engine, sessionId, turnId, through: [] };
   }
+}
+
+/** The files the edit steps of these messages changed. */
+function editedIn(messages: readonly ChatMessage[]): string[] {
+  return messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool' && p.status === 'completed' && stepKind(p.tool) === 'edit' ? editedFiles(p.input, stepTarget(p, 'edit').full) : [])));
 }
 
 /** The files an edit step changed: Codex and `apply_patch` name several in one. */

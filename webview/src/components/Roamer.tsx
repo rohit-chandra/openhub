@@ -7,6 +7,7 @@ import type { Hold } from '../../../src/shared/startScene';
 import { useCompanionMoves } from '../companionMoves';
 import { hush } from '../start/bubble';
 import { link } from '../start/link';
+import type { Him } from '../start/link';
 import { vscode } from '../store';
 import { Avatar } from './Avatar';
 
@@ -21,6 +22,9 @@ type RoamHandle = AvatarHandle & {
 const GRAVITY = 1400;
 /** This far above the ground the propeller stops, and he drops the rest. */
 const CUT_PX = 74;
+/** How high he jumps to the side, and how hard he comes down (px per second). */
+const HOP_PX = 24;
+const HOP_LAND = 140;
 interface RoamInfo {
   /** Body widths per second. */
   walkSpeed?: number;
@@ -56,6 +60,8 @@ function savedSpot(): number {
 /** What is over the message box, the upper one first: he stands on a card or on what runs in the background, and behind a line. */
 const CARDS = ':scope > :is(.small-card, .bg-tray, .notice-rows, .att-line-row)';
 const LINE = '.notice-line, .notice-rows, .att-line-row';
+/** Approvals wait beside him: he keeps to the right end, where they leave room, and goes back to his place once they are answered. */
+const ASKS = ':scope > .ask-lines';
 /** How deep he stands behind a line: his eyes look over it. */
 const BEHIND_PX = 10;
 /** What he stands on: the upper card while there is one, else the message box. */
@@ -75,7 +81,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
   const handle = useRef<RoamHandle | undefined>(undefined);
   const [poke, setPoke] = useState(0);
   // Where he is: `spot` is his place along the edge (0 left, 1 right); `x`/`y` are the canvas's corner in the layer.
-  const at = useRef({ spot: savedSpot(), x: 0, y: 0, mode: 'stand' as 'stand' | 'walk' | 'carried' | 'fall' });
+  const at = useRef({ spot: savedSpot(), x: 0, y: 0, mode: 'stand' as Him['mode'] });
   const raf = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const idle = useRef(false);
@@ -83,7 +89,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
   const latest = useRef({ hold, gaze, hidden });
   latest.current = { hold, gaze, hidden };
   // His moves: what calls for one, the manners, copies and aura for sub-agents, singing (companionMoves.ts).
-  const act = useCompanionMoves(handle, { moves, winter: !!winter, snowing: !!snowing, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' });
+  const act = useCompanionMoves(handle, { style, moves, winter: !!winter, snowing: !!snowing, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' || at.current.mode === 'hop' });
   /**
    * A move that draws beside him needs a wider canvas: it grows evenly on both sides, so he stays
    * where he is, and the hit area and his place on the edge stay those of the 60 px square.
@@ -107,8 +113,10 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     const on = standsOn(layer.current?.parentElement);
     const box = on?.getBoundingClientRect();
     if (!frame || !box) return undefined;
-    const left = box.left - frame.left;
-    const max = Math.max(left, box.right - frame.left - SIZE - RIGHT_GAP);
+    const asked = !!layer.current?.parentElement?.querySelector(ASKS);
+    const start = box.left - frame.left;
+    const max = Math.max(start, box.right - frame.left - SIZE - RIGHT_GAP);
+    const left = asked ? max : start;
     const still = !!on?.matches(LINE);
     const ground = box.top + (still ? BEHIND_PX : 0) - frame.top - (info().layout?.footline ?? FOOTLINE) * SIZE;
     return { min: left, max, still, ground, width: frame.width, height: frame.height };
@@ -125,7 +133,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
   const stand = () => {
     const e = edge();
     const a = at.current;
-    if (!e || a.mode === 'carried' || a.mode === 'fall') return;
+    if (!e || a.mode === 'carried' || a.mode === 'fall' || a.mode === 'hop') return;
     if (a.mode === 'stand') a.x = e.min + a.spot * (e.max - e.min);
     a.x = Math.min(e.max, Math.max(e.min, a.x));
     a.y = e.ground;
@@ -134,8 +142,9 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
   const remember = () => {
     const e = edge();
     const a = at.current;
-    if (!e) return;
-    a.spot = e.max > e.min ? Math.min(1, Math.max(0, (a.x - e.min) / (e.max - e.min))) : 1;
+    // No room to choose from (an approval waits beside him): his place stays the one he had.
+    if (!e || e.max <= e.min) return;
+    a.spot = Math.min(1, Math.max(0, (a.x - e.min) / (e.max - e.min)));
     vscode.setState({ ...((vscode.getState() as object | undefined) ?? {}), roamerX: Number(a.spot.toFixed(3)) });
   };
   /** No stroll for now: the wait is called off, and a walk under way stops where he is. A fall always finishes. */
@@ -209,7 +218,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     const wait = strollAfter();
     timer.current = setTimeout(() => {
       const a = at.current;
-      if (!idle.current || a.mode !== 'stand' || document.hidden || edge()?.still) return stroll();
+      if (!idle.current || a.mode !== 'stand' || document.hidden || edge()?.still || el.current?.querySelector('canvas')?.dataset.move) return stroll();
       const home = a.spot;
       // Somewhere else: at least a quarter of the edge away.
       const far = home > 0.5 ? Math.random() * (home - 0.25) : home + 0.25 + Math.random() * (0.75 - home);
@@ -219,6 +228,33 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
         timer.current = setTimeout(() => (idle.current ? walkTo(home, stroll) : undefined), Math.min(1500, wait));
       });
     }, wait * (1 + Math.random() * 0.3));
+  };
+
+  /** One jump to the side, off what he made in the snow. */
+  const hop = (dx: number, ms: number) => {
+    const a = at.current;
+    const e = edge();
+    if (!e || a.mode !== 'stand') return;
+    const from = a.x, to = Math.min(e.max, Math.max(e.min, from + dx)), started = performance.now();
+    clearTimeout(timer.current);
+    a.mode = 'hop';
+    const step = (now: number) => {
+      const g = edge();
+      if (!g || a.mode !== 'hop') return;
+      const k = Math.min(1, Math.max(0, (now - started) / ms));
+      a.x = from + (to - from) * k;
+      a.y = g.ground - HOP_PX * 4 * k * (1 - k);
+      if (k === 1) {
+        a.mode = 'stand';
+        remember();
+        draw();
+        stroll();
+        return link.ground?.land(HOP_LAND);
+      }
+      draw();
+      raf.current = requestAnimationFrame(step);
+    };
+    raf.current = requestAnimationFrame(step);
   };
 
   /** Let go of him: he floats straight down (with a little sway) to the edge below, and stays where he lands. */
@@ -284,14 +320,17 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
       back = [setTimeout(() => free() && handle.current?.setGaze?.(dir * 0.9, -0.9), ms * 0.5), setTimeout(() => !latest.current.gaze && handle.current?.clearGaze?.(), ms + 700)];
     };
     link.wave = () => act.play('wave');
+    link.act = (move) => at.current.mode === 'stand' && act.now(move);
+    link.stop = act.stop;
+    link.hop = hop;
     return () => {
       back.forEach(clearTimeout);
-      link.him = link.glance = link.wave = undefined;
+      link.him = link.glance = link.wave = link.act = link.stop = link.hop = undefined;
     };
   }, []);
 
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0 || at.current.mode === 'fall') return;
+    if (e.button !== 0 || at.current.mode === 'fall' || at.current.mode === 'hop') return;
     const frame = layer.current!.getBoundingClientRect();
     press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - frame.left - at.current.x, dy: e.clientY - frame.top - at.current.y, moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -337,7 +376,14 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     // So does the line about a session that waits, and its words change its length.
     let tray: Element | null = null;
     let line: Element | null = null;
+    let asks: Element | null = null;
     const look = () => {
+      const waits = app.querySelector(ASKS);
+      if (waits !== asks) {
+        asks = waits;
+        halt();
+        stand();
+      }
       const now = app.querySelector(CARDS);
       const words = app.querySelector(':scope > :is(.att-line-row, .notice-line)');
       if (words !== line) {
@@ -396,7 +442,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
           }}
           onReach={widen}
         />
-        <button type="button" class="roamer-hit" aria-label="Agent Smith. Press to say hi; drag to move him; double-click for a dance." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClick={() => !press.current?.moved && setPoke((n) => n + 1)} onDblClick={() => !press.current?.moved && act.dance()} />
+        <button type="button" class="roamer-hit" aria-label="Agent Smith. Press to say hi; drag to move him; double-click for a dance." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClick={() => !press.current?.moved && act.pat() && setPoke((n) => n + 1)} onDblClick={() => !press.current?.moved && act.dance()} />
       </div>
     </div>
   );

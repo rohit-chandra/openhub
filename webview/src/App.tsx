@@ -19,6 +19,8 @@ import { AgentHelpersSheet } from './components/AgentHelpers';
 import { SkillDraftSheet } from './components/SkillOffer';
 import type { PanelName } from './components/Panels';
 import { AttentionLine, AttentionMark, NotificationsPanel, historyCount, useChime, waitingElsewhere } from './components/Attention';
+import { Menu } from './components/Menu';
+import { useConversationSpeaker } from './components/Say';
 import { Requests } from './components/Requests';
 import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
 import { SecretCheckPanel, UncheckedAsks } from './components/SecretCheck';
@@ -159,6 +161,7 @@ function Recent({ s, onShowAll }: { s: ViewState; onShowAll: () => void }) {
 
 export function App() {
   const s = useStore();
+  useConversationSpeaker();
   useFitMenus();
   const [panel, setPanel] = useState<PanelName>('none');
   // The "+" menu of the header (New session, New session in a worktree), where worktrees can be made.
@@ -321,14 +324,13 @@ export function App() {
         )}
         <span class="spacer" />
         {startingUp && (
-          <span class="starting-note" role="status">
+          <span class="starting-note">
             {ENGINE_LABELS[s.engine]} is starting
           </span>
         )}
         {(s.keepAwake.holding || s.keepAwake.note) && (
           <span
             class={`awake-chip ${s.keepAwake.holding ? '' : 'off'}`}
-            role="status"
             tabIndex={0}
             title={s.keepAwake.holding ? `Keeping this computer from sleeping while the work runs${s.keepAwake.screen ? ', with the screen on' : ''}. The screen ${s.keepAwake.screen ? 'stays on' : 'can still turn off'}. Change it in the "/" menu, Keep computer awake.` : s.keepAwake.note}
           >
@@ -357,27 +359,27 @@ export function App() {
             <IconPlus />
           </button>
           {newMenu && (
-            <div class="menu new-menu" role="menu" aria-label="New session">
-              <button type="button" role="menuitem" class="menu-item" onClick={() => (setNewMenu(false), send({ type: 'worktreeNext', on: false }), send({ type: 'newSession' }))}>
+            <Menu class="new-menu" label="New session" onClose={() => setNewMenu(false)}>
+              <button type="button" role="menuitem" data-nav class="menu-item" onClick={() => (setNewMenu(false), send({ type: 'worktreeNext', on: false }), send({ type: 'newSession' }))}>
                 <IconPlus size={13} />
                 <span class="menu-text">
                   <span class="menu-label">New session</span>
                 </span>
               </button>
-              <button type="button" role="menuitem" class="menu-item two-line new-worktree" onClick={() => (setNewMenu(false), send({ type: 'newSession' }), send({ type: 'worktreeNext', on: true }))}>
+              <button type="button" role="menuitem" data-nav class="menu-item two-line new-worktree" onClick={() => (setNewMenu(false), send({ type: 'newSession' }), send({ type: 'worktreeNext', on: true }))}>
                 <IconBranch size={13} />
                 <span class="menu-text">
                   <span class="menu-label">New session in a worktree</span>
                   <span class="menu-desc">Its own branch and folder, so two agents can edit at once</span>
                 </span>
               </button>
-            </div>
+            </Menu>
           )}
         </span>
       </header>
 
       <div class="body">
-        {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} />}
+        {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} memes={s.avatar.memes === true} />}
         {empty ? (
           <div class="welcome">
             <div class="brand-mark">
@@ -426,7 +428,7 @@ export function App() {
               ) : (
                 busy && mood !== 'waiting' && <span class="spinner" />
               )}
-              <span class="status-text" aria-live="polite">
+              <span class="status-text">
                 {waitingFor ? (waitingFor.kind === 'agents' ? 'Waiting for agents' : waitingFor.text) : info.status ? info.status.text : status}
               </span>
               {info.status?.code && !waitingFor && <code class="status-code">{info.status.code}</code>}
@@ -464,7 +466,7 @@ export function App() {
         <Slice.BudgetPopup s={s} />
 
         {toast && (
-          <div class={`toast ${toast.level}`} role={toast.level === 'error' ? 'alert' : 'status'}>
+          <div class={`toast ${toast.level}`}>
             <span>{toast.text}</span>
             <button type="button" class="icon-btn" aria-label="Dismiss" onClick={() => setToast(undefined)}>
               <IconClose size={12} />

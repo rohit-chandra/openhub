@@ -3,20 +3,6 @@
 .option-desc {
   text-align: start;
 }
-.request-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin: 0;
-  color: var(--oh-muted);
-  font-size: 0.92em;
-  line-height: 1.4;
-}
-.request-note .icon {
-  flex: none;
-  margin-top: 2px;
-  color: var(--oh-ok);
-}
 .mcp-free {
   display: flex;
   align-items: center;

@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import type { ViewState } from '../../../src/shared/protocol';
 import { mcpProblem } from '../../../src/shared/mcpHelp';
 import { ENGINE_LABELS } from '../../../src/shared/types';
@@ -18,7 +19,7 @@ export function McpHelp({ m }: { m: McpServerInfo }) {
   if (m.signingIn)
     return (
       <div class="mcp-help">
-        <span role="status">Finish the sign-in in your browser.</span>
+        <Spoken as="span">Finish the sign-in in your browser.</Spoken>
         {m.signingIn.url && <Do label="Open it again" on={act('open')} />}
         {m.signingIn.url && <Do label="Copy the link" on={act('copy')} />}
         <Do label="Cancel" on={act('cancel')} />

@@ -35,7 +35,7 @@ export function ShellCard({ run }: { run: ShellRun }) {
           </span>
           {run.command}
         </code>
-        <span class="shell-status" role="status">
+        <span class="shell-status">
           {running ? <span class="spinner" aria-hidden="true" /> : failed ? <IconClose size={12} /> : run.status === 'stopped' ? <IconWarn size={12} /> : <IconCheck size={12} />}
           <span>
             {outcome} · {took(run)}

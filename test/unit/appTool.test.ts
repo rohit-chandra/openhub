@@ -19,9 +19,9 @@ describe('what an agent may change', () => {
     expect(levelOf('somethingNew')).toBe('open');
   });
   it('asks about every safeguard, and never hands over keys, addresses or programs', () => {
-    for (const k of ['secrets.check', 'secrets.checkOutput', 'secrets.ignore', 'approvals', 'claudeCode.permissionMode', 'codex.sandbox', 'environment.clean', 'protectedFiles.enabled', 'protectedFiles.patterns', 'commandGuard.enabled', 'git.secretCheckBeforePush', 'budget.monthly', 'sessions.keepDays', 'systemPrompt', 'goal.check', 'lessons.sync']) expect(levelOf(k), k).toBe('ask');
+    for (const k of ['secrets.check', 'secrets.checkOutput', 'secrets.ignore', 'approvals', 'claudeCode.permissionMode', 'codex.sandbox', 'environment.clean', 'protectedFiles.enabled', 'protectedFiles.patterns', 'commandGuard.enabled', 'git.secretCheckBeforePush', 'budget.monthly', 'sessions.keepDays', 'systemPrompt', 'goal.check', 'lessons.sync', 'agentHelpers.checkWork']) expect(levelOf(k), k).toBe('ask');
     for (const k of ['providers', 'mcp.servers', 'opencode.path', 'opencode.serverUrl', 'opencode.serverPassword', 'claudeCode.path', 'codex.path', 'agentTools.chromePath', 'dictation.byok.baseUrl']) expect(levelOf(k), k).toBe('open');
-    for (const k of ['notifications.sound', 'avatar.moves', 'chat.zoom', 'defaultEngine']) expect(levelOf(k), k).toBe('now');
+    for (const k of ['notifications.sound', 'avatar.moves', 'agentHelpers.circles', 'chat.zoom', 'defaultEngine']) expect(levelOf(k), k).toBe('now');
     expect([moreCareful('approvals', 'auto', 'ask'), moreCareful('approvals', 'ask', 'auto'), moreCareful('codex.sandbox', 'danger-full-access', 'workspace-write'), moreCareful('budget.monthly', 1, 2)]).toEqual([true, false, true, false]);
   });
   it('takes only values a setting can have', () => {

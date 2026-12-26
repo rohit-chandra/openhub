@@ -43,6 +43,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [What the agent is doing right now](#what-the-agent-is-doing-right-now) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
+|  | [Screen readers](#screen-readers) |  |  |
 |  | [Steps of a reply](#steps-of-a-reply) |  |  |
 |  | [Sub-agents](#sub-agents) |  |  |
 |  | [MCP servers](#mcp-servers) |  |  |
@@ -560,9 +561,9 @@ Before a command runs, OpenHub checks it against destructive or leaking patterns
 
 The guard reads commands at a glance and catches common accidents. Variables, scripts and aliases can hide what a command does, so it is no match for an agent set on getting round it.
 
-**Engines that ask OpenHub before a command** (opencode, Claude Code, and Copilot and Direct BYOK's shell-like MCP tools): a match turns the request into a red **Dangerous command** card: the command, the reason ("Deletes files **outside this project** (../shared/cache) with no way back."), **Deny** first, **Allow once** in red, no "Always allow" (Alt+1 and Alt+2 do nothing on it, Alt+3 denies), and "Rules: … · Edit in settings". It is asked in Auto mode too, an earlier "Always allow" for the tool does not skip it, and the attention banner never offers to allow it.
+**Engines that ask OpenHub before a command** (opencode, Claude Code, and Copilot and Direct BYOK's shell-like MCP tools): a match turns the request red: the command, the reason in a few words ("outside the project"; point at it for the whole sentence), **Deny** as the button, **Allow once** as a link, and no "Always" (Alt+1 and Alt+2 do nothing on it, Alt+3 denies). The rules are listed above; change them in settings under `opencodeHub.commandGuard`. It is asked in Auto mode too, an earlier "Always allow" for the tool does not skip it, and the attention banner never offers to allow it.
 
-**Engines that do not ask** (Codex; Claude Code when your own Claude settings allow Bash, or with `bypassPermissions`): OpenHub watches the commands as they start and stops the reply on a match, with a red card "Stopped: dangerous command": the command, "**It may already have run.**", **Leave stopped** and **Let it continue** (sends a short message asking it to go on; the same command is let through once). The arrow says why the command is dangerous. Codex sessions show a line the first time: "Codex: dangerous commands are stopped, not asked first", and **Why** tells you to keep its sandbox on `workspace-write`. With `opencodeHub.codex.sandbox` set to `danger-full-access` the line turns into an amber card, "Codex can change files outside the project", and the `/` menu shows "Codex sandbox: full access" under Options.
+**Engines that do not ask** (Codex, for commands that stay in its sandbox; Claude Code when your own Claude settings allow Bash, or with `bypassPermissions`): OpenHub watches the commands as they start and stops the reply on a match, with a red card "Stopped: dangerous command": the command, "**It may already have run.**", **Leave stopped** and **Let it continue** (sends a short message asking it to go on; the same command is let through once). The arrow says why the command is dangerous. Codex sessions show a line the first time: "Codex: dangerous commands are stopped, not asked first", and **Why** tells you to keep its sandbox on `workspace-write`. With `opencodeHub.codex.sandbox` set to `danger-full-access` the line turns into an amber card, "Codex can change files outside the project", and the `/` menu shows "Codex sandbox: full access" under Options.
 
 Your own `!` commands are never guarded.
 
@@ -570,7 +571,7 @@ Your own `!` commands are never guarded.
 |---|---|
 | opencode 1 and 2 | Partly: only commands opencode asks about (its `bash`/`shell` permission set to `ask`). opencode allows commands by default, and OpenHub does not add `bash` rules of its own, because they could replace or weaken your own `deny` rules. So with opencode's defaults the guard does not see commands. The panel says so |
 | Claude Code | Yes, also after "Always allow" and in Auto mode. When your Claude settings allow Bash without asking (or with `bypassPermissions`), it stops the reply as the command starts instead (OpenHub waits 1.5 s for Claude Code to ask) |
-| Codex | Partly: stops the reply as the command starts; it may already have run |
+| Codex | In Ask mode a dangerous command that wants out of the sandbox is asked about first. One that runs inside it, and any in Auto mode, stops the reply as it starts; it may already have run |
 | Copilot / Direct BYOK | Yes, for MCP tools whose arguments carry a `command`, `cmd` or `script` |
 
 The settings for the clean environment, protected files and the guard are restricted in untrusted workspaces. What all of this protects, and what it doesn't, is summed up in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
@@ -806,12 +807,13 @@ Under the latest reply that changed files, **Second opinion** asks a fresh agent
 
 ### Agent helpers
 
-Open **Agent helpers** in the `/` menu for the switches. All are on at first, and all work with every engine.
+Open **Agent helpers** in the `/` menu for the switches. All are on at first and work with every engine, but for the first: **Check the work after a change** runs commands on your computer, so it is off until you turn it on, and it works with opencode, Claude Code and Codex.
 
 ![Agent helpers: the switches, the memory and the project card](images/features/agent-helpers.png)
 
 | Helper | What it does | What it costs |
 |---|---|---|
+| **Check the work after a change** | After a reply that changed code, your project's tests and lint run. A failure goes to the agent once. See [below](#check-the-work-after-a-change) | Nothing while they pass. A failure: the end of what the command printed (up to about 3,000 tokens) and the agent's answer |
 | **Check edits in the editor** | When the agent pauses after changing files, VS Code's language tools check them and up to 15 files that import them. Errors that were not there before go to the agent, each once, and once more when the reply ends if they are still there | Nothing until there is an error. Then the length of the errors |
 | **Review larger changes** | After a reply that changed 3 files or 80 lines, a fresh agent reads your request and the diff and lists what is missing or wrong. **Fix it** sends it to the chat, **Ignore** closes it | One request on a low-cost model (the one that [names your chats](#session-names)), up to about 30,000 tokens for a very large diff. Not while your budget is used up |
 | **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
@@ -832,6 +834,26 @@ What OpenHub tells the agent is an ordinary message, drawn as one quiet line; cl
 **Your app** has to be running already. The browser has an empty profile that is deleted afterwards, so none of your sign-ins are in it. Only `localhost` and other addresses of this computer can be opened, also when the page redirects; add a host to `opencodeHub.agentTools.appHosts` to allow it. A model without vision gets the list of errors and elements instead of the picture; Copilot always does.
 
 **Weakened checks.** One line names what changed: **Restore it** asks the agent to put it back and to fix the cause instead; behind the arrow **Show change** opens the diff and **Skip** leaves it. OpenHub only warns; it restores nothing by itself. When the check is back, the line in the chat says so. It knows the common tools: skipped, focused and deleted tests (JavaScript, Python, Go, Java, C#, Rust and others), `eslint-disable`, `@ts-ignore`, `# type: ignore`, `//nolint` and the like, `strict` in a `tsconfig.json`, lint rules and coverage limits in their settings files, and a build step that may fail. A new test that is still skipped, code that only moved, and tests that went together with their code do not count.
+
+#### Check the work after a change
+
+![One line over the message box: 2 tests still fail, the agent has had one try at fixing them, with Try again](images/features/check-the-work.png)
+
+An agent that says "done" may not have run your tests. With this on, OpenHub runs them.
+
+- **Turning it on.** After a reply that changed code, one quiet line asks once a day: **Run tests and lint after each change?** **Turn on** also checks the reply it stands under. × means it is not offered again; the switch stays in **/ → Agent helpers**. Nothing runs before you turn it on. It counts for all your projects, and a project's own settings cannot turn it on.
+- **What runs.** The test and lint commands your project's files name (`package.json` scripts, `Cargo.toml`, `go.mod`, `pyproject.toml`, a `Makefile` and so on). **Choose** under the switch lists what was found, with the type check and the build too, and takes commands you type yourself. Nothing comes from a model. The choice is kept for each project on this computer.
+- **When.** After a reply that changed code, once the turn's sub-agents and background commands are done (a server it started is not waited for). Not after a reply that changed only texts and pictures, that you stopped or that failed, not in plan mode or while a [goal](#goal-mode) runs, and not in an untrusted workspace. Only the chat you look at is checked. A [worktree session](#worktree-sessions) is checked in its worktree, which needs its dependencies installed there.
+- **While it runs** you see one line with the time and **Stop**. Type on: a new message, another chat or **Stop** ends the check with everything it started.
+- **It passed:** one grey line; **Show** opens what the commands printed.
+- **It failed:** the names of the failing tests and the end of the output go to the agent, once, and the checks run again after its answer. If they still fail, one line says so and you decide: **Try again** sends it once more, the arrow opens the output, × leaves it. OpenHub never goes on by itself after that one try.
+- **A command that could not run**, or takes longer than 10 minutes and is stopped, is said in one grey line and not sent to the agent. A test script that watches for changes never ends: choose or type one that does, such as `npx vitest run`.
+- **What it may do.** The commands run your project's code, also what the agent just wrote, as if you had typed them in a terminal, without asking each time and outside the engine's sandbox. They get the [clean environment](#engines-start-without-your-secrets) without your secret variables. What they print goes through the [secret check](#what-agents-read) before you or the agent see it.
+
+| Engine | Checks the work |
+|---|---|
+| opencode (1 and 2), Claude Code, Codex | Yes |
+| Direct BYOK, Copilot | No: they do not edit files by themselves |
 
 #### Skill suggestions
 
@@ -953,7 +975,7 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 | ![Searching the conversation with Ctrl+F: matches marked, "1 of 4", including one inside an open step](images/readme/search.png) | ![A mermaid flowchart drawn in a reply, with Code, Expand and Copy](images/readme/diagram.png) |
 
 - **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. The same goes for a finished turn's work line ("Worked for 3m 42s") and for a folded group of steps: the search stops on the line, and `Enter` opens it and goes on inside. In a very long chat it says *Searching…* for a moment while the older messages are read.
-- **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** copies it. The drawing library ships with the extension and loads only when a reply has a diagram.
+- **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** opens a small menu: **Copy as picture**, **Save as picture…** (a PNG) and **Copy code**. The picture is the whole diagram at twice its size, on the chat's background, so it reads well in a document or a ticket; only a very large diagram is made smaller. Where the system does not let the chat copy pictures, the menu says so and **Save as picture…** is left. The drawing library ships with the extension and loads only when a reply has a diagram.
 - **Math.** Replies draw LaTeX: `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` as blocks. A block has **LaTeX** (copy) at its top right, which copies the formula's source. Only clear math is drawn: dollar amounts stay text (`$5 and $10`, `$5-$10`, `US$5`), and nothing inside code spans or code blocks changes. A formula KaTeX cannot read shows as code, in red, with the reason on hover. The renderer (KaTeX, about 260 KB plus 250 KB of fonts) loads only when a reply has math. Formulas are model output: KaTeX runs with `trust` off (no `\href`, `\url`, `\includegraphics`), sizes and macro expansion are capped, and what it draws is sanitized again before it is shown.
 - **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
 
@@ -1114,7 +1136,7 @@ Engines: opencode, Claude Code and Codex. Copilot / VS Code models and Direct BY
 | Save for the agent (`openhub_request`) | Yes when OpenHub started the opencode server; not on your own server (greyed, says why) | Yes | Yes | Yes | Yes |
 | Clean environment | Yes; not for a server OpenHub didn't start (the card says so) | Yes | Yes | Yes (the MCP servers it starts) | Yes (the MCP servers it starts) |
 | Protected files | Blocked, Allow once (OpenCode 1 and 2) | Blocked (deny rules), no Allow once | Can't block: keep its sandbox on | Blocked (tool arguments checked) | Blocked |
-| Command guard | Partly: only commands opencode asks about | Yes; when your Claude settings allow Bash without asking, it stops the reply instead | Partly: stops the reply as the command starts; it may already have run | Yes (MCP tools with a command argument) | Yes |
+| Command guard | Partly: only commands opencode asks about | Yes; when your Claude settings allow Bash without asking, it stops the reply instead | Partly: asks first when the command wants out of the sandbox (Ask mode); otherwise stops the reply as it starts, and it may already have run | Yes (MCP tools with a command argument) | Yes |
 | Spend tracker | Yes | Yes | Yes | Yes (requests; the plan's allowance can't be read) | Yes |
 | Debugger context | Yes | Yes | Yes | Yes | Yes |
 | Failing tests | Yes, the agent reruns | Yes | Yes | Partly: you rerun | Partly: you rerun |
@@ -1418,10 +1440,10 @@ The line names what is actually happening, with an icon for the kind of state an
 | *Waiting for agents · 2m 40s* | Only the agents of the turn are still at work. The card below it says how many are done | Agent, standing still |
 | *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
 | *No word from Claude Code for 40s* | The turn is open, none of the above applies, and nothing at all has been heard of the session for 30 seconds | Clock |
-| *Waiting for your approval*, *Waiting for your answer*, *Plan waiting for you* | The agent needs you (see [Ask or Auto](#ask-or-auto)) | |
+| *Waiting for your answer*, *Plan waiting for you* | The agent needs you. An approval has its own two lines instead (see [Ask or Auto](#ask-or-auto)) | |
 | *That did not work* | The turn ended with an error | |
 
-Only a state in which something is being computed spins. The timer is not read out by a screen reader every second; the words are, when they change.
+Only a state in which something is being computed spins. A [screen reader](#screen-readers) is told that work started and how it ended, not every change of this line.
 
 #### Commands in the background
 
@@ -1456,21 +1478,25 @@ All of it ends when VS Code closes.
 
 **Approvals**, behind the sliders button in the message box, chooses whether the agent asks before it acts.
 
-- **Ask** (default): commands, file edits and tool calls wait for **Allow once**, **Always allow** or **Deny**.
+- **Ask** (default): commands, file edits and tool calls wait for you, in two slim lines over the message box: what it is ("Run `npm install …`", "Edit `src/refund.ts`", "Use Linear: list issues · only reads"), then **Allow once**, **Deny** and **Always**. A command is always shown in full, with a small icon to copy it. **Change** opens what an edit would change in the editor before you answer; **Details** shows what is sent to a tool.
 - **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button then says **Auto** in yellow, at every width, so you can see it.
 
 A [dangerous command](#command-guard) is asked about in Auto mode too, and so is the first read and every change made with a [saved secret](#what-the-agent-does-with-a-saved-secret).
 
-A prompt never takes the keyboard from you: what you are typing stays in the message box, and `Enter` or a number typed there does not answer it. `Enter` or `Space` on a prompt's button in the first moment after the prompt appeared is ignored too, so a key meant for something else cannot approve anything. **Alt+1** (Allow once), **Alt+2** (Always allow) and **Alt+3** (Deny) answer the first prompt on purpose; after any answer the keyboard goes back to the message box.
+A prompt never takes the keyboard from you: what you are typing stays in the message box, and `Enter` or a number typed there does not answer it. `Enter` or `Space` on a prompt's button in the first moment after the prompt appeared is ignored too, so a key meant for something else cannot approve anything. **Alt+1** (Allow once), **Alt+2** (Always) and **Alt+3** (Deny) answer the first prompt on purpose (the tooltips name them); after any answer the keyboard goes back to the message box.
 
-Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval card, or *OpenHub: Toggle Auto Mode*. The choice is a user setting (`opencodeHub.approvals`), so a workspace's settings cannot turn Auto on.
+Switch with the button, `/auto` and `/ask`, or *OpenHub: Toggle Auto Mode*. Switching to Auto also approves what is waiting, except a dangerous command and a step that leaves Codex's sandbox. The choice is a user setting (`opencodeHub.approvals`), so a workspace's settings cannot turn Auto on.
 
 | Engine | What Ask does | What Auto does |
 |---|---|---|
 | opencode | Shows opencode's permission requests | Approves them as they arrive |
 | Claude Code | Claude Code asks the chat before each tool its permission mode does not already allow (`acceptEdits` allows file edits) | Approves every tool call |
 | Direct BYOK, Copilot | Asks before each MCP tool call | Runs MCP tools without asking |
-| Codex | Codex never stops to ask; `opencodeHub.codex.sandbox` limits what it can do, and requests to leave the sandbox are refused | Same |
+| Codex | Works in its sandbox (`opencodeHub.codex.sandbox`) without asking. It asks before a command or an edit leaves the sandbox, and before a tool of an MCP server that does more than read | Codex's own reviewer decides what may leave the sandbox (Codex 0.180 and newer; an older one asks you) |
+
+**Codex and its sandbox.** What wants out of the sandbox says "· no sandbox" behind the buttons; point at it, or go to it with `Tab`, for Codex's reason. **Always** holds for that same command (or those files, or that tool) in this session, until VS Code closes. In Ask mode you decide, whatever `approvals_reviewer` in `~/.codex/config.toml` says. On Windows Codex has no sandbox until you turn its own on (`sandbox` under `[windows]` in that file); until then it asks before each command.
+
+In Auto mode a model of Codex reads each request and allows or refuses it; this uses tokens of your plan. Under the reply one quiet line says "Codex's reviewer let 1 command out of the sandbox", and **Show** lists them. What it refused stands there too, "Refused: …", with **Why** and, under the latest reply, **Allow once**: it sends Codex a short message that it may do this one time. The [command guard](#command-guard) comes first: it stops a dangerous command before the reviewer has decided. If you would rather be asked in Auto mode too, put `approvals_reviewer = "user"` at the top of `~/.codex/config.toml`. With `opencodeHub.codex.stream` off, or when OpenHub has to fall back to `codex exec`, Codex can ask nobody, and what wants out of the sandbox is refused.
 
 ### Questions from the agent
 
@@ -1583,7 +1609,7 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 | It stopped while it was starting | Run its command in a terminal to see its own error. On Windows, Claude Code and OpenCode 1 say this too when the program is not installed |
 | It takes long to start, and opencode then mixes up two versions of the protocol | **Fix** adds `"protocol"` to that server in your `opencode.json` and starts opencode's server again when no reply is running. OpenCode 2 only |
 
-**Tools that only read.** A server can mark a tool as read only. In Ask mode, **Run its read-only tools without asking** under a server lets those tools run without a card; the rest still ask. The same choice is on the approval card as **Always allow reading from** that server, and in settings as `"readOnlyWithoutAsking": true` on the server. It is off by default, because the mark is the server's own claim and OpenHub cannot check it: turn it on only for servers you trust. Protected files and dangerous commands are still stopped. This is for Direct BYOK and Copilot; the other engines have their own rules.
+**Tools that only read.** A server can mark a tool as read only. In Ask mode, **Run its read-only tools without asking** under a server lets those tools run without a card; the rest still ask. The same choice is under **Details** of an approval, as **Always allow reading from** that server, and in settings as `"readOnlyWithoutAsking": true` on the server. It is off by default, because the mark is the server's own claim and OpenHub cannot check it: turn it on only for servers you trust. Protected files and dangerous commands are still stopped. This is for Direct BYOK and Copilot; the other engines have their own rules.
 
 ![The MCP servers sheet: github with 17 read-only tools that run without asking, postgres with the switch off](images/features/mcp-read-only.png)
 
@@ -1650,6 +1676,15 @@ Pick a **Backup model** in the `/` menu: any model of any engine. When a reply e
 
 OpenHub always asks first, and the card says how the backup is paid for: included in a plan, or billed per token to your key. A limit or an outage is recognised from the engine's own error message, so one in words OpenHub does not know shows as an ordinary failed reply. The setting is `opencodeHub.backup.model`.
 
+### Screen readers
+
+The chat is made to be used with a screen reader (NVDA, JAWS, VoiceOver, Orca) as well, without a setting.
+
+- **What is announced:** that work started, a step that takes longer than ten seconds, an approval, a question or a plan (with what is asked), a background task that ended, and the end of a reply with its text. A long reply is announced with its first sentences; the rest is in the chat. Errors interrupt what is being read. Each is said once, and nothing is read word by word while it is written.
+- **Moving around:** every message is a heading ("You: …", "Reply: …"), so the reader's key for the next heading goes from message to message. Headings inside a reply are below it. A step is a button that says what was done and how it went, and opens with `Enter`.
+- **The keyboard:** a sheet or a menu takes it when it opens, `Esc` closes it, and it goes back to where you were. An approval never takes it: **Alt+1** allows once, **Alt+3** denies.
+- With VS Code's screen reader mode on, or with *reduce motion*, a reply's text appears as it arrives instead of at an even pace.
+
 ### Agent Smith, the companion
 
 Agent Smith is a small 3D character who stands on the top edge of the message box and acts out what the session is doing, so you can tell how things are going without reading the log.
@@ -1667,7 +1702,7 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 | The turn waits for its agents | Stands calm, as when nothing is happening, and keeps looking at the card that lists them instead of following the pointer. He does not stroll | *Waiting for agents* |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
-| The agent needs your approval | Waves at you under a question mark. This look means only that: the agent waits for *you* | *Waiting for your approval* |
+| The agent needs your approval | Waves at you under a question mark. This look means only that: the agent waits for *you* | The approval's two lines beside him |
 | The agent asked you a question | The same wave | *Waiting for your answer* |
 | The turn ended and tools succeeded | Jumps, spins and throws confetti | |
 | The turn ended without tools | Smiles with closed eyes | |
@@ -1681,7 +1716,8 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 - **He strolls.** When nothing has happened for about 45 seconds he walks along the top of the message box and back: he turns, steps and swings his arms. He stops as soon as you type or a reply starts.
 - **He sleeps, and then costs nothing.** After two minutes without activity he falls asleep and stops drawing completely, so he uses no CPU until you type or a reply starts.
 - **Carry him.** Press him with the mouse and drag: you can take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the message box below. He stays where you put him along the box.
-- **Click him** to poke him. **Double-click him** for a dance: the robot, the twist or the floss, picked at random.
+- **Click him** to poke him. **Double-click him** for the robot, the twist, the floss or his trick with three balls, picked at random.
+- **Pat him too much**, five clicks within seven seconds, and he turns his back for twenty seconds.
 - **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
 - He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden, while a panel covers him and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
 
@@ -1692,13 +1728,17 @@ The empty start screen greets you by the time of day and shows one scene for the
 - **Clear**: the sun where it stands by the clock, or the moon in its real phase with stars and a shooting star now and then.
 - **Rain**, sometimes gentle and sometimes harder, with a film of water on the message box. **Two days of every week** bring a thunderstorm.
 - **Northern lights** on **two nights of every week**, without the moon.
-- **Snow** on some days of the [winter season](#winter-look). The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
+- **Snow** on some days of the [winter season](#winter-look). The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes that follows the round corners of the box, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
+
+**He plays in the snow.** Once enough of it lies there, and at most every 45 seconds, Agent Smith makes a snow angel, builds a snowman from the snow he stands in, or throws a snowball that lands in the drift again. Break the snow under his snowman or his angel, drop him on them, or send a message, and they fall with it, behind the message box. While there is text in the message box he does not start.
+
+**He has moods.** Replies that end well cheer him up and failures get him down, and both fade by half in ten minutes. On the start screen it shows now and then: he hums, stands with his hands on his hips, or sighs; after a minute and a half of nothing he is bored. He learns only that a reply ended, that a tool worked or failed, and that you clicked him, and it is forgotten when the chat is reloaded.
 
 Which day gets what is drawn at random for each week, from the calendar alone: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
 
 When you send a message the snow on the box breaks and falls out of the view; within about a second everything is gone and nothing of it runs. On a slow computer it draws fewer flakes and drops, step by step, and at last holds still. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
 
-**Living start screen** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`) keeps him quiet.
+**Living start screen** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`) keeps him quiet. **Meme lines** below it (`opencodeHub.avatar.memes`), off at first, adds a pack for people who are online too much; the six a day count for all lines together.
 
 #### Winter look
 
@@ -1728,12 +1768,13 @@ On top of his moods Agent Smith has short moves for the moments worth noticing. 
 | You switch the model or the engine | **Colour sweep**: a spin while a ring runs up him in the new model's colour, which he takes as it passes |
 | You rewind or fork | **Rewind**: spins backwards |
 | A budget warning | **Sweat**: a glance at the box and one big drop |
-| You double-click him | **Random dance**: the robot, the twist or the floss |
+| Three tool calls in a row fail | **A cloud of his own**: a small rain cloud over his head for five seconds, once until something works again |
+| You double-click him | **Random dance**: the robot, the twist or the floss, or he juggles three balls |
 | You dictate and speak | **Singing**: a mic at his mouth that glows with your voice, and notes. He sings only while you speak (with a short hold between words) and is back to listening in the pauses and when the recording stops |
 
 They have manners: one move at a time, at least 8 seconds between two (a newer one waits its turn, and is dropped if it waits more than 10 seconds), at most one dance per turn, and none while you type, while the chat is hidden behind a panel, while he sleeps or while you carry him. A double-click dance skips the 8 seconds. With *reduce motion* he plays none of them.
 
-**Agent Smith moves** in the `/` menu, right under the Agent Smith switch, cycles through **All**, **Subtle** (the short moves only: no dances, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
+**Agent Smith moves** in the `/` menu, right under the Agent Smith switch, cycles through **All**, **Subtle** (the short moves only: no dances, no play in the snow, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
 
 What he reacts to comes from what the engine reports. Tests, builds, commits and pushes are read from the commands an agent runs, so they work with every engine that reports its commands (opencode, Claude Code, Codex; Direct BYOK and Copilot run no commands of their own). A compaction counts when you run `/compact`, and when the engine compacts by itself where it says so (Claude Code, OpenCode 2).
 
@@ -1768,7 +1809,7 @@ A few details that matter:
 - **Streaming sends differences, not documents.** The host and the webview run the same reducer over the same events, so a long reply is never re-sent as a whole.
 - **Usage is counted once.** The ledger is keyed by message id. Reloading history or receiving the same update twice changes nothing.
 - **Questions travel that path too.** When the model asks you something (opencode's question tool, Claude Code's `AskUserQuestion`, or the `ask_user` tool offered to Direct BYOK and Copilot models), the engine emits the questions, the chat shows them one at a time, and your answers go back as the tool's result. Auto mode never answers them for you.
-- **Approvals travel the same path.** When opencode asks for a permission, Claude Code calls its permission-prompt tool, or an MCP tool is about to run in Direct BYOK or Copilot, the engine emits a request, the chat shows it, and your answer goes back to the engine. In Auto mode the answer is "allow" straight away.
+- **Approvals travel the same path.** When opencode asks for a permission, Claude Code calls its permission-prompt tool, Codex wants out of its sandbox, or an MCP tool is about to run in Direct BYOK or Copilot, the engine emits a request, the chat shows it, and your answer goes back to the engine. In Auto mode the answer is "allow" straight away; for Codex its own reviewer gives it.
 - **MCP toggles go to whoever owns the servers.** For opencode that is the running opencode instance; for Direct BYOK and Copilot it is the extension's own MCP client; Claude Code and Codex get the enabled set as start-up arguments, so for Claude Code a change starts a new process with the next message.
 
 More detail, including how to add an engine, is in [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -1849,6 +1890,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
+| `opencodeHub.agentHelpers.checkWork` | `false` | [Check the work after a change](#check-the-work-after-a-change): run the project's tests and lint after a reply that changed code, and hand a failure to the agent once (user setting only) |
 | `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, the [memory](#memory) (`.lessons`), sending the project card |
 | `opencodeHub.lessons.sync` | `false` | Take your [memory](#memory) to your other computers through VS Code's Settings Sync |
 | `opencodeHub.agentTools.code`, `.app` | `true` | Give agents the find and rename tools, and the look at your running app. opencode picks a change up at its next start |
@@ -1863,7 +1905,8 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.winterLook` | `true` | Snow days on the start screen and Agent Smith's winter clothes, from December 15, 2026 to February 28, 2027 (see [Winter look](#winter-look)) |
 | `opencodeHub.chat.livingStart` | `true` | The start screen shows the time of day and a scene of the day. See [Living start screen](#living-start-screen) |
 | `opencodeHub.avatar.remarks` | `true` | Agent Smith says a short line now and then on the start screen, at most six a day |
-| `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, aura or copies of him) or `off`. See [His moves](#his-moves) |
+| `opencodeHub.avatar.memes` | `false` | Adds meme lines to his remarks. Still at most six remarks a day in all |
+| `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, snow play, aura or copies of him) or `off`. See [His moves](#his-moves) |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
@@ -1952,14 +1995,14 @@ A custom provider looks like this:
 - Scheduled messages (Send later) are stored in the extension's storage folder on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
 - In an untrusted workspace no engine is started and chat is off, because engines run executables, load project configuration (MCP servers, plugins) and can run tools. Engine settings stored in the workspace (CLI paths, providers, MCP servers) are ignored there.
-- Tool permissions: in Ask mode, opencode permission requests, Claude Code tool calls and MCP tool calls in Direct BYOK and Copilot are shown for approval. Claude Code's requests, and the questions it asks you, come through a small MCP server the extension writes to its storage folder and gives the CLI with `--permission-prompt-tool`; it talks only to `127.0.0.1` with a random token for each Claude Code process (for each message when `claudeCode.keepProcess` is off). Codex runs non-interactively, so what it may do is set by `codex.sandbox`. In Auto mode everything is approved without asking.
+- Tool permissions: in Ask mode, opencode permission requests, Claude Code tool calls, what Codex wants to do outside its sandbox, and MCP tool calls in Direct BYOK, Copilot and Codex are shown for approval. Claude Code's requests, and the questions it asks you, come through a small MCP server the extension writes to its storage folder and gives the CLI with `--permission-prompt-tool`; it talks only to `127.0.0.1` with a random token for each Claude Code process (for each message when `claudeCode.keepProcess` is off). Codex runs non-interactively, so what it may do is set by `codex.sandbox`. In Auto mode everything is approved without asking.
 
 ## Limits worth knowing
 
 - Whether a local model fits is an estimate from its size, its context and your memory. A graphics card is found with NVIDIA's own tool or on a Mac; others show "not detected".
 - The reminder that a Claude sign-in ends soon needs a Claude Code CLI that reports the date.
 - Codex loads the conversation and starts its MCP servers again for every message (see [How soon a reply starts](#how-soon-a-reply-starts)).
-- Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings. A request to run something outside the sandbox is refused. Codex 0.180 and newer would let a model of its own approve such requests; OpenHub switches that off, unless you set `approvals_reviewer` yourself at the top of `~/.codex/config.toml`.
+- Codex asks only before something leaves its sandbox, and it has no question card: it asks in plain text and you answer in the chat. Its requests for more rights for a whole reply, and forms of its MCP servers, are refused. What its reviewer decides in Auto mode is something Codex calls unstable: with a Codex that changed it, the line under the reply can be missing.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.
 - Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot's effort level and context size are set in VS Code's own model picker and cannot be read or changed from here.
 - Desktop notifications need VS Code on the same machine as your screen (or WSL); clicking one does not bring VS Code forward, so switch to VS Code yourself, where the badges point to the session. Sound plays only once you have clicked in the chat since it loaded.

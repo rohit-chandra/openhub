@@ -440,7 +440,7 @@ export class DirectEngine extends LocalEngine {
         // A dangerous command is asked about even after "Always allow" for its tool.
         const dangerous = !!this.ctx.safety?.requestDanger({ kind: 'mcp' }, args, this.cwdOf(session));
         if ((!tool.builtin && !this.allowed.has(tool.name) && !this.mcp.readsFreely(tool)) || dangerous) {
-          const reply = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(args, null, 2), callId: call.id, ...(tool.readOnly && !dangerous ? { readOnlyServer: tool.server } : {}) }, signal);
+          const reply = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(args, null, 2), callId: call.id, mcp: { server: tool.server, tool: tool.tool }, ...(tool.readOnly && !dangerous ? { readOnlyServer: tool.server } : {}) }, signal);
           if (signal.aborted) return;
           if (reply === 'reject') {
             done('The user declined this tool call.', true);

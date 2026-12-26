@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import { useState } from 'preact/hooks';
 import { initialValues, validateForm } from '../../../src/shared/elicitation';
 import type { FormField, FormValues } from '../../../src/shared/elicitation';
@@ -129,9 +130,9 @@ export function McpFormCard({ request }: { request: QuestionRequest }) {
                 </span>
               )}
               {error && (
-                <span class="mcp-error" id={`${id}-error`} role="alert">
+                <Spoken as="span" class="mcp-error" id={`${id}-error`} now>
                   {error}
-                </span>
+                </Spoken>
               )}
             </div>
           );

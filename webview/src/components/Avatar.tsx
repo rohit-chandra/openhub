@@ -92,5 +92,5 @@ export function Avatar({ mood, work, style, poke, accent, gaze, covered, winter,
     for (const r of takeReactions()) handle.current?.react(r);
   });
 
-  return <canvas ref={canvas} class="oki" data-mood={mood} role="img" aria-label={`Companion: ${mood}`} />;
+  return <canvas ref={canvas} class="oki" data-mood={mood} aria-hidden="true" />;
 }

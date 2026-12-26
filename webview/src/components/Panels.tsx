@@ -1,3 +1,5 @@
+import { useFocusInside } from '../focus';
+import { Spoken } from './Say';
 import { elsewhereTag } from '../../../src/shared/elsewhere';
 import type { ComponentChildren } from 'preact';
 import { MonthView, monthTitle } from './Workflow';
@@ -33,11 +35,11 @@ export function Sheet({ title, onClose, onBack, actions, children }: { title: st
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
-    ref.current?.querySelector<HTMLElement>('input, button.sheet-focus')?.focus();
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  useFocusInside(ref, 'input, button.sheet-focus');
   return (
-    <div class="sheet" ref={ref} role="dialog" aria-label={title}>
+    <div class="sheet" ref={ref} role="dialog" aria-label={title} tabIndex={-1}>
       <div class={`sheet-head ${onBack ? 'with-back' : ''}`}>
         {onBack && (
           <button type="button" class="icon-btn sheet-back" aria-label="Back" title="Back" onClick={onBack}>
@@ -286,9 +288,9 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
           </section>
         ))}
       {where === 'all' && s.allSessions === undefined && (
-        <p class="empty-note" role="status">
+        <Spoken as="p" class="empty-note">
           <span class="spinner" aria-hidden="true" /> Looking through your other projects…
-        </p>
+        </Spoken>
       )}
       {where === 'all' && s.allSessions !== undefined && elsewhere.length === 0 && <p class="empty-note">{q || scope === 'engine' ? 'No session of another project matches.' : 'No sessions in other projects.'}</p>}
       <p class="history-foot">

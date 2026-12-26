@@ -1,3 +1,5 @@
+import type { Feeling } from '../../../src/shared/feelings';
+
 /**
  * What Agent Smith says on the start screen. Every line is written here, none by a model: no tokens,
  * no network. A few a day, and none twice before its list has run out.
@@ -19,9 +21,37 @@ export const LINES = {
   landRain: ['Splash. Worth it.', 'My feet are wet now.'],
   witty: ['Naming things: still unsolved.', 'It works on my machine. I am the machine.', 'Another tab. Of course.', 'I read the docs. Somebody had to.', 'I’d type it for you, but look at these hands.', 'No meetings on this message box. You’re welcome.', 'Legacy code: it worked, so nobody asked.', '“One small change.” Sure.'],
   cheer: ['Small steps. They add up.', 'Nobody gets it right first time. Not even CI.', 'Stuck is part of the job. Keep going.', 'Take a walk. Bugs hate that.', 'You’ve got this. I’ve got snacks.', 'Hard problem. Right person.'],
+  angel: ['Symmetrical. Ship it.', 'I should do that more.'],
+  manUp: ['Looks nothing like me. Good.', 'Built it with no config.'],
+  manDown: ['He had a name, you know.', 'Rebuild scheduled.'],
+  trick: ['Three balls, no dependencies.', 'I practise while you read.'],
+  happy: ['Good session, this.', 'Hm-hm-hm.'],
+  proud: ['Look at us.', 'Good day. I’m telling people.'],
+  down: ['Not my best hour.', 'A pat would help.'],
+  tooMuch: ['Okay. That’s enough patting.', 'I’m filing a ticket about this.'],
+  grumpy: ['Hmph.', 'Give me twenty seconds.'],
+  bored: ['No rush.', 'Anything? A typo, even?'],
+  sleepy: ['It’s past eleven. Commit and go to bed?', 'My lantern’s running low.'],
+  /** A pack of its own, off until it is switched on (`opencodeHub.avatar.memes`). */
+  meme: ['You’re absolutely right. I haven’t read it yet.', 'Run it again. Change nothing.', 'It’s DNS. What was the question?', 'node_modules needs its own postcode.', 'Temporary fix. See you in ten years.', 'It compiles. Nobody move.', 'Tokens spent. Wisdom gained. Mostly tokens.', 'Bot one: add it. Bot two: remove it. Me: snacks.', 'Fixed one bug. Met two new ones.'],
   friday: ['Friday deploy? I’ll get my helmet.', 'It’s Friday. Merge gently.', 'Straight to main? On a Friday? Respect.'],
 } as const satisfies Record<string, readonly string[]>;
 export type RemarkKind = keyof typeof LINES;
+
+/** What he picks from by himself: dry lines and kind ones in turn, and mostly kind ones when things go badly. */
+const BY_FEELING: Record<Feeling, readonly RemarkKind[]> = {
+  calm: ['witty', 'cheer', 'witty'],
+  happy: ['happy', 'witty', 'cheer'],
+  proud: ['proud', 'cheer'],
+  down: ['down', 'cheer', 'cheer'],
+  grumpy: ['grumpy'],
+  bored: ['bored', 'witty'],
+  sleepy: ['sleepy', 'cheer'],
+};
+export function kindsFor(feeling: Feeling, now: number, memes: boolean): readonly RemarkKind[] {
+  const light = feeling !== 'down' && feeling !== 'grumpy';
+  return [...BY_FEELING[feeling], ...(light && memes ? (['meme', 'meme'] as const) : []), ...(light && new Date(now).getDay() === 5 ? (['friday'] as const) : [])];
+}
 
 export const PER_DAY = 6;
 /** Between two remarks, whatever happens. */

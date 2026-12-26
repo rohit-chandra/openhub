@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -105,7 +106,8 @@ export function AttentionLine({ s, onShowAll }: { s: ViewState; onShowAll: () =>
 function WaitingLine({ i, count: more, signature, onShowAll, onHide, others }: { i: AttentionItem; count: number; signature: string; onShowAll: () => void; onHide: () => void; others: ComponentChildren }) {
   const view = i.event === 'question' ? 'Answer' : 'Review';
   return (
-    <section class="att-line-row" aria-label="Sessions that need you" aria-live="polite">
+    <section class="att-line-row" aria-label="Sessions that need you">
+      <Say text={more > 0 ? `${i.title} and ${more} more sessions need you.` : `Another session, ${i.title}, ${i.quick ? `wants to run ${i.quick.command}` : lowerFirst(i.text)}`} />
       <span class="att-dot" key={`dot ${signature}`} />
       <button type="button" class="att-name" key={signature} title={`Open ${i.title} (${ENGINE_LABELS[i.engine]})`} onClick={() => open(i)}>
         {i.title}

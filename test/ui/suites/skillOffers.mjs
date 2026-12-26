@@ -90,7 +90,7 @@ export default async function ({ test, open, assert, fixtures }) {
       const t = await open(theme, width, width === 300 ? 900 : 780);
       await t.host({ type: 'state', state: chat({ draft: { ...DRAFT, nonce: 1, busy: true, name: '', when: '', steps: '' } }, { messages: release, agentSetup: setup, panel: { name: 'skillDraft', nonce: 1 } }) });
       await t.host({ type: 'patch', patch: { panel: { name: 'skillDraft', nonce: 2 } } });
-      await t.page.waitForSelector('.sheet [role="status"]');
+      await t.page.waitForSelector('.sheet .skill-writing');
       await t.host({ type: 'patch', patch: { aids: { ...fixtures.base.aids, skills: skills({ draft: DRAFT }) } } });
       await t.page.waitForSelector('.skill-draft');
       assert.match(await t.text('.skill-draft'), /Written from the 3 times you asked.*You type \/release-version.*Drafted by claude-haiku-5-5 · 2\.1k tokens/s);
@@ -105,7 +105,7 @@ export default async function ({ test, open, assert, fixtures }) {
       assert.deepEqual(await acts(t), [{ kind: 'skillSave', name: 'release-version Two', when: DRAFT.when, steps: DRAFT.steps, auto: true, all: true }]);
       // A refusal keeps what was typed.
       await t.host({ type: 'patch', patch: { aids: { ...fixtures.base.aids, skills: skills({ draft: { ...DRAFT, error: 'There is already a skill called release-version. Choose another name.' } }) } } });
-      await t.page.waitForSelector('.skill-draft [role="alert"]');
+      await t.page.waitForSelector('.skill-draft .tool-sub.warn');
       assert.equal(await t.page.$eval('.skill-draft input', (i) => i.value), 'release-version Two');
       assert.ok(await fits(t));
       await t.clearPosted();

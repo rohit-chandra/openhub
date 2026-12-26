@@ -289,6 +289,10 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 
 <img src="images/features/diagram.png" alt="A mermaid flowchart drawn in a reply, with Code, Expand and Copy">
 
+**Copy** also gives you the diagram as a picture, sharp and on the chat's background, on the clipboard or as a PNG file.
+
+<img src="images/features/diagram-picture.png" alt="The menu under Copy of a diagram: Copy as picture, Save as picture…, Copy code">
+
 </td>
 <td width="50%" valign="top">
 
@@ -508,6 +512,28 @@ Under a reply that changed files, a fresh agent reads your request and the diff 
 Eleven ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
 
 <img src="images/features/agent-helpers.png" alt="Agent helpers: a switch for each helper, skill suggestions, the memory, and the project card">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Done means checked
+<sub>Since v0.51 · <a href="GUIDE.md#check-the-work-after-a-change">In the guide</a></sub>
+
+After a reply that changed code, OpenHub runs your project's own tests and lint. A failure goes back to the agent once; if it still fails, you decide. Off until you turn it on. With opencode, Claude Code and Codex.
+
+<img src="images/features/check-the-work.png" alt="One line over the message box: 2 tests still fail. The agent has had one try at fixing them. With Try again">
+
+</td>
+<td width="50%" valign="top">
+
+#### You choose what runs
+<sub>Since v0.51 · <a href="GUIDE.md#check-the-work-after-a-change">In the guide</a></sub>
+
+The commands come from your project's files, or you type one. The agent's words never decide what runs, and what the commands print is checked for secrets first.
+
+<img src="images/features/check-the-work-choose.png" alt="Agent helpers with Check the work after a change opened: npm test, npm run lint and npm run typecheck to tick, a command of your own, and a box for another one">
 
 </td>
 </tr>
@@ -943,9 +969,9 @@ The list the agents may not open, with **Add pattern…**, **Reset to defaults**
 #### Dangerous commands ask first
 <sub>Since v0.28 · <a href="GUIDE.md#command-guard">In the guide</a></sub>
 
-A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh` turns the request red: the reason, **Deny** first, no "always". Asked in Auto mode too.
+A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh` turns the request red: the reason in a few words, **Deny** first, no "Always". Asked in Auto mode too.
 
-<img src="images/features/dangerous-command.png" alt="Dangerous command: rm -rf ./dist ../shared/cache, deletes files outside this project with no way back, with Deny, Allow once and No always for this one">
+<img src="images/features/dangerous-command.png" alt="A dangerous command in red: rm -rf ./dist ../shared/cache, outside the project, with Deny as the button and Allow once as a link">
 
 </td>
 </tr>
@@ -955,7 +981,7 @@ A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh
 #### Stopped as it starts
 <sub>Since v0.28 · <a href="GUIDE.md#command-guard">In the guide</a></sub>
 
-Engines that don't ask first (Codex) have the reply stopped as the command starts, and the card says it may already have run. Keep Codex's sandbox on.
+Where nobody is asked first (Codex inside its sandbox) the reply is stopped as the command starts, and the card says it may already have run. Keep Codex's sandbox on.
 
 <img src="images/features/codex-stop.png" alt="Stopped: dangerous command, git push --force origin main, It may already have run, with Leave stopped and Let it continue, and one line saying that Codex commands are stopped, not asked first">
 
@@ -1010,9 +1036,9 @@ Before an agent's `git push` leaves this computer, OpenHub reads the commits bei
 #### Ask or Auto
 <sub>Since v0.4 · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
 
-In **Ask** mode the agent waits for you before commands, file edits and tool calls: **Allow once**, **Always allow** or **Deny**. **Auto** lets it go ahead. The switch is behind the sliders button in the message box, which always says **Auto** while it is on.
+In **Ask** mode the agent waits for you before commands, file edits and tool calls, in two slim lines: what, in full, then **Allow once**, **Deny** or **Always**. **Change** opens an edit in the editor first. **Auto** lets it go ahead. The switch is behind the sliders button in the message box, which always says **Auto** while it is on.
 
-<img src="images/features/permission.png" alt="An approval card for rm -rf dist && npm run build with Allow once, Always allow and Deny">
+<img src="images/features/permission.png" alt="Run npm install react-day-picker, with a copy icon, over Allow once, Deny and Always, beside Agent Smith">
 
 <img src="images/features/approvals.png" alt="The approvals choices: Ask before acting, or Auto">
 
@@ -1036,7 +1062,7 @@ When the agent asks clarifying questions, they come one at a time, each with its
 
 A server can mark tools that only read. Allow those for a server you trust, and keep the question for the rest.
 
-<img src="images/features/read-only-card.png" alt="Allow github search_issues, with the note that github says this tool only reads and Always allow reading from github">
+<img src="images/features/read-only-card.png" alt="Use Github: search issues, only reads, with Allow once, Deny, Always and Details, and under Details what is sent and Always allow reading from github">
 
 </td>
 <td width="50%" valign="top">
@@ -1047,6 +1073,28 @@ A server can mark tools that only read. Allow those for a server you trust, and 
 Off by default, for each MCP server of Direct BYOK and Copilot.
 
 <img src="images/features/mcp-read-only.png" alt="MCP servers with a switch under github and postgres: Run its read-only tools without asking">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Codex asks before it leaves its sandbox
+<sub>Since v0.51 · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
+
+A command, an edit or an MCP tool of Codex that needs more than its sandbox allows waits for you like any other. Point at **no sandbox** for the reason.
+
+<img src="images/features/codex-ask.png" alt="Run npm install react-day-picker, with Allow once, Deny, Always and no sandbox">
+
+</td>
+<td width="50%" valign="top">
+
+#### Codex's reviewer, in the open
+<sub>Since v0.51 · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
+
+In **Auto** mode Codex's own reviewer decides, and the reply says what it let out of the sandbox. What it refused, you can allow once.
+
+<img src="images/features/codex-refused.png" alt="Refused: rm -r ~/builds/old-1, with a copy icon, Allow once and Why">
 
 </td>
 </tr>
@@ -1816,9 +1864,31 @@ Two nights a week, on random days, with stars and a shooting star now and then.
 #### Agent Smith’s remarks
 <sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
-A dry or a kind line now and then, at most six a day. They come with the extension; no model writes them.
+A dry or a kind line now and then, at most six a day. They come with the extension; no model writes them. Meme lines are a pack of their own, off until you switch it on.
 
 <img src="images/features/start-remark.png" alt="Agent Smith on the start screen with a speech bubble">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Agent Smith plays in the snow
+<sub>Since v0.51 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+A snowman from the snow he stands in, a snow angel, or a snowball. All of it falls with the snow when you break it or send a message.
+
+<img src="images/features/start-snowman.png" alt="Agent Smith beside the snowman he built from the snow on the message box">
+
+</td>
+<td width="50%" valign="top">
+
+#### Agent Smith has moods
+<sub>Since v0.51 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+He hums when things go well, and three failures in a row put a small cloud over his head, once. Pat him too much and he turns his back.
+
+<img src="images/features/smith-cloud.png" alt="Agent Smith in the chat with a small rain cloud over his own head after three failed commands">
 
 </td>
 </tr>

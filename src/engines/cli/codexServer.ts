@@ -54,6 +54,8 @@ export class CodexGoneError extends Error {
 }
 
 export type Params = Record<string, unknown>;
+/** Answers a request of Codex; undefined refuses it. `signal`: Codex does not wait for the answer any more. */
+export type RequestAnswerer = (method: string, params: Params, signal: AbortSignal) => Promise<unknown>;
 export type NotificationListener = (method: string, params: Params) => void;
 
 const HANDSHAKE_MS = 20_000;
@@ -82,7 +84,10 @@ export class CodexServer {
   private readonly listeners = new Set<NotificationListener>();
   private readonly goneListeners = new Set<(err: CodexGoneError) => void>();
 
-  constructor(spec: ServerSpec, private readonly opts: { version: string; log(line: string): void; idleMs?: number }) {
+  /** Requests of Codex that wait for an answer. */
+  private readonly asked = new Map<number | string, AbortController>();
+
+  constructor(spec: ServerSpec, private readonly opts: { version: string; log(line: string): void; idleMs?: number; answer?: RequestAnswerer }) {
     this.key = serverKey(spec);
     // Without the delay of 0 a closed conversation stays loaded, and locked, for a long while.
     this.child = spawnCli(spec.exe, ['app-server', ...spec.args, '-c', 'thread_unload_delay_secs=0'], { cwd: spec.cwd, env: spec.env });
@@ -99,6 +104,8 @@ export class CodexServer {
         if (this.idle) clearTimeout(this.idle);
         for (const w of this.waiting.values()) w.reject(this.gone);
         this.waiting.clear();
+        for (const a of this.asked.values()) a.abort();
+        this.asked.clear();
         for (const f of [...this.goneListeners]) f(this.gone);
         resolve();
       };
@@ -198,7 +205,9 @@ export class CodexServer {
       return;
     }
     if (typeof msg.method === 'string') {
-      if (msg.id !== undefined) return this.refuse(msg.id, msg.method);
+      if (msg.id !== undefined) return void this.answer(msg.id, msg.method, msg.params ?? {});
+      // Codex stopped waiting (the turn was interrupted), or heard our own answer.
+      if (msg.method === 'serverRequest/resolved') this.settle(msg.params?.requestId as number | string);
       for (const l of [...this.listeners]) l(msg.method, msg.params ?? {});
       return;
     }
@@ -208,11 +217,23 @@ export class CodexServer {
     else w.resolve(msg.result);
   }
 
-  /**
-   * Codex asks for something (to run a command outside its sandbox, to call an MCP tool, a form
-   * of an MCP server). Nobody is asked in the chat: the sandbox setting is what limits Codex, as
-   * with `codex exec`, which answers the same requests with a refusal of its own.
-   */
+  private settle(id: number | string): void {
+    this.asked.get(id)?.abort();
+    this.asked.delete(id);
+  }
+
+  /** Codex asks for something: to run a command outside its sandbox, to call an MCP tool. The engine asks the user (`codexApprovals.ts`). */
+  private async answer(id: number | string, method: string, params: Params): Promise<void> {
+    const waiting = new AbortController();
+    this.asked.set(id, waiting);
+    const result = await this.opts.answer?.(method, params, waiting.signal).catch((err: unknown) => void this.opts.log(`${method}: ${err instanceof Error ? err.message : String(err)}`));
+    if (waiting.signal.aborted) return;
+    this.asked.delete(id);
+    if (result === undefined) this.refuse(id, method);
+    else this.write({ jsonrpc: '2.0', id, result });
+  }
+
+  /** Nobody can be asked, or the chat has nothing to show for it (a form of an MCP server): the answer is no, as with `codex exec`. */
   private refuse(id: number | string, method: string): void {
     this.opts.log(`refused ${method}`);
     if (method === 'mcpServer/elicitation/request') this.write({ jsonrpc: '2.0', id, result: { action: 'cancel', content: null, _meta: null } });

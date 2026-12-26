@@ -74,9 +74,9 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     assert.match(await statusLine(t), /^Running tests ?npm test -- --run ledger ?· \ds$/);
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'working');
     await t.shot('w-02-running-command-dark');
-    // The time ticks without being read out each second.
+    // The time ticks without being read out each second, and the line is no live region: what it means is announced once (screenReader.mjs).
     assert.equal(await t.page.$eval('.status-line .status-time', (el) => el.getAttribute('aria-hidden')), 'true');
-    assert.equal(await t.page.$eval('.status-line .status-text', (el) => el.getAttribute('aria-live')), 'polite');
+    assert.equal(await t.page.$('.status-line [aria-live], .status-line[role="status"]'), null);
     // This engine does not report output as it comes, so nothing is said about it.
     assert.equal(await t.page.$('.status-line .status-note'), null);
     // Other steps are named in plain words too.
@@ -89,9 +89,9 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.host({ type: 'patch', patch: { activity: 'retry', activityDetail: 'Retrying (attempt 2): overloaded' } });
     await t.page.waitForFunction(() => document.querySelector('.status-line[data-kind="retry"] .status-text')?.textContent === 'Retrying (attempt 2): overloaded');
     assert.equal(await t.page.$('.status-line .status-time'), null);
-    // Approvals keep their own line and the "?" face: that mood still means "waiting for you".
+    // Approvals have lines of their own and the "?" face: that mood still means "waiting for you".
     await t.host({ type: 'patch', patch: { activity: 'busy', activityDetail: undefined, permissions: [{ id: 'p1', sessionId: sid, kind: 'bash', title: 'Allow bash?', detail: 'npm publish' }] } });
-    await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Waiting for your approval');
+    await t.page.waitForFunction(() => document.querySelector('.ask-line code')?.textContent === 'npm publish' && !document.querySelector('.status-line'));
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'waiting');
     assert.equal(await t.page.$('.status-line .spinner'), null);
     assert.equal(await t.page.$('.bg-tray'), null);

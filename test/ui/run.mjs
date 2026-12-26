@@ -8,6 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { agentsState, base, conversation, foldState, nestedAgentsState, stepsState, turnState, usageSummary } from './fixtures.mjs';
+import { nameless } from './a11y.mjs';
 import * as fixtures from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -101,6 +102,7 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
         return w && ((!c.querySelector('.small-detail, .secret-form, .secret-picture') && c.offsetHeight > max) || cut) ? [`${c.getAttribute('aria-label')}: ${w}×${c.offsetHeight}${cut ? ', cut' : ''}`] : [];
       }),
     );
+    if (process.env.UI_A11Y) for (const n of await nameless(page)) console.log(`A11Y ${name}: ${n}`);
     await page.screenshot({ path: path.join(outDir, `${name}.png`) });
     assert.deepEqual(bad, [], `notices on ${name} (at most 108 px, 136 in a narrow view)`);
   };
@@ -779,17 +781,16 @@ await test('model picker: Claude Code and Codex can add a model by name', async 
 await test('permission and question prompts', async () => {
   const t = await open();
   await t.host({ type: 'state', state: { ...conversation, activity: 'busy', permissions: [{ id: 'per_1', sessionId: 'ses_1', kind: 'bash', title: 'Allow bash?', detail: 'rm -rf dist && npm run build' }], questions: [{ id: 'que_1', sessionId: 'ses_1', questions: [{ question: 'Which test runner should I set up?', options: [{ label: 'Vitest' }, { label: 'Jest' }] }] }] } });
-  await t.page.waitForSelector('.request');
-  assert.equal(await t.text('.request-title'), 'Allow bash?');
-  assert.equal(await t.text('.request-detail'), 'rm -rf dist && npm run build');
-  assert.equal(await statusText(t), 'Waiting for your approval');
+  await t.page.waitForSelector('.ask-line');
+  assert.equal(await t.text('.ask-what'), 'Run rm -rf dist && npm run build');
+  // The lines stand in for the status line.
+  assert.equal(await t.page.$('.status-line'), null);
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'waiting');
   await sleep(500);
   await t.shot('06-permission-dark');
-  await t.page.click('.request .btn.primary');
+  await t.page.click('.ask-once');
   assert.deepEqual(await t.posted('permissionReply'), [{ type: 'permissionReply', requestId: 'per_1', reply: 'once' }]);
-  const buttons = await t.page.$$eval('.request:first-child .btn', (els) => els.map((e) => e.firstChild.textContent.trim()));
-  assert.deepEqual(buttons, ['Allow once', 'Always allow', 'Deny', 'Switch to Auto']);
+  assert.deepEqual(await t.page.$$eval('.ask-acts button', (els) => els.map((e) => e.textContent.trim())), ['Allow once', 'Deny', 'Always']);
   // The question needs an option before it can be sent.
   assert.equal(await t.page.$eval('.request:last-child .btn.primary', (el) => el.disabled), true);
   await t.page.click('.option');
@@ -1404,7 +1405,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Options', 'git-attribution protected secretCheck environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
-    ['Companion', 'avatar avatar-moves avatar-remarks living-start avatar-style'],
+    ['Companion', 'avatar avatar-moves avatar-remarks avatar-memes living-start avatar-style'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);
   assert.deepEqual(await rowText('attach'), ['Attach file', 'From your computer', '']);
@@ -1852,8 +1853,9 @@ await test('companion: dots style, poke, listening, and the Agent Smith switch i
   await t.page.click('.roamer-hit');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.reaction === 'poke');
   assert.deepEqual(await t.posted(), []);
-  assert.equal(await t.page.$eval('canvas.oki', (c) => c.getAttribute('role')), 'img');
-  assert.match(await t.page.$eval('canvas.oki', (c) => c.getAttribute('aria-label')), /^Companion: /);
+  // The drawing is decoration; the button over it has the name.
+  assert.equal(await t.page.$eval('canvas.oki', (c) => c.getAttribute('aria-hidden')), 'true');
+  assert.match(await t.page.$eval('.roamer-hit', (b) => b.getAttribute('aria-label')), /^Agent Smith\. /);
   // Typing makes it pay attention, and it relaxes again afterwards.
   await t.page.focus('textarea');
   await t.page.keyboard.type('hel');
@@ -2349,11 +2351,13 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   assert.equal(await t.text('.options-btn'), 'Auto');
   assert.match(await t.page.$eval('.options-btn', (el) => el.getAttribute('aria-label')), /approvals: Auto/);
 
-  // A permission prompt offers to switch to Auto.
+  // An approval has only its answers: Auto is behind the options button.
   await t.host({ type: 'patch', patch: { approvals: 'ask', permissions: [{ id: 'per_1', sessionId: 'ses_1', kind: 'bash', title: 'Run a command: run the tests', detail: 'npm test' }] } });
-  await t.page.waitForSelector('.request .auto-switch');
+  await t.page.waitForSelector('.ask-line');
+  assert.deepEqual(await t.page.$$eval('.ask-line button', (els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent)), ['Copy the command', 'Allow once', 'Deny', 'Always']);
   await t.clearPosted();
-  await t.page.click('.request .auto-switch');
+  await nextMessage(t, 'approvals');
+  await t.page.click('.next-menu [data-row="approvals:auto"]');
   assert.deepEqual(await t.posted('setApprovals'), [{ type: 'setApprovals', mode: 'auto' }]);
   await t.host({ type: 'patch', patch: { permissions: [] } });
 
@@ -3683,7 +3687,8 @@ await test('steps: quiet one-line steps with an icon each, complete output on cl
   assert.equal(colours[5], RED);
   assert.equal(await t.page.$eval('.step.failed .step-label', (el) => getComputedStyle(el).color), RED);
   assert.equal(await t.page.$eval('.step.running .step-icon', (el) => getComputedStyle(el, '::after').borderTopColor), YELLOW);
-  assert.deepEqual(await t.page.$$eval('.step-icon', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Done', 'Done', 'Done', 'Done', 'Done', 'Failed', 'Running']);
+  // Colour is not all that says how a step went: its name does.
+  assert.deepEqual(await t.page.$$eval('.step-head', (els) => els.map((e) => /, (failed|running)$/.exec(e.getAttribute('aria-label'))?.[1] ?? 'done')), ['done', 'done', 'done', 'done', 'done', 'failed', 'running']);
   // The rest of the chat takes the same accent: top line, message box, send button, links.
   // (The top line fades to its colour over a quarter second.)
   await t.page.waitForFunction((c) => getComputedStyle(document.querySelector('.app')).borderTopColor === c, {}, YELLOW);
@@ -4586,16 +4591,16 @@ await test('robustness: a restored draft, and prompts that stray keys cannot ans
   // A permission prompt arrives while the user is typing: the keyboard stays in the message box.
   await t.page.focus('textarea[aria-label="Message"]');
   await t.host({ type: 'patch', patch: { permissions: [{ id: 'per_9', sessionId: 'ses_1', kind: 'bash', title: 'Run a command?', detail: 'npm run db:migrate -- --env test' }] } });
-  await t.page.waitForSelector('.request');
+  await t.page.waitForSelector('.ask-line');
   assert.equal(await t.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Message');
-  assert.match(await t.text('.request .btn.primary'), /Alt\+1/);
+  assert.match(await t.page.$eval('.ask-once', (el) => el.title), /Alt\+1/);
   await sleep(500);
   await t.shot('105-draft-restored-prompt');
 
   // Enter on a prompt button right after it appeared (a key meant for something else) does nothing.
   await t.clearPosted();
   await t.host({ type: 'patch', patch: { permissions: [{ id: 'per_10', sessionId: 'ses_1', kind: 'bash', title: 'Run a command?', detail: 'npm test' }] } });
-  await t.page.focus('.request .btn.primary');
+  await t.page.focus('.ask-once');
   await t.page.keyboard.press('Enter');
   await sleep(100);
   assert.deepEqual(await t.page.evaluate(() => window.__posted.filter((m) => m.type === 'permissionReply')), []);

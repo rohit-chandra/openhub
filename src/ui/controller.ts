@@ -2,6 +2,7 @@ import { INSTALL_COMMANDS } from '../shared/setup';
 import { KEEP_ON_KEY, keptOpencodeProviders } from '../shared/promptCache';
 import { Advice } from './advice';
 import { Elsewhere } from './elsewhere';
+import { editSides } from '../shared/editPreview';
 import { NOTHING_ELSEWHERE } from '../shared/elsewhere';
 import { LocalModels } from './localModels';
 import { NO_LOCAL_MODELS } from '../shared/localModels';
@@ -76,10 +77,11 @@ import { providerBrand } from '../shared/providerColors';
 import { chartFileName } from '../shared/chartSvg';
 import { withNote, withoutNote } from '../shared/htmlPreview';
 import { BackgroundTasks } from './backgroundTasks';
-import { toolImages } from '../core/toolImages';
+import { sniffImage, toolImages } from '../core/toolImages';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
 import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
+import { isServerCommand } from '../shared/background';
 import { agentTurnWith, agentsAtWork, agentsRunning } from '../shared/subagents';
 import { NO_BACKGROUND } from '../shared/turnStatus';
 import type { BackgroundState } from '../shared/turnStatus';
@@ -132,7 +134,7 @@ import type { DiffSide } from './changeTracker';
 import { Safety } from '../core/safety';
 import { GuardKeeper } from './guardKeeper';
 import { GUARD_DEFAULT } from '../shared/guard';
-import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
+import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PermissionReply, PermissionRequest, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
   label: string;
@@ -296,6 +298,8 @@ const STEERED_KEEP = 100;
 const MAX_SCHEDULED = 50;
 const MAX_SCHEDULED_INLINE = 1024 * 1024;
 
+/** A diagram as a PNG: the chat caps its pixels, and flat colours pack well. */
+const MAX_PICTURE_BYTES = 60 * 1024 * 1024;
 const MAX_BOOKMARKS = 200;
 const MAX_BOOKMARKED_SESSIONS = 300;
 const EMPTY_CAPS = { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false, steer: false };
@@ -912,6 +916,15 @@ export class ChatController {
         await this.vault.values().catch(() => undefined);
         return this.gate.forDisk(text);
       },
+      checkedOutput: async (text) => {
+        await this.vault.values().catch(() => undefined);
+        return this.gate.forDisk(host.outputs?.on ? host.outputs.mask(text) : text);
+      },
+      waiting: (since) => {
+        const s = this.state;
+        // A server runs until it is stopped: nothing waits for it.
+        return agentsRunning(s.messages) > 0 || s.background.tasks.some((t) => t.startedAt >= since && !isServerCommand(t.command)) || s.scheduled.some((m) => m.queued && !m.held && !m.problem && m.engine === s.engine && m.sessionId === s.sessionId);
+      },
       patch: (turnId, max, through) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths()), through),
       notify: (text) => this.notify('info', text),
       storageDir: host.storageDir,
@@ -1076,6 +1089,22 @@ export class ChatController {
     const own = this.toolAsks.get(requestId);
     if (own) return own(reply !== 'reject');
     await engine?.replyPermission?.(sessionId, requestId, reply);
+  }
+
+  /** What a waiting edit would change, in the editor: the files as they are, and as they would be. */
+  private async showEdit(req: PermissionRequest): Promise<void> {
+    const cwd = this.workFolder(this.state.engine, this.state.sessionId);
+    const files = await Promise.all(
+      (req.edits ?? []).map(async (edit) => {
+        const name = path.basename(edit.path);
+        const now = await fs.readFile(path.resolve(cwd ?? '.', edit.path), 'utf8').catch(() => undefined);
+        const { before, after, partly } = editSides(edit, now);
+        const left = { content: before, label: `${name} (${now === undefined ? 'new file' : 'now'})` };
+        return { left, right: { content: after, label: name }, label: edit.path, title: `${name} (${partly ? 'only the lines of the change' : 'waiting for your approval'})` };
+      }),
+    );
+    if (files.length === 1) await this.host.openDiff(files[0].left, files[0].right, files[0].title);
+    else if (files.length) await this.host.openChanges(`${files.length} files (waiting for your approval)`, files);
   }
 
   /** Messages of OpenHub's own that were handed to the working agent, until they show up in the conversation. */
@@ -1437,6 +1466,8 @@ export class ChatController {
     // Once this change is with the webview: what looking finds is the next one.
     if (('attachments' in patch || 'model' in patch) && this.keeper && this.state.attachments.length) queueMicrotask(() => !this.disposed && this.keeper.look());
     if (this.tasks && ('activity' in patch || 'messages' in patch || otherSession)) this.tasks.watch();
+    // The project's checks after a reply end with it: another session, or the agent works again.
+    if (this.aids && (otherSession || ('activity' in patch && wasIdle && patch.activity !== 'idle'))) this.aids.done.interrupt();
     // Comparisons belong to a conversation too.
     if (otherSession && this.comparer && !('compare' in patch)) {
       const compare = this.comparer.current();
@@ -2390,7 +2421,7 @@ export class ChatController {
     }
     this.guardKeeper.event(engineId, event);
     // Auto mode: approve right away, for any engine and session (engines that ask in-process do this themselves).
-    if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger) {
+    if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger && !event.request.outside) {
       const engine = this.engines.get(engineId);
       this.host.log.info(`Auto-approved: ${event.request.title}`);
       void this.replyTo(engine, event.request.sessionId, event.request.id, 'once').catch((e) => this.host.log.warn(`auto-approve: ${errorMessage(e)}`));
@@ -2794,7 +2825,7 @@ export class ChatController {
   private async keepFiles(files: UploadedFile[]): Promise<Attachment[]> {
     const out: Attachment[] = [];
     for (const f of files) {
-      const bytes = f?.data instanceof ArrayBuffer ? new Uint8Array(f.data) : ArrayBuffer.isView(f?.data) ? new Uint8Array(f.data.buffer, f.data.byteOffset, f.data.byteLength) : undefined;
+      const bytes = bytesOf(f?.data);
       const name = safeFileName(String(f?.name ?? ''));
       try {
         if (!bytes) throw new Error('its content did not arrive');
@@ -4366,19 +4397,20 @@ export class ChatController {
     await this.host.updateConfig('chat.zoom', zoom);
   }
 
-  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean }): Promise<void> {
-    const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves), remarks: typeof patch.remarks === 'boolean' ? patch.remarks : undefined };
+  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean; memes?: boolean }): Promise<void> {
+    const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves), remarks: typeof patch.remarks === 'boolean' ? patch.remarks : undefined, memes: typeof patch.memes === 'boolean' ? patch.memes : undefined };
     const avatar = { ...this.state.avatar, ...Object.fromEntries(Object.entries(clean).filter(([, v]) => v !== undefined)) };
     this.set({ avatar });
     if (clean.enabled !== undefined) await this.host.updateConfig('avatar.enabled', avatar.enabled);
     if (clean.style !== undefined) await this.host.updateConfig('avatar.style', avatar.style);
     if (clean.moves !== undefined) await this.host.updateConfig('avatar.moves', avatar.moves);
     if (clean.remarks !== undefined) await this.host.updateConfig('avatar.remarks', avatar.remarks);
+    if (clean.memes !== undefined) await this.host.updateConfig('avatar.memes', avatar.memes);
   }
 
   /** The companion's settings: on or off, its style, and which of Agent Smith's moves he plays. */
   private avatarSetting(): ViewState['avatar'] {
-    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false };
+    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false, memes: this.host.config<boolean>('avatar.memes', false) === true };
   }
 
   /** Tells the companion about something the rest of the state does not show (a rewind or fork, a compaction). */
@@ -4400,6 +4432,7 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
+    if (approvalMode(this.host.config<string>('approvals', 'ask')) !== this.state.approvals) this.tellApprovals();
     this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, livingStart: this.host.config<boolean>('chat.livingStart', true) !== false, winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     this.aids.configChanged();
@@ -4872,16 +4905,22 @@ export class ChatController {
     this.signInPending = undefined;
   }
 
+  private tellApprovals(): void {
+    for (const e of this.engines.values()) void e.approvalsChanged?.().catch((err) => this.host.log.warn(`approvals: ${errorMessage(err)}`));
+  }
+
   /** Ask before tools run, or proceed without asking. Switching to auto also approves what is waiting. */
   async setApprovals(mode: ApprovalMode): Promise<void> {
     const changed = mode !== this.state.approvals;
     this.set({ approvals: mode });
     await this.host.updateConfig('approvals', mode);
+    if (changed) this.tellApprovals();
     if (mode === 'auto') {
-      const waiting = this.state.permissions;
+      // What Auto mode would ask about too goes on waiting: a dangerous command, and one that leaves Codex's sandbox.
+      const waiting = this.state.permissions.filter((p) => !p.danger && !p.outside);
       for (const p of waiting) this.attention.resolve(p.id);
       if (waiting.length) {
-        this.set({ permissions: [] });
+        this.set({ permissions: this.state.permissions.filter((p) => !waiting.includes(p)) });
         this.attentionChanged();
       }
       for (const p of waiting) await this.guard('Could not approve', async () => this.replyTo(this.engine, p.sessionId, p.id, 'once'));
@@ -5295,6 +5334,16 @@ export class ChatController {
         await this.guard('Could not answer the permission request', () => this.replyTo(this.engine, req.sessionId, req.id, msg.reply));
         return;
       }
+      case 'permissionChange': {
+        const req = this.state.permissions.find((p) => p.id === msg.requestId);
+        return req && this.guard('Could not open the difference', () => this.showEdit(req));
+      }
+      case 'reviewAllow': {
+        const { engine, sessionId } = this.state;
+        if (!sessionId || this.state.activity !== 'idle') return;
+        const text = await this.engines.get(engine)?.allowRefused?.(sessionId, msg.reviewId);
+        return text ? this.send(text) : undefined;
+      }
       case 'questionReply': {
         const q = this.state.questions.find((x) => x.id === msg.requestId);
         if (!q || !this.engine.replyQuestion) return;
@@ -5373,6 +5422,12 @@ export class ChatController {
         const bytes = toolImages.read(msg.id);
         if (!bytes) return this.notify('warn', 'This picture is not kept any more.');
         await this.guard('Could not save the picture', () => this.host.saveImage(`picture${path.extname(msg.id)}`, bytes));
+        return;
+      }
+      case 'savePicture': {
+        const bytes = bytesOf(msg.data);
+        if (!bytes || bytes.length > MAX_PICTURE_BYTES || sniffImage(bytes) !== 'image/png') return this.notify('warn', 'This diagram could not be saved as a picture.');
+        await this.guard('Could not save the picture', () => this.host.saveImage('diagram.png', bytes));
         return;
       }
       case 'livingStart':
@@ -5476,6 +5531,11 @@ export class ChatController {
   activeSession(): SessionInfo | undefined {
     return this.state.sessions.find((s) => s.id === this.state.sessionId);
   }
+}
+
+/** Bytes the chat posted: VS Code hands them on as they were sent, or as a view of a buffer. */
+function bytesOf(data: unknown): Uint8Array | undefined {
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : undefined;
 }
 
 /** Who is signed in and how it is paid for: a change means another list of models. */

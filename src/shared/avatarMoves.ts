@@ -17,12 +17,14 @@ import type { ChatMessage, ModelInfo, ProviderInfo, ToolPart } from './types';
 export { MOVE_NAMES, MOVE_SECONDS } from './moveNames';
 export type { MoveName } from './moveNames';
 
-/** The three dances a double-click picks from. */
-export const RANDOM_DANCES = ['danceRobot', 'danceTwist', 'danceFloss'] as const;
+/** What a double-click picks from: three dances, and his trick with three balls. */
+export const RANDOM_DANCES = ['danceRobot', 'danceTwist', 'danceFloss', 'juggle'] as const;
 const DANCES = new Set<MoveName>(['victory', 'bigDance', 'openGift', 'caneDance', ...RANDOM_DANCES]);
 export const isDance = (m: MoveName): boolean => DANCES.has(m);
+/** His play in the snow on the start screen. */
+const PLAY = new Set<MoveName>(['snowAngel', 'tossLeft', 'tossRight', 'packLeft', 'packRight']);
 
-/** `opencodeHub.avatar.moves`: all of them; no dances, aura levels or afterimages; none. */
+/** `opencodeHub.avatar.moves`: all of them; no dances, snow play, aura levels or afterimages; none. */
 export type MovesSetting = 'all' | 'subtle' | 'off';
 export const MOVES_SETTINGS: readonly MovesSetting[] = ['all', 'subtle', 'off'];
 export function movesSetting(v: unknown): MovesSetting {
@@ -35,7 +37,7 @@ export const MOVES_LABELS: Record<MovesSetting, string> = { all: 'All', subtle: 
 /** Whether the setting lets this move play. */
 export function moveAllowed(move: MoveName, setting: MovesSetting | undefined): boolean {
   const s = movesSetting(setting);
-  return s === 'all' || (s === 'subtle' && !isDance(move));
+  return s === 'all' || (s === 'subtle' && !isDance(move) && !PLAY.has(move));
 }
 
 /** Copies beside him (one per running sub-agent, at most 4) and the aura level (1 at 3+ agents, 2 at 6+). */
@@ -63,7 +65,7 @@ function turnStart(messages: readonly ChatMessage[]): number {
   return i;
 }
 
-function turnTools(messages: readonly ChatMessage[]): ToolPart[] {
+export function turnTools(messages: readonly ChatMessage[]): ToolPart[] {
   const out: ToolPart[] = [];
   for (let i = turnStart(messages); i < messages.length; i++) for (const p of messages[i].parts) if (p.type === 'tool') out.push(p);
   return out;
@@ -112,7 +114,7 @@ function topEffort(s: MoveState): boolean {
 }
 
 /** The turn that has just ended had no error, and its last tool call did not fail. */
-function endedWell(messages: readonly ChatMessage[]): boolean {
+export function endedWell(messages: readonly ChatMessage[]): boolean {
   const last = messages[messages.length - 1];
   if (!last || last.role !== 'assistant' || last.error) return false;
   const tools = turnTools(messages);
@@ -228,6 +230,25 @@ export class Manners {
       return undefined;
     }
     return this.start(move, now, ctx, opts.to);
+  }
+
+  /**
+   * Something he would like to do by himself: now, or not at all. It never waits in the queue.
+   * @param quiet so long nothing else may have played before
+   */
+  now(move: MoveName, now: number, ctx: MoveContext, quiet = MOVE_GAP_MS): boolean {
+    if (ctx.reduced || ctx.busy || this.queued || !moveAllowed(move, ctx.setting) || (isDance(move) && this.dancedIn === ctx.turn)) return false;
+    if (now < this.lastStart + quiet || now < this.playingUntil) return false;
+    this.start(move, now, ctx, undefined);
+    return true;
+  }
+  /** The move that plays was ended early. */
+  ended(now: number): void {
+    this.playingUntil = Math.min(this.playingUntil, now);
+  }
+  /** What a waiting move was for is over. */
+  drop(move: MoveName): void {
+    if (this.queued?.move === move) this.queued = undefined;
   }
 
   /** The queued move, when it may play now. */

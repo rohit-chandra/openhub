@@ -6,7 +6,7 @@ import { IconChevron, IconClose } from '../icons';
 import { notices, onNotices } from '../notices';
 import type { Notice } from '../notices';
 import { send } from '../store';
-import { CardRest } from './SmallCard';
+import { CardRest, NoticeSaid, roleOf } from './SmallCard';
 import type { SmallCardProps } from './SmallCard';
 import '../styles/notices.css';
 
@@ -98,7 +98,8 @@ export function NoticeLine({ card: p, more }: { card: SmallCardProps; more?: Com
   const rest = !!(p.command || p.code || p.note || links);
   const folds = p.detail || (rest && !p.keep);
   return (
-    <section class={`small-card notice-line ${p.tone ?? ''} ${p.pending ? 'pending' : ''} ${p.cls ?? ''}`} aria-label={p.label} role={p.role} aria-live="polite" {...p.data}>
+    <section class={`small-card notice-line ${p.tone ?? ''} ${p.pending ? 'pending' : ''} ${p.cls ?? ''}`} aria-label={p.label} role={roleOf(p)} {...p.data}>
+      <NoticeSaid p={p} />
       <div class="notice-main">
         {p.pending ? <span class="spinner" /> : <span class="small-dot" aria-hidden="true" />}
         <span class="small-title">{p.title}</span>

@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import { useEffect, useState } from 'preact/hooks';
 import type { AidsAction } from '../../../src/shared/aids';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -153,14 +154,14 @@ function Draft({ d, hasProject, onCancel }: { d: SkillDraft; hasProject: boolean
   const writing = d.busy && !d.steps;
   if (writing)
     return (
-      <div class="tool-head" role="status">
+      <Spoken class="tool-head skill-writing">
         <span class="spinner" />
         <span>Writing a draft from the {d.from} times you asked…</span>
         <span class="spacer" />
         <button type="button" class="btn small quiet" onClick={onCancel}>
           Stop
         </button>
-      </div>
+      </Spoken>
     );
   const slug = skillSlug(name);
   const ready = !!slug && !!when.trim() && !!steps.trim() && !d.busy;
@@ -200,9 +201,9 @@ function Draft({ d, hasProject, onCancel }: { d: SkillDraft; hasProject: boolean
         <Pick on={all} set={setAll} label="For" no="This project" yes="All projects" disabled={!hasProject} />
       </div>
       {d.error && (
-        <div class="tool-sub warn" role="alert">
+        <Spoken class="tool-sub warn" now>
           {d.error}
-        </div>
+        </Spoken>
       )}
       <div class="tool-actions">
         <button type="submit" class="btn small primary" disabled={!ready}>

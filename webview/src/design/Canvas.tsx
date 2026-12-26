@@ -1,3 +1,4 @@
+import { Spoken } from '../components/Say';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { applyDesignUpdate, drawingNow } from '../../../src/shared/design';
 import type { DesignAction, DesignBoard, DesignDoc, DesignUpdate, DesignView } from '../../../src/shared/design';
@@ -218,10 +219,10 @@ export function DesignCanvas() {
       }}
     >
       <div class="design-bar">
-        <span class="design-status" role="status">
+        <Spoken as="span" class="design-status" wait={400}>
           {now && <span class="spinner" />}
           {status}
-        </span>
+        </Spoken>
         {view.busy && !view.away && (
           <button type="button" class="btn small" onClick={() => act({ kind: 'stop' })}>
             Stop

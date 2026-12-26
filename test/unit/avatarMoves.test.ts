@@ -135,6 +135,8 @@ describe('the setting', () => {
     expect(moveAllowed('victory', 'subtle')).toBe(false);
     expect(moveAllowed('danceFloss', 'subtle')).toBe(false);
     expect(moveAllowed('commit', 'off')).toBe(false);
+    for (const m of ['juggle', 'snowAngel', 'packLeft', 'tossRight'] as const) expect(moveAllowed(m, 'subtle')).toBe(false);
+    for (const m of ['cry', 'hum', 'proud', 'sigh', 'bored'] as const) expect([moveAllowed(m, 'subtle'), moveAllowed(m, 'off')]).toEqual([true, false]);
     expect(agentShow(7, 'all')).toEqual({ clones: 4, aura: 2 });
     expect(agentShow(3, 'all')).toEqual({ clones: 3, aura: 1 });
     expect(agentShow(2, undefined)).toEqual({ clones: 2, aura: 0 });
@@ -196,6 +198,29 @@ describe('manners', () => {
     expect(m.offer('danceRobot', MOVE_SECONDS.commit * 1000 + 1, ctx(), { user: true })).toEqual({ move: 'danceRobot' });
     expect(m.offer('danceTwist', 9000, ctx({ busy: true }), { user: true })).toBeUndefined();
     expect(m.offer('danceTwist', 9000, ctx({ setting: 'subtle' }), { user: true })).toBeUndefined();
+  });
+
+  it('what he does by himself is now or never, long after any other move, and his trick once', () => {
+    const m = new Manners();
+    expect(m.now('hum', 100_000, ctx({ busy: true }), 20_000)).toBe(false);
+    expect(m.pending).toBeUndefined();
+    expect(m.offer('commit', 100_000, ctx())).toBeTruthy();
+    expect(m.now('hum', 119_000, ctx(), 20_000)).toBe(false);
+    expect(m.now('juggle', 120_001, ctx(), 20_000)).toBe(true);
+    expect(m.now('juggle', 200_000, ctx(), 20_000)).toBe(false);
+    expect(m.now('hum', 200_000, ctx({ setting: 'off' }), 20_000)).toBe(false);
+    expect(m.now('snowAngel', 200_000, ctx({ setting: 'subtle' }), 20_000)).toBe(false);
+  });
+  it('a move that was ended makes way, and one whose reason has gone does not wait on', () => {
+    const m = new Manners();
+    m.offer('packLeft', 0, ctx());
+    m.ended(1000);
+    expect(m.offer('danceTwist', 1001, ctx(), { user: true })).toBeTruthy();
+    m.offer('cry', 2000, ctx());
+    m.drop('commit');
+    expect(m.pending).toBe('cry');
+    m.drop('cry');
+    expect(m.pending).toBeUndefined();
   });
 
   it('carries the colour a sweep goes to', () => {

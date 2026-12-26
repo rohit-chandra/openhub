@@ -8,9 +8,13 @@ export const PEAK = 34;
 const MOST = 70;
 /** It starts bare, and a full drift takes about ten minutes. */
 const PX_PER_S = PEAK / 600;
-/** The ends, where the box's corners are: snow rounds off there. */
-const END = 24;
+/** The ends, where the box's corners are: snow rounds off there, and none stays on the last, steep bit. */
+const END = 32;
+const BARE = 1;
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+
+/** How far a round corner of radius `r` lies under the top edge, `e` px from the side. */
+export const corner = (e: number, r: number): number => (e >= r ? 0 : r - Math.sqrt(Math.max(0, r ** 2 - (r - Math.max(0, e)) ** 2)));
 
 export interface Thrown {
   /** px from the pile's left end, and above the box. */
@@ -38,14 +42,19 @@ export class Pile {
     return this.h.length * COL;
   }
   /** The view was resized: the same snow over the new width. */
-  resize(width: number): void {
+  resize(width: number, over = 0): void {
     const n = Math.max(8, Math.floor(width / COL)), old = this.h;
     this.want = Array.from({ length: n }, (_, i) => {
-      const x = i * COL, side = Math.min(x, width - x);
-      const round = side >= END ? 1 : Math.sqrt(Math.max(0, 1 - ((END - side) / END) ** 2));
+      const x = i * COL, side = Math.min(x, width - x) - over - BARE;
+      // Nothing holds on the steep end of the corner.
+      const round = side <= 0 ? 0 : side >= END ? 1 : Math.max(0, 1 - ((END - side) / END) ** 2) ** 0.72;
       return clamp(0.8 + 0.12 * Math.sin(x / 71 + 1.3) + 0.07 * Math.sin(x / 37 + 4.1) + 0.03 * Math.sin(x / 17 + 2.2), 0.6, 1) * PEAK * round;
     });
-    this.h = Array.from({ length: n }, (_, i) => (old.length ? old[Math.floor((i * old.length) / n)] : 0));
+    this.h = Array.from({ length: n }, (_, i) => {
+      if (!old.length || !this.want[i]) return 0;
+      const at = (i / (n - 1)) * (old.length - 1), a = Math.floor(at);
+      return old[a] + ((old[a + 1] ?? old[a]) - old[a]) * (at - a);
+    });
   }
   /** 0 bare, 1 a full drift. */
   get amount(): number {
@@ -76,13 +85,31 @@ export class Pile {
       if (this.random() > stays * 1.6) continue;
       // A flake settles over a few px: no column ever jumps.
       const w = size > 3 ? 5 : 3, sum = w + 1;
-      for (let i = -w; i <= w; i++) if (h[c + i] !== undefined) h[c + i] += (size / COL) * ((1 - Math.abs(i) / (w + 1)) / sum);
+      for (let i = -w; i <= w; i++) if (want[c + i]) h[c + i] += (size / COL) * ((1 - Math.abs(i) / (w + 1)) / sum);
     }
     // Fresh snow evens out its own small bumps.
     for (let i = 1; i < n - 1; i++) {
       const m = (h[i - 1] + h[i + 1]) / 2 - h[i];
       if (Math.abs(m) < 1.6) h[i] += m * 0.12;
     }
+  }
+  /** Snow is taken from around a place, most from its middle, and never all of it. @returns how much, px² */
+  take(x: number, half: number, much: number): number {
+    const c = Math.floor(x / COL), reach = Math.ceil(half / COL), share = (i: number): number => 0.5 + 0.5 * Math.cos((Math.PI * (i - c)) / (reach + 1));
+    let sum = 0;
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] > 0) sum += this.h[i] * share(i) * COL;
+    if (sum <= 0) return 0;
+    const k = Math.min(0.9, much / sum);
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] > 0) this.h[i] -= this.h[i] * share(i) * k;
+    return k * sum;
+  }
+  /** A ball of snow comes down: its snow is a small heap, which slides flat. */
+  give(x: number, half: number, much: number): void {
+    const c = Math.floor(x / COL), reach = Math.ceil(half / COL);
+    let sum = 0;
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] !== undefined) sum += 1 + Math.cos((Math.PI * (i - c)) / (reach + 1));
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] !== undefined) this.h[i] = Math.min(MOST, this.h[i] + (much / COL) * ((1 + Math.cos((Math.PI * (i - c)) / (reach + 1))) / sum));
+    this.sliding = Math.max(this.sliding, 0.8);
   }
   /** A footprint. */
   dent(x: number, wide: number, deep: number): void {

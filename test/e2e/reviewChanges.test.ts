@@ -136,7 +136,8 @@ describe.skipIf(!hasGit)('Review changes (ChatController + Direct BYOK + mock mo
     await controller.handleMessage({ type: 'send', text: 'what now?' });
     await host.until(() => mock.log.length > requests, 15_000, 'the next request');
     await host.until((s) => s.activity === 'idle', 30_000, 'the reply');
-    const body = JSON.stringify(mock.log.at(-1)!.body.messages);
+    // Not the last request: OpenHub also asks the low-cost model whether the message teaches something, at the same time.
+    const body = mock.log.slice(requests).map((l) => JSON.stringify(l.body.messages)).find((b) => !b.includes('You decide whether a message teaches'));
     expect(body).toContain('Since your last reply, the user changed files that you had changed');
     expect(body).toContain('-ONE');
     expect(body).toContain('+one');

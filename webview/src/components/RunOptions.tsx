@@ -107,7 +107,7 @@ export function RunChoices({ run, onChange }: { run: RunOptions; onChange: (patc
       <Seg id="depth" info={info} label="Depth" options={RUN_DEPTHS} value={run.depth} onPick={(depth) => onChange({ depth })} />
       <Seg id="time" info={info} label="Aim for" options={RUN_TIMES} value={run.time} onPick={(time) => onChange({ time })} />
       <Seg id="tests" info={info} label="Tests" options={RUN_TESTS} value={run.tests} onPick={(tests) => onChange({ tests })} />
-      <p class="run-added" aria-live="polite">
+      <p class="run-added">
         {line ? `Added to your message: ${line}` : 'Nothing is added to your message.'}
       </p>
       <div class="run-keep-row">

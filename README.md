@@ -310,7 +310,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 </td>
 <td valign="top">
 
-**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**. Nothing is fetched from the network.
+**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**, also as a picture for a document or a ticket. Nothing is fetched from the network.
 
 <img src="docs/images/readme/diagram.png" alt="A mermaid flowchart in a reply">
 
@@ -390,7 +390,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <br>
 
 - **Steering:** edit, reorder or remove queued messages, or **Send now** to hand one to the agent mid-reply; long commands run in the background; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
-- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, a checked skill offered when one fits, a skill made of a task you repeat, a memory for every engine that sends each chat what fits it, rules about commands that are held, OpenHub's own settings changed by asking the agent, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
+- **Agent helpers:** your project's tests and lint after a change (when you turn it on), editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, a checked skill offered when one fits, a skill made of a task you repeat, a memory for every engine that sends each chat what fits it, rules about commands that are held, OpenHub's own settings changed by asking the agent, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
 - **Context:** any file (Word, Excel, PDF and more, with a preview), `@` file mentions, image paste, terminal output, GitHub issues, failing tests, the debugger.
@@ -460,11 +460,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
 | **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
 | **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
 | **v0.48** | Skill suggestions: ask for a review or tests, and OpenHub offers a checked skill for it. Ask for the same task a third time, and it becomes a skill of your own, for every engine. |
 | **v0.47** | Attach any file from any folder: Word, Excel, PowerPoint, PDF and more go to every engine as text. Click an attached file to see it. |
-| **v0.46** | The secret check covers attached files, screenshots and what agents read. It asks in one line, mostly once. One notice at a time in the whole app. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

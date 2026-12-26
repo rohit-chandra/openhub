@@ -1,3 +1,5 @@
+import { firstPart, spokenText } from '../spoken';
+import { Say } from './Say';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import { asideBranches } from '../../../src/shared/aside';
@@ -144,18 +146,20 @@ export function AsideSheet({ s }: { s: ViewState }) {
             )}
             <div class="aside-question">{a.question}</div>
             {a.status === 'asking' && (
-              <div class="aside-wait" role="status">
+              <div class="aside-wait">
                 <span class="spinner" aria-hidden="true" /> Thinking…
               </div>
             )}
             {a.status === 'error' && (
               <div class="notice error">
+                <Say text={`The side question failed. ${a.error ?? ''}`} now />
                 <IconWarn size={13} />
                 <span>{a.error}</span>
               </div>
             )}
             {a.status === 'done' && a.text && (
               <>
+                <Say text={`Side question answered. ${firstPart(spokenText(a.text)).text}`} />
                 <div class="aside-answer md" dangerouslySetInnerHTML={{ __html: renderBlocks(a.text).map((b) => b.html).join('') }} />
                 <div class="aside-meta">
                   {[a.model, 'read the session, changed nothing', a.cost ? money(a.cost) : a.tokens ? `${compact(a.tokens)} tokens` : undefined].filter(Boolean).join(' · ')}

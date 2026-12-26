@@ -1,9 +1,11 @@
 /**
- * The helpers around an agent, in one part of the view state: the editor's checks after edits, the
+ * The helpers around an agent, in one part of the view state: the project's checks after a change, the editor's checks after edits, the
  * automatic reviewer, noticing circles and weakened checks, OpenHub's own tools, the project card, memory, skill suggestions and "Think hard, then
  * work fast". Pure; no `vscode`, no Node.
  */
 import type { AppAction, AppView } from './appSettings';
+import { NO_WORK } from './doneChecks';
+import type { WorkAction, WorkState } from './doneChecks';
 import type { MixPhase } from './effortMix';
 import { NO_LESSONS } from './lessons';
 import type { LessonsAction, LessonsState } from './lessons';
@@ -14,8 +16,9 @@ import type { EngineId } from './types';
 import type { WeakView } from './weakened';
 
 /** The switches, each a setting. */
-export type AidSwitch = 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'skills' | 'lessons' | 'code' | 'app' | 'openhub' | 'card';
+export type AidSwitch = 'checkWork' | 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'skills' | 'lessons' | 'code' | 'app' | 'openhub' | 'card';
 export const AID_SETTINGS: Record<AidSwitch, string> = {
+  checkWork: 'agentHelpers.checkWork',
   editorChecks: 'agentHelpers.editorChecks',
   reviewer: 'agentHelpers.reviewer',
   circles: 'agentHelpers.circles',
@@ -50,6 +53,8 @@ export interface AidsState {
   on: Record<AidSwitch, boolean>;
   /** Why the browser tool is not offered here, when it is switched on. */
   appWhy?: string;
+  /** "Check the work after a change". */
+  work: WorkState;
   check: CheckView | undefined;
   circle: CircleView | undefined;
   weak: WeakView | undefined;
@@ -64,7 +69,8 @@ export interface AidsState {
 }
 
 export const NO_AIDS: AidsState = {
-  on: { editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, code: true, app: true, openhub: true, card: true },
+  on: { checkWork: false, editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, code: true, app: true, openhub: true, card: true },
+  work: NO_WORK,
   check: undefined,
   circle: undefined,
   weak: undefined,
@@ -83,6 +89,7 @@ export type AidsAction =
   | { kind: 'circleCarryOn' }
   | { kind: 'weakRestore' }
   | { kind: 'weakSkip' }
+  | WorkAction
   | LessonsAction
   | AppAction
   | SkillsAction

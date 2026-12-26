@@ -21,6 +21,7 @@ import { estimateCost } from '../../core/usageLedger';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
 import type { SessionElsewhere } from '../../shared/elsewhere';
+import { approvalMode } from '../../shared/types';
 import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
 import { codexEfforts, codexModels } from './modelDiscovery';
 import { apiKeySecret, authMode, codexEnv, parseCodexLoginStatus, shellExe } from './auth';
@@ -34,6 +35,7 @@ import { CodexTerminals, endsWithStop } from './codexTerminals';
 import type { BackgroundState, BackgroundTask } from '../../shared/turnStatus';
 import { CodexGoneError, CodexRpcError, CodexServer, serverKey } from './codexServer';
 import type { Params, ServerSpec } from './codexServer';
+import { codexAsk, codexReview, deniedEvent, hasReviewer, reviewerFor } from './codexApprovals';
 import { codexTotals, codexTurnUsage, repairCodexUsage } from './usageRepair';
 import type { CodexTotals } from './usageRepair';
 
@@ -72,12 +74,16 @@ interface TurnLaunch {
   text: string;
   /** Paths of the images. */
   images: string[];
+  /** Who decides when a step wants out of the sandbox; undefined for a Codex that cannot be told per turn. */
+  reviewer: string | undefined;
 }
 
 /** How long a stopped reply may take to wind down before its process is ended instead. */
 const INTERRUPT_MS = 3000;
 /** After the app-server did not work, messages use `codex exec` for this long before it is tried again. */
 const SERVER_RETRY_MS = 5 * 60_000;
+/** How many refusals of the reviewer a session keeps, to lift one. */
+const MAX_REFUSALS = 20;
 /** How long loading a conversation may take. */
 const OPEN_MS = 60_000;
 
@@ -273,12 +279,13 @@ export class CodexEngine extends LocalEngine {
     return /^\s*model\s*=\s*["']([^"']+)["']/m.exec(top)?.[1];
   }
 
-  /** Whether config.toml sets `developer_instructions` itself (at the top level). */
-  private async ownSetting(name: 'developer_instructions' | 'approvals_reviewer'): Promise<boolean> {
+  /** A top-level value of the user's config.toml, without its quotes. */
+  private async ownSetting(name: 'developer_instructions' | 'approvals_reviewer' | 'approval_policy'): Promise<string | undefined> {
     const env = this.env();
     const home = env.CODEX_HOME || path.join(env.HOME ?? env.USERPROFILE ?? '', '.codex');
     const toml = await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => '');
-    return new RegExp(`^\\s*${name}\\s*=`, 'm').test(toml.split(/^\s*\[/m)[0]);
+    const value = new RegExp(`^\\s*${name}\\s*=\\s*(.*)$`, 'm').exec(toml.split(/^\s*\[/m)[0])?.[1];
+    return value === undefined ? undefined : (/^["']([^"']*)["']/.exec(value)?.[1] ?? value.trim());
   }
 
   async listProviders(): Promise<ProviderInfo[]> {
@@ -555,9 +562,9 @@ export class CodexEngine extends LocalEngine {
     const sandbox = this.ctx.config<string>('codex.sandbox', 'workspace-write');
     config.push('-c', `sandbox_mode=${['read-only', 'workspace-write', 'danger-full-access'].includes(sandbox) ? sandbox : 'workspace-write'}`);
     // From 0.180 on, Codex lets a model of its own approve what wants out of the sandbox, unless
-    // told who does. Nobody would see it: OpenHub answers those requests (`CodexServer.refuse`),
-    // and only when Codex sends them. A reviewer in the user's own config.toml stays.
-    if (!(await this.ownSetting('approvals_reviewer'))) config.push('-c', 'approvals_reviewer=user');
+    // told who does. Here it is the user; Auto mode chooses the reviewer with each turn (`reviewer`),
+    // so that switching between Ask and Auto needs no new process.
+    config.push('-c', 'approvals_reviewer=user');
     const [state, mcp] = await Promise.all([this.stateFile.read(), this.mcpEntries().catch(() => [])]);
     const off = this.ctx.projectOff?.('codex');
     config.push(...(await this.mcpSwitches(mcp, (s) => codexMcpOn(s, state, off?.mcp ?? []))));
@@ -568,7 +575,7 @@ export class CodexEngine extends LocalEngine {
     // setting of its own for it (0.179 refuses `commit_attribution`), and `-c developer_instructions`
     // would replace the user's own, so it is left out when config.toml sets them. No quotes, as
     // above: a value that is not TOML is taken as the literal text.
-    if (attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' && !(await this.ownSetting('developer_instructions'))) config.push('-c', `developer_instructions=${ATTRIBUTION_INSTRUCTION}`);
+    if (attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' && (await this.ownSetting('developer_instructions')) === undefined) config.push('-c', `developer_instructions=${ATTRIBUTION_INSTRUCTION}`);
 
     return config;
   }
@@ -682,6 +689,7 @@ export class CodexEngine extends LocalEngine {
       effort: input.effort && /^[A-Za-z0-9_-]+$/.test(input.effort) ? input.effort : undefined,
       text,
       images: files,
+      reviewer: await this.reviewer(),
     };
     const startedAt = Date.now();
     const check = this.ctx.outputs;
@@ -836,6 +844,8 @@ export class CodexEngine extends LocalEngine {
 
   override async deleteSession(sessionId: string): Promise<void> {
     this.refused.delete(sessionId);
+    this.always.delete(sessionId);
+    this.lifted.delete(sessionId);
     await super.deleteSession(sessionId);
     await this.terminals.release(sessionId);
   }
@@ -851,7 +861,7 @@ export class CodexEngine extends LocalEngine {
   }
 
   private startServer(spec: ServerSpec): CodexServer {
-    const server = new CodexServer(spec, { version: this.version, log: (line) => this.ctx.log.debug(`[codex] ${line}`) });
+    const server = new CodexServer(spec, { version: this.version, log: (line) => this.ctx.log.debug(`[codex] ${line}`), answer: (method, params, signal) => this.asks(method, params, signal) });
     this.servers.add(server);
     server.listen((method, p) => method === 'mcpServer/startupStatus/updated' && this.noteMcp(p));
     server.onGone(() => {
@@ -956,17 +966,27 @@ export class CodexEngine extends LocalEngine {
       // What the thread had reached is reported when it is loaded; the kept figure is for a Codex that does not say.
       translator = new CodexAppTranslator(assistant, id, threadId || forkOf ? this.usageSoFar(session) : undefined, this.unknownStep);
       translator.onSteered = () => void this.landSteering(turn, 1);
+      translator.onReview = (p) => this.reviewed(turn, p);
       this.active.set(sid, { server, threadId: id, translator });
       for (const [method, params] of early) translator.handle(method, params);
-      const start = server.request<{ turn?: { id?: string } }>('turn/start', {
+      await this.tellAllowed(server, sid, id);
+      if (signal.aborted) return true;
+      const send = (reviewer: string | undefined) => server.request<{ turn?: { id?: string } }>('turn/start', {
         threadId: id,
         // A conversation that was not loaded for this message is told what it is to be answered with.
         ...(held && launch.model ? { model: launch.model } : {}),
         ...(held && launch.effort ? { effort: launch.effort } : {}),
+        ...(reviewer ? { approvalsReviewer: reviewer } : {}),
         input: [...(launch.text || !launch.images.length ? [{ type: 'text', text: launch.text, text_elements: [] }] : []), ...launch.images.map((p) => ({ type: 'localImage', path: p }))],
       });
       try {
-        translator.turnId = (await start).turn?.id ?? translator.turnId;
+        const start = await send(launch.reviewer).catch((err: unknown) => {
+          // An organisation can forbid Codex's reviewer: then the user is asked, in Auto mode too.
+          if (!(err instanceof CodexRpcError) || !launch.reviewer || launch.reviewer === 'user' || !/review/i.test(err.message)) throw err;
+          this.ctx.log.info(`[codex] ${launch.reviewer} is not possible here, the user is asked instead: ${err.message}`);
+          return send('user');
+        });
+        translator.turnId = start.turn?.id ?? translator.turnId;
       } catch (err) {
         if (err instanceof CodexRpcError) {
           this.ctx.log.warn(`[codex] the app-server refused the message, running \`codex exec\` instead: ${err.message}`);
@@ -975,6 +995,8 @@ export class CodexEngine extends LocalEngine {
         throw new Error(`Codex ended while it was given your message, so the message was not sent again by itself. Send it again if nothing happened.${stderrOf(err)}`, { cause: err });
       }
       session.meta.codexThreadId = id;
+      // Ask or Auto was switched while the conversation was being loaded.
+      if ((await this.reviewer()) !== launch.reviewer) void this.approvalsChanged();
 
       if ((await Promise.race([end, aborted])) === 'aborted') {
         if (translator.turnId) void server.request('turn/interrupt', { threadId: id, turnId: translator.turnId }).catch(() => undefined);
@@ -1038,6 +1060,84 @@ export class CodexEngine extends LocalEngine {
     return thread.id;
   }
 
+  /* ------------------------------------------------ what Codex asks, and its own reviewer */
+
+  /** What the user chose "Always" for, by session. Codex forgets it when the conversation is closed after a reply. */
+  private readonly always = new Map<string, Set<string>>();
+  /** Refusals of the reviewer that the user lifted once: Codex is told with the next message. */
+  private readonly lifted = new Map<string, Record<string, unknown>[]>();
+
+  private async reviewer(): Promise<string | undefined> {
+    const mode = approvalMode(this.ctx.config<string>('approvals', 'ask'));
+    return reviewerFor(mode, mode === 'auto' ? await this.ownSetting('approvals_reviewer') : undefined, this.version);
+  }
+
+  /** A request of Codex, asked in the chat of the reply it belongs to. */
+  private async asks(method: string, params: Params, gone: AbortSignal): Promise<unknown> {
+    const [sid, at] = [...this.active].find(([, a]) => a.translator.has(params.threadId)) ?? [];
+    const turn = sid === undefined ? undefined : this.writing.get(sid);
+    if (sid === undefined || !at || !turn) return undefined;
+    const ask = codexAsk(method, params, at.translator.changesOf(params.itemId), (await this.ownSetting('approval_policy')) === 'untrusted');
+    if (!ask) return undefined;
+    const always = this.always.get(sid) ?? new Set<string>();
+    this.always.set(sid, always);
+    const dangerous = !!this.ctx.safety?.requestDanger(ask.request);
+    if (ask.key && always.has(ask.key) && !dangerous) return ask.answer('once');
+    const reply = await this.askPermission(sid, ask.request, AbortSignal.any([turn.signal, gone]));
+    if (reply === 'always' && ask.key && !dangerous) always.add(ask.key);
+    return ask.answer(reply === 'always' && dangerous ? 'once' : reply);
+  }
+
+  /** The reviewer let a step out of the sandbox, or refused it: kept with the reply, which says so under it. */
+  private reviewed(turn: Turn, p: Params): void {
+    const review = codexReview(p);
+    if (!review) return;
+    const message = turn.assistant.message;
+    message.reviews = [...(message.reviews ?? []).filter((r) => r.id !== review.id), review];
+    if (!review.allowed) {
+      const refusals = { ...(turn.session.meta.codexRefusals as Record<string, unknown> | undefined), [review.id]: deniedEvent(p) };
+      turn.session.meta.codexRefusals = Object.fromEntries(Object.entries(refusals).slice(-MAX_REFUSALS));
+    }
+    this.emit({ type: 'message.updated', message: structuredClone(message) });
+  }
+
+  async allowRefused(sessionId: string, reviewId: string): Promise<string | undefined> {
+    const session = await this.load(sessionId);
+    const message = session?.messages.find((m) => m.reviews?.some((r) => r.id === reviewId));
+    const review = message?.reviews?.find((r) => r.id === reviewId);
+    if (!session || !message || !review || review.allowed || review.allowedOnce) return undefined;
+    message.reviews = message.reviews!.map((r) => (r === review ? { ...r, allowedOnce: true } : r));
+    const event = (session.meta.codexRefusals as Record<string, Record<string, unknown>> | undefined)?.[reviewId];
+    if (event) this.lifted.set(sessionId, [...(this.lifted.get(sessionId) ?? []), event]);
+    this.emit({ type: 'message.updated', message: structuredClone(message) });
+    await this.store.persist(sessionId).catch(() => undefined);
+    return review.command ? `You may run this now, outside the sandbox. I allowed it once:\n\n${fenced(review.text)}` : `You may ${review.text} now. I allowed it once.`;
+  }
+
+  /** Codex's own word for "the user allows this": the reviewer sees it when the agent tries again. Without it, the message says it all the same. */
+  private async tellAllowed(server: CodexServer, sid: string, threadId: string): Promise<void> {
+    const events = this.lifted.get(sid) ?? [];
+    this.lifted.delete(sid);
+    for (const event of events) await server.request('thread/approveGuardianDeniedAction', { threadId, event }, 10_000).catch((err) => this.ctx.log.info(`[codex] could not lift a refusal: ${err instanceof Error ? err.message : String(err)}`));
+  }
+
+  /** Ask or Auto was switched while replies run: the change holds for their next step. */
+  async approvalsChanged(): Promise<void> {
+    if (!hasReviewer(this.version)) return;
+    const approvalsReviewer = await this.reviewer();
+    await Promise.all(
+      [...this.active].map(async ([sid, at]) => {
+        if (!at.translator.turnId || at.translator.finished) return;
+        try {
+          await at.server.request('turn/settings/update', { threadId: at.threadId, turnId: at.translator.turnId, approvalsReviewer }, 10_000);
+        } catch (err) {
+          this.ctx.log.warn(`[codex] the running reply keeps its reviewer: ${err instanceof Error ? err.message : String(err)}`);
+          if (approvalsReviewer === 'user' && this.active.get(sid) === at) this.writing.get(sid)?.assistant.notice('warn', 'Codex could not be told that you want to be asked. Its own reviewer decides until this reply ends.');
+        }
+      }),
+    );
+  }
+
   /* ------------------------------------------------------- one `codex exec` per message */
 
   private async runExec(turn: Turn, launch: TurnLaunch): Promise<void> {
@@ -1045,6 +1145,8 @@ export class CodexEngine extends LocalEngine {
     const threadId = session.meta.codexThreadId as string | undefined;
     const args = threadId ? ['exec', 'resume', threadId] : ['exec'];
     args.push('--json', '--skip-git-repo-check', ...launch.config);
+    // `codex exec` asks nobody, and the chat does not hear what its reviewer lets through: only one the user named decides, in Auto mode.
+    if (launch.reviewer && launch.reviewer !== 'user' && (await this.ownSetting('approvals_reviewer')) === launch.reviewer) args.push('-c', `approvals_reviewer=${launch.reviewer}`);
     if (launch.model) args.push('-m', launch.model);
     if (launch.effort) args.push('-c', `model_reasoning_effort=${launch.effort}`);
     for (const f of launch.images) args.push('-i', f);
@@ -1087,6 +1189,13 @@ const HELD = /already has an active writer/i;
 /** Codex refused its sign-in. Not a config error that happens to name an `auth…` key, nor a port such as 4010. */
 export const LOGIN_HINT = /^(?![^]*Error loading config)[^]*(not logged in|log ?in (again|required)|codex login|unauthori[sz]ed|authenticat|\b401\b)/i;
 const LOGIN_TEXT = 'Use /login to sign in with your ChatGPT account.';
+
+/** A command as a block of code, whatever backticks it holds. */
+function fenced(command: string): string {
+  const longest = Math.max(2, ...(command.match(/`+/g) ?? []).map((t) => t.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}sh\n${command}\n${fence}`;
+}
 
 /** What the process wrote to stderr before it ended, for an error message. */
 function stderrOf(err: unknown): string {
