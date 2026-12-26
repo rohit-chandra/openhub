@@ -406,8 +406,7 @@ const EDITORS: [string, EngineId, boolean, () => Promise<{ ctx: TestContext; eng
     name, 'opencode', !!bin,
     async () => {
       const mock = createMockLlm() as Mock;
-      const project = make(await mock.listen());
-      const made = { ...project, dir: realpathSync.native(project.dir) };
+      const made = make(await mock.listen());
       const settings = path.join(made.dir, 'opencode.json');
       const own = JSON.parse(readFileSync(settings, 'utf8')) as { permission?: object; permissions?: object[] };
       writeFileSync(settings, JSON.stringify(name === 'OpenCode 2' ? { ...own, permissions: [...own.permissions!, { action: 'edit', resource: '*', effect: 'ask' }] } : { ...own, permission: { ...own.permission, edit: 'ask', mockmcp_echo: 'ask' } }));
