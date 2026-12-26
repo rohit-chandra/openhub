@@ -4,18 +4,25 @@ It answers one question with a real model: **does OpenHub's memory save you from
 
 ## Results
 
-Three rounds with `qwen2.5-coder:7b` (Q4_K_M) on Ollama, Direct BYOK, tasks version 2, 26 Dec 2026 ([run](https://github.com/rohit-chandra/openhub/actions/runs/51954378966)):
+Tasks version 3, Direct BYOK, Ollama, three rounds of each, 26 Dec 2026 ([run](https://github.com/rohit-chandra/openhub/actions/runs/51975256461)):
 
-| | v0.51.1 | v0.51.2 |
-|---|---|---|
-| Later chats that kept the rule, memory on | 9 of 36 | 9 of 36 |
-| Memory off | 3 of 36 | 3 of 36 |
-| Rule typed again by hand | 31 of 36 | 29 of 36 |
-| Real rules learned | 14 of 36 | 10 of 36 |
-| One-off remarks taken for a rule | 9 of 36 | 0 of 36 |
-| Unrelated tasks solved with memory | 18 of 18 | 18 of 18 |
+| | 7B, v0.51.1 | 7B, v0.51.2 | 14B, v0.51.1 | 14B, v0.51.2 |
+|---|---|---|---|---|
+| **Later chats that kept the rule, memory on** | 17 of 36 | **22 of 36** | 17 of 36 | **27 of 36** |
+| Memory off | 2 of 36 | 3 of 36 | 0 of 36 | 1 of 36 |
+| Rule typed again by hand | 31 of 36 | 30 of 36 | 35 of 36 | 35 of 36 |
+| Having to say it again, compared with no memory | 44% less | **58% less** | 47% less | **74% less** |
+| Real rules learned | 20 of 36 | 27 of 36 | 20 of 36 | 30 of 36 |
+| One-off remarks offered as a rule | 7 of 36 | 1 of 36 | 0 of 36 | 1 of 36 |
+| Unrelated tasks solved with memory | 18 of 18 | 18 of 18 | 17 of 18 | 16 of 18 |
 
-The goal, half fewer repeats, is missed: 18% fewer in both. The range over tasks for the difference between on and off is 0 to 39 points. After this run the check for lost details was made stricter once more. A first run on version 1 of the tasks found the faults that v0.51.2 fixes; one of its twelve rules was also the example in OpenHub's own request, so its numbers are not used.
+The models are `qwen2.5-coder:7b` and `qwen2.5-coder:14b`. The goal, half fewer repeats, is met with both. Read it with care:
+
+- **Few tasks, a wide range.** The difference between memory on and off is 53 points for 7B (range over tasks 25 to 78) and 72 for 14B (47 to 94).
+- **Most of the 12 corrections state the rule in plain words** ("our data classes are always frozen"), which v0.51.2 looks for. On version 2 of the tasks, before that was added, v0.51.2 was no better than v0.51.1 with 7B (19 and 20 of 72): it ended the needless offers and learned fewer rules. The three rules 7B never learned here are those said without such words ("No, sizes in rem, not px").
+- 14B failed two of 18 unrelated tasks with memory and none without. Both were ordinary slips (an empty string, a leading zero), one of which it also made with the old memory. So few cannot tell chance from harm.
+
+Version 1 of the tasks found the faults v0.51.2 fixes. One of its rules was also the example in OpenHub's own request, so its numbers are not used.
 
 ## How it works
 
