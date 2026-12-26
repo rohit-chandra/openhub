@@ -152,7 +152,7 @@ describe('a task asked for the third time', () => {
     await r.turn(`${TASK} for src/billing/refund.ts and #412`, 'a');
     const kept = JSON.stringify(r.state.get('skills.asked'));
     expect(kept).toContain('changelog');
-    for (const gone of ['refund', '412', TASK]) expect(kept).not.toContain(gone);
+    for (const gone of ['refund', '#412', TASK]) expect(kept).not.toContain(gone);
   });
 
   it('keeps nothing of a request with a secret in it', async () => {

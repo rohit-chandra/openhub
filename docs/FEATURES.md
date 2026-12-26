@@ -1080,7 +1080,7 @@ Off by default, for each MCP server of Direct BYOK and Copilot.
 <td width="50%" valign="top">
 
 #### Codex asks before it leaves its sandbox
-<sub>New · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
+<sub>Since v0.51 · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
 
 A command, an edit or an MCP tool of Codex that needs more than its sandbox allows waits for you like any other. Point at **no sandbox** for the reason.
 
@@ -1090,7 +1090,7 @@ A command, an edit or an MCP tool of Codex that needs more than its sandbox allo
 <td width="50%" valign="top">
 
 #### Codex's reviewer, in the open
-<sub>New · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
+<sub>Since v0.51 · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
 
 In **Auto** mode Codex's own reviewer decides, and the reply says what it let out of the sandbox. What it refused, you can allow once.
 
@@ -1874,7 +1874,7 @@ A dry or a kind line now and then, at most six a day. They come with the extensi
 <td width="50%" valign="top">
 
 #### Agent Smith plays in the snow
-<sub>Since v0.50 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+<sub>Since v0.51 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
 A snowman from the snow he stands in, a snow angel, or a snowball. All of it falls with the snow when you break it or send a message.
 
@@ -1884,7 +1884,7 @@ A snowman from the snow he stands in, a snow angel, or a snowball. All of it fal
 <td width="50%" valign="top">
 
 #### Agent Smith has moods
-<sub>Since v0.50 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+<sub>Since v0.51 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
 He hums when things go well, and three failures in a row put a small cloud over his head, once. Pat him too much and he turns his back.
 

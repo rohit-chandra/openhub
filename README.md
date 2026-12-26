@@ -460,11 +460,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
 | **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
 | **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
 | **v0.48** | Skill suggestions: ask for a review or tests, and OpenHub offers a checked skill for it. Ask for the same task a third time, and it becomes a skill of your own, for every engine. |
 | **v0.47** | Attach any file from any folder: Word, Excel, PowerPoint, PDF and more go to every engine as text. Click an attached file to see it. |
-| **v0.46** | The secret check covers attached files, screenshots and what agents read. It asks in one line, mostly once. One notice at a time in the whole app. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 
