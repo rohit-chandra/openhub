@@ -496,7 +496,7 @@ The learning loop takes its ideas from work on recursive self-improvement and ag
 | Talks: [recursive self-improvement](https://www.youtube.com/watch?v=Tx5XOjJhdQ8), [a self-improvement method with Claude](https://www.youtube.com/watch?v=UUg5oij7ptw), [Lydia Hallie on Claude Code](https://www.youtube.com/watch?v=vlfCjWuv4es) | What must never happen belongs in a hook, not in a prompt |
 | [awesome-rsi](https://github.com/Picrew/awesome-rsi) | The reading list that led to several of these |
 
-These are the authors' own results, not measurements of OpenHub. How often it saves you a correction has not been measured yet.
+These are the authors' own results, not measurements of OpenHub. OpenHub's own [measurement](docs/BENCHMARK.md) is a first one, with a small free model (`qwen2.5-coder:7b`): 25% of later chats kept a rule the user had taught once, 8% without memory, and 81% when the user typed it again. None of 36 one-off remarks was taken for a rule. That is short of the goal, and most of the loss is that so small a model does not see a rule in the correction. Stronger models have not been measured.
 
 ## Licence
 

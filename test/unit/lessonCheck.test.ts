@@ -18,6 +18,14 @@ describe('a lesson is held against the message', () => {
     expect(trueToMessage({ text: 'Use newId for ids' }, IDS)?.text).toBe('We don\'t use uuid or crypto for ids. Import { newId } from "./ids" and call newId(\'order\') with the kind of thing.');
     expect(trueToMessage({ text: 'Use CSS variables for colors' }, "Don't write colors directly. Our colors are CSS variables that start with --oh-, for example var(--oh-border).")?.text).toMatch(/^Don't write colors directly.*var\(--oh-border\)\.$/);
   });
+  it('sees that an example was left out, or changed (from the second run)', () => {
+    const branch = 'No, branch names in this repo start with oh- and the ticket number, like oh-123-dark-mode.';
+    expect(trueToMessage({ text: "Branch names in this repo start with 'oh-' followed by the ticket number." }, branch)?.text).toBe('Branch names in this repo start with oh- and the ticket number, like oh-123-dark-mode.');
+    const image = 'Never take images from Docker Hub. Our base images are under registry.acme.dev/base/, for example registry.acme.dev/base/python:3.13.';
+    expect(trueToMessage({ text: 'Docker images are built on registry.acme.dev/base/python:3.13-slim.' }, image)?.text).toBe(image);
+    expect(trueToMessage({ text: 'Base images are under `registry.acme.dev/base/`, as registry.acme.dev/base/python:3.13.' }, image)?.text).toMatch(/^Base images are/);
+    expect(trueToMessage({ text: 'Return at least two well-known values' }, 'No, always return two well-known values here')?.text).toMatch(/^Return at least/);
+  });
   it('stays as the model wrote it when nothing was lost, whatever the quotes', () => {
     const l = { text: 'Every migration has a part under `-- up` and one under `-- down`' };
     expect(trueToMessage(l, MIGRATION)).toEqual(l);

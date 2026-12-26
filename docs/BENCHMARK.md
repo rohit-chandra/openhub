@@ -2,7 +2,20 @@
 
 It answers one question with a real model: **does OpenHub's memory save you from saying a correction again?**
 
-No result has been published yet. The README says the same until there is one.
+## Results
+
+Three rounds with `qwen2.5-coder:7b` (Q4_K_M) on Ollama, Direct BYOK, tasks version 2, 26 Dec 2026 ([run](https://github.com/rohit-chandra/openhub/actions/runs/51954378966)):
+
+| | v0.51.1 | v0.51.2 |
+|---|---|---|
+| Later chats that kept the rule, memory on | 9 of 36 | 9 of 36 |
+| Memory off | 3 of 36 | 3 of 36 |
+| Rule typed again by hand | 31 of 36 | 29 of 36 |
+| Real rules learned | 14 of 36 | 10 of 36 |
+| One-off remarks taken for a rule | 9 of 36 | 0 of 36 |
+| Unrelated tasks solved with memory | 18 of 18 | 18 of 18 |
+
+The goal, half fewer repeats, is missed: 18% fewer in both. The range over tasks for the difference between on and off is 0 to 39 points. After this run the check for lost details was made stricter once more. A first run on version 1 of the tasks found the faults that v0.51.2 fixes; one of its twelve rules was also the example in OpenHub's own request, so its numbers are not used.
 
 ## How it works
 

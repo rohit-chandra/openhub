@@ -26,12 +26,23 @@ export function exactParts(text: string): string[] {
   for (const raw of t.split(/\s+/)) {
     const w = raw.replace(/^[([{<,;:]+|[)\]}>,;:!?.]+$/g, '');
     if (w.length < 2) continue;
-    if (/^--?[a-z][\w-]*/i.test(w) || /[\p{L}\p{N}_][/_=@\\.(:][\p{L}\p{N}_('"]/u.test(w) || /^\.{0,2}\/\w/.test(w) || /\p{Ll}\p{Lu}/u.test(w) || /^[A-Z]+_[A-Z_]+$/.test(w)) add(w);
+    if (/^--?[a-z][\w-]*/i.test(w) || /[\p{L}\p{N}_][/_=@\\.(:][\p{L}\p{N}_('"]/u.test(w) || /^\.{0,2}\/\w/.test(w) || /\p{Ll}\p{Lu}/u.test(w) || /^[A-Z]+_[A-Z_]+$/.test(w) || (/\d/.test(w) && /\p{L}[\p{L}\p{N}]*-/u.test(w))) add(w);
   }
   return [...out];
 }
 
-const flat = (t: string): string => t.toLowerCase().replace(/[\s"'`“”‘’]+/g, '');
+const plain = (t: string): string => t.toLowerCase().replace(/["'`“”‘’]+/g, '').replace(/\s+/g, ' ').trim();
+/** As a whole: `python:3.13` is not in "python:3.13-slim". */
+function has(text: string, part: string): boolean {
+  const p = plain(part);
+  const word = /[\p{L}\p{N}_]/u;
+  for (let at = text.indexOf(p); at >= 0; at = text.indexOf(p, at + 1)) {
+    const after = text.slice(at + p.length);
+    const cut = (word.test(p[0]) && word.test(text[at - 1] ?? '')) || (word.test(p[p.length - 1]) && /^(?:[\p{L}\p{N}_]|[-.][\p{L}\p{N}])/u.test(after));
+    if (!cut) return true;
+  }
+  return false;
+}
 
 /** The message as a rule: without the "No," or "remember that" in front of it. */
 export function ownWords(message: string): string {
@@ -51,7 +62,8 @@ export function trueToMessage(found: FoundLesson, message: string): FoundLesson 
   const said = subject(message);
   // A lesson in another language than the message shares no words with it, and can still be right.
   if (said.size && looksEnglish(message) === looksEnglish(found.text) && ![...subject(found.text)].some((w) => said.has(w))) return undefined;
-  const lost = exactParts(message).some((p) => !flat(found.text).includes(flat(p)));
+  const kept = plain(found.text);
+  const lost = exactParts(message).some((p) => !has(kept, p));
   const own = lost ? ownWords(message) : '';
   if (!own || withoutBlocks(message).replace(/\s+/g, ' ').trim().length > LESSON_CHARS) return found;
   const { never, ...rest } = found;
