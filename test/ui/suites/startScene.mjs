@@ -5,6 +5,9 @@ import { narrow } from '../narrow.mjs';
 /** Days with these scenes, from src/shared/startScene.ts (its unit test holds the rules). */
 const DAY = { snow: '2027-01-01', rain: '2026-12-29', storm: '2026-12-27', aurora: '2026-12-26', clear: '2026-12-30', wind: '2027-01-04' };
 
+/** The page starts here, before every day above: he sleeps after the jump, on whatever day the tests run. */
+const BEFORE = '2026-12-01T12:00:00';
+
 /** Random: the scene of the day. What the user picks is in weather.mjs. */
 const BY_DAY = { all: 'snow', engines: {}, random: true };
 
@@ -17,7 +20,7 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow })
   const call = (t, name, arg) => t.page.evaluate(([n, a]) => document.querySelector('.start-back').__start[n](a), [name, arg]);
   const h1 = (t) => t.page.$eval('h1', (e) => e.textContent);
   async function show(name, { theme = 'dark', width = 760, height = 620, hour = 14, over, before } = {}) {
-    const t = await open(theme, width, height);
+    const t = await open(theme, width, height, '', BEFORE);
     await before?.(t);
     await day(t, `${DAY[name]}T${String(hour).padStart(2, '0')}:10:00`);
     await t.host({ type: 'state', state: start(over) });
@@ -542,7 +545,7 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow })
     await t.shot('start-06-remark');
     await t.page.waitForFunction(() => !document.querySelector('.says'), { timeout: 9000 });
     // The gallery's picture: another line, in a side bar.
-    const g = await open('dark', 440, 560);
+    const g = await open('dark', 440, 560, '', BEFORE);
     await day(g, `${DAY.clear}T23:10:00`);
     await g.host({ type: 'state', state: start() });
     await g.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'sleepy');

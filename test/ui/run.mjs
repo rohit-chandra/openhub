@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Webview UI tests: load the real webview bundle in headless Chrome with a mocked VS Code
 // API, drive it like a user would, assert on what it renders and posts, and save screenshots.
+import { moveClock, shift } from './clock.mjs'; // first: the sample data below takes the time when it is loaded
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import http from 'node:http';
@@ -48,8 +49,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The page the running test opened last, for the notes on a failure. */
 let lastOpened;
 
-async function open(theme = 'dark', width = 400, height = 760, query = '') {
+/** `from`: the page starts with this clock (an ISO time). A test that then sets a later day has jumped ahead, whatever day it runs on. */
+async function open(theme = 'dark', width = 400, height = 760, query = '', from) {
   const page = await browser.newPage();
+  const ahead = from ? new Date(from).getTime() - Date.now() + shift : shift;
+  if (ahead) await page.evaluateOnNewDocument(moveClock, ahead);
   await page.setViewport({ width, height, deviceScaleFactor: 2 });
   // UI_SLOW=6: a processor that many times slower, to find what only fails on a busy machine.
   if (process.env.UI_SLOW) await page.emulateCPUThrottling(Number(process.env.UI_SLOW));

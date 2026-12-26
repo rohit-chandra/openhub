@@ -5,6 +5,7 @@ import path from 'node:path';
 
 const SNOW = '2027-01-01T14:10:00'; // a day with snow (src/shared/startScene.ts)
 const CLEAR = '2026-12-30T14:10:00';
+const BEFORE = '2026-12-01T12:00:00'; // the page starts here, so that he sleeps after the jump to a day above, whatever today is
 
 export default async function ({ test, open, sleep, assert, fixtures, menuRow, browser, origin, outDir }) {
   /** The page's clock: from this moment on, or so much later. */
@@ -18,7 +19,7 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, b
   const area = (s) => s.heights.reduce((n, h) => n + h * 2, 0);
 
   async function show({ theme = 'dark', width = 760, height = 620, iso = SNOW, over, before, fall = 12 } = {}) {
-    const t = await open(theme, width, height);
+    const t = await open(theme, width, height, '', BEFORE);
     await before?.(t);
     await clock(t, iso);
     await t.host({ type: 'state', state: start(over) });
