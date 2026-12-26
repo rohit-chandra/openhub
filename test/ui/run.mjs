@@ -779,17 +779,16 @@ await test('model picker: Claude Code and Codex can add a model by name', async 
 await test('permission and question prompts', async () => {
   const t = await open();
   await t.host({ type: 'state', state: { ...conversation, activity: 'busy', permissions: [{ id: 'per_1', sessionId: 'ses_1', kind: 'bash', title: 'Allow bash?', detail: 'rm -rf dist && npm run build' }], questions: [{ id: 'que_1', sessionId: 'ses_1', questions: [{ question: 'Which test runner should I set up?', options: [{ label: 'Vitest' }, { label: 'Jest' }] }] }] } });
-  await t.page.waitForSelector('.request');
-  assert.equal(await t.text('.request-title'), 'Allow bash?');
-  assert.equal(await t.text('.request-detail'), 'rm -rf dist && npm run build');
-  assert.equal(await statusText(t), 'Waiting for your approval');
+  await t.page.waitForSelector('.ask-line');
+  assert.equal(await t.text('.ask-what'), 'Run rm -rf dist && npm run build');
+  // The lines stand in for the status line.
+  assert.equal(await t.page.$('.status-line'), null);
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'waiting');
   await sleep(500);
   await t.shot('06-permission-dark');
-  await t.page.click('.request .btn.primary');
+  await t.page.click('.ask-once');
   assert.deepEqual(await t.posted('permissionReply'), [{ type: 'permissionReply', requestId: 'per_1', reply: 'once' }]);
-  const buttons = await t.page.$$eval('.request:first-child .btn', (els) => els.map((e) => e.firstChild.textContent.trim()));
-  assert.deepEqual(buttons, ['Allow once', 'Always allow', 'Deny', 'Switch to Auto']);
+  assert.deepEqual(await t.page.$$eval('.ask-acts button', (els) => els.map((e) => e.textContent.trim())), ['Allow once', 'Deny', 'Always']);
   // The question needs an option before it can be sent.
   assert.equal(await t.page.$eval('.request:last-child .btn.primary', (el) => el.disabled), true);
   await t.page.click('.option');
@@ -2349,11 +2348,13 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   assert.equal(await t.text('.options-btn'), 'Auto');
   assert.match(await t.page.$eval('.options-btn', (el) => el.getAttribute('aria-label')), /approvals: Auto/);
 
-  // A permission prompt offers to switch to Auto.
+  // An approval has only its answers: Auto is behind the options button.
   await t.host({ type: 'patch', patch: { approvals: 'ask', permissions: [{ id: 'per_1', sessionId: 'ses_1', kind: 'bash', title: 'Run a command: run the tests', detail: 'npm test' }] } });
-  await t.page.waitForSelector('.request .auto-switch');
+  await t.page.waitForSelector('.ask-line');
+  assert.deepEqual(await t.page.$$eval('.ask-line button', (els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent)), ['Copy the command', 'Allow once', 'Deny', 'Always']);
   await t.clearPosted();
-  await t.page.click('.request .auto-switch');
+  await nextMessage(t, 'approvals');
+  await t.page.click('.next-menu [data-row="approvals:auto"]');
   assert.deepEqual(await t.posted('setApprovals'), [{ type: 'setApprovals', mode: 'auto' }]);
   await t.host({ type: 'patch', patch: { permissions: [] } });
 
@@ -4586,16 +4587,16 @@ await test('robustness: a restored draft, and prompts that stray keys cannot ans
   // A permission prompt arrives while the user is typing: the keyboard stays in the message box.
   await t.page.focus('textarea[aria-label="Message"]');
   await t.host({ type: 'patch', patch: { permissions: [{ id: 'per_9', sessionId: 'ses_1', kind: 'bash', title: 'Run a command?', detail: 'npm run db:migrate -- --env test' }] } });
-  await t.page.waitForSelector('.request');
+  await t.page.waitForSelector('.ask-line');
   assert.equal(await t.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Message');
-  assert.match(await t.text('.request .btn.primary'), /Alt\+1/);
+  assert.match(await t.page.$eval('.ask-once', (el) => el.title), /Alt\+1/);
   await sleep(500);
   await t.shot('105-draft-restored-prompt');
 
   // Enter on a prompt button right after it appeared (a key meant for something else) does nothing.
   await t.clearPosted();
   await t.host({ type: 'patch', patch: { permissions: [{ id: 'per_10', sessionId: 'ses_1', kind: 'bash', title: 'Run a command?', detail: 'npm test' }] } });
-  await t.page.focus('.request .btn.primary');
+  await t.page.focus('.ask-once');
   await t.page.keyboard.press('Enter');
   await sleep(100);
   assert.deepEqual(await t.page.evaluate(() => window.__posted.filter((m) => m.type === 'permissionReply')), []);

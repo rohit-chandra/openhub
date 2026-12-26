@@ -285,6 +285,10 @@ export interface Engine {
   /** Whether a session is still working (it may have been started before this view opened it). */
   sessionActivity?(sessionId: string): Promise<SessionActivity>;
   replyPermission?(sessionId: string, requestId: string, reply: PermissionReply): Promise<void>;
+  /** Ask or Auto was switched. Engines that read it with every request leave this out. */
+  approvalsChanged?(): Promise<void>;
+  /** The user allows once what the engine's own reviewer refused (`ChatMessage.reviews`). Returns what to tell the agent. */
+  allowRefused?(sessionId: string, reviewId: string): Promise<string | undefined>;
   replyQuestion?(sessionId: string, requestId: string, answers: string[][] | null): Promise<void>;
   /** Answer an MCP server's request for input (a `QuestionRequest` with `form`). */
   replyForm?(sessionId: string, requestId: string, reply: FormReply): Promise<void>;

@@ -4,7 +4,7 @@ import * as http from 'node:http';
 import * as path from 'node:path';
 import { QUESTIONS_SKIPPED, answersByQuestion, parseQuestions } from '../../shared/questions';
 import type { PlanReply } from '../../shared/plan';
-import type { PermissionReply, PermissionRequest, QuestionItem } from '../../shared/types';
+import type { EditPreview, PermissionReply, PermissionRequest, QuestionItem } from '../../shared/types';
 
 /**
  * Lets Claude Code ask the user before it acts, although it runs non-interactively.
@@ -183,6 +183,7 @@ export function describe(tool: string, input: Record<string, unknown>, callId?: 
   const file = s('file_path') ?? s('notebook_path') ?? s('path');
   let title = `Allow ${tool}?`;
   let detail: string | undefined;
+  let mcp: PermissionRequest['mcp'];
   if (tool === 'Bash') {
     title = s('description') ? `Run a command: ${s('description')}` : 'Run a command?';
     detail = s('command');
@@ -197,10 +198,21 @@ export function describe(tool: string, input: Record<string, unknown>, callId?: 
   } else if (tool.startsWith('mcp__')) {
     const [, server, name] = tool.split('__');
     title = `Allow ${name ?? tool} (${server} MCP server)?`;
+    if (name) mcp = { server, tool: tool.slice(`mcp__${server}__`.length) };
   }
   if (detail === undefined && Object.keys(input).length > 0) detail = JSON.stringify(input, null, 2);
-  if (detail && detail.length > 4000) detail = `${detail.slice(0, 4000)}\n…`;
-  return { kind: tool.startsWith('mcp__') ? 'mcp' : tool.toLowerCase(), title, detail, callId };
+  // A command is always shown in full: nobody can approve what they cannot see.
+  if (tool !== 'Bash' && detail && detail.length > 4000) detail = `${detail.slice(0, 4000)}\n…`;
+  const edits = file ? editsOf(tool, file, input) : undefined;
+  return { kind: tool.startsWith('mcp__') ? 'mcp' : tool.toLowerCase(), title, detail, callId, ...(mcp ? { mcp } : {}), ...(edits ? { edits } : {}) };
+}
+
+/** What an edit of Claude Code would do to the file. A notebook's cells are not a text file's lines: no difference for those. */
+function editsOf(tool: string, file: string, input: Record<string, unknown>): EditPreview[] | undefined {
+  if (tool === 'Write') return typeof input.content === 'string' ? [{ path: file, content: input.content }] : undefined;
+  const list = tool === 'MultiEdit' && Array.isArray(input.edits) ? input.edits : tool === 'Edit' ? [input] : [];
+  const replace = (list as Record<string, unknown>[]).flatMap((e) => (typeof e?.old_string === 'string' && typeof e.new_string === 'string' ? [{ from: e.old_string, to: e.new_string, ...(e.replace_all === true ? { all: true } : {}) }] : []));
+  return replace.length ? [{ path: file, replace }] : undefined;
 }
 
 /** The stdio MCP server Claude Code starts. Plain CommonJS, no dependencies. */

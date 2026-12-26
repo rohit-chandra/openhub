@@ -3,7 +3,7 @@ import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { clipOutput } from '../../shared/steps';
 import { toEffortLevels } from '../../shared/effort';
 import { totalTokens } from '../../shared/types';
-import type { ChatMessage, EffortLevel, McpServerInfo, McpStatus, ModelInfo, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SlashCommand, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
+import type { ChatMessage, EditPreview, EffortLevel, McpServerInfo, McpStatus, ModelInfo, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SlashCommand, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
 
 /* Loose shapes of the opencode server payloads we consume (see `GET /doc` on a running server). */
 export interface OcTokens {
@@ -299,10 +299,24 @@ export function mapPermission(p: { id: string; sessionID: string; permission?: s
     sessionId: p.sessionID,
     kind,
     title: p.title ?? `Allow ${kind}${patterns.length === 1 && patterns[0].length < 60 ? `: ${patterns[0]}` : ''}?`,
-    detail: detail ? clipDetail(detail) : undefined,
+    detail: detail ? (typeof meta.command === 'string' || kind === 'bash' ? detail : clipDetail(detail)) : undefined,
     callId: p.tool?.callID,
+    ...(kind === 'edit' ? editsOf(meta, patterns) : {}),
     ...(kind === 'read' || kind === 'edit' ? { paths: typeof meta.filepath === 'string' ? [meta.filepath, ...patterns] : patterns } : {}),
   };
+}
+
+/** The difference opencode sends with an edit; one for each file of a patch, where it names them. */
+export function editsOf(meta: Record<string, unknown>, paths: string[]): { edits?: EditPreview[] } {
+  const files = Array.isArray(meta.files) ? (meta.files as Record<string, unknown>[]) : [];
+  const each = files.flatMap((f): EditPreview[] => {
+    const file = f.filePath ?? f.path ?? f.file ?? f.relativePath;
+    const diff = f.diff ?? f.patch;
+    return typeof file === 'string' && typeof diff === 'string' ? [{ path: file, diff }] : [];
+  });
+  if (each.length) return { edits: each };
+  const file = typeof meta.filepath === 'string' ? meta.filepath : paths.length === 1 ? paths[0] : undefined;
+  return file && typeof meta.diff === 'string' ? { edits: [{ path: file, diff: meta.diff }] } : {};
 }
 
 function clipDetail(d: string): string {

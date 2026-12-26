@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { RULES_LINE } from '../../../src/shared/commandGuard';
-import type { CommandDanger } from '../../../src/shared/commandGuard';
 import { blockedFile, blockedVerb } from '../../../src/shared/guard';
 import type { GuardAction, GuardStop } from '../../../src/shared/guard';
 import { DEFAULT_PROTECTED } from '../../../src/shared/protectedFiles';
 import type { ViewState } from '../../../src/shared/protocol';
 import { ENGINE_LABELS } from '../../../src/shared/types';
-import type { EngineId, PermissionRequest, ToolPart } from '../../../src/shared/types';
+import type { EngineId, ToolPart } from '../../../src/shared/types';
 import { IconClose, IconInfo, IconShield, IconWarn } from '../icons';
 import { send, store } from '../store';
 import { useStore } from '../hooks';
@@ -15,19 +13,6 @@ import { SmallCard, SmallLine } from './SmallCard';
 import '../styles/guard.css';
 
 const act = (guard: GuardAction) => send({ type: 'guard', guard });
-
-/** A sentence with one part in bold (the command guard's reasons). */
-function Emphasized({ text, emphasis }: { text: string; emphasis?: string }) {
-  const at = emphasis ? text.indexOf(emphasis) : -1;
-  if (!emphasis || at < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, at)}
-      <b>{emphasis}</b>
-      {text.slice(at + emphasis.length)}
-    </>
-  );
-}
 
 /* ------------------------------------------------------------- environment */
 
@@ -166,7 +151,7 @@ const GUARD_BY_ENGINE: Record<EngineId, { level: 'blocked' | 'partly'; word: str
   opencode: { level: 'partly', word: 'Asks first if opencode asks', note: "opencode runs commands without asking by default; set its bash permission to ask so the guard sees them" },
   'vscode-lm': { level: 'blocked', word: 'Asks first', note: 'MCP tools that run commands' },
   direct: { level: 'blocked', word: 'Asks first', note: 'MCP tools that run commands' },
-  codex: { level: 'partly', word: 'Stops', note: 'Codex runs commands without asking; a dangerous one stops the reply, and may already have run' },
+  codex: { level: 'partly', word: 'Asks first outside its sandbox', note: 'Inside it Codex runs commands without asking; a dangerous one stops the reply, and may already have run' },
 };
 const LEVEL_WORDS = { blocked: 'Blocked', partly: 'Partly', none: "Can't block" } as const;
 
@@ -240,50 +225,6 @@ export function ProtectedPanel({ s, onClose }: { s: ViewState; onClose: () => vo
 
 /* ------------------------------------------------------------ command guard */
 
-/** The red card for a permission request whose command the guard flagged (board 3). Deny first, no "Always allow". */
-export function DangerCard({ request: p, danger, onAnswer }: { request: PermissionRequest; danger: CommandDanger; onAnswer: (e: MouseEvent, reply: 'once' | 'reject') => void }) {
-  const tool = /^bash$/i.test(p.kind) ? 'Bash' : p.kind === 'mcp' ? 'MCP tool' : p.kind;
-  return (
-    <div class="request danger-card" role="alertdialog" aria-label="Dangerous command">
-      <div class="danger-head">
-        <IconWarn size={14} />
-        <span class="danger-title">Dangerous command</span>
-        <span class="danger-tool">{tool}</span>
-      </div>
-      {p.detail && <pre class="danger-command">{commandText(p)}</pre>}
-      <div class="danger-reason">
-        <Emphasized text={danger.reason} emphasis={danger.emphasis} />
-      </div>
-      <div class="request-actions danger-actions">
-        <button type="button" class="btn deny" title="Deny (Alt+3)" onClick={(e) => onAnswer(e, 'reject')}>
-          Deny
-        </button>
-        <button type="button" class="btn danger-allow" onClick={(e) => onAnswer(e, 'once')}>
-          Allow once
-        </button>
-        <span class="danger-note">No “always” for this one</span>
-      </div>
-      <div class="danger-rules">
-        {RULES_LINE} ·{' '}
-        <button type="button" class="link-btn" onClick={() => act({ action: 'openSettings', query: 'opencodeHub.commandGuard' })}>
-          Edit in settings
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function commandText(p: PermissionRequest): string {
-  if (p.kind !== 'mcp' || !p.detail) return p.detail ?? '';
-  try {
-    const o = JSON.parse(p.detail) as Record<string, unknown>;
-    const c = o.command ?? o.cmd ?? o.script;
-    return typeof c === 'string' ? c : Array.isArray(c) ? c.join(' ') : p.detail;
-  } catch {
-    return p.detail;
-  }
-}
-
 /** "Reply stopped: dangerous command" (board 3b), and Codex's one-time explanation. */
 export function GuardStopCards() {
   const s = useStore();
@@ -314,7 +255,7 @@ function StopCard({ stop, busy }: { stop: GuardStop; busy: boolean }) {
       links={[!stop.settled && { label: 'Let it continue', disabled: busy, title: 'Send a short message asking it to go on; the command is let through this once', on: () => choose('continued') }]}
       detail={
         <>
-          {stop.reason} {codex ? 'Codex runs commands without asking OpenHub' : 'Claude Code ran this without asking OpenHub (your Claude settings allow it)'}, so this was stopped as it started.
+          {stop.reason} {codex ? 'Codex runs commands in its sandbox without asking OpenHub' : 'Claude Code ran this without asking OpenHub (your Claude settings allow it)'}, so this was stopped as it started.
         </>
       }
     />
@@ -327,5 +268,5 @@ function CodexInfo({ sandbox }: { sandbox: string }) {
   useEffect(() => () => act({ action: 'codexInfoSeen' }), []);
   if (full)
     return <SmallCard notice="warn" keep label="Command guard with Codex" cls="codex-info" tone="warn" title="Codex can change files outside the project" note="Its sandbox is off, and OpenHub can only stop a dangerous command, not ask first." primary={{ label: 'Change', soft: true, title: 'Open the setting opencodeHub.codex.sandbox', on: () => act({ action: 'openSettings', query: 'opencodeHub.codex.sandbox' }) }} />;
-  return <SmallLine label="Command guard with Codex" cls="codex-info" icon={<IconInfo size={12} />} text="Codex: dangerous commands are stopped, not asked first." more="Why" detail="Codex runs commands without asking OpenHub, so the guard can only stop one as it starts. Keep its sandbox on “workspace-write” (the default) so it cannot touch files outside the project." />;
+  return <SmallLine label="Command guard with Codex" cls="codex-info" icon={<IconInfo size={12} />} text="Codex: dangerous commands are stopped, not asked first." more="Why" detail="Codex runs commands in its sandbox without asking OpenHub, so the guard can only stop one as it starts. One that wants out of the sandbox is asked about first, in Ask mode. Keep its sandbox on “workspace-write” (the default) so it cannot touch files outside the project." />;
 }

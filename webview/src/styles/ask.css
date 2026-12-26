@@ -1,0 +1,170 @@
+/* Approvals over the message box, two slim lines each (components/Ask.tsx), in the measures of the line for another session (attention.css). */
+.app > .ask-lines {
+  flex: none;
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: calc(100% - 20px);
+  max-width: 880px;
+  max-height: 45%;
+  margin: 0 auto 6px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  font-size: 0.94em;
+  /* Agent Smith stands at the right end, beside them. */
+  pointer-events: none;
+}
+.app > .ask-lines > * {
+  pointer-events: auto;
+}
+.app.with-avatar > .ask-lines {
+  padding-right: 90px;
+}
+/* Only a long list, or a very long command, scrolls: the tip of "no sandbox" may stand out of the lines otherwise. */
+.app > .ask-lines.long {
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.ask-line {
+  --ask: var(--oh-accent);
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.ask-line.danger {
+  --ask: var(--oh-bad);
+}
+.ask-line > .att-dot {
+  margin-top: 6.5px;
+  background: var(--ask);
+  animation-name: ask-pulse;
+}
+@keyframes ask-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ask) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+.ask-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ask-what {
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.ask-what code {
+  background: none;
+  padding: 0;
+  font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+  font-size: 0.95em;
+  white-space: pre-wrap;
+}
+.ask-note {
+  color: var(--oh-muted);
+}
+.ask-why {
+  color: var(--oh-bad);
+}
+.ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  position: relative;
+  min-height: 22px;
+  margin-top: 2px;
+}
+.ask-acts > .att-btn {
+  padding: 0 8px;
+}
+.ask-line.danger .att-btn.main {
+  background: var(--oh-bad);
+  color: var(--oh-bad-ink);
+}
+.ask-line.danger .att-btn.main:hover {
+  background: color-mix(in srgb, var(--oh-bad) 85%, var(--vscode-foreground));
+}
+.ask-acts > .small-link:focus-visible,
+.ask-sandbox:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, var(--ask));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.copy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0 1px 0 2px;
+  vertical-align: -3px;
+  border-radius: 3px;
+  color: var(--oh-muted);
+  cursor: pointer;
+}
+.copy-icon:hover {
+  color: var(--vscode-foreground);
+  background: var(--oh-hover);
+}
+.ask-sandbox {
+  color: var(--oh-muted);
+  white-space: nowrap;
+  cursor: help;
+}
+.ask-tip {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 8;
+  display: none;
+  width: max-content;
+  max-width: min(260px, 62vw);
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--oh-border));
+  border-radius: 4px;
+  background: var(--vscode-menu-background, var(--oh-surface));
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  font-size: 0.92em;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ask-sandbox:is(:hover, :focus) > .ask-tip {
+  display: block;
+}
+.ask-sent {
+  margin-top: 4px;
+  font-size: 0.92em;
+}
+.ask-sent pre {
+  max-height: 30vh;
+  margin: 0 0 4px;
+  padding: 5px 8px;
+  overflow: auto;
+  border-radius: 4px;
+  background: var(--oh-code-bg);
+  font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+  font-size: 0.95em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* What Codex's own reviewer decided, under the reply (components/SandboxReviews.tsx). */
+.sandbox-review code {
+  font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+  font-size: 0.95em;
+  white-space: pre-wrap;
+}
+.sandbox-review ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 19px;
+}

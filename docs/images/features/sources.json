@@ -190,6 +190,16 @@
     "from": 0.05,
     "to": 0.34
   },
+  "codex-ask": {
+    "screenshot": "codex-ask",
+    "from": 0.36,
+    "to": 1
+  },
+  "codex-refused": {
+    "screenshot": "codex-refused",
+    "from": 0.3,
+    "to": 1
+  },
   "codex-steps": {
     "screenshot": "cp-codex-steps",
     "from": 0.05,
@@ -237,7 +247,7 @@
   },
   "dangerous-command": {
     "screenshot": "g-danger",
-    "from": 0.59,
+    "from": 0.7,
     "to": 1
   },
   "day-lines": {
@@ -517,8 +527,8 @@
     "to": 1
   },
   "permission": {
-    "screenshot": "06-permission-dark",
-    "from": 0.42,
+    "screenshot": "ask-command",
+    "from": 0.36,
     "to": 1
   },
   "plan-card": {

@@ -560,9 +560,9 @@ Before a command runs, OpenHub checks it against destructive or leaking patterns
 
 The guard reads commands at a glance and catches common accidents. Variables, scripts and aliases can hide what a command does, so it is no match for an agent set on getting round it.
 
-**Engines that ask OpenHub before a command** (opencode, Claude Code, and Copilot and Direct BYOK's shell-like MCP tools): a match turns the request into a red **Dangerous command** card: the command, the reason ("Deletes files **outside this project** (../shared/cache) with no way back."), **Deny** first, **Allow once** in red, no "Always allow" (Alt+1 and Alt+2 do nothing on it, Alt+3 denies), and "Rules: … · Edit in settings". It is asked in Auto mode too, an earlier "Always allow" for the tool does not skip it, and the attention banner never offers to allow it.
+**Engines that ask OpenHub before a command** (opencode, Claude Code, and Copilot and Direct BYOK's shell-like MCP tools): a match turns the request red: the command, the reason in a few words ("outside the project"; point at it for the whole sentence), **Deny** as the button, **Allow once** as a link, and no "Always" (Alt+1 and Alt+2 do nothing on it, Alt+3 denies). The rules are listed above; change them in settings under `opencodeHub.commandGuard`. It is asked in Auto mode too, an earlier "Always allow" for the tool does not skip it, and the attention banner never offers to allow it.
 
-**Engines that do not ask** (Codex; Claude Code when your own Claude settings allow Bash, or with `bypassPermissions`): OpenHub watches the commands as they start and stops the reply on a match, with a red card "Stopped: dangerous command": the command, "**It may already have run.**", **Leave stopped** and **Let it continue** (sends a short message asking it to go on; the same command is let through once). The arrow says why the command is dangerous. Codex sessions show a line the first time: "Codex: dangerous commands are stopped, not asked first", and **Why** tells you to keep its sandbox on `workspace-write`. With `opencodeHub.codex.sandbox` set to `danger-full-access` the line turns into an amber card, "Codex can change files outside the project", and the `/` menu shows "Codex sandbox: full access" under Options.
+**Engines that do not ask** (Codex, for commands that stay in its sandbox; Claude Code when your own Claude settings allow Bash, or with `bypassPermissions`): OpenHub watches the commands as they start and stops the reply on a match, with a red card "Stopped: dangerous command": the command, "**It may already have run.**", **Leave stopped** and **Let it continue** (sends a short message asking it to go on; the same command is let through once). The arrow says why the command is dangerous. Codex sessions show a line the first time: "Codex: dangerous commands are stopped, not asked first", and **Why** tells you to keep its sandbox on `workspace-write`. With `opencodeHub.codex.sandbox` set to `danger-full-access` the line turns into an amber card, "Codex can change files outside the project", and the `/` menu shows "Codex sandbox: full access" under Options.
 
 Your own `!` commands are never guarded.
 
@@ -570,7 +570,7 @@ Your own `!` commands are never guarded.
 |---|---|
 | opencode 1 and 2 | Partly: only commands opencode asks about (its `bash`/`shell` permission set to `ask`). opencode allows commands by default, and OpenHub does not add `bash` rules of its own, because they could replace or weaken your own `deny` rules. So with opencode's defaults the guard does not see commands. The panel says so |
 | Claude Code | Yes, also after "Always allow" and in Auto mode. When your Claude settings allow Bash without asking (or with `bypassPermissions`), it stops the reply as the command starts instead (OpenHub waits 1.5 s for Claude Code to ask) |
-| Codex | Partly: stops the reply as the command starts; it may already have run |
+| Codex | In Ask mode a dangerous command that wants out of the sandbox is asked about first. One that runs inside it, and any in Auto mode, stops the reply as it starts; it may already have run |
 | Copilot / Direct BYOK | Yes, for MCP tools whose arguments carry a `command`, `cmd` or `script` |
 
 The settings for the clean environment, protected files and the guard are restricted in untrusted workspaces. What all of this protects, and what it doesn't, is summed up in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
@@ -1066,7 +1066,7 @@ Engines: opencode, Claude Code and Codex. Copilot / VS Code models and Direct BY
 | Save for the agent (`openhub_request`) | Yes when OpenHub started the opencode server; not on your own server (greyed, says why) | Yes | Yes | Yes | Yes |
 | Clean environment | Yes; not for a server OpenHub didn't start (the card says so) | Yes | Yes | Yes (the MCP servers it starts) | Yes (the MCP servers it starts) |
 | Protected files | Blocked, Allow once (OpenCode 1 and 2) | Blocked (deny rules), no Allow once | Can't block: keep its sandbox on | Blocked (tool arguments checked) | Blocked |
-| Command guard | Partly: only commands opencode asks about | Yes; when your Claude settings allow Bash without asking, it stops the reply instead | Partly: stops the reply as the command starts; it may already have run | Yes (MCP tools with a command argument) | Yes |
+| Command guard | Partly: only commands opencode asks about | Yes; when your Claude settings allow Bash without asking, it stops the reply instead | Partly: asks first when the command wants out of the sandbox (Ask mode); otherwise stops the reply as it starts, and it may already have run | Yes (MCP tools with a command argument) | Yes |
 | Spend tracker | Yes | Yes | Yes | Yes (requests; the plan's allowance can't be read) | Yes |
 | Debugger context | Yes | Yes | Yes | Yes | Yes |
 | Failing tests | Yes, the agent reruns | Yes | Yes | Partly: you rerun | Partly: you rerun |
@@ -1370,7 +1370,7 @@ The line names what is actually happening, with an icon for the kind of state an
 | *Waiting for agents · 2m 40s* | Only the agents of the turn are still at work. The card below it says how many are done | Agent, standing still |
 | *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
 | *No word from Claude Code for 40s* | The turn is open, none of the above applies, and nothing at all has been heard of the session for 30 seconds | Clock |
-| *Waiting for your approval*, *Waiting for your answer*, *Plan waiting for you* | The agent needs you (see [Ask or Auto](#ask-or-auto)) | |
+| *Waiting for your answer*, *Plan waiting for you* | The agent needs you. An approval has its own two lines instead (see [Ask or Auto](#ask-or-auto)) | |
 | *That did not work* | The turn ended with an error | |
 
 Only a state in which something is being computed spins. The timer is not read out by a screen reader every second; the words are, when they change.
@@ -1408,21 +1408,25 @@ All of it ends when VS Code closes.
 
 **Approvals**, behind the sliders button in the message box, chooses whether the agent asks before it acts.
 
-- **Ask** (default): commands, file edits and tool calls wait for **Allow once**, **Always allow** or **Deny**.
+- **Ask** (default): commands, file edits and tool calls wait for you, in two slim lines over the message box: what it is ("Run `npm install …`", "Edit `src/refund.ts`", "Use Linear: list issues · only reads"), then **Allow once**, **Deny** and **Always**. A command is always shown in full, with a small icon to copy it. **Change** opens what an edit would change in the editor before you answer; **Details** shows what is sent to a tool.
 - **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button then says **Auto** in yellow, at every width, so you can see it.
 
 A [dangerous command](#command-guard) is asked about in Auto mode too, and so is the first read and every change made with a [saved secret](#what-the-agent-does-with-a-saved-secret).
 
-A prompt never takes the keyboard from you: what you are typing stays in the message box, and `Enter` or a number typed there does not answer it. `Enter` or `Space` on a prompt's button in the first moment after the prompt appeared is ignored too, so a key meant for something else cannot approve anything. **Alt+1** (Allow once), **Alt+2** (Always allow) and **Alt+3** (Deny) answer the first prompt on purpose; after any answer the keyboard goes back to the message box.
+A prompt never takes the keyboard from you: what you are typing stays in the message box, and `Enter` or a number typed there does not answer it. `Enter` or `Space` on a prompt's button in the first moment after the prompt appeared is ignored too, so a key meant for something else cannot approve anything. **Alt+1** (Allow once), **Alt+2** (Always) and **Alt+3** (Deny) answer the first prompt on purpose (the tooltips name them); after any answer the keyboard goes back to the message box.
 
-Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval card, or *OpenHub: Toggle Auto Mode*. The choice is a user setting (`opencodeHub.approvals`), so a workspace's settings cannot turn Auto on.
+Switch with the button, `/auto` and `/ask`, or *OpenHub: Toggle Auto Mode*. Switching to Auto also approves what is waiting, except a dangerous command and a step that leaves Codex's sandbox. The choice is a user setting (`opencodeHub.approvals`), so a workspace's settings cannot turn Auto on.
 
 | Engine | What Ask does | What Auto does |
 |---|---|---|
 | opencode | Shows opencode's permission requests | Approves them as they arrive |
 | Claude Code | Claude Code asks the chat before each tool its permission mode does not already allow (`acceptEdits` allows file edits) | Approves every tool call |
 | Direct BYOK, Copilot | Asks before each MCP tool call | Runs MCP tools without asking |
-| Codex | Codex never stops to ask; `opencodeHub.codex.sandbox` limits what it can do, and requests to leave the sandbox are refused | Same |
+| Codex | Works in its sandbox (`opencodeHub.codex.sandbox`) without asking. It asks before a command or an edit leaves the sandbox, and before a tool of an MCP server that does more than read | Codex's own reviewer decides what may leave the sandbox (Codex 0.180 and newer; an older one asks you) |
+
+**Codex and its sandbox.** What wants out of the sandbox says "· no sandbox" behind the buttons; point at it, or go to it with `Tab`, for Codex's reason. **Always** holds for that same command (or those files, or that tool) in this session, until VS Code closes. In Ask mode you decide, whatever `approvals_reviewer` in `~/.codex/config.toml` says.
+
+In Auto mode a model of Codex reads each request and allows or refuses it; this uses tokens of your plan. Under the reply one quiet line says "Codex's reviewer let 1 command out of the sandbox", and **Show** lists them. What it refused stands there too, "Refused: …", with **Why** and, under the latest reply, **Allow once**: it sends Codex a short message that it may do this one time. The [command guard](#command-guard) comes first: it stops a dangerous command before the reviewer has decided. If you would rather be asked in Auto mode too, put `approvals_reviewer = "user"` at the top of `~/.codex/config.toml`. With `opencodeHub.codex.stream` off, or when OpenHub has to fall back to `codex exec`, Codex can ask nobody, and what wants out of the sandbox is refused.
 
 ### Questions from the agent
 
@@ -1535,7 +1539,7 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 | It stopped while it was starting | Run its command in a terminal to see its own error. On Windows, Claude Code and OpenCode 1 say this too when the program is not installed |
 | It takes long to start, and opencode then mixes up two versions of the protocol | **Fix** adds `"protocol"` to that server in your `opencode.json` and starts opencode's server again when no reply is running. OpenCode 2 only |
 
-**Tools that only read.** A server can mark a tool as read only. In Ask mode, **Run its read-only tools without asking** under a server lets those tools run without a card; the rest still ask. The same choice is on the approval card as **Always allow reading from** that server, and in settings as `"readOnlyWithoutAsking": true` on the server. It is off by default, because the mark is the server's own claim and OpenHub cannot check it: turn it on only for servers you trust. Protected files and dangerous commands are still stopped. This is for Direct BYOK and Copilot; the other engines have their own rules.
+**Tools that only read.** A server can mark a tool as read only. In Ask mode, **Run its read-only tools without asking** under a server lets those tools run without a card; the rest still ask. The same choice is under **Details** of an approval, as **Always allow reading from** that server, and in settings as `"readOnlyWithoutAsking": true` on the server. It is off by default, because the mark is the server's own claim and OpenHub cannot check it: turn it on only for servers you trust. Protected files and dangerous commands are still stopped. This is for Direct BYOK and Copilot; the other engines have their own rules.
 
 ![The MCP servers sheet: github with 17 read-only tools that run without asking, postgres with the switch off](images/features/mcp-read-only.png)
 
@@ -1619,7 +1623,7 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 | The turn waits for its agents | Stands calm, as when nothing is happening, and keeps looking at the card that lists them instead of following the pointer. He does not stroll | *Waiting for agents* |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
-| The agent needs your approval | Waves at you under a question mark. This look means only that: the agent waits for *you* | *Waiting for your approval* |
+| The agent needs your approval | Waves at you under a question mark. This look means only that: the agent waits for *you* | The approval's two lines beside him |
 | The agent asked you a question | The same wave | *Waiting for your answer* |
 | The turn ended and tools succeeded | Jumps, spins and throws confetti | |
 | The turn ended without tools | Smiles with closed eyes | |
@@ -1720,7 +1724,7 @@ A few details that matter:
 - **Streaming sends differences, not documents.** The host and the webview run the same reducer over the same events, so a long reply is never re-sent as a whole.
 - **Usage is counted once.** The ledger is keyed by message id. Reloading history or receiving the same update twice changes nothing.
 - **Questions travel that path too.** When the model asks you something (opencode's question tool, Claude Code's `AskUserQuestion`, or the `ask_user` tool offered to Direct BYOK and Copilot models), the engine emits the questions, the chat shows them one at a time, and your answers go back as the tool's result. Auto mode never answers them for you.
-- **Approvals travel the same path.** When opencode asks for a permission, Claude Code calls its permission-prompt tool, or an MCP tool is about to run in Direct BYOK or Copilot, the engine emits a request, the chat shows it, and your answer goes back to the engine. In Auto mode the answer is "allow" straight away.
+- **Approvals travel the same path.** When opencode asks for a permission, Claude Code calls its permission-prompt tool, Codex wants out of its sandbox, or an MCP tool is about to run in Direct BYOK or Copilot, the engine emits a request, the chat shows it, and your answer goes back to the engine. In Auto mode the answer is "allow" straight away; for Codex its own reviewer gives it.
 - **MCP toggles go to whoever owns the servers.** For opencode that is the running opencode instance; for Direct BYOK and Copilot it is the extension's own MCP client; Claude Code and Codex get the enabled set as start-up arguments, so for Claude Code a change starts a new process with the next message.
 
 More detail, including how to add an engine, is in [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -1903,14 +1907,14 @@ A custom provider looks like this:
 - Scheduled messages (Send later) are stored in the extension's storage folder on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
 - In an untrusted workspace no engine is started and chat is off, because engines run executables, load project configuration (MCP servers, plugins) and can run tools. Engine settings stored in the workspace (CLI paths, providers, MCP servers) are ignored there.
-- Tool permissions: in Ask mode, opencode permission requests, Claude Code tool calls and MCP tool calls in Direct BYOK and Copilot are shown for approval. Claude Code's requests, and the questions it asks you, come through a small MCP server the extension writes to its storage folder and gives the CLI with `--permission-prompt-tool`; it talks only to `127.0.0.1` with a random token for each Claude Code process (for each message when `claudeCode.keepProcess` is off). Codex runs non-interactively, so what it may do is set by `codex.sandbox`. In Auto mode everything is approved without asking.
+- Tool permissions: in Ask mode, opencode permission requests, Claude Code tool calls, what Codex wants to do outside its sandbox, and MCP tool calls in Direct BYOK, Copilot and Codex are shown for approval. Claude Code's requests, and the questions it asks you, come through a small MCP server the extension writes to its storage folder and gives the CLI with `--permission-prompt-tool`; it talks only to `127.0.0.1` with a random token for each Claude Code process (for each message when `claudeCode.keepProcess` is off). Codex runs non-interactively, so what it may do is set by `codex.sandbox`. In Auto mode everything is approved without asking.
 
 ## Limits worth knowing
 
 - Whether a local model fits is an estimate from its size, its context and your memory. A graphics card is found with NVIDIA's own tool or on a Mac; others show "not detected".
 - The reminder that a Claude sign-in ends soon needs a Claude Code CLI that reports the date.
 - Codex loads the conversation and starts its MCP servers again for every message (see [How soon a reply starts](#how-soon-a-reply-starts)).
-- Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings. A request to run something outside the sandbox is refused. Codex 0.180 and newer would let a model of its own approve such requests; OpenHub switches that off, unless you set `approvals_reviewer` yourself at the top of `~/.codex/config.toml`.
+- Codex asks only before something leaves its sandbox, and it has no question card: it asks in plain text and you answer in the chat. Its requests for more rights for a whole reply, and forms of its MCP servers, are refused. What its reviewer decides in Auto mode is something Codex calls unstable: with a Codex that changed it, the line under the reply can be missing.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.
 - Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot's effort level and context size are set in VS Code's own model picker and cannot be read or changed from here.
 - Desktop notifications need VS Code on the same machine as your screen (or WSL); clicking one does not bring VS Code forward, so switch to VS Code yourself, where the badges point to the session. Sound plays only once you have clicked in the chat since it loaded.

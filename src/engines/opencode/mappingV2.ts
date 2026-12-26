@@ -2,7 +2,8 @@ import { toolImages } from '../../core/toolImages';
 import { clipOutput } from '../../shared/steps';
 import { totalTokens } from '../../shared/types';
 import type { AuthField, AuthMethod, ChatMessage, McpServerInfo, McpStatus, ModelRef, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
-import { mapUsage } from './mapping';
+import { COMMAND_KINDS } from '../../shared/attention';
+import { editsOf, mapUsage } from './mapping';
 import type { OcTokens } from './mapping';
 
 /*
@@ -284,9 +285,10 @@ export function mapV2Permission(p: V2Permission): PermissionRequest {
     sessionId: p.sessionID,
     kind,
     title: p.message || `Allow ${kind}${short ? `: ${resources[0]}` : ''}?`,
-    detail: detail ? (detail.length > 4000 ? detail.slice(0, 4000) + '\n…' : detail) : undefined,
+    detail: detail ? (detail.length > 4000 && !COMMAND_KINDS.test(kind) ? detail.slice(0, 4000) + '\n…' : detail) : undefined,
     callId: p.source?.id,
     ...(kind === 'read' || kind === 'edit' ? { paths: resources } : {}),
+    ...(kind === 'edit' ? editsOf(meta, resources) : {}),
   };
 }
 

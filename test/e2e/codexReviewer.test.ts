@@ -26,7 +26,7 @@ interface Opened {
 /** On Windows, Codex turns `workspace-write` into read-only until its Windows sandbox is on. A new computer has it off. */
 const WINDOWS = process.platform === 'win32' ? '[windows]\nsandbox = "unelevated"\n' : '';
 
-async function open(configToml: string): Promise<Opened> {
+async function open(configToml: string, approvals = 'ask'): Promise<Opened> {
   const ctx = makeContext();
   cleanups.push(() => ctx.cleanup());
   const project = path.join(ctx.dir, 'project');
@@ -37,16 +37,19 @@ async function open(configToml: string): Promise<Opened> {
   const env: NodeJS.ProcessEnv = { ...process.env, CODEX_HOME: home };
   for (const k of Object.keys(env)) if (/^(OPENAI_|CODEX_(?!HOME))/.test(k)) delete env[k];
   Object.assign(ctx, { cwd: () => project, env });
-  ctx.settings['codex.path'] = codexBin;
+  Object.assign(ctx.settings, { 'codex.path': codexBin, approvals });
   const engine = new CodexEngine(ctx);
   cleanups.push(() => engine.dispose());
   expect((await engine.start()).state).toBe('ready');
-  const inside = engine as unknown as { overrides(): Promise<string[]>; runEnv(): Promise<NodeJS.ProcessEnv>; serverSpec(config: string[], env: NodeJS.ProcessEnv): Promise<{ spec: ServerSpec }> };
+  const inside = engine as unknown as { overrides(): Promise<string[]>; reviewer(): Promise<string | undefined>; runEnv(): Promise<NodeJS.ProcessEnv>; serverSpec(config: string[], env: NodeJS.ProcessEnv): Promise<{ spec: ServerSpec }> };
   const { spec } = await inside.serverSpec(await inside.overrides(), await inside.runEnv());
   const server = new CodexServer(spec, { version: '0.0.0', log: () => undefined });
   cleanups.push(() => server.end());
   await server.ready;
-  return server.request<Opened>('thread/start', { threadSource: 'user', cwd: project }, 30_000);
+  const opened = await server.request<Opened>('thread/start', { threadSource: 'user', cwd: project }, 30_000);
+  // Whoever Codex itself would choose, the turn names who decides: Ask and Auto need no new process.
+  expect(opened.approvalsReviewer).toBe('user');
+  return server.request<Opened>('thread/start', { threadSource: 'user', cwd: project, approvalsReviewer: await inside.reviewer() }, 30_000);
 }
 
 describe.skipIf(!codexBin)('who approves what leaves the sandbox of Codex (real CLI, OpenAI as the provider)', () => {
@@ -57,8 +60,13 @@ describe.skipIf(!codexBin)('who approves what leaves the sandbox of Codex (real 
     expect(opened.approvalsReviewer).toBe('user');
   }, 120_000);
 
-  it('stays what the user wrote in config.toml', async () => {
-    expect((await open('approvals_reviewer = "auto_review"\n')).approvalsReviewer).toBe('auto_review');
+  it("is OpenHub in Ask mode, whatever the user's config.toml says", async () => {
+    expect((await open('approvals_reviewer = "auto_review"\n')).approvalsReviewer).toBe('user');
+  }, 120_000);
+
+  it("is Codex's reviewer in Auto mode, or the one the user named", async () => {
+    expect((await open('', 'auto')).approvalsReviewer).toBe('auto_review');
+    expect((await open('approvals_reviewer = "user"\n', 'auto')).approvalsReviewer).toBe('user');
   }, 120_000);
 
   it('is OpenHub when only a table of config.toml has a key of that name', async () => {

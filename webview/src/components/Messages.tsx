@@ -31,6 +31,7 @@ import { LessonLine } from './Lessons';
 import { SkillLine } from './SkillOffer';
 import { WeakCard } from './WeakChecks';
 import { KeptLines, MaskedNotes, UncheckedLine } from './SecretCheck';
+import { SandboxReviews } from './SandboxReviews';
 import { SecondOpinionCard } from './SecondOpinion';
 import { BackupCard } from './Backup';
 import { CacheOffNotice } from './Advice';
@@ -1166,6 +1167,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
             <KeptLines replies={row} last={!next && !row.some((m) => m.id === liveId)} />
             {endOfTurn && !row.some((m) => m.id === liveId) && <TurnChangesCard replyId={row[0].id} userId={start?.id} />}
             {endOfTurn && start && !row.some((m) => m.id === liveId) && <SecondOpinionCard turnId={start.id} />}
+            {!row.some((m) => m.id === liveId) && <SandboxReviews replies={row} last={!next} />}
             {endOfTurn && !row.some((m) => m.id === liveId) && <GitTurnNotes replyIds={row.map((m) => m.id)} />}
             {endOfTurn && !row.some((m) => m.id === liveId) && <SuggestedNextCard replyIds={row.map((m) => m.id)} />}
             {endOfTurn && start && <CompareCards userId={start.id} />}

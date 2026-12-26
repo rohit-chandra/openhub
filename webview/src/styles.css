@@ -8,6 +8,7 @@
   --oh-accent-ink: #06231f;
   --oh-warn: #ffb84d;
   --oh-bad: #ff6b6b;
+  --oh-bad-ink: #1f0a0a;
   --oh-ok: #5fd68a;
   --oh-border: var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.3)));
   --oh-muted: var(--vscode-descriptionForeground, rgba(128, 128, 128, 0.9));
@@ -22,6 +23,7 @@ body.vscode-high-contrast-light {
   --oh-accent-ink: #ffffff;
   --oh-warn: #a86400;
   --oh-bad: #c62f2f;
+  --oh-bad-ink: #ffffff;
   --oh-ok: #1c8a45;
 }
 body.vscode-high-contrast,
@@ -5218,13 +5220,6 @@ body.vscode-light .when-custom input {
 .draft-restored .link-btn:hover {
   text-decoration: underline;
 }
-.request-key {
-  margin-left: 6px;
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 0.85em;
-  opacity: 0.7;
-}
-
 /* "Next step": one task the agent left alone, under the turn's answer (FollowUp.tsx). A folding card like the others. */
 .next-icon {
   flex: none;
