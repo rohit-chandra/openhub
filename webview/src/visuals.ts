@@ -185,7 +185,7 @@ class Player {
       code.setAttribute('aria-expanded', String(on));
     }, 'visual-code');
     code.setAttribute('aria-expanded', 'false');
-    bar.append(this.toggle, button('Reset', 'Start this visual from the beginning', () => this.reset(), 'visual-reset'), this.full, code, copy, button('Save as HTML', 'Save as a file that runs in a browser', () => void this.save(), 'visual-save'));
+    bar.append(this.toggle, button('Reset', 'Start this visual from the beginning', () => this.reset(), 'visual-reset'), this.full, code, copy, button('Download', 'Save as an HTML file that runs in a browser', () => void this.save(), 'visual-save'));
     this.box.append(this.stage, this.note, bar);
     block.insertBefore(this.box, block.querySelector('pre'));
     block.classList.add('drawn');

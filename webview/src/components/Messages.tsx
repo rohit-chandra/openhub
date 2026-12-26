@@ -19,6 +19,7 @@ import { SelectionBar } from './Aside';
 import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconSteer, IconTerminal, IconTool, IconWarn } from '../icons';
 import { copiedLine } from '../../../src/shared/elsewhere';
 import type { ElsewhereView } from '../../../src/shared/elsewhere';
+import { isDrawingName, isTableName } from '../../../src/shared/csv';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { splitDesigns } from '../../../src/shared/design';
 import { DesignCard } from '../design/Card';
@@ -49,7 +50,8 @@ import { FoundView, foundIn } from './Found';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnFailed, turnReply, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
-import { flashDone, hasDiagram, toggleDiagramMenu } from '../diagramMenu';
+import { flashDone } from '../barMenu';
+import { copyMenu, drawnIn, pictureDownload } from '../pictureMenu';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
 import { mountMath } from '../math';
 import { mountVisuals, unmountVisuals } from '../visuals';
@@ -466,7 +468,7 @@ function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
   if (!path && /^\d+ (?:lessons?|memor(?:y|ies))(?: taken back)?$/.test(part.filename)) return <MemoryChip name={part.filename} />;
   return (
     <button type="button" class="chip file" data-file-chip disabled={!canOpen} title={path ?? part.filename} onClick={() => openPreview({ name: part.filename, path })}>
-      <FileIcon type={isImage ? 'image' : fileTypeOf(part.filename)} />
+      <FileIcon type={isImage || isDrawingName(part.filename) ? 'image' : isTableName(part.filename) ? 'sheet' : fileTypeOf(part.filename)} />
       <span>{part.filename}</span>
     </button>
   );
@@ -1424,8 +1426,11 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
         action.textContent = block.classList.toggle('expanded') ? 'Fit' : 'Expand';
       } else if (action.dataset.action === 'save-html') {
         send({ type: 'saveHtml', html: standaloneHtml(code) });
-      } else if (action.dataset.action === 'copy' && hasDiagram(block)) {
-        toggleDiagramMenu(action, block, code);
+      } else if (action.dataset.action === 'copy' && drawnIn(block)) {
+        copyMenu(action, drawnIn(block)!, block);
+      } else if (action.dataset.action === 'download') {
+        const drawn = drawnIn(block);
+        if (drawn) pictureDownload(action, drawn, block);
       } else if (action.dataset.action === 'copy') {
         send({ type: 'copy', text: code });
         flashDone(action);

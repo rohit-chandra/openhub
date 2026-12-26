@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { pdfLabel } from '../shared/context';
+import { TABLE_COLUMNS, TABLE_ROWS, TABLE_TEXT, isDrawingName, isTableName, parseCsv } from '../shared/csv';
 import { MAX_UPLOAD_BYTES, extensionOf, fileSize, fileTypeOf, unreadable } from '../shared/fileTypes';
 import type { FilePreview, FileType } from '../shared/fileTypes';
 import type { Attachment } from '../shared/types';
@@ -82,7 +83,28 @@ export async function previewOf(file: string, name: string, reader: string): Pro
     const sheets = f.sheets.filter((s) => s.rows.length).map((s) => ({ name: s.name, rows: s.rows.slice(0, PREVIEW_ROWS).map((r) => r.slice(0, PREVIEW_COLUMNS)), ...(s.rows.length > PREVIEW_ROWS ? { total: s.total ?? s.rows.length } : {}) }));
     return { ...base, type: 'sheet', sheets, ...(f.note ? { note: f.note } : {}) };
   }
-  return { ...base, ...textPreview(f, name, reader) };
+  return { ...base, ...textPreview(f, name, reader), ...(f.text === undefined ? {} : drawn(name, f.text)) };
+}
+
+/** Every row of a table in a file, or in a text of that name: what "Download" saves. */
+export async function tableOf(file: string | undefined, name: string, text: string | undefined, sheet: number): Promise<string[][] | undefined> {
+  const st = file ? await fs.stat(file).catch(() => undefined) : undefined;
+  const f = file && st?.isFile() ? await look(file, st.size) : undefined;
+  if (f?.sheets) return f.sheets.filter((s) => s.rows.length)[sheet]?.rows;
+  const from = f?.text ?? text;
+  return from !== undefined && isTableName(name) ? parseCsv(from, extensionOf(name) === 'tsv' ? '\t' : undefined) : undefined;
+}
+
+/** A CSV as the table it is, an SVG as the picture. An `<img>` runs no scripts and loads nothing. */
+function drawn(name: string, text: string): Partial<FilePreview> {
+  if (isDrawingName(name) && text.length <= TABLE_TEXT && /<svg[\s>]/i.test(text)) return { type: 'image', image: `data:image/svg+xml;base64,${Buffer.from(text).toString('base64')}`, text: undefined };
+  if (!isTableName(name)) return {};
+  const rows = parseCsv(text.slice(0, TABLE_TEXT), extensionOf(name) === 'tsv' ? '\t' : undefined);
+  if (rows.length < 2) return {};
+  const shown = rows.slice(0, TABLE_ROWS + 1).map((r) => r.slice(0, TABLE_COLUMNS));
+  // Of a very large file only the start was read: how many rows it has is then not known.
+  const cut = text.length > TABLE_TEXT;
+  return { type: 'sheet', text: undefined, sheets: [{ name, rows: shown, ...(!cut && rows.length > shown.length ? { total: rows.length } : {}) }], ...(cut ? { note: `The first ${(shown.length - 1).toLocaleString('en-US')} rows of a very large file.` } : {}) };
 }
 
 function textPreview(f: FileText, name: string, reader: string): Omit<FilePreview, 'name' | 'size'> {
@@ -99,6 +121,8 @@ function cannot(name: string, type: FileType, reader: string): string {
 
 /** The preview of an attachment that has no file on this machine: its own text or picture. */
 export function previewOfContent(a: Pick<Attachment, 'name' | 'mime' | 'dataUrl' | 'text' | 'size'>): FilePreview {
+  const special = a.text && !a.dataUrl ? drawn(a.name, a.text) : {};
+  if (special.type) return { name: a.name, size: a.size, type: special.type, ...special };
   if (a.dataUrl && a.mime.startsWith('image/')) return { name: a.name, size: a.size, type: 'image', image: a.dataUrl };
   return { name: a.name, size: a.size, type: 'text', text: (a.text ?? '').slice(0, PREVIEW_TEXT), ...(a.text ? {} : { note: 'There is nothing to show for it.' }) };
 }

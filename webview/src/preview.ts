@@ -1,4 +1,5 @@
 import { mountDiagram } from './diagram';
+import { mountTable } from './table';
 import DOMPurify from 'dompurify';
 
 /**
@@ -67,7 +68,7 @@ export function mountPreview(host: HTMLElement, source: string): void {
 }
 
 /**
- * A self-contained HTML file of a preview, for "Save HTML": the sanitized markup with the
+ * A self-contained HTML file of a preview, for "Download": the sanitized markup with the
  * theme colours it used written out, so it looks the same outside the editor.
  */
 export function standaloneHtml(source: string, title = 'Preview'): string {
@@ -132,7 +133,10 @@ export function showPreview(block: HTMLElement, on: boolean): void {
     }
     return;
   }
-  if (on && host) mountPreview(host, source);
+  if (block.dataset.table) {
+    // Nothing in it: the empty code says so better than an empty table.
+    if (on && host && !mountTable(host, block)) return;
+  } else if (on && host) mountPreview(host, source);
   block.classList.toggle('previewing', on);
-  if (button) button.textContent = on ? 'Source' : 'Preview';
+  if (button) button.textContent = block.dataset.table ? (on ? 'Code' : 'Table') : block.dataset.drawing ? (on ? 'Code' : 'Picture') : on ? 'Source' : 'Preview';
 }

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, ToolImage } from '../../../src/shared/types';
+import { IconCheck, IconCopy, IconDownload } from '../icons';
+import { copyMenu, imagePng } from '../pictureMenu';
 import { send, store } from '../store';
+import '../styles/table.css';
 
 /** Pictures under one turn; a longer row would push the answer away. The rest are in the steps they came from. */
 const MAX_SHOWN = 8;
@@ -48,8 +51,19 @@ function Picture({ image, n, of }: { image: ToolImage; n: number; of: number }) 
     setOpen(false);
     send({ type: 'addAttachment', attachment: { id: `att_${Date.now().toString(36)}${n}`, kind: 'image', name: `picture.${image.id.split('.')[1]}`, mime: image.mime, dataUrl: url, size: image.bytes } });
   };
+  const copy = (e: Event) => copyMenu(e.currentTarget as HTMLElement, { name: 'picture', png: () => imagePng(url) });
+  const download = () => send({ type: 'saveImage', id: image.id });
   return (
-    <>
+    <span class="picture-box">
+      <span class="picture-actions">
+        <button type="button" class="icon-btn two-icons" title="Copy this picture" aria-label={`Copy ${name.toLowerCase()}`} onClick={copy}>
+          <IconCopy size={13} />
+          <IconCheck size={13} />
+        </button>
+        <button type="button" class="icon-btn" title="Download this picture" aria-label={`Download ${name.toLowerCase()}`} onClick={download}>
+          <IconDownload size={13} />
+        </button>
+      </span>
       <button type="button" class="picture" title="Open at full size" aria-label={`${name} from this reply. Open at full size`} onClick={() => setOpen(true)}>
         <img src={url} alt={`${name} returned by a tool or the engine`} />
       </button>
@@ -67,8 +81,11 @@ function Picture({ image, n, of }: { image: ToolImage; n: number; of: number }) 
             <img src={url} alt={`${name} at full size`} />
           </div>
           <div class="visual-bar">
-            <button type="button" class="btn small quiet" onClick={() => send({ type: 'saveImage', id: image.id })}>
-              Save
+            <button type="button" class="btn small quiet" onClick={copy}>
+              Copy
+            </button>
+            <button type="button" class="btn small quiet" onClick={download}>
+              Download
             </button>
             {store.state.capabilities.images && (
               <button type="button" class="btn small quiet" onClick={attach}>
@@ -81,7 +98,7 @@ function Picture({ image, n, of }: { image: ToolImage; n: number; of: number }) 
           </div>
         </dialog>
       )}
-    </>
+    </span>
   );
 }
 

@@ -468,7 +468,7 @@ r.setAnimationLoop(() => {
     }
   });
 
-  await test('charts: values at the pointer, hidden series, zoom, other views, full size and Save', async () => {
+  await test('charts: values at the pointer, hidden series, zoom, other views, full size, Copy and Download', async () => {
     const t = await open('dark', 900, 760);
     const days = Array.from({ length: 12 }, (_, i) => `Dec ${i + 11}`);
     const spec = { type: 'line', title: 'API latency', unit: 'ms', labels: days, series: [{ name: 'p95', values: [412, 428, 405, 441, 436, 318, 264, 251, 247, 239, 244, 232] }, { name: 'p50', values: [128, 131, 126, 134, 130, 112, 101, 98, 97, 95, 96, 93] }] };
@@ -478,7 +478,7 @@ r.setAnimationLoop(() => {
     const tip = () => t.page.$eval('.chart-tip', (e) => (e.hidden ? '' : e.innerText.replace(/\s+/g, ' ')));
     const box = () => t.page.$eval('.chart-plot', (e) => ((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }))(e.getBoundingClientRect()));
     const shownButtons = () => chart.evaluate((el) => [...el.querySelectorAll('.chart-tools .chart-btn')].filter((b) => b.offsetWidth).map((b) => b.textContent));
-    assert.deepEqual(await shownButtons(), ['Lines', 'Bars', 'Numbers', 'Save', 'Full size']);
+    assert.deepEqual(await shownButtons(), ['Lines', 'Bars', 'Numbers', 'Copy', 'Download', 'Full size']);
     // The value box follows the pointer and stays inside the drawing.
     let b = await box();
     await t.page.mouse.move(b.x + (b.w * 6) / 11, b.y + 40);
@@ -531,9 +531,11 @@ r.setAnimationLoop(() => {
     assert.equal(await t.page.$$eval('.chart-table td', (e) => e.length), 24);
     // Save: the chart as it is now, in its own colours, with nothing that could run.
     await press('Lines');
-    await press('Save');
-    const saved = await t.page.evaluate(() => window.__posted.filter((m) => m.type === 'saveChart').at(-1));
-    assert.equal(saved.title, 'API latency');
+    await press('Download');
+    const pick = (label) => t.page.$$eval('.diagram-menu [role="menuitem"]', (els, l) => els.find((e) => e.textContent === l).click(), label);
+    await pick('SVG file');
+    const saved = await t.page.evaluate(() => window.__posted.filter((m) => m.type === 'saveDrawing').at(-1));
+    assert.equal(saved.name, 'api-latency');
     const read = await t.page.evaluate((s) => { const d = new window.DOMParser().parseFromString(s, 'image/svg+xml'); return { bad: !!d.querySelector('parsererror, script'), lines: d.querySelectorAll('path[stroke-width]').length, vars: s.includes('var(') }; }, saved.svg);
     assert.deepEqual(read, { bad: false, lines: 2, vars: false });
     assert.deepEqual(t.errors, []);
@@ -590,7 +592,7 @@ r.setAnimationLoop(() => {
     await t.page.waitForSelector('dialog.picture-full[open]');
     assert.equal(await t.page.$eval('.picture-scroll img', (e) => e.naturalWidth), 600);
     const click = (label) => t.page.$$eval('.picture-full button', (els, l) => els.find((e) => e.textContent.trim() === l).click(), label);
-    await click('Save');
+    await click('Download');
     assert.deepEqual(await t.posted('saveImage'), [{ type: 'saveImage', id }]);
     await click('Attach to message');
     assert.equal((await t.posted('addAttachment'))[0].attachment.dataUrl, png);
