@@ -79,6 +79,7 @@ import { toolImages } from '../core/toolImages';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
 import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
+import { isServerCommand } from '../shared/background';
 import { agentTurnWith, agentsAtWork, agentsRunning } from '../shared/subagents';
 import { NO_BACKGROUND } from '../shared/turnStatus';
 import type { BackgroundState } from '../shared/turnStatus';
@@ -907,6 +908,15 @@ export class ChatController {
         await this.vault.values().catch(() => undefined);
         return this.gate.forDisk(text);
       },
+      checkedOutput: async (text) => {
+        await this.vault.values().catch(() => undefined);
+        return this.gate.forDisk(host.outputs?.on ? host.outputs.mask(text) : text);
+      },
+      waiting: (since) => {
+        const s = this.state;
+        // A server runs until it is stopped: nothing waits for it.
+        return agentsRunning(s.messages) > 0 || s.background.tasks.some((t) => t.startedAt >= since && !isServerCommand(t.command)) || s.scheduled.some((m) => m.queued && !m.held && !m.problem && m.engine === s.engine && m.sessionId === s.sessionId);
+      },
       patch: (turnId, max, through) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths()), through),
       notify: (text) => this.notify('info', text),
       storageDir: host.storageDir,
@@ -1403,6 +1413,8 @@ export class ChatController {
     // Once this change is with the webview: what looking finds is the next one.
     if (('attachments' in patch || 'model' in patch) && this.keeper && this.state.attachments.length) queueMicrotask(() => !this.disposed && this.keeper.look());
     if (this.tasks && ('activity' in patch || 'messages' in patch || otherSession)) this.tasks.watch();
+    // The project's checks after a reply end with it: another session, or the agent works again.
+    if (this.aids && (otherSession || ('activity' in patch && wasIdle && patch.activity !== 'idle'))) this.aids.done.interrupt();
     // Comparisons belong to a conversation too.
     if (otherSession && this.comparer && !('compare' in patch)) {
       const compare = this.comparer.current();

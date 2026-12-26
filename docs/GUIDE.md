@@ -806,12 +806,13 @@ Under the latest reply that changed files, **Second opinion** asks a fresh agent
 
 ### Agent helpers
 
-Open **Agent helpers** in the `/` menu for the switches. All are on at first, and all work with every engine.
+Open **Agent helpers** in the `/` menu for the switches. All are on at first and work with every engine, but for the first: **Check the work after a change** runs commands on your computer, so it is off until you turn it on, and it works with opencode, Claude Code and Codex.
 
 ![Agent helpers: the switches, the list of lessons and the project card](images/features/agent-helpers.png)
 
 | Helper | What it does | What it costs |
 |---|---|---|
+| **Check the work after a change** | After a reply that changed code, your project's tests and lint run. A failure goes to the agent once. See [below](#check-the-work-after-a-change) | Nothing while they pass. A failure: the end of what the command printed (up to about 3,000 tokens) and the agent's answer |
 | **Check edits in the editor** | When the agent pauses after changing files, VS Code's language tools check them and up to 15 files that import them. Errors that were not there before go to the agent, each once, and once more when the reply ends if they are still there | Nothing until there is an error. Then the length of the errors |
 | **Review larger changes** | After a reply that changed 3 files or 80 lines, a fresh agent reads your request and the diff and lists what is missing or wrong. **Fix it** sends it to the chat, **Ignore** closes it | One request on a low-cost model (the one that [names your chats](#session-names)), up to about 30,000 tokens for a very large diff. Not while your budget is used up |
 | **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
@@ -831,6 +832,26 @@ What OpenHub tells the agent is an ordinary message, drawn as one quiet line; cl
 **Your app** has to be running already. The browser has an empty profile that is deleted afterwards, so none of your sign-ins are in it. Only `localhost` and other addresses of this computer can be opened, also when the page redirects; add a host to `opencodeHub.agentTools.appHosts` to allow it. A model without vision gets the list of errors and elements instead of the picture; Copilot always does.
 
 **Weakened checks.** One line names what changed: **Restore it** asks the agent to put it back and to fix the cause instead; behind the arrow **Show change** opens the diff and **Skip** leaves it. OpenHub only warns; it restores nothing by itself. When the check is back, the line in the chat says so. It knows the common tools: skipped, focused and deleted tests (JavaScript, Python, Go, Java, C#, Rust and others), `eslint-disable`, `@ts-ignore`, `# type: ignore`, `//nolint` and the like, `strict` in a `tsconfig.json`, lint rules and coverage limits in their settings files, and a build step that may fail. A new test that is still skipped, code that only moved, and tests that went together with their code do not count.
+
+#### Check the work after a change
+
+![One line over the message box: 2 tests still fail, the agent has had one try at fixing them, with Try again](images/features/check-the-work.png)
+
+An agent that says "done" may not have run your tests. With this on, OpenHub runs them.
+
+- **Turning it on.** After a reply that changed code, one quiet line asks once a day: **Run tests and lint after each change?** **Turn on** also checks the reply it stands under. × means it is not offered again; the switch stays in **/ → Agent helpers**. Nothing runs before you turn it on. It counts for all your projects, and a project's own settings cannot turn it on.
+- **What runs.** The test and lint commands your project's files name (`package.json` scripts, `Cargo.toml`, `go.mod`, `pyproject.toml`, a `Makefile` and so on). **Choose** under the switch lists what was found, with the type check and the build too, and takes commands you type yourself. Nothing comes from a model. The choice is kept for each project on this computer.
+- **When.** After a reply that changed code, once the turn's sub-agents and background commands are done (a server it started is not waited for). Not after a reply that changed only texts and pictures, that you stopped or that failed, not in plan mode or while a [goal](#goal-mode) runs, and not in an untrusted workspace. Only the chat you look at is checked. A [worktree session](#worktree-sessions) is checked in its worktree, which needs its dependencies installed there.
+- **While it runs** you see one line with the time and **Stop**. Type on: a new message, another chat or **Stop** ends the check with everything it started.
+- **It passed:** one grey line; **Show** opens what the commands printed.
+- **It failed:** the names of the failing tests and the end of the output go to the agent, once, and the checks run again after its answer. If they still fail, one line says so and you decide: **Try again** sends it once more, the arrow opens the output, × leaves it. OpenHub never goes on by itself after that one try.
+- **A command that could not run**, or takes longer than 10 minutes and is stopped, is said in one grey line and not sent to the agent. A test script that watches for changes never ends: choose or type one that does, such as `npx vitest run`.
+- **What it may do.** The commands run your project's code, also what the agent just wrote, as if you had typed them in a terminal, without asking each time and outside the engine's sandbox. They get the [clean environment](#engines-start-without-your-secrets) without your secret variables. What they print goes through the [secret check](#what-agents-read) before you or the agent see it.
+
+| Engine | Checks the work |
+|---|---|
+| opencode (1 and 2), Claude Code, Codex | Yes |
+| Direct BYOK, Copilot | No: they do not edit files by themselves |
 
 #### Skill suggestions
 
@@ -1801,6 +1822,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
+| `opencodeHub.agentHelpers.checkWork` | `false` | [Check the work after a change](#check-the-work-after-a-change): run the project's tests and lint after a reply that changed code, and hand a failure to the agent once (user setting only) |
 | `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, lessons, sending the project card |
 | `opencodeHub.lessons.sync` | `false` | Take your [lessons](#lessons) to your other computers through VS Code's Settings Sync |
 | `opencodeHub.agentTools.code`, `.app` | `true` | Give agents the find and rename tools, and the look at your running app. opencode picks a change up at its next start |

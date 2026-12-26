@@ -97,6 +97,9 @@ export function failedCount(rawOutput: string): number | undefined {
     for (const x of m[1].matchAll(/(\d+) (failed|errors?)\b/g)) n += Number(x[1]);
     return n;
   }
+  // node --test: "ℹ fail 2" (spec) or "# fail 2" (TAP)
+  m = lastMatch(out, /^(?:ℹ|#) fail (\d+)$/m);
+  if (m && Number(m[1])) return Number(m[1]);
   // go: one "--- FAIL:" line per failed test
   const go = out.match(/^\s*--- FAIL: /gm);
   if (go) return go.length;
@@ -117,6 +120,30 @@ export function failedFile(rawOutput: string): string | undefined {
     if (m) return m[1].split(/[\\/]/).pop();
   }
   return undefined;
+}
+
+const NAMES = [
+  // vitest and jest: "FAIL  src/refund.test.ts > limit"
+  /^\s*FAIL\s+(\S.*)$/,
+  /^\s*●\s+(\S.*)$/,
+  /^\s*[×✗✖✕]\s+(\S.*?)(?:\s+\(?[\d.]+\s?m?s\)?)?$/,
+  /^FAILED (\S+)/,
+  /^\s*--- FAIL: (\S+)/,
+  /^test (\S+) \.\.\. FAILED$/,
+  /^\s*not ok \d+ - (.+)$/,
+];
+
+/** The failing tests an output names, each once, in its order. */
+export function failingNames(rawOutput: string, max = 20): string[] {
+  const names = new Set<string>();
+  for (const line of cleanOutput(rawOutput)) {
+    const name = NAMES.map((re) => re.exec(line)?.[1]).find(Boolean)?.trim();
+    // Headings and totals of the runners: "✖ failing tests:", "✖ 3 problems".
+    if (!name || /:$|^\d+ (?:problems?|tests?|failed)\b/.test(name)) continue;
+    names.add(name.slice(0, 200));
+    if (names.size >= max) break;
+  }
+  return [...names];
 }
 
 /** What the terminal card and the chip say about a failing run. */

@@ -1,0 +1,67 @@
+/* "Check the work after a change": the line under a reply, and its row in Agent helpers. */
+.done-line .spinner {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.done-output {
+  max-height: 220px;
+  margin: 4px 0 2px;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--oh-muted) 10%, transparent);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.done-choose {
+  margin-top: 0;
+}
+.done-command {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+.done-command label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  cursor: pointer;
+}
+.done-command input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--oh-accent);
+}
+.done-command code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.done-command .icon-btn {
+  flex: none;
+  color: var(--oh-muted);
+}
+.done-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+.done-add .card-edit {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 8px;
+}
+/* In a narrow view the question wraps, not its ×. */
+.done-line[data-check='offer'] {
+  flex-wrap: nowrap;
+}
+.done-line[data-check='offer'] > button {
+  flex: none;
+}

@@ -25,8 +25,10 @@ export interface ShellOptions {
   /** Called with the output so far, at most every `everyMs`. */
   onOutput(output: string): void;
   everyMs?: number;
-  /** Where to save the full output; the project folder when undefined. */
-  logDir?: string;
+  /** Where to save the full output; the project folder when undefined, nowhere with `false`. */
+  logDir?: string | false;
+  /** Of an output that is too long, keep the end instead of the beginning. */
+  keepEnd?: boolean;
 }
 
 /**
@@ -36,7 +38,7 @@ export interface ShellOptions {
  */
 export function runShell(options: ShellOptions): ShellHandle {
   const windows = process.platform === 'win32';
-  const logDir = options.logDir ?? path.join(options.cwd, SHELL_LOG_DIR);
+  const logDir = options.logDir === false ? undefined : (options.logDir ?? path.join(options.cwd, SHELL_LOG_DIR));
   let output = '';
   let cut = false;
   let stopped = false;
@@ -46,10 +48,12 @@ export function runShell(options: ShellOptions): ShellHandle {
     pending = undefined;
     options.onOutput(output);
   };
-  const logReady = prepareLogDir(logDir).then(
-    () => path.join(logDir, logFileName(options.command, new Date())),
-    () => undefined,
-  );
+  const logReady = logDir
+    ? prepareLogDir(logDir).then(
+        () => path.join(logDir, logFileName(options.command, new Date())),
+        () => undefined,
+      )
+    : Promise.resolve(undefined);
   let log: Promise<fs.FileHandle | undefined> = logReady.then((p) => (p ? fs.open(p, 'w').catch(() => undefined) : undefined));
   const write = (text: string) => {
     log = log.then(async (h) => {
@@ -70,7 +74,8 @@ export function runShell(options: ShellOptions): ShellHandle {
   const take = (chunk: Buffer) => {
     const text = chunk.toString('utf8');
     write(text);
-    if (output.length < MAX_KEPT_CHARS) output += text;
+    if (options.keepEnd) output = output.length > MAX_KEPT_CHARS ? output.slice(-MAX_KEPT_CHARS / 2) + text : output + text;
+    else if (output.length < MAX_KEPT_CHARS) output += text;
     else if (!cut) {
       cut = true;
       output += '\n… (the rest is in the log file)\n';

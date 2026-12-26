@@ -152,6 +152,16 @@ export interface SummaryInput {
   place?: string;
 }
 
+/** A long output without its middle: the first lines, each error line with the ones around it, the last lines. */
+export function shortBody(lines: string[]): { text: string; errors: number } {
+  if (lines.length <= SEND_WHOLE_LINES) return { text: lines.join('\n'), errors: 0 };
+  const { keep, errors } = keptLines(lines, SUMMARY_HEAD, SUMMARY_TAIL, SUMMARY_CONTEXT, SUMMARY_MAX_ERRORS);
+  const text = withGaps(lines, keep, (n) => `[… ${n.toLocaleString('en-US')} lines left out …]`)
+    .map((l) => l.text)
+    .join('\n');
+  return { text, errors };
+}
+
 /**
  * What the agent gets when the user hands it a command's output: all of it when it is short;
  * otherwise the first lines, each error or warning with the lines around it, the last lines, and
@@ -163,10 +173,7 @@ export function shellSummary(input: SummaryInput): string {
   const head = [`The user ran \`${input.command}\` ${input.place ? `${input.place}, ` : ''}in ${input.cwd} (${how}, ${seconds(input.ms)}, ${lines.length.toLocaleString('en-US')} ${lines.length === 1 ? 'line' : 'lines'} of output).`];
   if (lines.length === 0) return `${head[0]}\nIt printed nothing.`;
   if (lines.length <= SEND_WHOLE_LINES) return `${head[0]}\n\n\`\`\`\n${lines.join('\n')}\n\`\`\``;
-  const { keep, errors } = keptLines(lines, SUMMARY_HEAD, SUMMARY_TAIL, SUMMARY_CONTEXT, SUMMARY_MAX_ERRORS);
-  const body = withGaps(lines, keep, (n) => `[… ${n.toLocaleString('en-US')} lines left out …]`)
-    .map((l) => l.text)
-    .join('\n');
+  const { text: body, errors } = shortBody(lines);
   const notes = [
     `This is a shortened copy: the first ${SUMMARY_HEAD} lines, each error or warning line with ${SUMMARY_CONTEXT} lines around it${errors > SUMMARY_MAX_ERRORS ? ` (the first ${SUMMARY_MAX_ERRORS} of ${errors})` : ''}, and the last ${SUMMARY_TAIL} lines.`,
     input.logPath ? `The full output is in ${input.logPath}. Read it if you need the lines that were left out.` : 'The full output was not saved.',

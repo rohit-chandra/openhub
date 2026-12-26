@@ -505,9 +505,31 @@ Under a reply that changed files, a fresh agent reads your request and the diff 
 #### Agent helpers
 <sub>Since v0.39 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
 
-Ten ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
+Eleven ways to help the agents, each with a switch. The **project card** tells every new chat how to test, build and run your project and what lives where, so no agent starts from zero.
 
 <img src="images/features/agent-helpers.png" alt="Agent helpers: a switch for each helper, skill suggestions, the list of lessons, and the project card">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Done means checked
+<sub>Since v0.51 · <a href="GUIDE.md#check-the-work-after-a-change">In the guide</a></sub>
+
+After a reply that changed code, OpenHub runs your project's own tests and lint. A failure goes back to the agent once; if it still fails, you decide. Off until you turn it on. With opencode, Claude Code and Codex.
+
+<img src="images/features/check-the-work.png" alt="One line over the message box: 2 tests still fail. The agent has had one try at fixing them. With Try again">
+
+</td>
+<td width="50%" valign="top">
+
+#### You choose what runs
+<sub>Since v0.51 · <a href="GUIDE.md#check-the-work-after-a-change">In the guide</a></sub>
+
+The commands come from your project's files, or you type one. The agent's words never decide what runs, and what the commands print is checked for secrets first.
+
+<img src="images/features/check-the-work-choose.png" alt="Agent helpers with Check the work after a change opened: npm test, npm run lint and npm run typecheck to tick, a command of your own, and a box for another one">
 
 </td>
 </tr>
