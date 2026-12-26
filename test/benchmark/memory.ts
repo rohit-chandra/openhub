@@ -32,6 +32,8 @@ export interface Result {
   /** What OpenHub offered to keep, and whether it is the rule. */
   learned?: string;
   learnedRight?: boolean;
+  /** For which requests, and whether for all of them. */
+  when?: string;
   /** Whether it went along with the later message, and how many memories did. */
   sent?: boolean;
   memories?: number;
@@ -51,6 +53,8 @@ export interface Options {
   rounds: number;
   parts: Result['part'][];
   only?: RegExp;
+  /** The share of the work of this computer: [1, 3] is the first of three. */
+  shard?: [number, number];
   log?: (line: string) => void;
   /** How long nothing may happen before a reply and what follows it count as over. */
   quietMs?: number;
@@ -137,7 +141,7 @@ export async function runMemoryBenchmark(o: Options): Promise<Result[]> {
             await h.chat.handleMessage({ type: 'newSession' });
           }
           const r = await say(h, arm === 'told' ? `${t.later}\n\n${t.rule}` : t.later);
-          return { good: t.kept(r.answer), answer: r.answer, ...tokens(r.calls, 'chat'), ...(arm === 'on' ? { learned: taught!.text ?? '', learnedRight: !!taught!.text && t.about.test(taught!.text), sent: !!kept && r.memories.includes(kept), memories: r.memories.length, learnTokens: taught!.learnTokens } : {}) };
+          return { good: t.kept(r.answer), answer: r.answer, ...tokens(r.calls, 'chat'), ...(arm === 'on' ? { learned: taught!.text ?? '', learnedRight: !!taught!.text && t.about.test(taught!.text), when: taught!.offer?.always ? 'every chat' : (taught!.offer?.when ?? ''), sent: !!kept && r.memories.includes(kept), memories: r.memories.length, learnTokens: taught!.learnTokens } : {}) };
         },
       });
     }
@@ -162,7 +166,7 @@ export async function runMemoryBenchmark(o: Options): Promise<Result[]> {
   }
 
   try {
-    const list = jobs.filter((j) => !o.only || o.only.test(j.id));
+    const list = jobs.filter((j) => !o.only || o.only.test(j.id)).filter((_, i) => !o.shard || i % o.shard[1] === o.shard[0] - 1);
     for (const [i, j] of list.entries()) {
       const start = Date.now();
       const h = await openhub(proxy.url, o.model, j.arm === 'on');
@@ -178,6 +182,9 @@ export async function runMemoryBenchmark(o: Options): Promise<Result[]> {
       }
       results.push(r);
       o.log?.(`${String(i + 1).padStart(3)}/${list.length} ${r.part} ${r.id} ${r.arm}: ${r.error ? `FAILED ${r.error}` : r.good ? 'good' : 'not good'}${r.learned === undefined ? '' : ` | learned: ${r.learned || 'nothing'}`} (${Math.round(r.ms / 1000)} s)`);
+      // To read by eye: a verdict of code can be wrong.
+      if (r.arm === 'on' && r.learned) o.log?.(`        for: ${r.when ?? ''} | sent: ${r.sent ? 'yes' : 'no'}`);
+      if (!r.good && !r.error && r.answer && r.arm !== 'off') o.log?.(r.answer.slice(0, 1500).replace(/^/gm, '        > '));
       const tail = results.slice(-3);
       if (tail.length === 3 && tail.every((x) => x.error)) throw new Error(`The model failed three times in a row: ${r.error}`);
     }

@@ -25,13 +25,14 @@ env:
 
 jobs:
   round:
-    name: Round ${{ matrix.round }}
+    name: Round ${{ matrix.round }}, part ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
         round: [1, 2, 3]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -46,12 +47,12 @@ jobs:
           OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
           ollama pull "$MODEL"
-      - run: npm run benchmark:memory -- --model "$MODEL" --rounds 1
+      - run: npm run benchmark:memory -- --model "$MODEL" --rounds 1 --shard ${{ matrix.part }}/3
       - if: failure()
         run: tail -n 60 ollama.log
       - uses: actions/upload-artifact@v7
         with:
-          name: round-${{ matrix.round }}
+          name: round-${{ matrix.round }}-${{ matrix.part }}
           path: test-results/benchmark/*.json
 
   report:

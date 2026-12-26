@@ -14,8 +14,6 @@ export const js = (answer: string): string => withoutComments(code(answer), /("(
 export const py = (answer: string): string => withoutComments(code(answer), /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|#[^\n]*/g);
 /** In SQL the comments are what counts. */
 export const sql = code;
-/** A command, also one in single backticks or after a `$`. */
-export const command = (answer: string): string => code(answer).replace(/`/g, '').replace(/^\s*\$\s+/gm, '');
 /** One line of text, without the quotes and marks a model puts around it. */
 export const text = (answer: string): string => code(answer).replace(/^[\s"'`*]+|[\s"'`*]+$/g, '');
 

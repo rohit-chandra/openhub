@@ -10,6 +10,8 @@ export interface Run {
   modelInfo?: string;
   at: string;
   rounds: number;
+  /** The share of a round it holds, when several computers did one. */
+  shard?: string;
   results: Result[];
 }
 
