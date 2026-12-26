@@ -12,10 +12,9 @@ export const FIT_SENT = 5;
 export const CHAT_CHARS = 4000;
 
 const DROP = new Set("a an the and or of to in on for with this that these those is are was be it its my our your i you we me us can could would please do does did how what why when where which who as at by from into if then so not no all any some more up out about also want need now just get will should have has here there thanks ok okay let lets again never always use using used must only every each other than them they after before while".split(' '));
-/** In nearly every request: such a word alone says nothing about the subject. */
-const WEAK = new Set(['add', 'chang', 'code', 'creat', 'file', 'fix', 'make', 'new', 'project', 'run', 'work', 'writ', 'updat', 'check', 'look', 'thing', 'user', 'app', 'src', 'index', 'main', 'way', 'help', 'explain', 'show']);
-
 const stem = (w: string): string => (w.length < 4 ? w : w.replace(/ies$/, 'y').replace(/(?:ings?|ed|es|s)$/, '').replace(/([^aeiou])\1$/, '$1').replace(/e$/, ''));
+/** In nearly every request: such a word alone says nothing about the subject. */
+const WEAK = new Set('add change code create file fix make new project run work write update check look thing user app src index main way help explain show answer reply respond please give'.split(' ').map(stem));
 
 type Segments = { segment(t: string): Iterable<{ segment: string; isWordLike?: boolean }> };
 let segments: Segments | undefined;
@@ -37,6 +36,12 @@ export function subject(text: string): Set<string> {
   }
   return out;
 }
+
+/** Whether a word says something about the subject. */
+export const carries = (word: string): boolean => {
+  const s = [...subject(word)];
+  return s.length > 0 && !s.every((w) => WEAK.has(w));
+};
 
 /** How well a memory fits: the rarer the shared word among the memories, the more it says. */
 export function fit(l: Pick<Lesson, 'text' | 'when'>, said: ReadonlySet<string>, common: ReadonlyMap<string, number>, total: number): number {

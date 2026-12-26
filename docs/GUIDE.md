@@ -904,6 +904,7 @@ Tell one agent, and every engine knows it in later chats.
 - **The same failure was fixed the same way twice.** No model is asked for that.
 - **You add it** in **/ → Agent helpers → Memory**.
 - OpenHub knows the usual English words for a correction. In other languages it looks at what you write after you took a change back, stopped a reply, or had the same file changed twice in a row; at most two such requests to a model in one chat.
+- The suggestion is held against your message. If a name, path, value or example you typed is missing from it, you are offered your own words instead. If it shares no word with your message, it is dropped. If the model hears no rule but you state one plainly ("in this project…", "our tests need…", "always…", in English), your sentence is offered as it is, unless a rule about the same is kept already or you turned it down.
 - What an agent wants to keep by itself is only offered. A memory with a token or password in it is refused.
 - **An offer you do not answer waits** in the list, under *Waiting for you*, and counts for nothing until you press **Keep**. Once a week at most, a line reminds you.
 
@@ -913,6 +914,7 @@ Tell one agent, and every engine knows it in later chats.
 
 - **In every chat:** up to 10, once per chat. This is for what matters whatever you ask, such as which package manager to use.
 - **Only when it fits:** the rest. For each message OpenHub picks up to 5 whose words fit it, the names of the files, and the files changed last. This happens on your computer, without a model. Each goes once per chat, and all of them together take at most about 1,000 tokens in one chat, however many you have.
+- What it fits is made of the words the low-cost model names and of what your request was about when you corrected the answer. Rest the pointer on a memory to see them.
 - Which of the two a memory is, the low-cost model suggests when it is saved. Change it with the pencil: **Every chat** or **When it fits**.
 - This project's go before those for all projects. What you say in the chat goes before any memory. One the engine reads in the project's own `AGENTS.md` or `CLAUDE.md` is left out.
 - **The chip on your message** ("3 memories") shows what this chat was given. **Not in this chat** leaves one out; the agent is told that it no longer counts.

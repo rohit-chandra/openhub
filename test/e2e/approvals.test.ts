@@ -150,7 +150,7 @@ describe.skipIf(!codexBin)('Codex asks in the chat before it leaves its sandbox 
   });
   afterAll(async () => {
     await chat?.close();
-    if (beyond) rmSync(beyond, { recursive: true, force: true });
+    if (beyond) rmSync(beyond, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   it('a command waits for the answer, with the reason; Allow once runs it outside, once', async () => {

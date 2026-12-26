@@ -1,0 +1,115 @@
+name: Memory benchmark
+
+# Does the memory save the user from saying a correction again? With a real, free model on GitHub's
+# own machines (docs/BENCHMARK.md). Apart from CI: nothing waits for it, and no release needs it.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Models of the Ollama library that fit into 16 GB of memory, as a JSON list
+        default: '["qwen2.5-coder:7b", "qwen2.5-coder:14b"]'
+  # When the benchmark itself changes, its numbers are made again.
+  pull_request:
+    paths: ['test/benchmark/**', '.github/workflows/memory-benchmark.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  changed:
+    name: Is there something to measure?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # A push to a pull request that leaves the memory and the benchmark alone gives the same numbers.
+      - id: look
+        env:
+          BEFORE: ${{ github.event.action == 'synchronize' && github.event.before || '' }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run=true
+          if [ -n "$BEFORE" ] && files=$(git diff --name-only "$BEFORE" "$AFTER"); then
+            grep -qE '^(src/shared/(lessons|lessonCheck|memoryPick|ruleCheck)\.ts|src/ui/lessons\.ts|src/core/(lessonStore|memoryFile)\.ts|src/engines/direct/|test/benchmark/|\.github/workflows/memory-benchmark\.yml)' <<< "$files" || run=false
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+  round:
+    name: ${{ matrix.model }}, ${{ matrix.code }}, round ${{ matrix.round }}, part ${{ matrix.part }}
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      MODEL: ${{ matrix.model }}
+    strategy:
+      fail-fast: false
+      # Leave machines for CI.
+      max-parallel: 12
+      matrix:
+        model: ${{ fromJSON(inputs.model || '["qwen2.5-coder:7b", "qwen2.5-coder:14b"]') }}
+        # The same tasks with the memory as it is on main, and as it is here.
+        code: [before, after]
+        round: [1, 2, 3]
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - if: matrix.code == 'before'
+        run: git fetch --depth=1 origin main && git rm -rq src && git checkout FETCH_HEAD -- src
+      - name: Start Ollama and get the model
+        run: |
+          curl -fsSL --retry 3 https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          ollama pull "$MODEL"
+      - run: npm run benchmark:memory -- --model "$MODEL" --rounds 1 --shard ${{ matrix.part }}/2
+      - if: failure()
+        run: tail -n 60 ollama.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.code }}-${{ strategy.job-index }}
+          path: test-results/benchmark/*.json
+
+  report:
+    name: Report
+    needs: round
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          path: rounds
+      - run: |
+          for code in before after; do
+            for model in $(jq -r .model rounds/$code-*/*.json | sort -u); do
+              npm run benchmark:memory -- --out "$PWD/merged/$code" --merge $(grep -lF "\"model\": \"$model\"" rounds/$code-*/*.json)
+            done
+            for f in merged/$code/*.md; do echo "**$code**"; echo; cat "$f"; echo; done | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: memory-benchmark
+          path: merged
