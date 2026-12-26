@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { UsageLedger } from '../../src/core/usageLedger';
 import type { HostToWebview, WebviewToHost } from '../../src/shared/protocol';
+import { ENGINE_WEATHER_KEYS } from '../../src/shared/startScene';
 import type { EngineId } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import type { Mock, Rig } from '../helpers/backgroundRigs';
@@ -62,6 +63,8 @@ describe.skipIf(!possible)('the living start screen', () => {
         mock = createMockLlm() as Mock;
         rig = await e.make(mock, await mock.listen());
         rig.ctx.settings.defaultEngine = e.id;
+        // The scene of the day first; the user picks one of his own below.
+        rig.ctx.settings['chat.weatherRandom'] = true;
         const host = new FakeHost(rig.ctx);
         chat = new ChatController(new Map<EngineId, Engine>([[e.id, rig.engine]]), new UsageLedger(new MemoryStore()), host);
         page = await browser.newPage();
@@ -122,8 +125,43 @@ describe.skipIf(!possible)('the living start screen', () => {
         expect(errors).toEqual([]);
       });
 
+      /** A row of the "/" menu, which writes the setting; VS Code then tells the controller. */
+      const press = async (row: string, key?: string, value?: unknown) => {
+        await page.waitForSelector(`.cmd-menu [data-row="${row}"]`);
+        await page.$eval(`.cmd-menu [data-row="${row}"]`, (el) => (el as HTMLElement).click());
+        if (!key) return;
+        await expect.poll(() => rig.ctx.settings[key], { timeout: 5000 }).toBe(value);
+        chat.onConfigChanged(false);
+      };
+
+      it('shows the weather picked for this engine, and leaves the others theirs', async () => {
+        const key = `chat.engineWeather.${ENGINE_WEATHER_KEYS[e.id]}`;
+        await page.click('.slash-btn');
+        await press('personalize');
+        await press('weather');
+        await press('weather-random', 'chat.weatherRandom', false);
+        await page.waitForSelector('.sky.snow', { timeout: 20_000 });
+        await press(`weather-${e.id}`);
+        await press(`pick-${e.id}-windy`, key, 'windy');
+        await page.waitForSelector('.sky.wind .weather', { timeout: 20_000 });
+        expect((await scene()).h1).toBe('Good afternoon');
+        await page.waitForFunction(() => document.querySelector<HTMLCanvasElement>('canvas.oki')?.dataset.wind === 'blows', { timeout: 20_000 });
+        expect(chat.viewState.weather).toEqual({ all: 'snow', engines: { [e.id]: 'windy' }, random: false });
+        // For all of them: this one keeps its own.
+        await press('weather-all');
+        await press('pick-all-rain', 'chat.weather', 'rain');
+        await expect.poll(() => chat.viewState.weather.all).toBe('rain');
+        expect(await page.$('.sky.wind')).toBeTruthy();
+        await press(`weather-${e.id}`);
+        await press(`pick-${e.id}-same`, key, 'same');
+        await page.waitForSelector('.sky.rain .weather', { timeout: 20_000 });
+        expect(errors).toEqual([]);
+        await page.keyboard.press('Escape');
+      });
+
       it('goes for good with its switch, through the "/" menu', async () => {
         await page.click('.slash-btn');
+        await press('personalize');
         await page.waitForSelector('.cmd-menu [data-row="living-start"]');
         await page.$eval('.cmd-menu [data-row="living-start"]', (el) => (el as HTMLElement).click());
         await expect.poll(() => rig.ctx.settings['chat.livingStart'], { timeout: 5000 }).toBe(false);

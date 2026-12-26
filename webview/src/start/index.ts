@@ -6,6 +6,7 @@
 import type { MoveName } from '../../../src/shared/moveNames';
 import type { Scene } from '../../../src/shared/startScene';
 import { moonPhase, sunAt } from '../../../src/shared/startScene';
+import { Breeze } from './breeze';
 import { GroundLayer } from './ground';
 import type { Link } from './link';
 import { clearSky, el, moon } from './sky';
@@ -40,6 +41,7 @@ const isLight = (): boolean => document.body.classList.contains('vscode-light');
 function mount(o: StartOptions): StartHandle {
   let sky: HTMLElement | undefined;
   let weather: Weather | undefined;
+  let breeze: Breeze | undefined;
   let ground: GroundLayer | undefined;
   let stars: ShootingStars | undefined;
   let scene: Scene | undefined;
@@ -92,6 +94,8 @@ function mount(o: StartOptions): StartHandle {
     clearTimeout(thunder);
     weather?.dispose();
     weather = undefined;
+    breeze?.dispose();
+    breeze = undefined;
   };
   const drawMoon = (now: number): void => {
     const slot = app.querySelector<HTMLElement>('.moon-slot');
@@ -105,6 +109,7 @@ function mount(o: StartOptions): StartHandle {
   const run = (): void => {
     const on = awake();
     weather?.run(on);
+    breeze?.run(on);
     if (ground) ground.running = on;
     app.classList.toggle('start-paused', !on);
   };
@@ -153,6 +158,20 @@ function mount(o: StartOptions): StartHandle {
           if (!next.aurora) drawMoon(now);
           stars = new ShootingStars(layer, { awake, free, big: (dir, ms) => o.on({ type: 'star', dir, ms }) });
         }
+      } else if (next.weather === 'wind') {
+        ground?.dispose();
+        ground = undefined;
+        app.querySelector('.moon-slot')?.replaceChildren();
+        if (night) {
+          // The wind tears the clouds open: stars and the moon between them, now and then a shooting star.
+          layer.append(...clearSky(now, next, horizon(), width).filter((e) => e.classList.contains('night')));
+          drawMoon(now);
+          stars = new ShootingStars(layer, { awake, free, big: (dir, ms) => o.on({ type: 'star', dir, ms }) });
+        }
+        breeze = new Breeze(layer, { light: isLight, box: () => {
+          const b = layer.getBoundingClientRect(), i = app.querySelector('.input-box')!.getBoundingClientRect();
+          return [i.left - b.left, i.right - b.left, i.top - b.top];
+        } }, night);
       } else {
         app.querySelector('.moon-slot')?.replaceChildren();
         const plain = (): void => {
@@ -217,11 +236,11 @@ function mount(o: StartOptions): StartHandle {
   // For the UI tests: what runs, and a storm or a star without waiting for one.
   (o.back as unknown as { __start: unknown }).__start = {
     get state() {
-      return { bits: ground?.flying, pieces: ground?.falling, clock: weather?.time, level: weather?.pace.level, weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film, play: ground?.play.state };
+      return { bits: ground?.flying, pieces: ground?.falling, clock: weather?.time, level: weather?.pace.level, weather: weather?.kind, drawn: weather?.frames ?? breeze?.frames ?? 0, windy: breeze?.state, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film, play: ground?.play.state };
     },
     fall: (minutes: number) => ground?.pile.fall(minutes * 60),
     amuse: (only: 'angel' | 'man' | 'throw') => ground?.amuse(only),
-    step: (seconds: number) => weather?.step(seconds),
+    step: (seconds: number) => (weather ?? breeze)?.step(seconds),
     act: (move: MoveName) => o.link.act?.(move),
     strike: () => storm.strike(true),
     star: (big: boolean) => stars?.shoot(big),

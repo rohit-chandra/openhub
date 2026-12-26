@@ -30,6 +30,7 @@ import type { DictationAction, DictationView, VoiceEvent } from './voice';
 import type { ReplyTiming } from './replyTiming';
 import type { AidsAction, AidsState } from './aids';
 import type { ReplyToolsAction, ReplyToolsState } from './replyTools';
+import type { WeatherPick, WeatherSetting } from './startScene';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -117,8 +118,10 @@ export interface ViewState {
   livingStart: boolean;
   /** VS Code's window is the active one: the start screen moves only then. */
   windowFocused: boolean;
-  /** `opencodeHub.winterLook`: days with snow on the start screen and Agent Smith's winter outfit, on the days of `src/shared/winter.ts`. */
+  /** `opencodeHub.winterLook`: Agent Smith's winter outfit and moves, on the days of `src/shared/winter.ts`. */
   winterLook: boolean;
+  /** `opencodeHub.chat.weather`, `.engineWeather.*` and `.weatherRandom`: the start screen's weather. */
+  weather: WeatherSetting;
   /** `opencodeHub.suggestNext`: one next step under a reply that left something undone. */
   suggestNext: boolean;
   /** The user's own words, right in every message ("Add to my dictionary"). */
@@ -336,8 +339,10 @@ export type WebviewToHost =
   | { type: 'backgroundStopAll' }
   /** "Living start screen" in the `/` menu. */
   | { type: 'livingStart'; on: boolean }
-  /** "Winter look" in the `/` menu. */
+  /** "Winter outfit" in the `/` menu. */
   | { type: 'winterLook'; on: boolean }
+  /** Weather in the `/` menu. Without `engine` for all of them; an engine without `pick` follows the others again. */
+  | { type: 'weather'; engine?: EngineId; pick?: WeatherPick; random?: boolean }
   /** "Suggest next step" in the `/` menu. */
   | { type: 'suggestNext'; on: boolean }
   /** "Add to my dictionary" on a word marked as misspelled. */
@@ -472,7 +477,7 @@ export type WebviewToHost =
   /** Run the npm command that installs the active engine's CLI, in a terminal. */
   | { type: 'installEngine' }
   /** Open a page of VS Code: workspace trust, or its own GitHub Copilot sign-in. */
-  | { type: 'hostPage'; page: 'trust' | 'copilot' }
+  | { type: 'hostPage'; page: 'trust' | 'copilot' | 'folder' }
   /** Sign in with the engine's own account (Claude / ChatGPT), in a terminal. */
   | { type: 'signIn'; deviceCode?: boolean }
   /** Store an API key for the active engine and switch it to API-key mode. */

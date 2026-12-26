@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { greetingOf, moonPhase, sceneOf } from '../../../src/shared/startScene';
-import type { Greeting, Scene } from '../../../src/shared/startScene';
+import { greetingOf, moonPhase, sceneFor, sunAt } from '../../../src/shared/startScene';
+import type { Greeting, Scene, WeatherSetting } from '../../../src/shared/startScene';
+import type { EngineId } from '../../../src/shared/types';
 import type { Feeling } from '../../../src/shared/feelings';
 import type { MoveName } from '../../../src/shared/moveNames';
 import { feelings } from '../feelings';
@@ -38,7 +39,7 @@ export interface StartNow {
   still: boolean;
 }
 /** Today's scene while the start screen is shown and its switch is on; undefined otherwise. */
-export function useStart(on: boolean, winterLook: boolean): StartNow | undefined {
+export function useStart(on: boolean, weather: WeatherSetting, engine: EngineId): StartNow | undefined {
   const [, again] = useState(0);
   useEffect(() => {
     if (!on) return;
@@ -50,7 +51,7 @@ export function useStart(on: boolean, winterLook: boolean): StartNow | undefined
     return () => clearTimeout(timer);
   }, [on]);
   if (!on) return undefined;
-  const now = Date.now(), scene = sceneOf(now, winterLook);
+  const now = Date.now(), scene = sceneFor(now, weather, engine);
   return { now, scene, greeting: greetingOf(now, scene), still: isStill() };
 }
 
@@ -142,11 +143,15 @@ export function StartScene({ start, covered, focused, talks, memes }: { start: S
   }, [on]);
   useEffect(() => () => handle.current?.dispose(), []);
 
-  const look = start && `${start.now - (start.now % STEP_MS)} ${start.scene.day} ${start.scene.weather}`;
+  const look = start && `${start.now - (start.now % STEP_MS)} ${start.scene.day} ${start.scene.weather} ${start.scene.storm} ${start.scene.aurora}`;
   useEffect(() => {
     const h = handle.current;
     if (!h) return;
-    if (on && start) h.show(start.scene, start.now);
+    if (on && start) {
+      // Northern lights the user picked are there by day too: with the sky of that night.
+      const { scene, now } = start;
+      h.show(scene, scene.picked && scene.aurora && sunAt(now).dark <= 0.4 ? new Date(now).setHours(23, 0) : now);
+    }
     else {
       h.leave();
       link.stop?.(OWN_MOVES);
@@ -155,7 +160,13 @@ export function StartScene({ start, covered, focused, talks, memes }: { start: S
       setEarly('on');
     }
   }, [ready, on, look]);
-  useEffect(() => handle.current?.pause(covered || !focused || resting), [ready, on, covered, focused, resting]);
+  useEffect(() => {
+    const still = covered || !focused || resting;
+    handle.current?.pause(still);
+    // His scarf hangs down when the leaves stop: the wind is one.
+    link.calm = still;
+    link.becalm?.(still);
+  }, [ready, on, covered, focused, resting]);
   useEffect(() => {
     if (early !== 'leaving') return;
     const t = setTimeout(() => setEarly(undefined), 900);

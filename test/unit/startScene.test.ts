@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EACH_WEEK, greetingOf, isSouth, moonPhase, sceneOf, sunAt, sunTimes } from '../../src/shared/startScene';
-import type { Scene } from '../../src/shared/startScene';
+import { DEFAULT_WEATHER, EACH_WEEK, ENGINE_WEATHER_KEYS, SUN, WEATHERS, greetingOf, isSouth, isWeather, keepsSnowAway, moonPhase, sceneFor, sceneOf, sunAt, weatherFor } from '../../src/shared/startScene';
+import type { Scene, WeatherSetting } from '../../src/shared/startScene';
 import { LIGHT, MS } from '../../webview/src/start/storm';
 import { Pace } from '../../webview/src/start/pace';
 import { COL, PEAK, Pile, corner } from '../../webview/src/start/pile';
@@ -42,8 +42,8 @@ describe('the scene of the day', () => {
     }
   });
 
-  it('snows only in winter and only with the winter look, and northern lights never come with rain or snow', () => {
-    let snow = 0;
+  it('snows only in winter, blows on some days, and northern lights never come with rain or snow', () => {
+    let snow = 0, wind = 0;
     for (let d = 0; d < 500; d++) {
       const now = at(2026, 12, 1 + d);
       const s = sceneOf(now);
@@ -53,9 +53,10 @@ describe('the scene of the day', () => {
       }
       if (s.aurora) expect(s.weather).toBe('clear');
       if (s.storm) expect(s.weather).toBe('rain');
-      expect(sceneOf(now, false).weather).not.toBe('snow');
+      if (s.weather === 'wind') wind++;
     }
     expect(snow).toBeGreaterThan(10);
+    expect(wind).toBeGreaterThan(15);
   });
 
   it('greets by the hour and the sky, and gives him what goes with it', () => {
@@ -69,17 +70,85 @@ describe('the scene of the day', () => {
     expect([say(14, { aurora: true }).text, say(21, { aurora: true }).text]).toEqual(['Good afternoon', 'Northern lights tonight']);
   });
 
-  it('knows sun and moon', () => {
-    const winter = sunTimes(at(2026, 12, 21), false), summer = sunTimes(at(2027, 6, 21), false);
-    expect(winter.set - winter.rise).toBeCloseTo(9.35, 0);
-    expect(summer.set - summer.rise).toBeCloseTo(15, 0);
-    expect(sunTimes(at(2026, 12, 21), true).set - sunTimes(at(2026, 12, 21), true).rise).toBeCloseTo(15, 0);
-    expect([sunAt(at(2027, 4, 1, 12), false).dark, sunAt(at(2027, 4, 1, 0), false).dark]).toEqual([0, 1]);
+  it('has the sun up early, at the top at noon and down in the evening, all year, by the clock of the computer', () => {
+    const f = (h: number, min = 0, month = 4) => sunAt(at(2027, month, 1, h, min)).f;
+    expect(SUN).toEqual({ rise: 5.5, set: 18.5 });
+    for (const month of [1, 4, 7, 10]) expect([f(5, 30, month), f(12, 0, month), f(18, 30, month)]).toEqual([0, 0.5, 1]);
+    // It is still up when "Good evening" begins, and dark when the night owl is greeted.
+    expect(f(17)).toBeGreaterThan(0.8);
+    expect(f(17)).toBeLessThan(1);
+    expect([sunAt(at(2027, 4, 1, 12)).dark, sunAt(at(2027, 4, 1, 22)).dark, sunAt(at(2027, 4, 1, 0)).dark]).toEqual([0, 1, 1]);
+    // Minute by minute: it only moves on, and it never gets lighter again on the way into the night, nor darker into the day.
+    let was = sunAt(at(2027, 4, 1, 0));
+    for (let m = 1; m < 24 * 60; m++) {
+      const now = sunAt(at(2027, 4, 1, 0, m));
+      expect(now.f).toBeGreaterThan(was.f);
+      expect(Math.abs(now.dark - was.dark), `at minute ${m}`).toBeLessThan(0.05);
+      if (m > 720) expect(now.dark).toBeGreaterThanOrEqual(was.dark - 0.002);
+      else expect(now.dark).toBeLessThanOrEqual(was.dark + 0.002);
+      was = now;
+    }
+  });
+
+  it('knows the phase of the moon to about an hour, without asking anyone', () => {
+    // From the astronomical tables (UTC). The first three are eclipses, which happen at new or full moon only.
+    const known: [number, number][] = [
+      [Date.UTC(2024, 3, 8, 18, 21), 0], [Date.UTC(2026, 7, 12, 17, 37), 0], [Date.UTC(2025, 2, 14, 6, 55), 0.5],
+      [Date.UTC(2026, 11, 24, 1, 28), 0.5], [Date.UTC(2027, 0, 7, 20, 24), 0],
+    ];
+    for (const [when, phase] of known) {
+      const off = Math.abs(((moonPhase(when) - phase + 1.5) % 1) - 0.5) * 29.53 * 24;
+      expect(off, new Date(when).toISOString()).toBeLessThan(1.5);
+    }
+    // Always forward, never outside 0..1.
+    for (let h = 0; h < 24 * 60; h += 3) {
+      const [a, b] = [moonPhase(Date.UTC(2027, 0, 1, h)), moonPhase(Date.UTC(2027, 0, 1, h + 3))];
+      expect(a).toBeGreaterThanOrEqual(0);
+      expect(a).toBeLessThan(1);
+      expect((b - a + 1) % 1).toBeLessThan(0.01);
+    }
     expect(isSouth('Australia/Sydney') && !isSouth('America/New_York') && !isSouth('Asia/Kolkata')).toBe(true);
-    // Full moon on December 24, 2026 (01:28 UTC), new moon on January 7, 2027 (20:24 UTC): within a day.
-    expect(Math.abs(moonPhase(Date.UTC(2026, 11, 24, 1, 28)) - 0.5) * 29.53).toBeLessThan(1);
-    const dark = moonPhase(Date.UTC(2027, 0, 7, 20, 24));
-    expect(Math.min(dark, 1 - dark) * 29.53).toBeLessThan(1);
+  });
+});
+
+describe('the weather the user picks', () => {
+  const pick = (over: Partial<WeatherSetting> = {}): WeatherSetting => ({ ...DEFAULT_WEATHER, ...over });
+
+  it('is snow for every engine at any time of the year until something else is picked', () => {
+    expect(DEFAULT_WEATHER).toEqual({ all: 'snow', engines: {}, random: false });
+    for (const engine of Object.keys(ENGINE_WEATHER_KEYS) as (keyof typeof ENGINE_WEATHER_KEYS)[]) for (let m = 1; m <= 12; m++) expect(sceneFor(at(2027, m, 15), pick(), engine)).toMatchObject({ weather: 'snow', storm: false, aurora: false });
+  });
+
+  it('may differ from engine to engine, and an engine without one of its own follows the others', () => {
+    const w = pick({ all: 'rain', engines: { codex: 'northern-lights', 'claude-code': 'snow' } });
+    const now = at(2027, 7, 1);
+    expect(sceneFor(now, w, 'codex')).toMatchObject({ weather: 'clear', aurora: true });
+    expect(sceneFor(now, w, 'claude-code').weather).toBe('snow');
+    expect([sceneFor(now, w, 'opencode').weather, sceneFor(now, w, 'direct').weather, weatherFor(w, 'vscode-lm')]).toEqual(['rain', 'rain', 'rain']);
+  });
+
+  it('draws each of them as what it is called', () => {
+    const of = (all: WeatherSetting['all']) => (({ weather, storm, aurora }) => `${weather}${storm ? ' storm' : ''}${aurora ? ' aurora' : ''}`)(sceneFor(at(2027, 5, 1), pick({ all }), 'opencode'));
+    expect(WEATHERS.map(of)).toEqual(['snow', 'clear aurora', 'wind', 'rain', 'rain storm', 'clear']);
+  });
+
+  it('gives way to the scene of the day with Random, for all engines alike, and is kept', () => {
+    const w = pick({ engines: { codex: 'windy' }, random: true });
+    for (let d = 1; d < 40; d++) for (const e of ['codex', 'opencode'] as const) expect(sceneFor(at(2027, 1, d), w, e)).toEqual(sceneOf(at(2027, 1, d)));
+    expect(sceneFor(at(2027, 1, 1), { ...w, random: false }, 'codex').weather).toBe('wind');
+  });
+
+  it('leaves the greeting to the clock, and what he holds to the hour and the rain', () => {
+    const say = (h: number, all: WeatherSetting['all']) => ((g) => `${g.text} ${g.hold ?? '-'}`)(greetingOf(at(2027, 4, 1, h), sceneFor(at(2027, 4, 1, h), pick({ all }), 'opencode')));
+    expect([say(9, 'snow'), say(14, 'snow'), say(18, 'snow'), say(23, 'snow')]).toEqual(['Good morning coffee', 'Good afternoon -', 'Good evening -', 'Hello, night owl lantern']);
+    expect([say(9, 'rain'), say(23, 'thunderstorm')]).toEqual(['Good morning umbrella', 'Hello, night owl umbrella']);
+    expect([say(9, 'windy'), say(23, 'windy')]).toEqual(['Good morning -', 'Hello, night owl -']);
+    expect(greetingOf(at(2027, 4, 1, 14), scene({ weather: 'wind' })).text).toBe('Windy day');
+  });
+
+  it('takes nothing else for a weather, and keeps snow away from who had switched it off before', () => {
+    expect([isWeather('windy'), isWeather('same'), isWeather('hail'), isWeather(undefined), isWeather(3)]).toEqual([true, false, false, false, false]);
+    expect([keepsSnowAway(false, undefined), keepsSnowAway(undefined, undefined), keepsSnowAway(true, undefined), keepsSnowAway(false, 'snow')]).toEqual(['clear', undefined, undefined, undefined]);
   });
 });
 

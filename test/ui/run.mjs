@@ -1405,7 +1405,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Options', 'git-attribution protected secretCheck environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
-    ['Companion', 'avatar avatar-moves avatar-remarks avatar-memes living-start avatar-style'],
+    ['Companion', 'avatar personalize'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);
   assert.deepEqual(await rowText('attach'), ['Attach file', 'From your computer', '']);
@@ -1434,7 +1434,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'export');
   for (let i = 0; i < 7; i++) await t.page.keyboard.press('ArrowUp');
-  assert.equal(await cursor(), 'avatar-style', 'the cursor wraps around');
+  assert.equal(await cursor(), 'personalize', 'the cursor wraps around');
   assert.ok(await t.page.$eval('.cmd-menu .cursor', (el) => { const r = el.getBoundingClientRect(); const l = document.querySelector('.cmd-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom + 1; }), 'the cursor is scrolled into view');
   for (let i = 0; i < 4; i++) await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'attach');
@@ -1839,8 +1839,8 @@ await test('companion: dots style, poke, listening, and the Agent Smith switch i
   await sleep(600);
   await t.shot('12-dots-dark');
   await t.clearPosted();
-  // "Companion style" in the menu changes the style; the host confirms it. The menu stays open.
-  await slashMenu(t);
+  // Personalize → Style changes the style; the host confirms it. The menu stays open.
+  await menuRow(t, 'personalize');
   assert.equal(await t.text('.cmd-menu [data-row="avatar-style"] .cmd-value-text'), 'Dots');
   await menuRow(t, 'avatar-style');
   assert.deepEqual(await t.posted('setAvatar'), [{ type: 'setAvatar', style: 'buddy' }]);

@@ -174,3 +174,17 @@
 .sheet .row.session:focus-within > .row-actions {
   visibility: visible;
 }
+
+/* Personalize → Weather: the choices of the unfolded row, on a line of their own like a folded step. */
+.weather-picks {
+  margin: 1px 0 4px 20px;
+  border-left: 1px solid var(--oh-border);
+}
+.cmd-row:not(.wf-greyed) .cmd-value-text.own {
+  color: var(--vscode-foreground);
+}
+.weather-random {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid var(--oh-border);
+}

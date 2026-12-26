@@ -28,6 +28,10 @@ export interface Link {
   /** A big shooting star: he follows it across. */
   glance?: (dir: 1 | -1, ms: number) => void;
   wave?: () => void;
+  /** Everything holds still now, so the wind he feels dies down; or it blows again. */
+  becalm?: (on: boolean) => void;
+  /** What `becalm` was last told, for an Agent Smith who comes later. */
+  calm?: boolean;
   /** Has him play a move by himself: now or not at all. @returns whether he does */
   act?: (move: MoveName) => boolean;
   /** Ends one of these moves, if it plays. */

@@ -124,6 +124,8 @@ function Card({ s }: { s: ViewState }) {
   }
   const gone = card?.lines.filter((l) => l.check === 'gone').length ?? 0;
   const tryable = card?.lines.some(checkable);
+  /** Without it there is nothing to write a card from. */
+  const needs = !s.folder ? 'folder' : !s.trusted ? 'trust' : undefined;
   return (
     <section class="project-card" aria-label="Project card">
       <div class="helper-row">
@@ -133,7 +135,15 @@ function Card({ s }: { s: ViewState }) {
         </div>
         <Switch on={s.aids.on.card} label="Send the project card" onClick={() => act({ kind: 'switch', name: 'card', on: !s.aids.on.card })} />
       </div>
-      {!card && !busy && (
+      {!card && !busy && needs && (
+        <div class="tool-actions">
+          <button type="button" class="btn small primary" onClick={() => send({ type: 'hostPage', page: needs })}>
+            {needs === 'folder' ? 'Open folder' : 'Trust folder'}
+          </button>
+          <span class="tool-sub">{needs === 'folder' ? 'No folder is open. The card is kept for each project.' : 'This folder is not trusted yet. The card is written from its files.'}</span>
+        </div>
+      )}
+      {!card && !busy && !needs && (
         <div class="tool-actions">
           <button type="button" class="btn small" onClick={() => act({ kind: 'cardWrite' })}>
             Write the card
@@ -151,7 +161,7 @@ function Card({ s }: { s: ViewState }) {
           </button>
         </div>
       )}
-      {error && <div class="tool-sub warn">{error}</div>}
+      {error && (card || !needs) && <div class="tool-sub warn">{error}</div>}
       {card && busy !== 'writing' && (
         <div class="tool-card">
           <strong>{card.name}</strong>

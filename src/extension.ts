@@ -8,6 +8,7 @@ import { newId } from './core/ids';
 import { TerminalRuns } from './core/terminalRuns';
 import { BulkChanges } from './core/bulkChanges';
 import { collectDebugSnapshot } from './core/debugContext';
+import { keepsSnowAway } from './shared/startScene';
 import type { TestItemInfo } from './shared/testRuns';
 import { LEGACY_EXTENSION_ID, migrateLegacyStorage } from './core/legacyStorage';
 import { FileState, dropDeletedFolders } from './core/fileState';
@@ -100,6 +101,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   // Large values (usage, drafts, messages for later, comparisons) are kept in files, not in VS Code's settings storage.
   // The one way to VS Code's global state (see `QueuedState`): nothing below may use `context.globalState` itself.
   const globalState = new QueuedState(context.globalState);
+  // Until v0.53.0 the winter look was also the switch for snow: who had it off gets a clear sky, once.
+  if (!globalState.get('weather.moved')) {
+    const set = (key: string): unknown => ((i) => i?.workspaceFolderValue ?? i?.workspaceValue ?? i?.globalValue)(cfg().inspect(key));
+    const weather = keepsSnowAway(set('winterLook'), set('chat.weather'));
+    void (async () => {
+      if (weather) await updateConfig('chat.weather', weather);
+      await globalState.update('weather.moved', true);
+    })().catch((err) => log.warn(`Could not carry the winter look over: ${err instanceof Error ? err.message : String(err)}`));
+  }
   const largeState = new FileState(path.join(context.globalStorageUri.fsPath, 'state'), globalState, log);
   void largeState
     .moveOut()
@@ -408,6 +418,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     openPage: async (page) => {
       if (page === 'trust') return void (await vscode.commands.executeCommand('workbench.trust.manage'));
+      if (page === 'folder') return void (await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false, openLabel: 'Open' }).then((picked) => picked?.[0] && vscode.commands.executeCommand('vscode.openFolder', picked[0])));
       // VS Code's own Copilot set-up where this version has it; else its chat, or the extension to install.
       const known = new Set(await vscode.commands.getCommands(true));
       if (known.has('workbench.action.chat.triggerSetup')) return void (await vscode.commands.executeCommand('workbench.action.chat.triggerSetup'));
@@ -843,7 +854,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (e.affectsConfiguration(`${SECTION}.fileLinks`)) controller.onFileLinksConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.secrets`)) controller.onSecretsConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
-      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`) || e.affectsConfiguration(`${SECTION}.changes`)) controller.onConfigChanged(providers);
+      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.winterLook`) || e.affectsConfiguration(`${SECTION}.suggestNext`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`) || e.affectsConfiguration(`${SECTION}.changes`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
       if (e.affectsConfiguration(`${SECTION}.promptCaching.keepOn`) || e.affectsConfiguration(`${SECTION}.providers`)) controller.onCachingConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.backup`)) controller.tools.backup.publish();

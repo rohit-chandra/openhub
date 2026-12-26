@@ -13,6 +13,9 @@ import { formatStepMs } from '../shared/steps';
 import type { Attachment, ModelRef, TokenUsage } from '../shared/types';
 
 const KEY = 'projectCard';
+/** Pressed all the same, from a chat that was drawn before: never without an answer. */
+const NO_FOLDER = 'Open a folder first: the card is kept for each project.';
+const NOT_TRUSTED = 'Trust this folder first: the card is written from its files.';
 const CHECK_MS = 10 * 60_000;
 
 export interface ProjectCardHost {
@@ -85,12 +88,13 @@ export class ProjectCards {
 
   async write(): Promise<void> {
     const root = this.c.cwd();
-    if (!root || !this.c.trusted() || this.c.view().busy) return;
     const was = this.c.view().card;
+    if (this.c.view().busy) return;
+    if (!root || !this.c.trusted()) return this.c.show({ card: was, error: root ? NOT_TRUSTED : NO_FOLDER });
     this.c.show({ card: was, busy: 'writing' });
     const abort = (this.abort = new AbortController());
     let error: string | undefined;
-    const name = path.basename(root);
+    const name = path.basename(root) || root; // a whole drive has no name of its own
     const [commands, files] = await Promise.all([scanCommands(root), projectFiles(root)]);
     let places: CardLine[] = [];
     const ask = files.length ? await this.c.model().catch(() => undefined) : undefined;
@@ -117,7 +121,7 @@ export class ProjectCards {
 
   async save(text: string): Promise<void> {
     const root = this.c.cwd();
-    const card = this.c.view().card ?? { name: root ? path.basename(root) : 'Project', lines: [] };
+    const card = this.c.view().card ?? { name: root ? path.basename(root) || root : 'Project', lines: [] };
     await this.keep(parseCard(text, card));
     await this.refresh();
   }
@@ -131,7 +135,8 @@ export class ProjectCards {
   async check(): Promise<void> {
     const root = this.c.cwd();
     const start = this.c.view().card;
-    if (!root || !start || !this.c.trusted() || this.c.view().busy) return;
+    if (!start || this.c.view().busy) return;
+    if (!root || !this.c.trusted()) return this.c.show({ card: start, error: root ? NOT_TRUSTED : NO_FOLDER });
     const lines = await staleLines(root, start);
     const todo = lines.filter((l) => checkable(l) && l.check !== 'gone');
     if (!todo.length) return this.keep({ ...start, lines });

@@ -277,6 +277,32 @@ describe('the project card', () => {
   });
 });
 
+describe('the project card without a project', () => {
+  it('says why it cannot be written, and which way out there is', async () => {
+    const c = await chat(() => 'Hello.', { files: { 'package.json': JSON.stringify({ scripts: { test: 'node -e 0' } }) } });
+    const press = (kind: 'cardWrite' | 'cardCheck') => c.controller.handleMessage({ type: 'aids', action: { kind } });
+    const said = () => c.host.view!.aids.project;
+    const [cwd, trusted] = [c.host.cwd.bind(c.host), c.host.workspaceTrusted.bind(c.host)];
+    c.host.cwd = () => undefined;
+    await press('cardWrite');
+    expect(said()).toMatchObject({ card: undefined, error: expect.stringMatching(/^Open a folder first/) });
+    c.host.cwd = cwd;
+    c.host.workspaceTrusted = () => false;
+    await press('cardWrite');
+    expect(said()).toMatchObject({ card: undefined, error: expect.stringMatching(/^Trust this folder first/) });
+    for (const page of ['folder', 'trust'] as const) await c.controller.handleMessage({ type: 'hostPage', page });
+    expect(c.host.pages.slice(-2)).toEqual(['folder', 'trust']);
+    c.host.workspaceTrusted = trusted;
+    await press('cardWrite');
+    expect(said().card!.lines[0]).toMatchObject({ label: 'Test', value: 'npm test' });
+    // A card that is there stays, also when its commands cannot be run now.
+    c.host.workspaceTrusted = () => false;
+    await press('cardCheck');
+    expect(said()).toMatchObject({ error: expect.stringMatching(/^Trust/), card: { lines: [{ value: 'npm test' }] } });
+    expect(said().busy).toBeUndefined();
+  });
+});
+
 describe('weakened checks', () => {
   // The project's own tests here are named with `it`, and the rename tool is how this agent edits.
   const files = { 'pay.test.ts': "it('pays back', () => {});\n", 'also.test.ts': "it('also', () => {});\n" };

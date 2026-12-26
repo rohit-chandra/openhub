@@ -98,6 +98,31 @@ export default async function ({ test, open, slashMenu, menuRow, modelPopup, ass
       await t.page.close();
     });
 
+    await test(`helpers: without a folder, or in one that is not trusted, the project card says so and has the way out, ${theme} at ${width}`, async () => {
+      const t = await open(theme, width, 860);
+      const card = '.project-card[aria-label="Project card"]';
+      await t.host({ type: 'state', state: chat({ folder: undefined }) });
+      await t.host({ type: 'patch', patch: { panel: { name: 'helpers', nonce: 1 } } });
+      await t.page.waitForSelector(card);
+      const buttons = () => t.page.$$eval(`${card} .tool-actions button`, (b) => b.map((x) => x.textContent.trim()));
+      assert.deepEqual(await buttons(), ['Open folder']);
+      assert.match(await t.text(card), /No folder is open/);
+      await t.page.$eval(card, (e) => e.scrollIntoView({ block: 'center' }));
+      await t.shot(`hp-07-no-folder-${theme}-${width}`);
+      await t.clearPosted();
+      await t.page.click(`${card} .tool-actions .btn`);
+      await t.host({ type: 'patch', patch: { folder: '/work/app', trusted: false } });
+      await t.page.waitForFunction((c) => /not trusted yet/.test(document.querySelector(c).textContent), {}, card);
+      assert.deepEqual(await buttons(), ['Trust folder']);
+      await t.page.click(`${card} .tool-actions .btn`);
+      assert.deepEqual(await t.posted('hostPage'), [{ type: 'hostPage', page: 'folder' }, { type: 'hostPage', page: 'trust' }]);
+      await t.host({ type: 'patch', patch: { trusted: true } });
+      await t.page.waitForFunction((c) => /Write the card/.test(document.querySelector(c).textContent), {}, card);
+      assert.ok(await fits(t));
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    });
+
     await test(`helpers: think hard, then work fast sits under the effort slider, ${theme} at ${width}`, async () => {
       const t = await open(theme, width, 700);
       const provider = fixtures.conversation.providers[0];

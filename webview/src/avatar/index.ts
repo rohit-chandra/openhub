@@ -29,10 +29,15 @@ import type { MoveName, Pose } from './moves';
 import { Particles } from './particles';
 import { BALLS, CLOUD_Y, MoveProps, PUFFS } from './props';
 import { WinterOutfit } from './winter';
+import { WIND_SPEED, WindScarf } from './windScarf';
+import { windAt } from '../../../src/shared/wind';
 import { DayProps } from './day';
 import type { Hold } from './moves';
 
 export type AvatarStyle = 'buddy' | 'dots';
+
+/** `still`: he is dressed for the wind, but everything on the start screen holds still. */
+export type Wind = 'blows' | 'still';
 
 export interface AvatarHandle {
   setMood(mood: Mood): void;
@@ -86,6 +91,8 @@ export interface AvatarHandle {
   setWinter(on: boolean): void;
   /** What he holds for as long as the start screen shows it; undefined puts it away. */
   setHold?(hold: Hold | undefined): void;
+  /** A windy start screen (`src/shared/wind.ts`): his scarf streams, his hat blows over, he leans into it. Undefined: he takes the long scarf off. */
+  setWind?(wind: Wind | undefined): void;
   dispose(): void;
   readonly renderer: 'webgl' | '2d';
 }
@@ -647,6 +654,13 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
   const particles = new Particles(scene);
   let outfit: WinterOutfit | undefined;
+  let scarf: WindScarf | undefined;
+  let windy: Wind | undefined;
+  /** How much of the wind reaches him: it comes up and dies down with the scene. */
+  let windK = 0;
+  /** How far he has the long scarf out. */
+  let scarfK = 0;
+  let lean = 0;
   let hold: Hold | undefined;
   let day: DayProps | undefined;
   let holdK = 0;
@@ -744,7 +758,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     }
     // A slow move is smooth at the calm rate, and he turns no faster than he looks round.
     const calm = !!s.move && CALM_MOVES.has(s.move) && !s.sing && !s.aura && !s.clones && singK === 0;
-    const lively = (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02 || (acting && !calm);
+    const blowing = (windy === 'blows' || windK > 0 || (!windy && !!scarf)) && document.hasFocus();
+    const lively = blowing || (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02 || (acting && !calm);
     // 60 fps only while something lively happens; calm states and unfocused windows need far less.
     const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' && !lively ? 66 : lively || (particles.active > 0 && holdK < 0.5 && !calm) || s.reaction ? 15 : 32;
     if (now - last < budget) return false;
@@ -895,6 +910,13 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         lift += Math.abs(Math.sin(Math.min(rSince, 0.5) * Math.PI * 2)) * 0.2;
       }
 
+      // The wind now, in the view's own directions. He leans into it, a little later than it comes.
+      windK = clamp(windK + ((windy === 'blows' && !still ? 1 : -1) * dt) / 1.6, 0, 1);
+      const wind = windK > 0 ? windAt(now) * ease(windK) : 0;
+      lean = lerp(lean, wind, 1 - Math.exp(-dt / 0.35));
+      tRoll += lean * 0.13;
+      if (!outfit) antTarget -= wind * 0.75; // the hat covers it, and has a sway of its own
+
       // Moves on top of the mood: singing, a copy splitting off, a one-shot move. Not while he is held.
       resetExtra(ex);
       if (s.sing && singK === 0) singFrom = t;
@@ -1019,7 +1041,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       bulb.scale.setScalar(1 + (mood === 'idle' || mood === 'sleepy' ? 0.1 : 0.32) * Math.abs(Math.sin(t * (mood === 'idle' ? 1.3 : mood === 'sleepy' ? 0.7 : 4.2))));
       ears.forEach((ear, i) => {
         const side = i ? 1 : -1;
-        ear.rotation.z = lerp(ear.rotation.z, -side * (0.42 + earDroop * 0.9), k);
+        ear.rotation.z = lerp(ear.rotation.z, -side * (0.42 + earDroop * 0.9) - wind * 0.34, k);
         ear.rotation.x = lerp(ear.rotation.x, earDroop * 0.25, k);
       });
       handL.position.set(lerp(handL.position.x, lx, km), lerp(handL.position.y, ly, km), lerp(handL.position.z, lz, km));
@@ -1048,7 +1070,16 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       }
       // The hat covers the antenna; its propeller comes through when he floats down.
       antenna.visible = !outfit || rotorTilt.visible;
-      outfit?.update({ t, move: s.move, mu: posing ? mu : -1, sway: antA, lift: hop, accent: s.accent ?? OWN.top, glow: moodColor, glowK: mood === 'idle' || mood === 'sleepy' ? 0 : 0.55 });
+      scarfK = clamp(scarfK + ((windy && !still ? 1 : windK > 0 ? 0 : -1) * dt) / 0.5, 0, 1);
+      if (scarfK > 0) {
+        // Walking against it is more wind, walking with it less.
+        scarf ??= new WindScarf(scene, torso);
+        scarf.update(dt, (wind - s.walk * walkK * 0.12) * WIND_SPEED, !!outfit, ease(scarfK));
+      } else if (scarf) {
+        scarf.dispose();
+        scarf = undefined;
+      }
+      outfit?.update({ dt, wind: wind * Math.cos(buddy.rotation.y), t, move: s.move, mu: posing ? mu : -1, sway: antA, lift: hop, accent: s.accent ?? OWN.top, glow: moodColor, glowK: mood === 'idle' || mood === 'sleepy' ? 0 : 0.55 });
       shadow.scale.x = 1 - hop * 0.5;
       shadow.scale.y = 0.5 * (1 - hop * 0.5);
       shadowMat.opacity = shadowOpacity * (1 - airK) * ex.shade; // no ground under him in the air
@@ -1170,11 +1201,11 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
     particles.update(dt);
     // The canvas the host gives him: wider while copies stand beside him or a move reaches sideways.
-    shared.reach(s.style !== 'buddy' ? 1 : s.clones > 0 || !!props?.ghostsOut ? REACH_CLONES : acting ? REACH_MOVE : 1);
+    shared.reach(s.style !== 'buddy' ? 1 : s.clones > 0 || !!props?.ghostsOut ? REACH_CLONES : acting || scarf ? REACH_MOVE : 1);
     renderer.render(scene, camera);
     canvas.dataset.frames = String(++frames);
     // Asleep and settled: nothing moves until something wakes him, so stop drawing.
-    return s.mood === 'sleepy' && !held && !acting && s.moodShown > ASLEEP_AFTER && particles.active === 0 && !s.reaction && walkK < 0.01 && airK < 0.01 && Math.abs(jiggle) < 0.002 && Math.abs(jiggleV) < 0.02;
+    return s.mood === 'sleepy' && windy !== 'blows' && windK === 0 && (scarfK === 0 || scarfK === 1) && !held && !acting && s.moodShown > ASLEEP_AFTER && particles.active === 0 && !s.reaction && walkK < 0.01 && airK < 0.01 && Math.abs(jiggle) < 0.002 && Math.abs(jiggleV) < 0.02;
   };
   const stopLoop = runLoop(canvas, s, step);
 
@@ -1225,6 +1256,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       canvas.dataset.hold = next ?? '';
       s.wake();
     },
+    setWind(next) {
+      if (next === windy) return;
+      windy = next;
+      canvas.dataset.wind = next ?? '';
+      s.wake();
+    },
     setWinter(on) {
       if (on === !!outfit) return;
       // The copies of him are made from what he wears now: they are made again.
@@ -1266,6 +1303,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       particles.dispose();
       props?.dispose();
       outfit?.dispose();
+      scarf?.dispose();
       day?.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();

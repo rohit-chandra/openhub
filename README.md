@@ -429,7 +429,7 @@ He strolls along the box when nothing happens and falls asleep after two minutes
   <img src="docs/images/features/avatar-moves.png" alt="Agent Smith's sixteen moves: power-up, afterimages, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing" width="88%">
 </p>
 
-A power-up when a big job starts, a copy of himself for each running sub-agent, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate. One at a time and never while you type; **Agent Smith moves** in the `/` menu makes them subtle or turns them off.
+A power-up when a big job starts, a copy of himself for each running sub-agent, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate. One at a time and never while you type; **Personalize → Moves** in the `/` menu makes them subtle or turns them off.
 
 </details>
 
@@ -462,11 +462,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.53** | Pick the start screen's weather, one for all engines or one for each. New: a windy one, in which Agent Smith's scarf really blows. The sun follows your clock and the moon has its real phase. |
 | **v0.52** | Tables and pictures: CSV and SVG are drawn in the chat, large tables scroll and fold, and tables, charts and drawings can be copied and downloaded, also as Excel files. |
 | **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
 | **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
 | **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
-| **v0.48** | Skill suggestions: ask for a review or tests, and OpenHub offers a checked skill for it. Ask for the same task a third time, and it becomes a skill of your own, for every engine. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 
