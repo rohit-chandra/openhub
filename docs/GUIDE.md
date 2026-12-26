@@ -241,6 +241,9 @@ This engine lists only the models that another installed extension provides. In 
 | *Engine not available* and a sad Agent Smith | The CLI for that engine was not found or did not start. The card on the start screen has the install command and **Install**, or the wrong path setting. Otherwise see Step 4, then click **Check again** or run **OpenHub: Restart Active Engine** |
 | *No model available* | Run `/providers` and connect a provider, then pick a model |
 | The chat says the workspace is not trusted | Run **Workspaces: Manage Workspace Trust** and trust the folder |
+| *This computer does not trust the certificate of the model's server* | Usual behind a company proxy that reads the traffic. Ask your IT department for its certificate file (`.pem`), set the environment variable `NODE_EXTRA_CA_CERTS` to its path (`CODEX_CA_CERTIFICATE` for Codex), then close every VS Code window and start it again |
+| *You cannot use this model here* | The name is wrong, or your account or key has no access to it. Pick another model; the provider's own words are behind the message |
+| *Codex: Reconnecting…* | Codex cannot reach its server and tries again until you press Stop. Check the connection, then the certificate as above |
 | Nothing happens after installing | Run **Developer: Reload Window** |
 | An engine is installed but shows as missing | Type `/doctor`. If the CLI is not found, set its path in settings (`opencodeHub.opencode.path`, `.claudeCode.path`, `.codex.path`) |
 | The first message takes seconds to start, later ones do not | The CLI and its MCP servers start with the first message. See [How soon a reply starts](#how-soon-a-reply-starts) |
@@ -319,7 +322,7 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 
 ### Effort
 
-Models that can think harder or lighter get an effort slider, in the model picker and in the `/` menu. Its stops are **Default**, which leaves the choice to the model, and then the levels that model has, lightest first: for example **Low**, **Med**, **High**, **XHigh** and **Max**. The line under the slider says what the chosen level trades. Higher levels give more thorough answers, take longer, and use up a plan's limits (or tokens) faster; a costly level tints the model's name in the message box. In a wide chat the level is also written next to the model's name.
+Models that can think harder or lighter get an effort slider, in the model picker and in the `/` menu. Its stops are **Default**, which leaves the choice to the model, and then the levels that model has, lightest first: for example **Low**, **Med**, **High**, **XHigh** and **Max**. The line under the slider says what the chosen level trades. Higher levels give more thorough answers, take longer, and use up a plan's limits (or tokens) faster; a costly level tints the model's name in the message box. **Persistent**, which OpenCode offers for some OpenAI models, keeps the agent working until the task is done and checked. In a wide chat the level is also written next to the model's name.
 
 ![The model picker with the effort slider: Default, Low, Med, High, XHigh, Max](images/readme/models.png)
 
@@ -527,7 +530,7 @@ What is kept:
 
 - **What the engine signs in with.** Claude Code: `ANTHROPIC_API_KEY` (and `ANTHROPIC_AUTH_TOKEN`) in API-key mode, `CLAUDE_CODE_OAUTH_TOKEN`, the `AWS_*` variables when `CLAUDE_CODE_USE_BEDROCK` is set, `GOOGLE_APPLICATION_CREDENTIALS` with `CLAUDE_CODE_USE_VERTEX`. Codex: `CODEX_API_KEY` / `OPENAI_API_KEY` in API-key mode. opencode: the provider variables it reads that are set (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`/`GOOGLE_*`, `OPENROUTER_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `AWS_*` for Bedrock, `AZURE_*`, …), each listed as "Kept: X (opencode uses it for <provider>)". `GITHUB_TOKEN` is not kept for opencode's GitHub Models provider: allow it if you use that provider.
 - **Variables the engine's own config names:** opencode's `{env:NAME}` in `opencode.json(c)` (project, `.opencode/`, global, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`); Codex's `env_key`, `env_vars` and `bearer_token_env_var` in `config.toml`; Claude Code's `${NAME}` in the project's `.mcp.json` and its `settings.json` files. An MCP server's own `env` in `opencodeHub.mcp.servers` is always passed as written.
-- **Never taken out:** `PATH`, `HOME`, `PWD`, proxies (`HTTP(S)_PROXY`, `NO_PROXY`), certificates (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`), `SSH_AUTH_SOCK`, `XAUTHORITY` and other sockets, `TOKENIZERS_PARALLELISM`.
+- **Never taken out:** `PATH`, `HOME`, `PWD`, proxies (`HTTP(S)_PROXY`, `NO_PROXY`), certificates (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `CODEX_CA_CERTIFICATE`, `REQUESTS_CA_BUNDLE`), `SSH_AUTH_SOCK`, `XAUTHORITY` and other sockets, `TOKENIZERS_PARALLELISM`.
 - **Anything you allowed for the project.**
 
 The first time an engine starts with variables removed, a small line at the top of the chat says "3 secrets kept from Claude Code". Click it for the list, with **Allow** next to each, and for what was kept. Allow adds the name to this project's list (kept in VS Code's workspace storage, not in settings, so it is never committed) and restarts the engine so the agent gets it (if a reply is running, from the next start). **Hide** in the list closes the line; `/` → Options → **Environment…** shows it again.

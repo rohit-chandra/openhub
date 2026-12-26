@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.51.3 - 2026-12-26
+
+### Changed
+
+- **A failed reply says why, in plain words**, when the model is not available to your account and when this computer does not trust the server's certificate, as behind a company proxy. It names the variable that engine reads: `NODE_EXTRA_CA_CERTS`, or `CODEX_CA_CERTIFICATE` for Codex. What the provider said stands behind it. Until now that was "fetch failed" with Direct BYOK, or "self signed certificate" with OpenCode 1.
+- **OpenCode's "Persistent" effort is explained** under the slider, and marked as one that can use your limits much faster.
+
+### Fixed
+
+- **Codex without a connection** showed "Working" for minutes. It now says that it is reconnecting, and after the second try what may be wrong.
+- An error of Claude Code was shown twice, as an answer and as an error.
+
 ## v0.51.1 - 2026-12-26
 
 ### Fixed
