@@ -135,6 +135,8 @@ for (const e of ENGINES) {
       chat?.dispose();
       bridge?.dispose();
       r?.ctx.outputs?.dispose();
+      // Codex was made again above, and `close` only knows the first one.
+      await r?.engine.dispose();
       await r?.close();
       await mock?.close();
     }, 60_000);
