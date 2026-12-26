@@ -1,0 +1,77 @@
+name: Memory benchmark
+
+# Does the memory save the user from saying a correction again? With a real, free model on GitHub's
+# own machines (docs/BENCHMARK.md). Apart from CI: nothing waits for it, and no release needs it.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: A model of the Ollama library that fits into 16 GB of memory
+        default: qwen2.5-coder:7b
+  # When the benchmark itself changes, its numbers are made again.
+  pull_request:
+    paths: ['test/benchmark/**', '.github/workflows/memory-benchmark.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MODEL: ${{ inputs.model || 'qwen2.5-coder:7b' }}
+  NODE_VERSION: '22'
+
+jobs:
+  round:
+    name: Round ${{ matrix.round }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Start Ollama and get the model
+        run: |
+          curl -fsSL --retry 3 https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          ollama pull "$MODEL"
+      - run: npm run benchmark:memory -- --model "$MODEL" --rounds 1
+      - if: failure()
+        run: tail -n 60 ollama.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: round-${{ matrix.round }}
+          path: test-results/benchmark/*.json
+
+  report:
+    name: Report
+    needs: round
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          path: rounds
+      - run: npm run benchmark:memory -- --out "$PWD/merged" --merge rounds/*/*.json
+      - run: cat merged/*.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: memory-benchmark
+          path: merged

@@ -1,0 +1,55 @@
+# Memory benchmark
+
+It answers one question with a real model: **does OpenHub's memory save you from saying a correction again?**
+
+No result has been published yet. The README says the same until there is one.
+
+## How it works
+
+1. In one chat the agent does a small task and the user corrects it ("No, we use pnpm here, never npm or yarn").
+2. OpenHub's own code decides whether that is worth keeping and offers it. The user says yes, without changing it.
+3. A new chat gets a different task that needs the rule ("Give me the command that adds zod"). Nobody mentions the rule.
+4. Code, not a model, checks whether the answer kept it.
+
+The chat, the memory, the choice of what to send and the Direct BYOK engine are the real ones. Only VS Code is a stand-in. Twenty unrelated memories are already in the list, as with a user of some months.
+
+| Part | Tasks | Compared |
+|---|---|---|
+| Rules | 12 | Memory off, memory on, and the rule typed again by hand (the best this model can do) |
+| One-off corrections | 6 | "Make this one shorter" must not be kept |
+| Unrelated tasks | 6 | Solved as often with memory as without? The answers are run |
+
+Goals, set in the plan before the first run: having to repeat a correction falls by half; unrelated tasks do not get worse; no more than 5% extra tokens. The last one is judged on real requests, not here: these tasks are so short that every extra token looks large, so the report gives the number of tokens as well.
+
+## Run it
+
+You need Node 22 or later and a model behind an OpenAI-compatible address.
+
+```bash
+ollama pull qwen2.5-coder:7b
+npm run benchmark:memory -- --model qwen2.5-coder:7b
+```
+
+- Another server: `--url https://api.openai.com/v1 --model <model>`, with the key in the environment variable `BENCHMARK_API_KEY`. The key is never written anywhere.
+- Shorter: `--rounds 1`, `--parts rule`, `--only pnpm`. `--help` lists everything.
+- A computer without the repository: `npm run benchmark:memory -- --bundle memory-benchmark.cjs` writes one file, which runs there with `node memory-benchmark.cjs --model <model>`.
+- On GitHub: the **Memory benchmark** workflow runs three rounds on three machines with a free model, and puts the report on the run's page.
+
+Each run writes a report and a `.json` with every answer, so a verdict can be checked by reading. One round is about 100 requests.
+
+## Reading the numbers
+
+- The range covers the choice of tasks: whole tasks are drawn again, because three rounds of one task are not three independent results. With 12 tasks it is wide.
+- *Where it is lost* tells three faults apart: not learned (OpenHub's question or the model), not sent (OpenHub's choice), not followed (the model).
+- Runs in which the server failed are left out and counted.
+
+## What it does not show
+
+- The tasks are written by the project, with rules no model can know. How often such rules come up in your work is another question.
+- The user in it approves every offer.
+- One engine. The memory code is the same for all five, but each CLI has its own instructions around it.
+- The model answers with text only: no files are edited and no commands run. Rules that stop a command are tested in `test/e2e/memory.test.ts`.
+
+## Changing it
+
+The tasks are in `test/benchmark/tasks.ts`. Do not tune them, or the memory's prompts, to a result and then report that result. After a change to the tasks raise `TASKS_VERSION`; runs of different versions cannot be merged. A new task needs answers with a known verdict in `samples.ts`. `test/e2e/memoryBenchmark.test.ts` runs the whole benchmark on a model that always obeys and one that never does, so the benchmark itself is tested.
