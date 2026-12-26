@@ -7,7 +7,7 @@ const messageBox = (): HTMLElement | null => document.querySelector<HTMLElement>
 /**
  * The keyboard goes into something that opens over the chat (a sheet, a small menu, a question about an
  * action) and back to what opened it when it closes. `first` says which part gets it; without one, or
- * when it is not there, the element itself (give it `tabIndex={-1}`), so a screen reader says its name
+ * when it is not there or cannot be seen, the element itself (give it `tabIndex={-1}`), so a screen reader says its name
  * and reads on from its start. `back`: the button to return to, beside this element, when the one that
  * opened it was drawn anew. Whoever has moved on by then keeps the keyboard.
  */
@@ -15,7 +15,7 @@ export function useFocusInside(root: { current: HTMLElement | null }, first?: st
   useLayoutEffect(() => {
     const el = root.current;
     const from = document.activeElement as HTMLElement | null;
-    if (el && !el.contains(from)) ((first && el.querySelector<HTMLElement>(first)) || el).focus({ preventScroll: true });
+    if (el && !el.contains(from)) ((first && [...el.querySelectorAll<HTMLElement>(first)].find((x) => x.checkVisibility() && !x.matches('[type=file], :disabled'))) || el).focus({ preventScroll: true });
     const around = el?.parentElement;
     return () => {
       const at = document.activeElement;
