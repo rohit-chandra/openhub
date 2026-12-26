@@ -77,7 +77,7 @@ function mount(o: StartOptions): StartHandle {
     const b = sky.getBoundingClientRect(), w = Math.max(2, Math.round(b.width)), tops = new Float32Array(w), him = o.link.him?.(), top = ground.origin.y - b.top;
     for (let x = 0; x < w; x++) {
       const h = ground.topAt(x + b.left);
-      let y = h < 0 ? b.height + 50 : top - h;
+      let y = h === undefined ? b.height + 50 : top - h;
       const dx = him && him.hold === 'umbrella' && ground.kind === 'rain' ? x + b.left - him.x + 2 : 99;
       if (Math.abs(dx) < 21) y = Math.min(y, him!.y - b.top - 45 + (dx * dx) / 48);
       tops[x] = y;

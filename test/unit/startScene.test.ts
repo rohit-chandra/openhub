@@ -3,7 +3,7 @@ import { EACH_WEEK, greetingOf, isSouth, moonPhase, sceneOf, sunAt, sunTimes } f
 import type { Scene } from '../../src/shared/startScene';
 import { LIGHT, MS } from '../../webview/src/start/storm';
 import { Pace } from '../../webview/src/start/pace';
-import { COL, PEAK, Pile } from '../../webview/src/start/pile';
+import { COL, PEAK, Pile, corner } from '../../webview/src/start/pile';
 import { GAP_MS, LINES, PER_DAY, Remarks } from '../../webview/src/start/remarks';
 import type { RemarkKind, RemarkState } from '../../webview/src/start/remarks';
 import { pathOf } from '../../webview/src/start/stars';
@@ -117,6 +117,29 @@ describe('the snow on the message box', () => {
     q.fall(60);
     expect(q.amount).toBeGreaterThan(0.04);
     expect(q.amount).toBeLessThan(0.2);
+  });
+
+  it('keeps its soft outline when the view gets narrower and wider again', () => {
+    const p = pile();
+    p.fall(600);
+    const was = [...p.h], width = p.width;
+    for (const w of [width * 0.6, width * 0.83, width]) p.resize(w);
+    expect(p.h.length).toBe(was.length);
+    const steepest = (h: number[]) => Math.max(...h.slice(20, -20).map((v, i, l) => Math.abs(v - (l[i - 1] ?? v))));
+    expect(steepest(p.h)).toBeLessThan(steepest(was) + 0.3);
+    // In steps, most neighbours would be exactly alike.
+    expect(p.h.slice(20, -20).filter((v, i, l) => v === l[i - 1]).length).toBeLessThan(p.h.length * 0.1);
+  });
+  it('follows round corners: bare on their steep end, and never beside the box', () => {
+    const p = new Pile();
+    p.resize(400, 4);
+    p.fall(900);
+    expect(p.h.slice(0, 3)).toEqual([0, 0, 0]);
+    expect(p.h.at(-1)).toBe(0);
+    expect(p.at(60)).toBeGreaterThan(15);
+    expect(corner(10, 10)).toBe(0);
+    expect(corner(0, 10)).toBe(10);
+    expect(corner(3, 10)).toBeCloseTo(10 - Math.sqrt(51), 5);
   });
 
   it('a press breaks that spot off and leaves the rest as it was', () => {
