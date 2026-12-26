@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { Emitter } from './emitter';
+import { plainFailure } from '../shared/failure';
 import type { Disposable } from './emitter';
 import type { Engine, EngineContext } from './engine';
 import { EngineError, SessionHeldError, errorMessage } from './engine';
@@ -99,6 +100,15 @@ export class AssistantWriter {
 
   reasoning(delta: string): void {
     this.append('reasoning', delta);
+  }
+
+  /** The last thing said is the error the reply ends with, which is shown as an error: not twice. */
+  dropRepeated(error: string): void {
+    const last = this.message.parts.at(-1);
+    if (last?.type !== 'text' || last.text.trim() !== error.trim()) return;
+    this.message.parts.pop();
+    this.current = undefined;
+    this.emit({ type: 'message.updated', message: structuredClone(this.message) });
   }
 
   /** Close the current text block so the next delta starts a new part. */
@@ -659,7 +669,7 @@ export abstract class LocalEngine implements Engine {
           refused = true;
           this.ctx.log.info(`[${this.id}] the message was not taken: ${err.message}`);
         } else if (!controller.signal.aborted) {
-          writer.message.error = errorMessage(err);
+          writer.message.error = plainFailure(this.id, errorMessage(err));
           this.ctx.log.error(`[${this.id}] turn failed: ${errorMessage(err)}`);
         }
       }

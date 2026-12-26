@@ -51,6 +51,11 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
     await t.page.click(copyButton);
     await t.page.waitForSelector('.diagram-menu');
   };
+  const download = async (t) => {
+    await t.page.hover('.code[data-mermaid]');
+    await t.page.click('.code[data-mermaid] [data-action="download"]');
+    await t.page.waitForSelector('.diagram-menu');
+  };
   const choose = (t, label) => t.page.$$eval('.diagram-menu [role="menuitem"]', (els, l) => els.find((e) => e.textContent === l).click(), label);
   const REFUND = 'flowchart LR\n  A[Order] --> B[Approval] --> C[Refund]';
 
@@ -126,8 +131,8 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
       for (const [kind, code] of Object.entries(KINDS)) {
         await draw(t, code);
         const background = await t.page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number));
-        await press(t);
-        await choose(t, 'Save as picture…');
+        await download(t);
+        await choose(t, 'PNG picture');
         const p = await saved(t, ++n);
         keep(`dp-${kind.replace(' ', '-')}-${theme}`, p);
         assert.ok(p.texts >= 3, `${kind}: ${p.texts} texts`);
@@ -149,7 +154,7 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
       await draw(t, REFUND);
       await sleep(200);
       await press(t);
-      assert.deepEqual(await items(t), ['Copy as picture', 'Save as picture…', 'Copy code']);
+      assert.deepEqual(await items(t), ['Copy as picture', 'Copy code']);
       const box = await t.page.$eval('.diagram-menu', (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; });
       assert.ok(box[0] >= 0 && box[1] >= 0 && box[2] <= width && box[3] <= 420 && box[4] <= 0 && box[5] <= 0, `inside the view (${box})`);
       // The menu holds the bar in view, also when the pointer goes elsewhere.
@@ -174,8 +179,7 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
       await t.page.keyboard.press('ArrowUp');
       assert.equal(await at(), 'Copy code');
       await t.page.keyboard.press('ArrowDown');
-      await t.page.keyboard.press('ArrowDown');
-      assert.equal(await at(), 'Save as picture…');
+      assert.equal(await at(), 'Copy as picture');
       await t.page.keyboard.press('Escape');
       assert.equal(await t.page.$('.diagram-menu'), null);
       assert.equal(await t.page.evaluate((s) => document.activeElement === document.querySelector(s), copyButton), true);
@@ -204,14 +208,21 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
 
       // The same while its code shows, and at full size.
       await t.page.click('.code[data-mermaid] [data-action="preview"]');
-      await press(t);
-      await choose(t, 'Save as picture…');
+      await download(t);
+      await choose(t, 'PNG picture');
       const behind = await saved(t, 1);
       await t.page.click('.code[data-mermaid] [data-action="preview"]');
       await t.page.click('.code[data-mermaid] [data-action="expand"]');
-      await press(t);
-      await choose(t, 'Save as picture…');
+      await download(t);
+      await choose(t, 'PNG picture');
       const full = await saved(t, 2);
+      // Download has the drawing as an SVG file too, with nothing in it that could run.
+      await download(t);
+      assert.deepEqual(await items(t), ['PNG picture', 'SVG file']);
+      await choose(t, 'SVG file');
+      const { svg, name } = (await t.posted('saveDrawing'))[0];
+      assert.equal(name, 'diagram');
+      assert.ok(svg.startsWith('<svg') && /viewBox/.test(svg) && svg.includes('Approval') && !/<script|foreignObject|\son\w+=/i.test(svg));
       assert.deepEqual([full.width, full.height], [behind.width, behind.height]);
       assert.deepEqual(full.missing, []);
       assert.deepEqual(t.errors, []);
@@ -219,7 +230,7 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
     });
   }
 
-  await test('diagram picture: a clipboard that takes no pictures says so and offers Save', async () => {
+  await test('diagram picture: a clipboard that takes no pictures says so and offers Download', async () => {
     await clipboard(true);
     const t = await open('dark', 300);
     await draw(t, REFUND);
@@ -227,9 +238,9 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
     await press(t);
     await choose(t, 'Copy as picture');
     await t.page.waitForSelector('.diagram-menu .menu-note:not([hidden])', { timeout: 30_000 });
-    assert.equal(await t.page.$eval('.diagram-menu .menu-note', (e) => e.textContent), 'Pictures cannot be copied here. Save it instead.');
-    assert.deepEqual(await items(t), ['Save as picture…', 'Copy code']);
-    assert.equal(await t.page.evaluate(() => document.activeElement.textContent), 'Save as picture…');
+    assert.equal(await t.page.$eval('.diagram-menu .menu-note', (e) => e.textContent), 'Pictures cannot be copied here. Download it instead.');
+    assert.deepEqual(await items(t), ['Download as picture', 'Copy code']);
+    assert.equal(await t.page.evaluate(() => document.activeElement.textContent), 'Download as picture');
     const [left, right] = await t.page.$eval('.diagram-menu', (e) => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]);
     assert.ok(left >= 8 && right <= 292, `inside the view (${left} to ${right})`);
     await sleep(150);
@@ -244,8 +255,8 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
     const t = await open();
     // 220 boxes in a row: far wider than a canvas can be.
     await draw(t, `flowchart LR\n${Array.from({ length: 220 }, (_, i) => `  N${i}[Step number ${i}] --> N${i + 1}[Step number ${i + 1}]`).join('\n')}`);
-    await press(t);
-    await choose(t, 'Save as picture…');
+    await download(t);
+    await choose(t, 'PNG picture');
     const p = await saved(t);
     assert.ok(p.natural > 20_000, `${p.natural} px wide`);
     assert.ok(p.width <= 8192 && p.width > 8000 && p.width * p.height <= 24_000_000, `${p.width} x ${p.height}`);
@@ -259,8 +270,8 @@ export default async function ({ test, sleep, assert, fixtures, browser, origin,
   await test('diagram picture: what a model writes into a diagram stays a drawing', async () => {
     const t = await open();
     await draw(t, '%%{init: {"themeCSS": ".node rect { background: url(https://example.com/a.png) }"}}%%\nflowchart LR\n  A["<img src=x onerror=window.pwned=1> pay"] --> B["<script>window.pwned=1</script> ok"]\n  click A "https://example.com/steal" "tip"');
-    await press(t);
-    await choose(t, 'Save as picture…');
+    await download(t);
+    await choose(t, 'PNG picture');
     assert.equal((await saved(t)).cut, 0);
     assert.equal(await t.page.evaluate(() => window.pwned), undefined);
     assert.ok(t.asked.every((u) => u.startsWith(origin) || /^(data|blob):/.test(u)), 'nothing is fetched');

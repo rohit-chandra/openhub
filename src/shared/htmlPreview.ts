@@ -66,6 +66,11 @@ export function isPreviewLang(lang: string | undefined): boolean {
 /** Code blocks that can be previewed on request (a button in the block's bar). */
 export function isPreviewable(lang: string | undefined, code: string): boolean {
   const name = (lang ?? '').trim().split(/\s+/)[0].toLowerCase();
-  if (name === 'html' || name === 'svg') return true;
-  return name === 'xml' && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(code);
+  return name === 'html' || isDrawing(name, code);
+}
+
+/** An SVG: a picture written as code, drawn at once. */
+export function isDrawing(lang: string | undefined, code: string): boolean {
+  const name = (lang ?? '').trim().split(/\s+/)[0].toLowerCase();
+  return (name === 'svg' || name === 'xml') && /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>/]/i.test(code);
 }

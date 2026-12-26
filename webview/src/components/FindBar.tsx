@@ -4,6 +4,7 @@ import { foldedMatches, noteMatches } from '../../../src/shared/find';
 import { IconChevron, IconClose } from '../icons';
 import { drawOlder, leaveEnd } from '../olderMessages';
 import { store } from '../store';
+import { showInTable } from '../table';
 
 /** One place the search can go to: a match drawn on the page, or the matches inside a closed step. */
 type Hit = { range: Range; step?: undefined; count: 1 } | { range?: undefined; step: HTMLElement; count: number };
@@ -32,7 +33,7 @@ function collect(root: HTMLElement, query: string): Hit[] {
     acceptNode: (node) => {
       if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
       // Menus and buttons are not part of the conversation.
-      return (node as HTMLElement).matches('.menu, .msg-foot, .retry-row, .rewind-anchor, .copy-code, .code-actions') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+      return (node as HTMLElement).matches('.menu, .msg-foot, .retry-row, .rewind-anchor, .copy-code, .code-actions, .table-toggle, .code[data-table].previewing > pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
     },
   });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -176,6 +177,7 @@ export function FindBar() {
       current.step.classList.add('find-inside');
       current.step.scrollIntoView({ block: 'center' });
     } else {
+      showInTable(current.range.startContainer);
       const rect = current.range.getBoundingClientRect();
       if (scroller) {
         const box = scroller.getBoundingClientRect();

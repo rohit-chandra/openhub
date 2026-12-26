@@ -1,5 +1,6 @@
 import { startingSwitches } from '../../core/mcpChoices';
 import { opencodeConfigFiles, setInOpencodeServer } from '../../core/mcpInstall';
+import { plainFailure } from '../../shared/failure';
 import { keepOnEntry, sendsCacheKey } from '../../shared/promptCache';
 import { NO_BACKGROUND } from '../../shared/turnStatus';
 import type { BackgroundState } from '../../shared/turnStatus';
@@ -576,7 +577,7 @@ export class OpencodeEngine implements Engine {
       case 'session.error': {
         const err = p.error as { name?: string; data?: { message?: string } } | undefined;
         if (err?.name === 'MessageAbortedError') break;
-        this.emitter.fire({ type: 'error', sessionId: p.sessionID as string | undefined, message: err?.data?.message ?? err?.name ?? 'opencode reported an error' });
+        this.emitter.fire({ type: 'error', sessionId: p.sessionID as string | undefined, message: plainFailure('opencode', err?.data?.message ?? err?.name ?? 'opencode reported an error') });
         break;
       }
       case 'permission.asked':

@@ -392,14 +392,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     saveText: async (name, content) => {
       const lower = name.toLowerCase();
-      const filters: Record<string, string[]> = lower.endsWith('.html') ? { HTML: ['html'] } : lower.endsWith('.csv') ? { CSV: ['csv'] } : { Markdown: ['md'] };
+      const filters: Record<string, string[]> = lower.endsWith('.html') ? { HTML: ['html'] } : lower.endsWith('.csv') ? { CSV: ['csv'] } : lower.endsWith('.svg') ? { SVG: ['svg'] } : { Markdown: ['md'] };
       const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters });
       if (!uri) return;
       await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
       await vscode.window.showTextDocument(uri);
     },
     saveImage: async (name, content) => {
-      const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters: { Pictures: [path.extname(name).slice(1)] } });
+      const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters: { [name.endsWith('.xlsx') ? 'Excel' : 'Pictures']: [path.extname(name).slice(1)] } });
       if (uri) await vscode.workspace.fs.writeFile(uri, content);
     },
     openText: async (content) => {

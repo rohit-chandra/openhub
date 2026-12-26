@@ -56,6 +56,7 @@ export const IconStop = svg(<rect x="4" y="4" width="8" height="8" rx="1.2" fill
 export const IconChevron = svg(<path d="m4 6 4 4 4-4" />);
 export const IconClose = svg(<path d="m4 4 8 8M12 4l-8 8" />);
 export const IconCheck = svg(<path d="m3 8.5 3.2 3L13 4.5" />);
+export const IconDownload = svg(<path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.5h10" />);
 export const IconCopy = svg(
   <>
     <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />

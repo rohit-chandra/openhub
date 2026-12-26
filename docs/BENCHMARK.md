@@ -6,7 +6,7 @@ It answers one question with a real model: **does OpenHub's memory save you from
 
 Tasks version 3, Direct BYOK, Ollama, three rounds of each, 26 Dec 2026 ([run](https://github.com/rohit-chandra/openhub/actions/runs/51975256461)):
 
-| | 7B, v0.51.1 | 7B, v0.51.2 | 14B, v0.51.1 | 14B, v0.51.2 |
+| | 7B, v0.51.1 | 7B, v0.52.1 | 14B, v0.51.1 | 14B, v0.52.1 |
 |---|---|---|---|---|
 | **Later chats that kept the rule, memory on** | 17 of 36 | **22 of 36** | 17 of 36 | **27 of 36** |
 | Memory off | 2 of 36 | 3 of 36 | 0 of 36 | 1 of 36 |
@@ -19,10 +19,10 @@ Tasks version 3, Direct BYOK, Ollama, three rounds of each, 26 Dec 2026 ([run](h
 The models are `qwen2.5-coder:7b` and `qwen2.5-coder:14b`. The goal, half fewer repeats, is met with both. Read it with care:
 
 - **Few tasks, a wide range.** The difference between memory on and off is 53 points for 7B (range over tasks 25 to 78) and 72 for 14B (47 to 94).
-- **Most of the 12 corrections state the rule in plain words** ("our data classes are always frozen"), which v0.51.2 looks for. On version 2 of the tasks, before that was added, v0.51.2 was no better than v0.51.1 with 7B (19 and 20 of 72): it ended the needless offers and learned fewer rules. The three rules 7B never learned here are those said without such words ("No, sizes in rem, not px").
+- **Most of the 12 corrections state the rule in plain words** ("our data classes are always frozen"), which v0.52.1 looks for. On version 2 of the tasks, before that was added, v0.52.1 was no better than v0.51.1 with 7B (19 and 20 of 72): it ended the needless offers and learned fewer rules. The three rules 7B never learned here are those said without such words ("No, sizes in rem, not px").
 - 14B failed two of 18 unrelated tasks with memory and none without. Both were ordinary slips (an empty string, a leading zero), one of which it also made with the old memory. So few cannot tell chance from harm.
 
-Version 1 of the tasks found the faults v0.51.2 fixes. One of its rules was also the example in OpenHub's own request, so its numbers are not used.
+Version 1 of the tasks found the faults v0.52.1 fixes. One of its rules was also the example in OpenHub's own request, so its numbers are not used.
 
 ## How it works
 
@@ -53,7 +53,7 @@ npm run benchmark:memory -- --model qwen2.5-coder:7b
 - Another server: `--url https://api.openai.com/v1 --model <model>`, with the key in the environment variable `BENCHMARK_API_KEY`. The key is never written anywhere.
 - Shorter: `--rounds 1`, `--parts rule`, `--only frozen`. `--help` lists everything.
 - A computer without the repository: `npm run benchmark:memory -- --bundle memory-benchmark.cjs` writes one file, which runs there with `node memory-benchmark.cjs --model <model>`.
-- On GitHub: the **Memory benchmark** workflow runs three rounds with two free models (`qwen2.5-coder` with 7B and 14B), once with the memory as it is on `main` and once as it is on the branch, each round shared by two machines (`--shard 1/2`), and puts the reports on the run's page. A push that changes neither `src/` nor the benchmark is not measured again.
+- On GitHub: the **Memory benchmark** workflow runs three rounds with two free models (`qwen2.5-coder` with 7B and 14B), once with the memory as it is on `main` and once as it is on the branch, each round shared by two machines (`--shard 1/2`), and puts the reports on the run's page. A push that changes neither the memory, the Direct BYOK engine nor the benchmark is not measured again.
 
 Each run writes a report and a `.json` with every answer. The log shows what was learned, for which requests, and every answer that failed, so a verdict can be checked by reading. One round is about 120 requests.
 

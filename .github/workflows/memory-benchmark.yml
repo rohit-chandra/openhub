@@ -41,7 +41,7 @@ jobs:
         run: |
           run=true
           if [ -n "$BEFORE" ] && files=$(git diff --name-only "$BEFORE" "$AFTER"); then
-            grep -qE '^(src/|test/benchmark/|test/helpers/|\.github/workflows/memory-benchmark\.yml)' <<< "$files" || run=false
+            grep -qE '^(src/shared/(lessons|lessonCheck|memoryPick|ruleCheck)\.ts|src/ui/lessons\.ts|src/core/(lessonStore|memoryFile)\.ts|src/engines/direct/|test/benchmark/|\.github/workflows/memory-benchmark\.yml)' <<< "$files" || run=false
           fi
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
 

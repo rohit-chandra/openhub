@@ -310,7 +310,9 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 </td>
 <td valign="top">
 
-**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**, also as a picture for a document or a ticket. Nothing is fetched from the network.
+**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand**, **Download** and **Copy**, also as a picture for a document or a ticket. Nothing is fetched from the network.
+
+**Tables you can use.** A table or a CSV in a reply scrolls inside its own card and folds to one line. **Copy table** pastes as cells into Excel or Google Sheets; **Download** gives a CSV or an Excel file.
 
 <img src="docs/images/readme/diagram.png" alt="A mermaid flowchart in a reply">
 
@@ -460,11 +462,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.52** | Tables and pictures: CSV and SVG are drawn in the chat, large tables scroll and fold, and tables, charts and drawings can be copied and downloaded, also as Excel files. |
 | **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
 | **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
 | **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
 | **v0.48** | Skill suggestions: ask for a review or tests, and OpenHub offers a checked skill for it. Ask for the same task a third time, and it becomes a skill of your own, for every engine. |
-| **v0.47** | Attach any file from any folder: Word, Excel, PowerPoint, PDF and more go to every engine as text. Click an attached file to see it. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 
