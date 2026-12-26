@@ -1,3 +1,4 @@
+import { CODEX_UNREACHABLE } from '../../shared/failure';
 import { MAX_TOOL_OUTPUT } from '../../shared/steps';
 import type { TurnSink } from './claudeStream';
 import type { Params } from './codexServer';
@@ -44,6 +45,9 @@ export class CodexAppTranslator {
   private readonly changes = new Map<string, unknown>();
   /** The reviewer of Codex decided about a step of this turn, or of one of its agents. */
   onReview: ((p: Params) => void) | undefined;
+  /** The connection is lost and Codex tries again (`why`: its own words), or it is back (undefined). */
+  onRetry: ((why: string | undefined) => void) | undefined;
+  private retries = 0;
   private plan: Json | undefined;
   /** Sub-agents of this turn: thread → the turn it is working on, if any. */
   private readonly agents = new Map<string, string | undefined>();
@@ -95,6 +99,10 @@ export class CodexAppTranslator {
     if (p.threadId !== this.threadId) return this.onOther(method, p);
     // A command of an earlier reply that runs on in the background is not a step of this one.
     if (method.startsWith('item/') && this.turnId && typeof p.turnId === 'string' && p.turnId !== this.turnId) return;
+    if (this.retries && method.startsWith('item/')) {
+      this.retries = 0;
+      this.onRetry?.(undefined);
+    }
     switch (method) {
       case 'turn/started':
         this.turnId ??= (p.turn as { id?: string } | undefined)?.id;
@@ -140,6 +148,13 @@ export class CodexAppTranslator {
         // A dropped connection that Codex tries again: what follows is a new message.
         this.closeText();
         if (p.willRetry !== true) this.error = (p.error as { message?: string } | undefined)?.message;
+        else {
+          const { message = '', codexErrorInfo, additionalDetails } = (p.error ?? {}) as { message?: string; codexErrorInfo?: unknown; additionalDetails?: string | null };
+          this.onRetry?.(message || 'Reconnecting...');
+          // Without an HTTP answer the server was not reached at all.
+          const unreached = /waiting for network|error sending request/i.test(`${message} ${additionalDetails ?? ''}`) && !/"httpStatusCode":\d/.test(JSON.stringify(codexErrorInfo ?? {}));
+          if (++this.retries === 2 && unreached) this.notice(CODEX_UNREACHABLE);
+        }
         return;
       case 'turn/completed':
         return this.onEnd(p.turn as { id?: string; status?: string; error?: { message?: string } | null } | undefined);

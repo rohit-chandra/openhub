@@ -967,6 +967,7 @@ export class CodexEngine extends LocalEngine {
       translator = new CodexAppTranslator(assistant, id, threadId || forkOf ? this.usageSoFar(session) : undefined, this.unknownStep);
       translator.onSteered = () => void this.landSteering(turn, 1);
       translator.onReview = (p) => this.reviewed(turn, p);
+      translator.onRetry = (why) => this.emit({ type: 'session.status', sessionId: sid, ...(why ? { activity: 'retry', detail: `Codex: ${why}` } : { activity: 'busy' }) });
       this.active.set(sid, { server, threadId: id, translator });
       for (const [method, params] of early) translator.handle(method, params);
       await this.tellAllowed(server, sid, id);

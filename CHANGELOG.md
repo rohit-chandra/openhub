@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.52.0 - 2026-12-26
+
+Tables and pictures in the chat: CSV and SVG are drawn, large tables scroll, and everything drawn can be copied and downloaded. A reply that fails says why in plain words.
+
+### Added
+
+- **CSV is a table, SVG is a picture.** A `csv`, `tsv` or `svg` block in a reply is drawn; **Code** shows its text. Attached `.csv`, `.tsv` and `.svg` files open the same way, and in the list of changed files an eye button shows one without leaving the chat.
+- **Copy table** puts the cells on the clipboard, ready to paste into Excel, Google Sheets or a document. **Download** saves the table as a CSV or an Excel file, with every row, also those a long table does not show. In the Excel file numbers are numbers, `00123` keeps its zeros, and text that looks like a formula stays text.
+- **Copy and Download on every drawing**: diagrams, SVG, charts, and pictures under a reply. As a picture (PNG) or an SVG file, and the numbers of a chart as an Excel file.
+- **A table is a card that folds** to one line with its row count and column names. Search opens it again and goes to the row.
+
+### Changed
+
+- **Tables are drawn in the engine's colour**: the column names and the line under them, with faint lines between the cells. A large table scrolls both ways inside its card, and its column names stay in view.
+- On charts and pictures **Download** takes the place of **Save**, and on live visuals of **Save as HTML**.
+- **A failed reply says why, in plain words**, when the model is not available to your account and when this computer does not trust the server's certificate, as behind a company proxy. It names the variable that engine reads: `NODE_EXTRA_CA_CERTS`, or `CODEX_CA_CERTIFICATE` for Codex. What the provider said stands behind it. Until now that was "fetch failed" with Direct BYOK, or "self signed certificate" with OpenCode 1.
+- **OpenCode's "Persistent" effort is explained** under the slider, and marked as one that can use your limits much faster.
+
+### Fixed
+
+- **Codex without a connection** showed "Working" for minutes. It now says that it is reconnecting, and after the second try what may be wrong.
+- An error of Claude Code was shown twice, as an answer and as an error.
+
 ## v0.51.1 - 2026-12-26
 
 ### Fixed

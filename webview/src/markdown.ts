@@ -16,11 +16,12 @@ import sql from 'highlight.js/lib/languages/sql';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-import { Marked } from 'marked';
+import { Marked, Renderer } from 'marked';
 import { settledLength } from './blocks';
 import { mathBlockExtension, mathInlineExtension } from './mathMarkdown';
 import { CHART_LANG, LIVE_LANG, isChartLang, isLiveLang } from '../../src/shared/visuals';
-import { PREVIEW_LANG, isPreviewLang, isPreviewable } from '../../src/shared/htmlPreview';
+import { rowsNote } from '../../src/shared/csv';
+import { PREVIEW_LANG, isDrawing, isPreviewLang, isPreviewable } from '../../src/shared/htmlPreview';
 
 const LANGS = { bash, cpp, csharp, css, diff, go, java, javascript, json, markdown: markdownLang, python, rust, sql, typescript, xml, yaml };
 for (const [name, lang] of Object.entries(LANGS)) hljs.registerLanguage(name, lang);
@@ -71,6 +72,14 @@ export function setLiveVisuals(on: boolean): void {
   cache.clear();
 }
 
+/** Beside every drawing (see `pictureMenu.ts`). */
+const DOWNLOAD_BUTTON = '<button type="button" data-action="download" aria-haspopup="menu" aria-expanded="false" title="Save as a picture or an SVG file">Download</button>';
+/** In the head of every table (see `table.ts`). */
+const TABLE_BUTTONS = '<button type="button" data-action="copy-table" title="Copy as cells, for Excel, Google Sheets or a document">Copy table</button><button type="button" data-action="download-table" aria-haspopup="menu" aria-expanded="false" title="Save as a CSV or an Excel file">Download</button>';
+
+/** The head of a table, which folds it: how much there is, and its columns while it is folded. */
+export const tableToggle = (count: string, names: string): string => `<button type="button" class="table-toggle" data-action="fold-table" aria-expanded="true"><span class="table-count">${count}</span><span class="table-names">${escapeHtml(names)}</span></button>`;
+
 const marked = new Marked({
   gfm: true,
   breaks: false,
@@ -84,6 +93,16 @@ const marked = new Marked({
     codespan({ text }) {
       return `<code dir="ltr">${escapeHtml(text)}</code>`;
     },
+    // Scrolls in a box of its own (see `table.css`), and can be copied into a spreadsheet (`table.ts`).
+    table(token) {
+      const names = token.header.map((c) => c.text).join(', ');
+      return `<div class="md-table table-card"><div class="table-head">${tableToggle(rowsNote(token.rows.length, token.rows.length), names)}<span class="code-actions">${TABLE_BUTTONS}</span></div><div class="table-scroll">${Renderer.prototype.table.call(this, token)}</div></div>`;
+    },
+    // A name or a number stays on one line; a sentence wraps.
+    tablecell(token) {
+      const cell = Renderer.prototype.tablecell.call(this, token);
+      return token.text.length <= 16 ? cell.replace(/^<t[dh]/, '$& class="short"') : cell;
+    },
     code({ text, lang }) {
       const name = (lang ?? '').trim().split(/\s+/)[0];
       // `auto`: drawn in place of the code once the block is complete. `manual`: a Preview button.
@@ -91,16 +110,21 @@ const marked = new Marked({
       const diagram = name.toLowerCase() === 'mermaid';
       // Drawn once the block is complete, by `visuals.ts`: a sealed frame, or a chart from its numbers.
       const visual = isChartLang(name) ? 'chart' : live && isLiveLang(name) ? 'live' : '';
-      const preview = diagram ? 'auto' : !previews ? '' : isPreviewLang(name) ? 'auto' : isPreviewable(name, text) ? 'manual' : '';
-      const attrs = `${visual ? ` data-visual="${visual}"` : ''}${diagram ? ' data-mermaid="1"' : ''}${preview ? ` data-preview="${preview}"` : ''}${openFence ? ' data-open="1"' : ''}`;
-      const label = visual === 'live' ? 'live visual' : visual ? visual : diagram ? 'diagram' : preview === 'auto' ? 'preview' : name || 'text';
+      // A table and a drawing are shown as such: their code is one click away.
+      const table = previews && /^(csv|tsv)$/i.test(name) ? name.toLowerCase() : '';
+      const drawing = previews && isDrawing(name, text);
+      const preview = diagram || table || drawing ? 'auto' : !previews ? '' : isPreviewLang(name) ? 'auto' : isPreviewable(name, text) ? 'manual' : '';
+      const attrs = `${visual ? ` data-visual="${visual}"` : ''}${diagram ? ' data-mermaid="1"' : ''}${table ? ` data-table="${table}"` : ''}${drawing ? ' data-drawing="1"' : ''}${preview ? ` data-preview="${preview}"` : ''}${openFence ? ' data-open="1"' : ''}`;
+      const label = visual === 'live' ? 'live visual' : visual ? visual : diagram ? 'diagram' : table ? table : drawing ? 'svg' : preview === 'auto' ? 'preview' : name || 'text';
       const toggle = diagram
-        ? '<button type="button" data-action="preview" title="Switch between the diagram and its code">Code</button><button type="button" data-action="expand" title="Show the diagram at its full size, or fit it to the chat again">Expand</button>'
+        ? '<button type="button" data-action="preview" title="Switch between the diagram and its code">Code</button><button type="button" data-action="expand" title="Show the diagram at its full size, or fit it to the chat again">Expand</button>' + DOWNLOAD_BUTTON
+        : table || drawing
+          ? `<button type="button" data-action="preview" title="Switch between the ${table ? 'table' : 'picture'} and its code">Code</button><button type="button" data-action="expand" title="Show more of it, or fit it to the chat again">Expand</button>${table ? TABLE_BUTTONS : DOWNLOAD_BUTTON}`
         : preview
-          ? `<button type="button" data-action="preview" title="Switch between the rendered preview and its source">${preview === 'auto' ? 'Source' : 'Preview'}</button>${preview === 'auto' ? '<button type="button" data-action="expand" title="Show the whole preview, or fit it to the chat again">Expand</button><button type="button" data-action="save-html" title="Save as a self-contained HTML file">Save HTML</button>' : ''}`
+          ? `<button type="button" data-action="preview" title="Switch between the rendered preview and its source">${preview === 'auto' ? 'Source' : 'Preview'}</button>${preview === 'auto' ? '<button type="button" data-action="expand" title="Show the whole preview, or fit it to the chat again">Expand</button><button type="button" data-action="save-html" title="Save as a self-contained HTML file">Download</button>' : ''}`
           : '';
       // The toolbar buttons are wired up by event delegation in MessageList (data-action).
-      return `<div class="code" dir="ltr"${attrs}><div class="code-bar"><span class="code-lang">${escapeHtml(label)}</span><span class="code-actions">${toggle}<button type="button" data-action="insert" title="Insert at cursor">Insert</button><button type="button" data-action="copy" title="${diagram ? 'Copy or save this diagram' : 'Copy code'}">Copy</button></span></div><pre><code class="hljs">${highlight(text, name)}</code></pre></div>`;
+      return `<div class="code" dir="ltr"${attrs}><div class="code-bar"><span class="code-lang">${escapeHtml(label)}</span><span class="code-actions">${toggle}<button type="button" data-action="insert" title="Insert at cursor">Insert</button><button type="button" data-action="copy" title="${diagram ? 'Copy this diagram' : drawing ? 'Copy this picture' : 'Copy code'}">${visual === 'chart' ? 'Copy code' : 'Copy'}</button></span></div><pre><code class="hljs">${highlight(text, name)}</code></pre></div>`;
     },
   },
 });
@@ -125,7 +149,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 });
 
 const SANITIZE = {
-  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open', 'data-mermaid', 'data-visual', 'data-tex', 'data-math'],
+  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open', 'data-mermaid', 'data-table', 'data-drawing', 'data-visual', 'data-tex', 'data-math'],
   FORBID_TAGS: ['style', 'form', 'input', 'iframe', 'object', 'embed', 'video', 'audio', 'link', 'meta', 'base'],
   FORBID_ATTR: ['style', 'onerror', 'onclick'],
 };

@@ -1,14 +1,11 @@
 import { announce } from './announcer';
 import { moveFocus } from './components/Pickers';
-import { diagramPng } from './diagramPicture';
-import { send } from './store';
 
 /**
- * The menu behind **Copy** of a drawn diagram: copy or save it as a picture, or copy its code. Plain
+ * A small menu behind a button in the bar of a block (Copy of a diagram, Download of a table). Plain
  * DOM like the bar it belongs to, which is part of the reply's HTML. It hangs on the page, not in the
- * reply, where a small diagram or the edge of the chat would cut it.
+ * reply, where a small block or the edge of the chat would cut it.
  */
-let close: ((refocus?: boolean) => void) | undefined;
 
 /** Space between the button and its menu, and between the menu and the edge of the view. */
 const GAP = 4;
@@ -24,69 +21,34 @@ export function flashDone(button: HTMLElement, word = 'Copied'): void {
   setTimeout(() => (button.textContent = label), DONE_MS);
 }
 
-/** Whether this block has a drawing to copy, on screen or behind its code. */
-export const hasDiagram = (block: HTMLElement | null | undefined): block is HTMLElement => !!block?.dataset.mermaid && !block.classList.contains('diagram-failed') && !!block.querySelector('.diagram-host svg');
+let close: ((refocus?: boolean) => void) | undefined;
 
-export function toggleDiagramMenu(button: HTMLElement, block: HTMLElement, code: string): void {
+/** A row of such a menu. */
+export function menuRow(label: string, run: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'menu-item';
+  b.dataset.nav = '';
+  b.setAttribute('role', 'menuitem');
+  b.textContent = label;
+  b.addEventListener('click', run);
+  return b;
+}
+
+/** An empty menu for `button`; undefined when the press only closed the one that was open. */
+export function barMenu(button: HTMLElement, label: string): HTMLElement | undefined {
   const again = button.getAttribute('aria-expanded') === 'true';
   close?.();
-  if (again) return;
-
+  if (again) return undefined;
   const menu = document.createElement('div');
   menu.className = 'menu diagram-menu';
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Copy the diagram');
-  const note = document.createElement('p');
-  note.className = 'menu-note';
-  note.hidden = true;
-  const item = (label: string, run: () => void) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'menu-item';
-    b.dataset.nav = '';
-    b.setAttribute('role', 'menuitem');
-    b.textContent = label;
-    b.addEventListener('click', run);
-    return b;
-  };
-  const line = document.createElement('div');
-  line.className = 'menu-sep';
-  line.setAttribute('role', 'separator');
-  /** What did not work, in the menu itself, so the next thing to try is right there. */
-  const say = (text: string) => {
-    note.textContent = text;
-    note.hidden = false;
-    announce(text);
-    if (menu.isConnected) place();
-  };
+  menu.setAttribute('aria-label', label);
+  return menu;
+}
 
-  const copy = item('Copy as picture', () => {
-    note.hidden = true;
-    const picture = diagramPng(block);
-    picture.catch(() => undefined);
-    const written = 'clipboard' in navigator && typeof ClipboardItem !== 'undefined' ? navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]) : Promise.reject(new Error('no clipboard for pictures'));
-    written.then(
-      () => (end(true), flashDone(button)),
-      () =>
-        picture.then(
-          () => (copy.remove(), save.focus(), say('Pictures cannot be copied here. Save it instead.')),
-          () => cannotDraw(),
-        ),
-    );
-  });
-  const save = item('Save as picture…', () => {
-    note.hidden = true;
-    diagramPng(block)
-      .then((png) => png.arrayBuffer())
-      .then(
-        (data) => (end(true), send({ type: 'savePicture', data })),
-        () => cannotDraw(),
-      );
-  });
-  const copyCode = item('Copy code', () => (send({ type: 'copy', text: code }), end(true), flashDone(button)));
-  const cannotDraw = () => (copy.remove(), save.remove(), line.remove(), copyCode.focus(), say('This diagram cannot be made into a picture. You can copy its code.'));
-  menu.append(note, copy, save, line, copyCode);
-
+/** Open `menu` at `button`, whose bar stays in sight (`block`) until the menu is closed. */
+export function hangMenu(button: HTMLElement, menu: HTMLElement, block?: HTMLElement | null): { end(refocus?: boolean): void; place(): void } {
   /** Under the button, or over it where there is no room, and always inside the view. */
   const place = () => {
     const at = button.getBoundingClientRect();
@@ -121,7 +83,7 @@ export function toggleDiagramMenu(button: HTMLElement, block: HTMLElement, code:
     close = undefined;
     menu.remove();
     moved.disconnect();
-    block.classList.remove('menu-open');
+    block?.classList.remove('menu-open');
     button.setAttribute('aria-expanded', 'false');
     window.removeEventListener('pointerdown', outside, true);
     window.removeEventListener('keydown', key, true);
@@ -135,15 +97,17 @@ export function toggleDiagramMenu(button: HTMLElement, block: HTMLElement, code:
   const moved = new MutationObserver(follow);
 
   close = end;
-  block.classList.add('menu-open');
+  block?.classList.add('menu-open');
   button.setAttribute('aria-expanded', 'true');
-  document.body.append(menu);
+  // A chart or a picture at full size covers the page: its menu has to be inside it.
+  (button.closest('dialog, [popover].full') ?? document.body).append(menu);
   place();
-  copy.focus({ preventScroll: true });
+  menu.querySelector<HTMLElement>('[data-nav]')?.focus({ preventScroll: true });
   moved.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true });
   window.addEventListener('pointerdown', outside, true);
   window.addEventListener('keydown', key, true);
   window.addEventListener('scroll', follow, true);
   window.addEventListener('resize', follow);
   window.addEventListener('blur', leave);
+  return { end, place };
 }

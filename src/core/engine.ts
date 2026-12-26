@@ -367,7 +367,12 @@ export class SessionHeldError extends Error {
 }
 
 export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
+  if (err instanceof Error) {
+    // Node says only "fetch failed"; what went wrong is in its cause.
+    const cause = err.message === 'fetch failed' ? (err.cause as { message?: string; code?: string } | undefined) : undefined;
+    const why = [cause?.message, cause?.code && !cause.message?.includes(cause.code) ? `(${cause.code})` : ''].filter(Boolean).join(' ');
+    return why ? `${err.message}: ${why}` : err.message;
+  }
   if (typeof err === 'string') return err;
   try {
     return JSON.stringify(err);

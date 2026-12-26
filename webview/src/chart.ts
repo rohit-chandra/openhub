@@ -1,6 +1,9 @@
 import { MAX_SERIES, chartNumber, niceTicks, parseChart } from '../../src/shared/visuals';
-import { axisLabels, chartPart, chartRange, chartSvg, linePath, pieRows, pieShare } from '../../src/shared/chartSvg';
+import { axisLabels, chartFileName, chartPart, chartRange, chartSvg, linePath, pieRows, pieShare } from '../../src/shared/chartSvg';
 import type { ChartSpec } from '../../src/shared/visuals';
+import { svgTextPng } from './diagramPicture';
+import { copyMenu, pictureDownload } from './pictureMenu';
+import type { Drawn } from './pictureMenu';
 import { send } from './store';
 
 /**
@@ -368,7 +371,10 @@ export function mountChart(host: HTMLElement, source: string): string | undefine
       : [...(last > 0 ? ([['line', 'Lines', 'Show as lines']] as [View, string, string][]) : []), ['bar', 'Bars', 'Show as bars'], ['numbers', 'Numbers', 'Show the numbers']];
   const viewButtons = views.map(([view, name, title]) => [view, button(name, title, () => ((look.view = view), draw()))] as const);
   const full = button('Full size', 'Fill the chat with this chart', () => setFull(!host.classList.contains('full')));
-  tools.append(reset, ...viewButtons.map(([, b]) => b), button('Save', 'Save this chart as a picture (SVG)', () => save()), full);
+  const copy = button('Copy', 'Copy this chart as a picture', () => copyMenu(copy, drawn()));
+  const download = button('Download', 'Save this chart as a picture, an SVG or an Excel file', () => pictureDownload(download, drawn()));
+  download.setAttribute('aria-haspopup', 'menu');
+  tools.append(reset, ...viewButtons.map(([, b]) => b), copy, download, full);
   head.append(tools);
 
   const legend = el('div', 'chart-legend');
@@ -423,13 +429,19 @@ export function mountChart(host: HTMLElement, source: string): string | undefine
     line.textContent = [spec.note, extra, hint].filter(Boolean).join(' ');
     if (focused) stage.querySelector<HTMLElement>('.chart-plot, .chart-bar, .chart-share, .chart-scroll')?.focus({ preventScroll: true });
   }
-  function save(): void {
+  /** The chart as it is now: this view, this zoom, without the hidden series. */
+  function picture(): string {
     const css = getComputedStyle(host);
     const v = (name: string, otherwise: string) => css.getPropertyValue(name).trim() || otherwise;
     const ink = { text: css.color, muted: v('--oh-muted', css.color), border: v('--oh-border', '#8888'), background: v('--vscode-sideBar-background', v('--vscode-editor-background', '#1e1e1e')), series: Array.from({ length: MAX_SERIES }, (_, i) => v(`--oh-series-${i + 1}`, '#888')) };
     const part = chartPart(spec, look.from, look.to, look.hidden);
     const view = look.view === 'numbers' ? spec.type : look.view;
-    send({ type: 'saveChart', svg: chartSvg(part.spec, part.keys, view, ink), title: spec.title });
+    return chartSvg(part.spec, part.keys, view, ink);
+  }
+  function drawn(): Drawn {
+    const name = chartFileName(spec.title);
+    const rows = [['', ...spec.series.map((s) => s.name)], ...spec.labels.map((l, i) => [l, ...spec.series.map((s) => (s.values[i] === null || s.values[i] === undefined ? '' : String(s.values[i])))])];
+    return { name, png: () => svgTextPng(picture()), svg: picture, more: [['Excel file (the numbers)', () => send({ type: 'saveTable', format: 'xlsx', rows, name })]] };
   }
   function setFull(on: boolean): void {
     host.classList.toggle('full', on);

@@ -1,7 +1,7 @@
 import type { EffortLevel, ModelInfo } from './types';
 
 /** Lightest first. Engines name their levels differently; anything not listed here sorts last, in the order given. */
-const ORDER = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const ORDER = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'];
 
 const LABELS: Record<string, string> = {
   none: 'Off',
@@ -13,6 +13,7 @@ const LABELS: Record<string, string> = {
   xhigh: 'Extra high',
   max: 'Max',
   ultra: 'Ultra',
+  persistent: 'Persistent',
 };
 
 const HINTS: Record<string, string> = {
@@ -25,16 +26,17 @@ const HINTS: Record<string, string> = {
   xhigh: 'Deeper thinking for complex problems',
   max: 'Deepest thinking, for the hardest problems',
   ultra: 'Deepest thinking, for the hardest problems',
+  persistent: 'Keeps working until the task is done and checked',
 };
 
 /** Levels that use a plan's limits (or tokens) much faster than the others. */
-const COSTLY = new Set(['max', 'ultra']);
+const COSTLY = new Set(['max', 'ultra', 'persistent']);
 
 export function effortLabel(id: string): string {
   return LABELS[id.toLowerCase()] ?? id.charAt(0).toUpperCase() + id.slice(1);
 }
 
-const SHORT: Record<string, string> = { none: 'Off', off: 'Off', minimal: 'Min', medium: 'Med', xhigh: 'XHigh' };
+const SHORT: Record<string, string> = { none: 'Off', off: 'Off', minimal: 'Min', medium: 'Med', xhigh: 'XHigh', persistent: 'Pers.' };
 
 /** A label of at most five letters, for where space is tight. */
 export function effortShortLabel(id: string): string {

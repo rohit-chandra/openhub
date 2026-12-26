@@ -64,32 +64,37 @@ button.file-name:hover {
 .file-head > .icon-btn {
   margin-inline-start: auto;
 }
-.file-table {
-  overflow-x: auto;
+.file-preview .table-scroll {
+  --table-bg: var(--vscode-menu-background, var(--oh-surface));
+  max-height: calc(min(320px, 55vh) - 72px);
 }
-.file-table table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
+.file-preview .table-scroll > table {
+  min-width: 100%;
 }
-.file-table :is(th, td) {
-  max-width: 260px;
-  padding: 3px 8px;
-  border: 1px solid var(--oh-border);
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.file-preview .table-scroll,
+.file-head {
+  box-sizing: border-box;
 }
-.file-table th,
+.file-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.file-head > .file-actions {
+  margin-inline-start: auto;
+}
+.file-head > .file-actions + .icon-btn {
+  margin-inline-start: 0;
+}
 .file-sheet {
-  font-weight: 600;
-}
-.file-sheet {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 0 0 4px;
+  font-weight: 600;
   font-size: 1em;
 }
-.file-table ~ .file-sheet {
+.table-scroll ~ .file-sheet {
   margin-top: 10px;
 }
 .file-words .md :is(h1, h2, h3, h4) {
@@ -115,7 +120,7 @@ button.file-name:hover {
   font-size: 0.93em;
 }
 .file-note:not(:first-of-type),
-:is(.file-text, .file-words, .file-table, .file-image) + .file-note {
+:is(.file-text, .file-words, .table-scroll, .file-image) + .file-note {
   margin-top: 6px;
 }
 /* Agent Smith stands on the @ and / lists; over a file's content he would hide some of it. */
