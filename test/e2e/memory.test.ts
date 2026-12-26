@@ -23,7 +23,7 @@ import type { TestContext } from '../helpers/context';
 import { EVERY_ENGINE } from '../helpers/everyEngine';
 import { removeFolder } from './removeFolder';
 import { FakeHost } from '../helpers/fakeHost';
-import { cachePluginPackage } from '../helpers/opencodeProject';
+import { cachePluginPackage, dropPluginPackage } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
 
@@ -96,7 +96,7 @@ for (const e of ENGINES) {
     };
 
     beforeAll(async () => {
-      if (e.name === 'OpenCode 1') cachePluginPackage(e.bin!);
+      if (e.name === 'OpenCode 1') cachePluginPackage(e.bin!, true);
       mock = createMockLlm() as LessonMock;
       r = await e.make(mock, await mock.listen(), () => chat);
       // The secret check is off: a rule has to hold without it.
@@ -139,6 +139,7 @@ for (const e of ENGINES) {
       await r?.engine.dispose();
       await r?.close();
       await mock?.close();
+      dropPluginPackage();
     }, 60_000);
 
     it('sends with each message what counts always, once, and what fits it', async () => {
