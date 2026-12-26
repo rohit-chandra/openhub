@@ -52,6 +52,9 @@ async function main(): Promise<void> {
   }
   const model = arg('model');
   if (!model || args.includes('--help')) return void console.log(HELP);
+  // Answers are run with Node's `--permission`; without it each would count as wrong.
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 13) || (major === 23 && minor < 5)) throw new Error(`This needs Node 22.13 or later; you have ${process.versions.node}.`);
   const url = (arg('url') ?? 'http://127.0.0.1:11434/v1').replace(/\/+$/, '');
   const key = process.env.BENCHMARK_API_KEY;
   const parts = (arg('parts') ?? 'rule,one-off,unrelated').split(',') as Result['part'][];

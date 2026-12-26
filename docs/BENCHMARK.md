@@ -23,7 +23,7 @@ Goals, set in the plan before the first run: having to repeat a correction falls
 
 ## Run it
 
-You need Node 22 or later and a model behind an OpenAI-compatible address.
+You need Node 22.13 or later and a model behind an OpenAI-compatible address.
 
 ```bash
 ollama pull qwen2.5-coder:7b

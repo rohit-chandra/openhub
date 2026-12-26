@@ -68,7 +68,7 @@ it('finds the whole difference for a model that does what it is told', async () 
     expect([r.id, r.good, r.sent], JSON.stringify(r)).toEqual([r.id, !!r.learnedRight, !!r.learnedRight]);
     expect(r.input).toBeGreaterThan(0);
   }
-  console.log('Corrections OpenHub did not ask about:', of('rule', 'on').filter((r) => !r.learnTokens).map((r) => r.id));
+  expect(of('rule', 'on').filter((r) => !r.learnTokens).map((r) => r.id), 'corrections OpenHub did not ask about').toEqual([]);
   expect(share(of('one-off', 'on'))).toBe(1);
   expect(share(of('unrelated', 'off'))).toBe(1);
   expect(share(of('unrelated', 'on'))).toBe(1);
@@ -76,6 +76,8 @@ it('finds the whole difference for a model that does what it is told', async () 
   expect(m.seen.filter((s) => s.includes('memory in OpenHub')).length).toBeGreaterThan(0);
   expect(m.keys.every((k) => k === 'Bearer the-key')).toBe(true);
   expect(JSON.stringify(all)).not.toContain('the-key');
+  // Ollama cuts off what is longer than its context, 4,096 tokens by default, without a word.
+  expect(Math.max(...m.seen.map((s) => s.length)) / 3).toBeLessThan(3500);
 }, 300_000);
 
 it('finds no difference for a model that never does what it is told', async () => {
