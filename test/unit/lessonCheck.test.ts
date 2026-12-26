@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { exactParts, ownWords, trueToMessage, whenWith } from '../../src/shared/lessonCheck';
+import { LESSON_CHARS, describeRequest, lessonRequest, parseLesson } from '../../src/shared/lessons';
+import type { Lesson } from '../../src/shared/lessons';
+import { pickMemories } from '../../src/shared/memoryPick';
+
+/** What qwen2.5-coder:7b made of corrections in the first run of the memory benchmark. */
+const MIGRATION = 'Never write a migration without a way back. Every migration here has a part under "-- up" and a part under "-- down" that undoes it.';
+const IDS = 'Wrong, we don\'t use uuid or crypto for ids. Import { newId } from "./ids" and call newId(\'order\') with the kind of thing.';
+
+describe('a lesson is held against the message', () => {
+  it('is dropped when nothing of it was said, as the example of the old prompt', () => {
+    for (const m of ['Stop, explain this expression to me first.', "Don't rhyme this time, and mention a red light."]) expect(trueToMessage({ text: 'Use pnpm, never npm', never: 'npm' }, m), m).toBeUndefined();
+    expect(trueToMessage({ text: 'Use pnpm, never npm', never: 'npm' }, 'No, we use pnpm here, never npm or yarn.')).toEqual({ text: 'Use pnpm, never npm', never: 'npm' });
+  });
+  it('becomes the user’s own words when a part to be typed exactly was lost', () => {
+    expect(trueToMessage({ text: 'Never write a migration without a way back.', when: 'migration, sql', always: false }, MIGRATION)).toEqual({ text: MIGRATION, when: 'migration, sql', always: false });
+    expect(trueToMessage({ text: 'Use newId for ids' }, IDS)?.text).toBe('We don\'t use uuid or crypto for ids. Import { newId } from "./ids" and call newId(\'order\') with the kind of thing.');
+    expect(trueToMessage({ text: 'Use CSS variables for colors' }, "Don't write colors directly. Our colors are CSS variables that start with --oh-, for example var(--oh-border).")?.text).toMatch(/^Don't write colors directly.*var\(--oh-border\)\.$/);
+  });
+  it('stays as the model wrote it when nothing was lost, whatever the quotes', () => {
+    const l = { text: 'Every migration has a part under `-- up` and one under `-- down`' };
+    expect(trueToMessage(l, MIGRATION)).toEqual(l);
+    expect(trueToMessage({ text: 'Always use named exports' }, 'Please never use default exports. We only use named exports.')?.text).toBe('Always use named exports');
+  });
+  it('stays as it is for a long message, and in another language than the message', () => {
+    expect(trueToMessage({ text: 'Put ids through newId' }, `Put every id through newId('x') please. ${'More about it here. '.repeat(30)}`)?.text).toBe('Put ids through newId');
+    expect(trueToMessage({ text: 'Use UTC for the dates' }, 'Nein, Zeitstempel immer ohne Zone')?.text).toBe('Use UTC for the dates');
+  });
+  it('finds the command a rule forbids in the user’s words too', () => {
+    expect(trueToMessage({ text: 'Use the script' }, 'No, never run npm. Use the script ./go.sh instead.')).toEqual({ text: 'Never run npm. Use the script ./go.sh instead.', never: 'npm' });
+  });
+  it('knows what has to be typed exactly', () => {
+    expect(exactParts(IDS)).toEqual(['./ids', 'order', 'newId']);
+    expect(exactParts("Don't use the user's name, it isn't safe. That's all, really.")).toEqual([]);
+    expect(exactParts('Run src/gen.ts with --watch, see user_id and MAX_SIZE.')).toEqual(['src/gen.ts', '--watch', 'user_id', 'MAX_SIZE']);
+    expect(exactParts('Fix it\n```\nfoo_bar()\n```')).toEqual([]);
+  });
+  it.each([
+    ['No, tests live next to the code.', 'Tests live next to the code.'],
+    ['Not like that. Dates are UTC.', 'Dates are UTC.'],
+    ['Please remember that dates are UTC', 'Dates are UTC'],
+    ['From now on, write in English', 'Write in English'],
+    ['No we use tabs', 'We use tabs'],
+    ["Don't throw errors.", "Don't throw errors."],
+    ['Never push on Fridays', 'Never push on Fridays'],
+    ['Stop words are removed first', 'Stop words are removed first'],
+    ['No default exports here', 'No default exports here'],
+  ])('own words: %s', (from, to) => expect(ownWords(from)).toBe(to));
+  it('takes nothing from a model that says it holds for this answer only', () => {
+    expect(parseLesson('{"holds": "this answer", "lesson": "Use total, not acc"}')).toBeUndefined();
+    expect(parseLesson('{"holds": "later chats", "lesson": "Use tabs"}')?.text).toBe('Use tabs');
+    expect(parseLesson(`{"lesson": "${'x'.repeat(400)}"}`)!.text).toHaveLength(LESSON_CHARS);
+  });
+  it('shows a model no rule it could give back', () => {
+    for (const p of [lessonRequest({ message: 'MESSAGE', before: '', kept: [] }), describeRequest(['RULE'])]) expect(p).not.toMatch(/npm|git push|package\.json/i);
+  });
+});
+
+describe('when a lesson matters', () => {
+  const kept = (when: string): Lesson[] => [
+    { id: 'r', text: 'Return { ok: false, error }, never throw', when, always: false, scope: 'all', from: 'said', at: 1, changed: 1 },
+    ...['chart, graph', 'docker, image', 'email, template'].map((w, i): Lesson => ({ id: `o${i}`, text: `Other thing ${i}`, when: w, always: false, scope: 'all', from: 'said', at: 2, changed: 2 })),
+  ];
+  const LATER = 'Write a TypeScript function parseAge(text: string) that rejects anything else. Answer with only the code.';
+  it('has the words of the request that was corrected', () => {
+    const when = whenWith('error handling, exceptions', 'Write a TypeScript function that parses a port number from a string. Answer with only the code.');
+    expect(when).toBe('error handling, exceptions, TypeScript, function, parses, port, number, string');
+    expect(pickMemories(kept('error handling, exceptions'), LATER).send).toEqual([]);
+    expect(pickMemories(kept(when), LATER).send.map((l) => l.id)).toEqual(['r']);
+  });
+  it('does not fit everything because of the words every request has', () => {
+    const when = whenWith('exceptions', 'Please write the code and answer with only the code. Explain your answer.');
+    expect(when).toBe('exceptions');
+    expect(pickMemories(kept(whenWith('exceptions', LATER)), 'Suggest a title for my talk. Answer with only the title.').send).toEqual([]);
+  });
+  it('adds no word twice, and stays short', () => {
+    expect(whenWith('functions, strings', 'A function for a string')).toBe('functions, strings');
+    expect(whenWith('x'.repeat(230), 'alpha beta gamma delta').length).toBeLessThanOrEqual(240);
+  });
+});

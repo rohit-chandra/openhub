@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.51.2 - 2026-12-26
+
+The memory learns whole rules, and offers fewer that are none. Found by its first measurement with a real model (`docs/BENCHMARK.md`).
+
+### Fixed
+
+- **A rule keeps its details.** "Every migration has a part under `-- up` and one under `-- down`" could be offered as "Never write a migration without a way back". When a name, path, value or example you typed is missing from the suggestion, OpenHub now offers your own words. A memory can have 300 characters instead of 200.
+- **No rule you never said.** A small model could give back the example from OpenHub's instructions ("Use pnpm, never npm"). The instructions hold no example rule any more, and a suggestion that shares no word with your message is dropped.
+- **Fewer offers for one-off remarks** such as "make this shorter": the model first has to say whether your message holds for this answer or for later chats.
+- **Rules reach the chats they are for.** A memory also remembers what the request was about when you corrected it, so a rule learned while writing a TypeScript function goes along with the next one.
+- "Code", "file" and "make" in a message no longer count as a match with a memory.
+
 ## v0.51.0 - 2026-12-25
 
 Approvals take two slim lines, Codex asks you in the chat, and a change is checked by your own tests before it counts as done.

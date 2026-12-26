@@ -79,6 +79,29 @@ for (const e of EVERY_ENGINE) {
       expect(aids().lessons.saved).toBeUndefined();
     }, 240_000);
 
+    it('offers nothing for a one-off, and the whole rule where the model shortened it', async () => {
+      const asked = mock.lessons.requests.length;
+      const looked = (n: number) => host.until(() => mock.lessons.requests.length === asked + n, 60_000, `request ${n} about a correction`);
+      await say('Write a TypeScript function that makes an order');
+      // The model gives back something nobody said: nothing is offered.
+      mock.lessons.reply = '{"lesson": "Run the linter twice"}';
+      await say('No, start at zero here.');
+      await looked(1);
+      await new Promise((done) => setTimeout(done, 500));
+      mock.lessons.reply = '{"holds": "this answer", "lesson": "Start orders at zero"}';
+      await say('No, start the orders at zero.');
+      await looked(2);
+      await new Promise((done) => setTimeout(done, 1000));
+      expect([aids().lessons.offer, aids().lessons.waiting]).toEqual([undefined, []]);
+      // The part that has to be typed exactly is gone from the model's sentence.
+      mock.lessons.reply = '{"holds": "later chats", "lesson": "Use newId for ids", "when": "id, identifier", "always": false}';
+      await say("Wrong, we don't use uuid for ids. Call newId('order') from ./ids.");
+      const v = await host.until((s) => !!s.aids.lessons.offer, 60_000, 'the offer');
+      expect(v.aids.lessons.offer).toMatchObject({ text: "We don't use uuid for ids. Call newId('order') from ./ids.", when: expect.stringMatching(/^id, identifier, /), always: false });
+      await act({ kind: 'lessonNo' });
+      expect(aids().lessons.list.map((l) => l.text)).toEqual(['Use pnpm, never npm']);
+    }, 240_000);
+
     it('does not send what the engine reads in AGENTS.md itself', async () => {
       await act({ kind: 'lessonsShare' });
       expect(aids().lessons.share).toEqual({ add: ['Use pnpm, never npm'], exists: false });

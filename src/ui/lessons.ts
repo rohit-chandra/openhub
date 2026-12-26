@@ -14,6 +14,7 @@ import { commandFailed } from '../shared/circles';
 import { withoutMixLine } from '../shared/effortMix';
 import { LESSON_SYSTEM, cleanLesson, describeRequest, fixLesson, isAlways, isOldLesson, lessonKey, lessonRequest, lessonsForAgent, maybeLesson, parseDescribed, parseLesson, plainFixes, saysIt, toldToRemember, withLessons } from '../shared/lessons';
 import type { FoundLesson, Lesson, LessonOffer, LessonView, LessonsAction, LessonsState, RuleMet, Signs } from '../shared/lessons';
+import { trueToMessage, whenWith } from '../shared/lessonCheck';
 import { NOTHING, fit, pickMemories, subject, versionOf } from '../shared/memoryPick';
 import type { Given } from '../shared/memoryPick';
 import { RIGHT_TIMES, STOPPED_RULE, breaks, commandOfRule, fineFor, stoppedText } from '../shared/ruleCheck';
@@ -325,8 +326,11 @@ export class Lessons {
         this.asked.set(key, (this.asked.get(key) ?? 0) + 1);
       }
       const list = this.c.view().list;
-      const found = await this.ask(text, answered ? textOf(answered) : '');
+      const learned = await this.ask(text, answered ? textOf(answered) : '');
+      const found = learned && trueToMessage(learned, text);
       if (!found) break;
+      const request = messages.slice(0, i).reverse().find((x) => x.role === 'user' && !x.id.startsWith('local_') && !x.shell && !readNote(textOf(x)));
+      if (found.when && request) found.when = whenWith(found.when, withoutMixLine(textOf(request)));
       const old = found.replaces === undefined ? undefined : list[found.replaces];
       const o: LessonOffer = { engine, sessionId, text: found.text, from: 'said', ...(found.when ? { when: found.when } : {}), ...(found.always !== undefined ? { always: found.always } : {}), ...(found.never ? { never: found.never } : {}), ...(old ? { replaces: { id: old.id, text: old.text } } : {}) };
       return toldToRemember(text) ? this.saveAtOnce(o) : this.offer(o);

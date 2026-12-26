@@ -25,14 +25,18 @@ env:
 
 jobs:
   round:
-    name: Round ${{ matrix.round }}, part ${{ matrix.part }}
+    name: ${{ matrix.code }}, round ${{ matrix.round }}, part ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
       fail-fast: false
+      # Leave machines for CI.
+      max-parallel: 9
       matrix:
+        # The same tasks with the memory as it is on main, and as it is here.
+        code: [before, after]
         round: [1, 2, 3]
-        part: [1, 2, 3]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -40,6 +44,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - if: matrix.code == 'before'
+        run: git fetch --depth=1 origin main && git rm -rq src && git checkout FETCH_HEAD -- src
       - name: Start Ollama and get the model
         run: |
           curl -fsSL --retry 3 https://ollama.com/install.sh | sh
@@ -47,12 +53,12 @@ jobs:
           OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
           ollama pull "$MODEL"
-      - run: npm run benchmark:memory -- --model "$MODEL" --rounds 1 --shard ${{ matrix.part }}/3
+      - run: npm run benchmark:memory -- --model "$MODEL" --rounds 1 --shard ${{ matrix.part }}/2
       - if: failure()
         run: tail -n 60 ollama.log
       - uses: actions/upload-artifact@v7
         with:
-          name: round-${{ matrix.round }}-${{ matrix.part }}
+          name: ${{ matrix.code }}-${{ matrix.round }}-${{ matrix.part }}
           path: test-results/benchmark/*.json
 
   report:
@@ -70,8 +76,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: rounds
-      - run: npm run benchmark:memory -- --out "$PWD/merged" --merge rounds/*/*.json
-      - run: cat merged/*.md >> "$GITHUB_STEP_SUMMARY"
+      - run: |
+          for code in before after; do
+            npm run benchmark:memory -- --out "$PWD/merged/$code" --merge rounds/$code-*/*.json
+            { echo "**$code**"; echo; cat merged/$code/*.md; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: memory-benchmark
