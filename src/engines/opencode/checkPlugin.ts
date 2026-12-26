@@ -131,7 +131,7 @@ export interface CheckPlugin {
  */
 export async function addCheckPlugin(ctx: EngineContext, env: NodeJS.ProcessEnv, directory: string, major: number, version: string | undefined): Promise<CheckPlugin | undefined> {
   const check = ctx.outputs;
-  if (!check?.on) return undefined;
+  if (!check?.hooked) return undefined;
   try {
     const own = env.OPENCODE_CONFIG_CONTENT ? (JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>) : {};
     if (major < 2 && !pluginReady(env, directory, version)) {

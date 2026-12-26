@@ -201,7 +201,7 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
 
 /** OpenHub's plugin for the secret check. The two versions load it differently, so the version has to be known first. */
 async function checkPlugin(ctx: EngineContext, exe: string, directory: string, env: NodeJS.ProcessEnv, versions: VersionCache, prepared: Prepared): Promise<{ id: string } | undefined> {
-  if (!ctx.outputs?.on) return undefined;
+  if (!ctx.outputs?.hooked) return undefined;
   prepared.exe = exe;
   prepared.guess ??= await versions.get(exe);
   let version = prepared.guess;

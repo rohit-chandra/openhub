@@ -1,8 +1,8 @@
 {
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
-  "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.49.0",
+  "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
+  "version": "0.50.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1271,7 +1271,7 @@
         "opencodeHub.agentHelpers.lessons": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Lessons: when you correct an agent, or the same failure is fixed the same way twice, offer to remember it for this project or for all projects, and send what you saved with the first message of every new chat on any engine. After a message that looks like a correction, a low-cost model of the same provider is asked once whether it holds for later. Nothing is saved without your click."
+          "markdownDescription": "Memory: when you correct an agent, or the same failure is fixed the same way twice, offer to remember it for this project or for all projects. What you saved goes to every engine: up to 10 rules with every chat, and up to 5 more with a message they fit. A rule about commands (\"never npm\") is held against what the agent runs. After a message that looks like a correction, a low-cost model of the same provider is asked once whether it holds for later. Nothing counts without your click, except what you told the agent to remember; that has an Undo."
         },
         "opencodeHub.agentHelpers.skillSuggestions": {
           "type": "boolean",
@@ -1292,6 +1292,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Give agents a tool that opens your running web app in a separate, invisible Chrome or Edge window without your sign-ins, takes a picture and reads the browser errors. Offered only in web projects and when such a browser is installed. opencode picks a change up at its next start."
+        },
+        "opencodeHub.agentTools.openhub": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Let the agent change OpenHub when you ask it to: settings, the model and effort, what is remembered. Small things are done at once, with Undo. What touches safety, money or your data waits for your click, also in Auto mode. Keys, passwords and addresses stay with you. opencode picks a change up at its next start."
         },
         "opencodeHub.agentTools.appHosts": {
           "type": "array",

@@ -167,7 +167,7 @@ export class CodexEngine extends LocalEngine {
     // Without secrets Codex does not sign in with (see `src/core/cleanEnv.ts`).
     const clean = this.ctx.safety ? this.ctx.safety.env('codex', env, { signIn: { ...(await configVars('codex', env, this.ctx.cwd())), ...signInVars('codex', env, mode) } }) : env;
     const check = this.ctx.outputs;
-    if (!check?.on) return clean;
+    if (!check?.hooked) return clean;
     // Where the hooks of the secret check find OpenHub (`checkHooks` starts it, and says so when it cannot).
     const address = await check.start().catch(() => undefined);
     return address ? { ...clean, OPENHUB_CHECK_URL: address, ...check.hookEnv(), ...check.filterEnv() } : clean;
@@ -585,7 +585,7 @@ export class CodexEngine extends LocalEngine {
    */
   private async checkHooks(): Promise<string[]> {
     const check = this.ctx.outputs;
-    if (!check?.on) return [];
+    if (!check?.hooked) return [];
     try {
       await check.start();
       if (process.platform !== 'win32') check.filterScript();

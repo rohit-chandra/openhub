@@ -149,7 +149,8 @@ const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 
 /** A window of the chat with a pointer, recorded picture by picture. */
 class Stage {
-  static async open(name, state, { width = 448, height = 400 } = {}) {
+  /** `captions`: a strip over the chat that names the parts of the story; `caption(i)` lights one up. */
+  static async open(name, state, { width = 448, height = 400, captions } = {}) {
     const s = new Stage();
     Object.assign(s, { name, width, height, count: 0, at: { x: width * 0.72, y: height * 0.55 }, dir: mkdtempSync(path.join(tmpdir(), `gif-${name}-`)) });
     s.page = await browser.newPage();
@@ -165,6 +166,11 @@ class Stage {
       const c = Object.assign(document.createElement('div'), { id: 'demo-cursor', innerHTML: svg });
       document.documentElement.append(c, Object.assign(document.createElement('div'), { id: 'demo-ring' }));
     }, CURSOR);
+    if (captions) {
+      await s.page.addStyleTag({ content: '#demo-steps{position:fixed;inset:0 0 auto 0;height:46px;z-index:5;display:flex;align-items:center;gap:6px;padding:0 10px;background:#23273a;font:600 11.5px/1.15 var(--vscode-font-family,sans-serif)}#demo-steps div{flex:1;display:flex;align-items:center;gap:6px;color:#8d93ab;transition:color .3s}#demo-steps b{flex:none;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;background:#363c55;transition:background .3s,color .3s}#demo-steps .on{color:#fff}#demo-steps .on b{background:#d97757;color:#fff}#demo-steps .done b{background:#4c8f6b;color:#fff}#root{position:fixed!important;inset:46px 0 0 0!important;height:auto!important}' });
+      await s.page.evaluate((names) => document.documentElement.append(Object.assign(document.createElement('div'), { id: 'demo-steps', innerHTML: names.map((n, i) => `<div><b>${i + 1}</b><span>${n}</span></div>`).join('') })), captions);
+      await s.caption(0);
+    }
     await s.host({ type: 'state', state });
     await s.draw();
     // Off the record: the companion's bundle loads, entry animations end.
@@ -172,6 +178,9 @@ class Stage {
     await s.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.renderer === 'webgl', { timeout: 20000, polling: 200 }).catch(() => undefined);
     await s.skip(2500);
     return s;
+  }
+  caption(at) {
+    return this.page.evaluate((at) => document.querySelectorAll('#demo-steps div').forEach((d, i) => (d.className = i === at ? 'on' : i < at ? 'done' : '')), at);
   }
   host(m) {
     return this.page.evaluate((msg) => window.__host(msg), m);
@@ -375,6 +384,79 @@ const SCENES = {
     await s.event({ type: 'message.updated', infoOnly: true, message: { ...started('live'), completedAt: Date.now() } });
     await s.patch({ activity: 'idle', changes: { turns: [{ turnId: 'ask', files: [{ path: 'src/upload.ts', status: 'M', added: 24, removed: 3 }, { path: 'test/upload.test.ts', status: 'M', added: 31, removed: 0 }], review: {}, at: Date.now() }], session: [] } });
     await s.wait(2000);
+    await s.finish();
+  },
+
+  /** One rule, from a correction to a command that no longer runs. Every state here is one the controller sends. */
+  async learns() {
+    const RULE = 'Use pnpm, never npm';
+    const memory = (run, over = {}) => ({ id: 'pm', text: RULE, all: false, from: 'said', at: now, always: true, here: true, run: { never: 'npm', ...run }, ...over });
+    const aids = (lessons) => ({ aids: { ...base.aids, lessons: { ...base.aids.lessons, ...lessons } } });
+    const at = (engine) => ({ engine, sessionId: SES });
+    const chip = (m) => ({ ...m, parts: [...m.parts, { id: 'chip', type: 'file', filename: '1 memory', mime: 'text/plain' }] });
+    const step = async (s, tid, command, ms, over) => {
+      const part = { id: tid, type: 'tool', tool: 'Bash', callId: tid, title: command, input: { command } };
+      await s.event({ type: 'part.updated', sessionId: SES, messageId: 'live', part: { ...part, status: 'running', startedAt: Date.now() } });
+      await s.wait(ms);
+      await s.event({ type: 'part.updated', sessionId: SES, messageId: 'live', part: { ...part, status: 'completed', output: 'Done', startedAt: Date.now() - ms, endedAt: Date.now(), ...over } });
+    };
+    const done = async (s, text) => {
+      await write(s, 'live', 'lt', text, 8);
+      await s.event({ type: 'message.updated', infoOnly: true, message: { ...started('live'), completedAt: Date.now() } });
+      await s.patch({ activity: 'idle' });
+    };
+    const before = [user('u1', 'Check the dates in the form', 90_000), answer('a1', 'Done. I added `zod` with `npm install zod`.', 80_000)];
+    const s = await Stage.open('learns', { ...claude, ...session('Form checks'), messages: before }, { width: 520, height: 446, captions: ['You correct it once', 'Every agent knows it', 'It notices a slip', 'It stops the next one'] });
+
+    await s.wait(500);
+    await ask(s, 'No, we use pnpm here. Never npm.', before, 2);
+    await s.wait(300);
+    await done(s, 'Understood. I took the npm lockfile out and added `zod` with pnpm.');
+    await s.wait(300);
+    await s.patch(aids({ offer: { ...at('claude-code'), text: RULE, from: 'said', always: true, never: 'npm' } }));
+    await s.wait(700);
+    await s.click('[data-lesson="offer"] .btn.primary');
+    if ((await s.posted('aids')).at(-1)?.action.kind !== 'lessonSave') throw new Error('nothing was saved');
+    await s.patch(aids({ list: [memory()], saved: { ...at('claude-code'), id: 'pm', all: false } }));
+    await s.wait(1300);
+
+    // Another engine, another chat: it goes along by itself.
+    await s.caption(1);
+    await s.patch({ ...codex, sessionId: undefined, sessions: [], messages: [], ...aids({ list: [memory({}, { here: false })] }), guard: { ...base.guard, codexInfoSeen: [''] } });
+    await s.wait(500);
+    await ask(s, 'Add a date picker', [], 3);
+    await s.patch({ sessionId: SES, sessions: [{ id: SES, engine: 'codex', title: 'Date picker', createdAt: now, updatedAt: now }], messages: [chip(user('ask', 'Add a date picker')), started('live')], ...aids({ list: [memory()] }) });
+    await step(s, 'c1', 'pnpm add react-day-picker', 700);
+    await done(s, 'The form has a date picker now, added with pnpm.');
+    await s.wait(1100);
+
+    // A slip, days later.
+    await s.caption(2);
+    await s.patch({ messages: [chip(user('ask', 'Update the packages')), started('live')], sessions: [{ id: SES, engine: 'codex', title: 'Update packages', createdAt: now, updatedAt: now }], activity: 'busy' });
+    await step(s, 'c2', 'npm update', 600);
+    await done(s, 'All packages are up to date.');
+    await s.patch(aids({ list: [memory({ met: 3, right: 2 })], met: { ...at('codex'), id: 'pm', text: RULE, command: 'npm update', kind: 'broke', times: 1 } }));
+    await s.wait(900);
+    await s.click('[data-rule="broke"] .btn');
+    await s.patch({ activity: 'busy', messages: [chip(user('ask', 'Update the packages')), answer('a2', 'All packages are up to date.', 5000), user('note', `[OpenHub] Broke your rule: ${RULE}\n\nSet right what it did, and keep to the rule.`), started('live')], ...aids({ list: [memory({ met: 3, right: 3 })] }) });
+    await step(s, 'c3', 'pnpm update', 500);
+    await done(s, 'Set right: updated again with pnpm.');
+    await s.patch(aids({ list: [memory({ met: 3, right: 3 })], met: { ...at('codex'), id: 'pm', text: RULE, command: 'npm', kind: 'ask', times: 3 } }));
+    await s.wait(1100);
+    await s.click('[data-rule="ask"] .btn.primary');
+    await s.patch(aids({ list: [memory({ met: 3, right: 3, stop: true })] }));
+    await s.wait(300);
+
+    // From now on it does not run, whichever agent tries.
+    await s.caption(3);
+    const { engine, providers, model } = claude;
+    await s.patch({ engine, providers, model, messages: [chip(user('ask', 'Add zod to the API too')), started('live')], sessions: [{ id: SES, engine, title: 'zod in the API', createdAt: now, updatedAt: now }], activity: 'busy' });
+    await step(s, 'c4', 'npm install zod', 400, { status: 'error', output: undefined, error: `The user's rule stopped this command: "${RULE}". \`npm install zod\` was not run.` });
+    await s.patch(aids({ list: [memory({ met: 4, right: 3, stop: true })], met: { ...at('claude-code'), id: 'pm', text: RULE, command: 'npm install zod', kind: 'stopped', times: 1 } }));
+    await s.wait(500);
+    await step(s, 'c5', 'pnpm add zod', 500);
+    await done(s, 'The API has `zod` now, added with pnpm.');
+    await s.wait(2300);
     await s.finish();
   },
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.50.0 - 2026-12-25
+
+OpenHub now improves itself as you use it: it remembers what you taught it, checks that agents keep to it, and does what you ask of it, from any engine. What it is built on is in the [README](README.md#research-behind-it).
+
+### Added
+
+- **Memory** (it was called Lessons; everything you saved is still there). A few rules go with every chat. The others go only with a message they fit, up to five at a time, chosen again for each message. The chip on your message ("3 memories") shows which went, and **Not in this chat** leaves one out.
+- **"Remember that…"** is saved at once, with **Undo**. What an agent wants to keep by itself is only offered to you.
+- **A list of what waits.** A suggestion you do not answer is no longer lost: it waits in **/ → Agent helpers** until you say Keep or No.
+- **Rules about commands are held.** "Use pnpm, never npm": when an agent runs npm all the same, one line says so, and **Fix it** has it set right. After three times OpenHub asks whether to stop such commands from then on. **Allow once** and **Only warn** are always there.
+- **Change OpenHub by asking the agent**, with every engine: "turn the sound off", "use the subtle moves", "switch to Opus", "forget the rule about npm". Small things happen at once, with Undo. What touches safety, money or your data waits for your click, in Auto mode too. Keys, passwords and addresses only you can enter; the chat shows where.
+- **Removed is not lost.** A removed memory can be restored, or erased for good from every copy. **Export** and **Import** take everything along in one file.
+
+### Changed
+
+- **Memory has a second copy** in your home folder (`~/.openhub/memory`), with a copy for each day. If VS Code's own state is reset or damaged, your memory comes back at the next start. Agents cannot open that folder, and commands that reach into it are asked about.
+- After a change you took back or a reply you stopped, OpenHub now also looks for a lesson in what you write next, in any language.
+
+### Fixed
+
+- **With more than ten lessons, some were never sent**, and those for all projects went last. Now each one is sent where it fits.
+- **More than 500 lessons:** the oldest were deleted without a word. None is dropped any more.
+- Two lessons that say the opposite were both sent. Now the list shows them and asks which one holds.
+
 ## v0.49.0 - 2026-12-25
 
 MCP servers work again in Claude Code, you sign in to them from the chat with every engine, and the snow behaves like snow.

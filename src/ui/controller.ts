@@ -55,6 +55,7 @@ import { TurnTimer, doctorTimingLine, stagesLine, timingLine } from '../core/tur
 import { REPLY_TIMINGS_KEEP } from '../shared/replyTiming';
 import type { TurnTiming } from '../core/turnTiming';
 import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../shared/feedback';
+import type { SettingInfos } from '../shared/appSettings';
 import { effortKey, effortLabel, isCostlyEffort, matchEffort, resolveEffort, savedEffort } from '../shared/effort';
 import type { SavedEfforts } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
@@ -191,6 +192,10 @@ export interface ControllerHost {
   openText(content: string): Promise<void>;
   /** Open the Settings editor filtered by `query`; `workspace`: on the Workspace tab, to set it for this workspace only. */
   openSettings(query: string, scope?: 'workspace'): Promise<void>;
+  /** Every setting of OpenHub as `package.json` has it, without `opencodeHub.`. */
+  settings(): SettingInfos;
+  /** The user's own folder for the memory's second copy (`~/.openhub/memory`); undefined: none is kept. */
+  memoryDir?: string;
   /** VS Code's own page for trusting this workspace, or for signing in to GitHub Copilot. */
   openPage(page: 'trust' | 'copilot'): Promise<void>;
   /** Show VS Code's Source Control view. */
@@ -910,6 +915,35 @@ export class ChatController {
       patch: (turnId, max, through) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths()), through),
       notify: (text) => this.notify('info', text),
       storageDir: host.storageDir,
+      memoryDir: host.memoryDir,
+      saveText: (name, content) => host.saveText(name, content),
+      rulesChanged: () => void this.engines.get('opencode')?.rulesChanged?.().catch((err) => host.log.warn(`Rules: ${errorMessage(err)}`)),
+      app: {
+        settings: () => host.settings(),
+        setApprovals: (mode) => this.setApprovals(mode),
+        chat: {
+          model: () => this.currentModel()?.name ?? this.state.model?.modelId ?? 'none',
+          setModel: async (name) => {
+            const match = this.modelNamed(name);
+            if (!match) throw new Error(`No model matches "${name}". This engine has: ${this.state.providers.flatMap((p) => p.models.map((m) => m.name)).slice(0, 40).join(', ')}.`);
+            await this.setModel({ providerId: match.providerId, modelId: match.modelId });
+            return match.name;
+          },
+          effort: () => (this.state.effort ? effortLabel(this.state.effort) : 'default'),
+          setEffort: async (level) => {
+            const model = this.currentModel();
+            const levels = model?.efforts ?? [];
+            const own = /^(?:default|auto|reset)$/i.test(level.trim());
+            const match = own ? undefined : matchEffort(level, levels);
+            if (!own && !match) throw new Error(levels.length ? `${model!.name} has: default, ${levels.map((e) => effortLabel(e.id)).join(', ')}.` : 'This model has no effort levels.');
+            await this.setEffort(match?.id);
+            return match ? effortLabel(match.id) : 'default';
+          },
+        },
+        openPanel: (name) => this.openPanel(name),
+        openSetting: (key) => void (key === 'providers' ? this.manageProviders() : host.openSettings(`opencodeHub.${key}`)).catch((err) => host.log.warn(errorMessage(err))),
+        attention: () => void Promise.resolve(host.focusView()).catch(() => undefined),
+      },
       config: (k, f) => host.config(k, f),
       updateConfig: (k, v) => host.updateConfig(k, v),
       engine: (id) => this.engines.get(id),
@@ -1537,6 +1571,7 @@ export class ChatController {
     const done = await this.guard('Could not rewind the files', () => engine.rewindFiles!(id, messageId));
     if (!done) return false;
     if (engine.capabilities.remoteSessions) void this.refreshSessions();
+    this.aids.lessons.noteSign('undid');
     if (!andFork) this.cue('rewind');
     if (!andFork) this.notify('info', `Files are back to how they were before that message.${done.note ? ' ' + done.note : ''}`);
     return true;
@@ -1553,6 +1588,7 @@ export class ChatController {
     if (rewind && !(await this.rewindCode(messageId, true))) return;
     const forked = await this.guard('Could not fork', () => engine.forkSession!(id, messageId));
     if (!forked || engine !== this.engine) return;
+    await this.aids.lessons.copied(engine.id, id, forked.id);
     await this.refreshSessions();
     await this.openSession(forked.id);
     const text = promptText(message);
@@ -1576,6 +1612,7 @@ export class ChatController {
     const title = this.state.sessions.find((s) => s.id === id)?.title ?? 'Session';
     const copy = await this.guard('Could not rewind the session', () => engine.forkSession!(id, messageId));
     if (!copy || engine !== this.engine) return;
+    await this.aids.lessons.copied(engine.id, id, copy.id);
     const kept = `${title} (before rewind)`;
     // The original is now the kept copy of a rewind, with a name that says so: it is not named again.
     this.namer.userRenamed(engine.id, id);
@@ -2634,6 +2671,14 @@ export class ChatController {
     this.set({ model, recentModels, effort: this.effortFor(this.state.engine, findModel(this.state.providers, model)) });
     await this.host.state.update(`model.${this.state.engine}`, model);
     await this.host.state.update(`recentModels.${this.state.engine}`, recentModels);
+  }
+
+  /** A model by its id or name, or a part of one. */
+  private modelNamed(name: string): ModelInfo | undefined {
+    const q = name.trim().toLowerCase();
+    if (!q) return undefined;
+    const all = this.state.providers.flatMap((p) => p.models);
+    return all.find((m) => m.modelId.toLowerCase() === q || m.name.toLowerCase() === q || `${m.providerId}/${m.modelId}`.toLowerCase() === q) ?? all.find((m) => m.modelId.toLowerCase().includes(q) || m.name.toLowerCase().includes(q));
   }
 
   /** The model the chat is set to, with what its engine reports about it. */
@@ -4177,9 +4222,7 @@ export class ChatController {
         return this.setApprovals('ask');
       case 'model': {
         if (!args) return this.openPanel('models');
-        const q = args.toLowerCase();
-        const all = this.state.providers.flatMap((p) => p.models);
-        const match = all.find((m) => m.modelId.toLowerCase() === q || `${m.providerId}/${m.modelId}`.toLowerCase() === q) ?? all.find((m) => m.modelId.toLowerCase().includes(q) || m.name.toLowerCase().includes(q));
+        const match = this.modelNamed(args);
         if (!match) return this.notify('warn', `No model matches "${args}".`);
         await this.setModel({ providerId: match.providerId, modelId: match.modelId });
         return this.notify('info', `Model: ${match.name}`);
@@ -4251,7 +4294,10 @@ export class ChatController {
         if (!id) return;
         if (!caps.compact || !engine.compactSession) return unsupported();
         const compacted = await this.guard('Could not compact', () => engine.compactSession!(id, this.state.model).then(() => true));
-        if (compacted) this.cue('compact');
+        if (compacted) {
+          this.cue('compact');
+          await this.aids.lessons.sentGone();
+        }
         return;
       }
       case 'undo':
@@ -5023,6 +5069,7 @@ export class ChatController {
       case 'keepChanges':
         return this.changeTracker.keep(msg.turnId, msg.paths);
       case 'undoChanges':
+        this.aids.lessons.noteSign('undid');
         return this.changeTracker.undo(msg.turnId, msg.paths);
       case 'worktreeNext':
         return this.worktrees.setNext(msg.on === true);

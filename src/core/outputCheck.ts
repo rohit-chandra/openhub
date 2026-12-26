@@ -49,6 +49,10 @@ export interface OutputCheckHost {
   ask(question: { engine: EngineId; session?: string; what: string }): Promise<OutputChoice | undefined>;
   /** What an engine's check covers has changed. */
   covered?(): void;
+  /** The user's own rules about commands (`src/shared/ruleCheck.ts`): why this call must not run. Also with the secret check off. */
+  rule?(call: ToolCall): string | undefined;
+  /** Some rule stops commands. */
+  hasRules?(): boolean;
 }
 
 /** Where cmd finds the hook program on Windows (`hookCommand`). */
@@ -116,6 +120,11 @@ export class OutputCheck {
     return this.host.enabled();
   }
 
+  /** Whether engines need their hooks: for the secret check, or for a rule that stops commands. */
+  get hooked(): boolean {
+    return this.on || !!this.host.hasRules?.();
+  }
+
   private options(file?: string): OutputOptions {
     return { ...this.host.options(), key: this.host.key(), seen: this.seen, ...(file ? { file } : {}) };
   }
@@ -156,6 +165,8 @@ export class OutputCheck {
 
   /** A call that is about to run: placeholders in it, and whether the check works at all. */
   async before(call: ToolCall): Promise<CallAnswer> {
+    const broken = this.host.rule?.(call);
+    if (broken) return { deny: broken };
     if (!this.on) return {};
     const command = commandOfCall(call.input);
     // An MCP server's tool that takes a command is a shell too, whatever it is called.
@@ -428,7 +439,7 @@ export class OutputCheck {
       }
       const input = record(a.input ?? call.input);
       const command = str(input.command);
-      const wrap = process.platform !== 'win32' && this.filter && call.tool === 'Bash' && command && !/^\s*apply_patch\b/.test(command);
+      const wrap = this.on && process.platform !== 'win32' && this.filter && call.tool === 'Bash' && command && !/^\s*apply_patch\b/.test(command);
       if (!wrap && a.input === undefined) return undefined;
       return { hookSpecificOutput: { hookEventName, permissionDecision: 'allow', updatedInput: wrap ? { ...input, command: filtered(this.filter!, command) } : input } };
     }

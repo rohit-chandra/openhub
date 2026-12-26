@@ -28,6 +28,7 @@ import { readProjectOff } from './ui/promptSize';
 import { VaultBridge } from './core/vaultBridge';
 import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
 import { AGENT_TOOLS } from './shared/agentTools';
+import { settingsOf } from './shared/appSettings';
 import type { AgentTool } from './shared/agentTools';
 import { VscodeCodeIntel } from './ui/codeIntel';
 import { NO_ADDON, VOICE_COMMANDS, VOICE_EVENT_COMMAND, VOICE_EXTENSION_ID, isMissingCommand } from './shared/voice';
@@ -129,6 +130,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     options: () => ref.controller?.checkOptions() ?? {},
     ask: (q) => (ref.controller ? ref.controller.keeper.ask(q) : Promise.resolve(undefined)),
     covered: () => ref.controller?.onOutputCheckChanged(),
+    rule: (call) => ref.controller?.aids.lessons.before(call),
+    hasRules: () => ref.controller?.aids.lessons.stops() ?? false,
   });
   // The two engines OpenHub runs itself hand every answer of a tool to the check.
   for (const e of ['direct', 'vscode-lm'] as const) outputs.noteCoverage(e, { level: 'checked', note: 'MCP tools' });
@@ -291,6 +294,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   const review = new ReviewSurfaces();
   context.subscriptions.push(review);
 
+  const settingInfos = settingsOf(context.extension.packageJSON);
   const host: ControllerHost = {
     log,
     post: (m) => view.post(m),
@@ -411,6 +415,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       await vscode.commands.executeCommand('workbench.extensions.search', 'GitHub.copilot-chat');
     },
     openSourceControl: async () => void (await vscode.commands.executeCommand('workbench.view.scm')),
+    settings: () => settingInfos,
+    memoryDir: path.join(os.homedir(), '.openhub', 'memory'),
     openSettings: async (query, scope) => void (await vscode.commands.executeCommand(scope === 'workspace' ? 'workbench.action.openWorkspaceSettings' : 'workbench.action.openSettings', scope === 'workspace' ? { query } : query)),
     editorSetting: (key) => {
       const at = key.lastIndexOf('.');

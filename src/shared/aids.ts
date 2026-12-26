@@ -1,8 +1,9 @@
 /**
  * The helpers around an agent, in one part of the view state: the editor's checks after edits, the
- * automatic reviewer, noticing circles and weakened checks, OpenHub's own tools, the project card, lessons, skill suggestions and "Think hard, then
+ * automatic reviewer, noticing circles and weakened checks, OpenHub's own tools, the project card, memory, skill suggestions and "Think hard, then
  * work fast". Pure; no `vscode`, no Node.
  */
+import type { AppAction, AppView } from './appSettings';
 import type { MixPhase } from './effortMix';
 import { NO_LESSONS } from './lessons';
 import type { LessonsAction, LessonsState } from './lessons';
@@ -13,7 +14,7 @@ import type { EngineId } from './types';
 import type { WeakView } from './weakened';
 
 /** The switches, each a setting. */
-export type AidSwitch = 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'skills' | 'lessons' | 'code' | 'app' | 'card';
+export type AidSwitch = 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'skills' | 'lessons' | 'code' | 'app' | 'openhub' | 'card';
 export const AID_SETTINGS: Record<AidSwitch, string> = {
   editorChecks: 'agentHelpers.editorChecks',
   reviewer: 'agentHelpers.reviewer',
@@ -23,6 +24,7 @@ export const AID_SETTINGS: Record<AidSwitch, string> = {
   lessons: 'agentHelpers.lessons',
   code: 'agentTools.code',
   app: 'agentTools.app',
+  openhub: 'agentTools.openhub',
   card: 'agentHelpers.projectCard',
 };
 
@@ -52,6 +54,8 @@ export interface AidsState {
   circle: CircleView | undefined;
   weak: WeakView | undefined;
   lessons: LessonsState;
+  /** What an agent changed in OpenHub for the user, or wants to. */
+  app: AppView;
   skills: SkillsState;
   /** "Think hard, then work fast" is chosen. */
   mix: boolean;
@@ -60,11 +64,12 @@ export interface AidsState {
 }
 
 export const NO_AIDS: AidsState = {
-  on: { editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, code: true, app: true, card: true },
+  on: { editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, code: true, app: true, openhub: true, card: true },
   check: undefined,
   circle: undefined,
   weak: undefined,
   lessons: NO_LESSONS,
+  app: {},
   skills: NO_SKILLS,
   mix: false,
   mixRun: undefined,
@@ -79,6 +84,7 @@ export type AidsAction =
   | { kind: 'weakRestore' }
   | { kind: 'weakSkip' }
   | LessonsAction
+  | AppAction
   | SkillsAction
   | { kind: 'cardOpen' }
   | { kind: 'cardWrite' }

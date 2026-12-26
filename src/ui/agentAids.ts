@@ -14,6 +14,8 @@ import { splitTurn } from '../shared/turns';
 import type { ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, TokenUsage } from '../shared/types';
 import type { TurnChanges } from '../shared/changes';
 import { AgentTools } from './agentTools';
+import { AppTool } from './appTool';
+import type { AppToolHost } from './appTool';
 import type { AgentToolsHost } from './agentTools';
 import { EditorChecks } from './editorChecks';
 import type { ProblemSource } from './editorChecks';
@@ -77,7 +79,14 @@ export interface AidsHost {
   review(turnId: string, through: string[], model: ModelRef | undefined): Promise<void>;
   models(engine: EngineId): Promise<ModelInfo[]>;
   problems: ProblemSource | undefined;
-  tools: Omit<AgentToolsHost, 'log' | 'config' | 'edited'>;
+  tools: Omit<AgentToolsHost, 'log' | 'config' | 'edited' | 'app'>;
+  /** What asking an agent to change OpenHub needs. */
+  app: Pick<AppToolHost, 'settings' | 'setApprovals' | 'chat' | 'openPanel' | 'openSetting' | 'attention'>;
+  /** The folder of the memory's second copy. */
+  memoryDir: string | undefined;
+  saveText(name: string, content: string): Promise<void>;
+  /** The rules that stop commands came or went. */
+  rulesChanged(): void;
   confirm(message: string, action: string): Promise<boolean>;
   shellPath(): string | undefined;
   openPanel(name?: 'skillDraft' | 'helpers' | 'none'): void;
@@ -106,6 +115,7 @@ export class AgentAids {
   readonly checks: EditorChecks;
   readonly cards: ProjectCards;
   readonly lessons: Lessons;
+  readonly app: AppTool;
   readonly weak: WeakChecks;
   readonly skills: SkillOffers;
   /** Tool calls of this turn that were looked at. */
@@ -123,6 +133,7 @@ export class AgentAids {
       ...c.tools,
       log: c.log,
       config: (k, f) => c.config(k, f),
+      app: (caller, args, signal) => this.app.call(caller, args, signal),
       edited: (files) => {
         for (const f of files) this.checks.edited(f);
       },
@@ -185,6 +196,24 @@ export class AgentAids {
       recordUsage: (engine, sessionId, model, usage) => c.recordUsage(engine.id, sessionId, model, usage),
       masked: (t) => c.masked(t),
       confirm: (m, a) => c.confirm(m, a),
+      memoryDir: c.memoryDir,
+      changed: () => c.turns().slice(-2).reverse().map((t) => t.files.map((x) => x.path)),
+      tell: (t) => c.tell(t),
+      followUp: (t) => c.followUp(t),
+      notify: (t) => c.notify(t),
+      saveText: (n, t) => c.saveText(n, t),
+      rulesChanged: () => c.rulesChanged(),
+    });
+    this.app = new AppTool({
+      ...c.app,
+      log: c.log,
+      lessons: () => this.lessons,
+      config: (k, f) => c.config(k, f),
+      updateConfig: (k, v) => c.updateConfig(k, v),
+      view: () => c.view().app,
+      show: (app) => !this.disposed && c.set({ app }),
+      open: () => c.open(),
+      masked: (t) => c.masked(t),
     });
     this.skills = new SkillOffers({
       log: c.log,
@@ -241,7 +270,7 @@ export class AgentAids {
   }
 
   async prepare(): Promise<void> {
-    void this.lessons.start().catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
+    void this.lessons.start().catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
     void this.skills.start().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
     await this.tools.prepare();
     if (!this.disposed) this.c.set({ appWhy: this.tools.appWhy });
@@ -257,6 +286,7 @@ export class AgentAids {
     this.checks.stop();
     this.cards.dispose();
     this.lessons.dispose();
+    this.app.dispose();
     this.skills.dispose();
   }
 
@@ -287,7 +317,7 @@ export class AgentAids {
       case 'weakSkip':
         return this.weak.skip();
       case 'cardOpen':
-        void this.lessons.refresh(true).catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`));
+        void this.lessons.refresh(true).catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
         void this.skills.refresh().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
         return this.cards.open();
       case 'cardWrite':
@@ -315,6 +345,11 @@ export class AgentAids {
       case 'taskForget':
       case 'tasksForget':
         return this.skills.handle(action);
+      case 'appYes':
+      case 'appNo':
+      case 'appUndo':
+      case 'appOpen':
+        return this.app.handle(action);
       default:
         return this.lessons.handle(action);
     }
@@ -334,14 +369,17 @@ export class AgentAids {
       this.setMix(undefined);
       this.weak.sending();
       this.lessons.sending();
+      this.app.sending();
       this.skills.sending();
       const skill = await this.skills.attachment(input).catch(() => undefined);
       if (skill) out = { ...out, attachments: [...out.attachments, skill] };
       if (this.c.view().check) this.c.set({ check: undefined });
     }
     if (this.c.view().circle) this.c.set({ circle: undefined });
-    if (how.first && !how.command) {
-      const own = (await Promise.all([this.cards.attachment().catch(() => undefined), this.lessons.attachment(engine).catch(() => undefined)])).flatMap((a) => a ?? []);
+    if (!how.command && (how.first || !how.own)) {
+      // The card once, a memory when a message calls for it.
+      const memory = this.lessons.attachment(engine, sessionId, input).catch((err) => void this.c.log.warn(`Memory: ${errorMessage(err)}`));
+      const own = (await Promise.all([how.first ? this.cards.attachment().catch(() => undefined) : undefined, memory])).flatMap((a) => a ?? []);
       if (own.length) out = { ...out, attachments: [...out.attachments, ...own] };
     }
     const levels = this.c.view().mix ? mixLevels(this.c.open().info) : undefined;
@@ -416,6 +454,10 @@ export class AgentAids {
     // Only this turn's: the user's next message may have begun a plan of its own meanwhile.
     const over = () => this.mix === mix && this.setMix(undefined);
     if (how.stopped || how.error || this.c.goal()) {
+      if (!how.error) {
+        const { messages, steered } = this.c.open();
+        void this.lessons.turnEnded(engine, sessionId, messages, turnStart(messages, steered), { stopped: true }).catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
+      }
       this.checks.stop();
       this.large = undefined;
       over();
@@ -435,7 +477,7 @@ export class AgentAids {
     // A rule to remember goes before a skill to install: one offer a day.
     void this.lessons
       .turnEnded(engine, sessionId, messages, start)
-      .catch((err) => this.c.log.warn(`Lessons: ${errorMessage(err)}`))
+      .catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`))
       .then(() => (this.c.view().lessons.offer || this.disposed ? undefined : this.skills.turnEnded(engine, sessionId, messages, start)))
       .catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
     await this.weak.turnEnded(engine, sessionId, startId, !!changed?.files.length);

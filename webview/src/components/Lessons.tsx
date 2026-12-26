@@ -1,11 +1,14 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AidsAction } from '../../../src/shared/aids';
-import { LESSONS_SENT, LESSON_CHARS, lessonsForAgent } from '../../../src/shared/lessons';
-import type { LessonFrom, LessonOffer, LessonView, LessonsState } from '../../../src/shared/lessons';
+import { valueText } from '../../../src/shared/appSettings';
+import { ALWAYS_SENT, LESSON_CHARS, lessonsForAgent } from '../../../src/shared/lessons';
+import type { LessonFrom, LessonOffer, LessonView, LessonsState, RuleMet } from '../../../src/shared/lessons';
 import type { ViewState } from '../../../src/shared/protocol';
 import { roughTokens } from '../../../src/shared/shell';
 import { shortDate } from '../format';
-import { IconCheck, IconPencil, IconTrash } from '../icons';
+import { useStore } from '../hooks';
+import { IconBrain, IconCheck, IconChevron, IconPencil, IconTrash } from '../icons';
 import { send, store } from '../store';
 import { NewTag } from './NewTag';
 import { SmallCard, SmallLine } from './SmallCard';
@@ -34,7 +37,7 @@ function LessonText({ value, onInput, onSave, onCancel }: { value: string; onInp
       ref={ref}
       class="card-edit"
       rows={2}
-      aria-label="Lesson"
+      aria-label="Rule"
       maxLength={LESSON_CHARS}
       value={value}
       onInput={(e) => onInput(e.currentTarget.value)}
@@ -53,13 +56,13 @@ function LessonText({ value, onInput, onSave, onCancel }: { value: string; onInp
   );
 }
 
-/** After a correction or a repeated fix: one line under the reply. One click keeps it, × does not. */
+const aboutHere = <T extends { engine: string; sessionId: string }>(x: T | undefined) => (x && x.engine === store.state.engine && x.sessionId === store.state.sessionId ? x : undefined);
+
+/** Under the reply: what was learned, a rule that was broken, and what an agent changed in OpenHub. */
 export function LessonLine() {
   const pick = () => {
-    const s = store.state;
-    const l = s.aids.lessons;
-    const here = <T extends { engine: string; sessionId: string }>(x: T | undefined) => (x && x.engine === s.engine && x.sessionId === s.sessionId ? x : undefined);
-    return { offer: here(l.offer), saved: here(l.saved), error: l.error };
+    const { lessons: l, app } = store.state.aids;
+    return { offer: aboutHere(l.offer), saved: aboutHere(l.saved), met: aboutHere(l.met), error: l.error, nudge: l.nudge ? l.waiting.length : 0, restored: l.restored, done: aboutHere(app.done), place: aboutHere(app.place), ask: app.ask };
   };
   const [v, setV] = useState(pick);
   useEffect(
@@ -67,24 +70,147 @@ export function LessonLine() {
       store.subscribe(() =>
         setV((was) => {
           const now = pick();
-          return now.offer === was.offer && now.saved === was.saved && now.error === was.error ? was : now;
+          return (Object.keys(now) as (keyof typeof now)[]).every((k) => now[k] === was[k]) ? was : now;
         }),
       ),
     [],
   );
-  if (v.offer) return <Offer key={`${v.offer.sessionId}|${v.offer.text}`} offer={v.offer} error={v.error} />;
-  if (!v.saved) return null;
+  const { saved, done, place, ask } = v;
   return (
-    <SmallLine
-      label="Lesson saved"
-      icon={<IconCheck size={12} />}
-      text={v.saved.all ? 'Saved for all projects, on every engine' : 'Saved for this project, on every engine'}
-      data={{ 'data-lesson': 'saved' }}
+    <>
+      {ask && (
+        <SmallCard
+          notice="asks"
+          keep
+          id={ask.id}
+          label={ask.title}
+          tone="warn"
+          data={{ 'data-app': ask.kind }}
+          title={<span title={ask.title}>{ask.title}</span>}
+          primary={{ label: ask.yes, soft: true, on: () => act({ kind: 'appYes', id: ask.id }) }}
+          note={ask.note}
+          links={[{ label: ask.no, on: () => act({ kind: 'appNo', id: ask.id }) }]}
+          close={{ title: ask.no, on: () => act({ kind: 'appNo', id: ask.id }) }}
+        />
+      )}
+      {v.met && <RuleLine met={v.met} />}
+      {v.offer && <Offer key={`${v.offer.sessionId}|${v.offer.text}`} offer={v.offer} error={v.error} />}
+      {v.nudge > 0 && !v.offer && (
+        <SmallCard
+          notice="offer"
+          label="Suggestions wait"
+          title={v.nudge === 1 ? '1 suggestion for your memory waits' : `${v.nudge} suggestions for your memory wait`}
+          primary={{ label: 'Look', on: () => (act({ kind: 'lessonsLooked' }), act({ kind: 'cardOpen' })) }}
+          close={{ title: 'Not this week', on: () => act({ kind: 'lessonsLooked' }) }}
+        />
+      )}
+      {saved && (
+        <SmallLine
+          label="Memory saved"
+          icon={<IconCheck size={12} />}
+          text={saved.asked ? `Saved, because you asked: ${saved.asked}` : saved.all ? 'Saved for all projects, on every engine' : 'Saved for this project, on every engine'}
+          data={{ 'data-lesson': 'saved' }}
+          links={[
+            { label: 'Undo', on: () => act({ kind: 'lessonUndo' }) },
+            { label: 'All memory', on: () => act({ kind: 'cardOpen' }) },
+          ]}
+        />
+      )}
+      {done && (
+        <SmallLine
+          label="Settings changed"
+          icon={<IconCheck size={12} />}
+          text={`Changed ${done.changes.length === 1 ? '' : `${done.changes.length} settings: `}${done.changes.map((c) => `${c.label} ${valueText(c.to)}`).join(', ')}`}
+          data={{ 'data-app': 'done' }}
+          links={[{ label: 'Undo', title: done.changes.map((c) => `${c.label}: back to ${valueText(c.from)}`).join('\n'), on: () => act({ kind: 'appUndo' }) }]}
+        />
+      )}
+      {place && <SmallLine label={place.label} text={place.text} data={{ 'data-app': 'place' }} main={{ label: place.label, on: () => act({ kind: 'appOpen' }) }} />}
+      {v.restored && <SmallLine label="Memory is back" icon={<IconCheck size={12} />} text={`${v.restored === 1 ? '1 memory' : `${v.restored} memories`} came back from the copy in your home folder`} links={[{ label: 'All memory', on: () => act({ kind: 'cardOpen' }) }]} />}
+    </>
+  );
+}
+
+/** A rule about commands: broken, broken often enough to stop such commands, or held. */
+function RuleLine({ met }: { met: RuleMet }) {
+  const never = store.state.aids.lessons.list.find((l) => l.id === met.id)?.run?.never ?? met.command;
+  const more = met.times > 1 ? `${met.times} times` : undefined;
+  if (met.kind === 'stopped') {
+    return (
+      <SmallLine
+        label="Stopped by your rule"
+        icon={<IconCheck size={12} />}
+        text={<span title={met.command}>{`Stopped ${met.times === 1 ? '1 command' : `${met.times} commands`}: ${met.text}`}</span>}
+        data={{ 'data-rule': 'stopped' }}
+        links={[
+          { label: 'Allow once', title: `Lets ${met.command} run one time, and tells the agent`, on: () => act({ kind: 'ruleOnce' }) },
+          { label: 'Only warn', title: 'Such commands run again, and you are told', on: () => act({ kind: 'lessonStop', id: met.id, on: false }) },
+        ]}
+      />
+    );
+  }
+  if (met.kind === 'ask') {
+    return (
+      <SmallCard
+        notice="offer"
+        id={`rule-ask-${met.id}`}
+        label="Stop these commands"
+        data={{ 'data-rule': 'ask' }}
+        title={`Right ${met.times} times. Stop ${never} from now on?`}
+        primary={{ label: 'Stop it', title: 'Such a command does not run any more. The agent is told the rule.', on: () => act({ kind: 'lessonStop', id: met.id, on: true }) }}
+        note={met.text}
+        links={[{ label: 'Keep warning', on: () => act({ kind: 'lessonStop', id: met.id, on: false }) }]}
+        close={{ title: 'Keep warning', on: () => act({ kind: 'ruleClose' }) }}
+      />
+    );
+  }
+  return (
+    <SmallCard
+      notice="warn"
+      id={`rule-${met.id}`}
+      label="Rule broken"
+      tone="warn"
+      meta={more}
+      data={{ 'data-rule': 'broke' }}
+      title={<span title={met.text}>{`Broke your rule: ${met.text}`}</span>}
+      primary={{ label: 'Fix it', soft: true, title: 'Asks the agent to set it right and to keep to the rule', on: () => act({ kind: 'ruleFix' }) }}
+      code={met.command}
       links={[
-        { label: 'Undo', on: () => act({ kind: 'lessonUndo' }) },
-        { label: 'All lessons', on: () => act({ kind: 'cardOpen' }) },
+        { label: 'It was fine', title: 'This command does not count as breaking the rule any more', on: () => act({ kind: 'ruleFine' }) },
+        { label: 'Change rule', on: () => (act({ kind: 'ruleClose' }), act({ kind: 'cardOpen' })) },
       ]}
+      close={{ on: () => act({ kind: 'ruleClose' }) }}
     />
+  );
+}
+
+/** "3 memories" on a message: which went with this chat, and a way to leave one out of it. */
+export function MemoryChip({ name }: { name: string }) {
+  const [open, setOpen] = useState(false);
+  const s = useStore();
+  const sent = s.aids.lessons.list.filter((l) => l.here || l.skipped);
+  return (
+    <>
+      <button type="button" class="chip file" aria-expanded={open} title="From your memory, sent with this message. Click to see what this chat was given." onClick={() => setOpen(!open)}>
+        <IconBrain size={13} />
+        <span>{name}</span>
+      </button>
+      {open && (
+        <div class="mem-sent" aria-label="Memory in this chat" role="region">
+          {sent.map((l) => (
+            <div key={l.id} class={l.skipped ? 'off' : ''}>
+              <span>{l.text}</span>
+              <button type="button" class="small-link" onClick={() => act({ kind: 'lessonSkip', id: l.id, on: !l.skipped })}>
+                {l.skipped ? 'Use it again' : 'Not in this chat'}
+              </button>
+            </div>
+          ))}
+          <button type="button" class="small-link main" onClick={() => act({ kind: 'cardOpen' })}>
+            All memory
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -93,6 +219,7 @@ function Offer({ offer, error }: { offer: LessonOffer; error: string | undefined
   const text = draft ?? offer.text;
   const save = (all: boolean) => text.trim() && act({ kind: 'lessonSave', text, all });
   const editing = draft !== undefined;
+  const instead = offer.replaces && <span title={offer.replaces.text}>Instead of: {offer.replaces.text}</span>;
   return (
     <SmallCard
       notice="offer"
@@ -107,10 +234,10 @@ function Offer({ offer, error }: { offer: LessonOffer; error: string | undefined
           Remember: <span title={offer.text}>{offer.text}</span>
         </>
       }
-      primary={{ label: 'Save', title: 'Sent with every new chat in this project, on every engine', disabled: !text.trim(), on: () => save(false) }}
-      note={editing || error ? <>{editing && <LessonText value={draft} onInput={setDraft} onSave={() => save(false)} onCancel={() => setDraft(undefined)} />}{error && <span class="lesson-error">{error}</span>}</> : undefined}
+      primary={{ label: 'Save', title: offer.always === false ? 'Sent with messages it fits in this project, on every engine' : 'Sent with every chat in this project, on every engine', disabled: !text.trim(), on: () => save(false) }}
+      note={editing || error ? <>{editing && <LessonText value={draft} onInput={setDraft} onSave={() => save(false)} onCancel={() => setDraft(undefined)} />}{error && <span class="lesson-error">{error}</span>}</> : instead || "Waits in your list if you don't answer."}
       links={[
-        { label: 'Save for all projects', title: 'Sent with every new chat in every project, on every engine', disabled: !text.trim(), on: () => save(true) },
+        { label: 'Save for all projects', title: 'It counts in every project, on every engine', disabled: !text.trim(), on: () => save(true) },
         { label: editing ? 'Cancel' : 'Edit', on: () => setDraft(editing ? undefined : offer.text) },
       ]}
       close={{ title: 'Do not remember this, and do not offer it again', on: () => act({ kind: 'lessonNo' }) }}
@@ -122,32 +249,33 @@ function Offer({ offer, error }: { offer: LessonOffer; error: string | undefined
 
 const FROM: Record<LessonFrom, string> = { said: 'you said so', fixed: 'fixed the same failure twice', own: 'added by you' };
 
-/** Whether a lesson counts here or everywhere, while it is written. */
-function Where({ all, onChange }: { all: boolean; onChange: (all: boolean) => void }) {
+function Choice({ label, on, names, onChange }: { label: string; on: boolean; names: [string, string]; onChange: (on: boolean) => void }) {
   return (
-    <span class="lesson-where" role="radiogroup" aria-label="Where it counts">
-      {[false, true].map((x) => (
-        <button type="button" role="radio" key={String(x)} aria-checked={all === x} class={all === x ? 'on' : ''} onClick={() => onChange(x)}>
-          {x ? 'All projects' : 'This project'}
+    <span class="lesson-where" role="radiogroup" aria-label={label}>
+      {[false, true].map((x, i) => (
+        <button type="button" role="radio" key={names[i]} aria-checked={on === x} class={on === x ? 'on' : ''} onClick={() => onChange(x)}>
+          {names[i]}
         </button>
       ))}
     </span>
   );
 }
 
-function Editor({ text, all, onSave, onCancel }: { text: string; all: boolean; onSave: (text: string, all: boolean) => void; onCancel: () => void }) {
+function Editor({ text, all, always, onSave, onCancel }: { text: string; all: boolean; always?: boolean; onSave: (text: string, all: boolean, always?: boolean) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState(text);
   const [where, setWhere] = useState(all);
+  const [every, setEvery] = useState(always);
   const save = () => {
     if (!draft.trim()) return;
-    onSave(draft, where);
+    onSave(draft, where, every === always ? undefined : every);
     onCancel();
   };
   return (
     <div class="lesson-editor">
       <LessonText value={draft} onInput={setDraft} onSave={save} onCancel={onCancel} />
       <div class="tool-actions">
-        <Where all={where} onChange={setWhere} />
+        <Choice label="Where it counts" on={where} names={['This project', 'All projects']} onChange={setWhere} />
+        {every !== undefined && <Choice label="When it is sent" on={every} names={['When it fits', 'Every chat']} onChange={setEvery} />}
         <button type="button" class="btn small primary" disabled={!draft.trim()} onClick={save}>
           Save
         </button>
@@ -159,18 +287,40 @@ function Editor({ text, all, onSave, onCancel }: { text: string; all: boolean; o
   );
 }
 
-function Row({ l, sent }: { l: LessonView; sent: boolean }) {
+const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+
+function Row({ l }: { l: LessonView }) {
   const [edit, setEdit] = useState(false);
-  if (edit) return <Editor text={l.text} all={l.all} onSave={(text, all) => act({ kind: 'lessonEdit', id: l.id, text, all })} onCancel={() => setEdit(false)} />;
+  if (edit) return <Editor text={l.text} all={l.all} always={l.always} onSave={(text, all, always) => act({ kind: 'lessonEdit', id: l.id, text, all, ...(always === undefined ? {} : { always }) })} onCancel={() => setEdit(false)} />;
+  const { run } = l;
   return (
     <div class="lesson" data-lesson-id={l.id}>
       <div>
         {l.text}
-        <span class="tool-sub">
+        <span class="tool-sub" title={l.when ? `Fits: ${l.when}` : undefined}>
           {l.all ? 'All projects' : 'This project'} · {FROM[l.from]}, {shortDate(l.at)}
-          {!sent && ' · not sent, over the limit'}
         </span>
-        {l.old && (
+        {run && (
+          <span class="tool-sub">
+            {run.stop ? `Stops ${run.never}` : `Warns about ${run.never}`}
+            {run.met ? `, ${run.stop ? 'met' : 'broken'} ${times(run.met)}` : ''} ·{' '}
+            <button type="button" class="small-link" onClick={() => act({ kind: 'lessonStop', id: l.id, on: !run.stop })}>
+              {run.stop ? 'Only warn' : 'Stop it instead'}
+            </button>
+          </span>
+        )}
+        {l.against && (
+          <span class="tool-sub warn">
+            Says the opposite of: {l.against.text}{' '}
+            <button type="button" class="small-link main" onClick={() => act({ kind: 'lessonKeep', id: l.id })}>
+              Keep this one
+            </button>{' '}
+            <button type="button" class="small-link" onClick={() => act({ kind: 'lessonRemove', id: l.id })}>
+              Keep the other
+            </button>
+          </span>
+        )}
+        {l.old && !l.against && (
           <span class="tool-sub warn">
             Not looked at for 60 days. Still right?{' '}
             <button type="button" class="small-link main" onClick={() => act({ kind: 'lessonKeep', id: l.id })}>
@@ -182,61 +332,157 @@ function Row({ l, sent }: { l: LessonView; sent: boolean }) {
           </span>
         )}
       </div>
-      <button type="button" class="icon-btn" aria-label={`Edit: ${l.text}`} title="Edit, or change where it counts" onClick={() => setEdit(true)}>
+      <button type="button" class="icon-btn" aria-label={`Edit: ${l.text}`} title="Edit, or change where and when it counts" onClick={() => setEdit(true)}>
         <IconPencil size={13} />
       </button>
-      <button type="button" class="icon-btn" aria-label={`Remove: ${l.text}`} title="Remove" onClick={() => act({ kind: 'lessonRemove', id: l.id })}>
+      <button type="button" class="icon-btn" aria-label={`Remove: ${l.text}`} title="Remove. You can restore it below." onClick={() => act({ kind: 'lessonRemove', id: l.id })}>
         <IconTrash size={13} />
       </button>
     </div>
   );
 }
 
-/** In "Agent helpers": every lesson that counts here, and what can be done with them. */
+function Waiting({ l }: { l: LessonView }) {
+  const [edit, setEdit] = useState(false);
+  if (edit) return <Editor text={l.text} all={l.all} onSave={(text, all) => act({ kind: 'lessonEdit', id: l.id, text, all })} onCancel={() => setEdit(false)} />;
+  return (
+    <div class="lesson" data-waiting-id={l.id}>
+      <div>
+        {l.text}
+        <span class="tool-sub">
+          {l.from === 'fixed' ? 'The same failure was fixed so twice' : 'From something you said'}, {shortDate(l.at)}
+        </span>
+        <span class="tool-sub lesson-choices">
+          <button type="button" class="small-link main" onClick={() => act({ kind: 'lessonKeep', id: l.id })}>
+            Keep
+          </button>
+          <button type="button" class="small-link" onClick={() => setEdit(true)}>
+            Edit
+          </button>
+          <button type="button" class="small-link" onClick={() => act({ kind: 'lessonRemove', id: l.id })}>
+            No
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Fold({ title, children, n }: { title: string; n: number; children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  if (!n) return null;
+  return (
+    <>
+      <button type="button" class="mem-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <IconChevron size={12} class={open ? 'down' : ''} /> {title} · {n}
+      </button>
+      {open && children}
+    </>
+  );
+}
+
+const MAX_FILE = 5_000_000;
+
+/** In "Agent helpers": everything that counts here, what waits and what was removed. */
 export function LessonsList({ s }: { s: ViewState }) {
   const l = s.aids.lessons;
   const on = s.aids.on.lessons;
   const [adding, setAdding] = useState(false);
-  const here = l.list.filter((x) => !x.all).length;
-  const sent = l.list.slice(0, LESSONS_SENT);
-  // An open question belongs to this visit.
-  useEffect(() => () => store.state.aids.lessons.share && act({ kind: 'lessonsShareClose' }), []);
+  const file = useRef<HTMLInputElement>(null);
+  const every = l.list.filter((x) => x.always);
+  const fits = l.list.filter((x) => !x.always);
+  const here = s.sessionId ? l.list.filter((x) => x.here) : [];
+  const sent = here.length ? here : every.slice(0, ALWAYS_SENT);
+  const tokens = sent.length ? roughTokens(lessonsForAgent(sent.map((x) => x.text))) : 0;
+  const saved = l.list.length;
+  // An open question belongs to this visit, and who looks here needs no reminder.
+  useEffect(() => {
+    if (store.state.aids.lessons.waiting.length) act({ kind: 'lessonsLooked' });
+    return () => void (store.state.aids.lessons.share && act({ kind: 'lessonsShareClose' }));
+  }, []);
+  const read = async (f: File | undefined) => {
+    if (file.current) file.current.value = '';
+    if (f && f.size < MAX_FILE) act({ kind: 'lessonsImport', content: await f.text() });
+  };
   return (
-    <section class="project-card lessons" aria-label="Lessons">
+    <section class="project-card lessons" aria-label="Memory">
       <div class="helper-row" data-helper="lessons">
         <div>
-          Lessons <NewTag id="lessons" />
-          <span class="tool-sub">What you taught the agents, sent with every new chat</span>
+          Memory <NewTag id="memory" />
+          <span class="tool-sub">Your rules and choices, for every agent on every engine</span>
         </div>
-        <Switch on={on} label="Lessons" onClick={() => act({ kind: 'switch', name: 'lessons', on: !on })} />
+        <Switch on={on} label="Memory" onClick={() => act({ kind: 'switch', name: 'lessons', on: !on })} />
       </div>
-      <div class="tool-card">
-        {l.list.length === 0 && !adding && <div class="tool-sub">None yet. Correct an agent, and OpenHub offers to remember it.</div>}
-        {l.list.map((x, i) => (
-          <Row key={x.id} l={x} sent={i < LESSONS_SENT} />
+      {l.waiting.length > 0 && (
+        <div class="tool-card" data-memory="waiting">
+          <strong>Waiting for you</strong>
+          {l.waiting.map((x) => (
+            <Waiting key={x.id} l={x} />
+          ))}
+        </div>
+      )}
+      <div class="tool-card" data-memory="kept">
+        {saved === 0 && !adding && <div class="tool-sub">Nothing yet. Correct an agent, or tell it to remember something.</div>}
+        {every.length > 0 && <strong>In every chat</strong>}
+        {every.map((x) => (
+          <Row key={x.id} l={x} />
         ))}
+        {every.length > ALWAYS_SENT && <div class="tool-sub">The first {ALWAYS_SENT} go with every chat, the others where they fit.</div>}
+        <Fold title="Only when it fits" n={fits.length}>
+          {fits.map((x) => (
+            <Row key={x.id} l={x} />
+          ))}
+        </Fold>
+        <Fold title="Removed" n={l.removed.length}>
+          {l.removed.map((x) => (
+            <div class="lesson" key={x.id} data-removed-id={x.id}>
+              <div>
+                {x.text}
+                <span class="tool-sub lesson-choices">
+                  <button type="button" class="small-link main" onClick={() => act({ kind: 'lessonRestore', id: x.id })}>
+                    Restore
+                  </button>
+                  <button type="button" class="small-link" title="Its text goes from every copy. You are asked first." onClick={() => act({ kind: 'lessonErase', id: x.id })}>
+                    Erase for good
+                  </button>
+                </span>
+              </div>
+            </div>
+          ))}
+        </Fold>
         {adding && <Editor text="" all={false} onSave={(text, all) => act({ kind: 'lessonAdd', text, all })} onCancel={() => setAdding(false)} />}
         {l.error && <div class="tool-sub warn">{l.error}</div>}
         {!adding && (
           <div class="tool-actions">
             <button type="button" class="btn small" onClick={() => setAdding(true)}>
-              Add a lesson
+              Add
             </button>
-            {here > 0 && (
-              <button type="button" class="btn small quiet" title="Put this project's lessons into its AGENTS.md, for everyone who works on it" onClick={() => act({ kind: 'lessonsShare' })}>
+            {saved > 0 && (
+              <button type="button" class="btn small quiet" title="Everything in one file, to keep or to take along" onClick={() => act({ kind: 'lessonsExport' })}>
+                Export
+              </button>
+            )}
+            <button type="button" class="btn small quiet" title="Put a file from Export together with what is here" onClick={() => file.current?.click()}>
+              Import
+            </button>
+            <input ref={file} type="file" accept=".json" hidden aria-label="Memory file" onChange={(e) => void read(e.currentTarget.files?.[0])} />
+            {saved > 0 && (
+              <span class="tool-sub">
+                {saved} saved · {here.length ? `${here.length} sent in this chat` : `${sent.length} with every chat`}, about {tokens} tokens
+              </span>
+            )}
+          </div>
+        )}
+        {!adding && (saved > 0 || l.removed.length > 0 || l.others > 0) && (
+          <div class="lesson-choices">
+            {l.list.some((x) => !x.all) && (
+              <button type="button" class="small-link" title="Put this project's rules into its AGENTS.md, for everyone who works on it" onClick={() => act({ kind: 'lessonsShare' })}>
                 Copy to AGENTS.md
               </button>
             )}
-            {(l.list.length > 0 || l.others > 0) && (
-              <button type="button" class="btn small quiet" title="Removes the lessons of every project. You are asked first." onClick={() => act({ kind: 'lessonsClear' })}>
-                Remove all
-              </button>
-            )}
-            {l.list.length > 0 && (
-              <span class="tool-sub">
-                {sent.length} of {LESSONS_SENT} · about {roughTokens(lessonsForAgent(sent.map((x) => x.text)))} tokens
-              </span>
-            )}
+            <button type="button" class="small-link" title="Erases the memory of every project, for good. You are asked first." onClick={() => act({ kind: 'lessonsClear' })}>
+              Erase all
+            </button>
           </div>
         )}
       </div>
@@ -244,9 +490,9 @@ export function LessonsList({ s }: { s: ViewState }) {
       <div class="helper-row" data-helper="lessonsSync">
         <div>
           Sync to my other computers
-          <span class="tool-sub">Through VS Code Settings Sync, with your own account. Windows and WSL on one computer always share.</span>
+          <span class="tool-sub">Through VS Code Settings Sync, with your own account. A copy is always in your home folder.</span>
         </div>
-        <Switch on={l.sync} label="Sync lessons to my other computers" onClick={() => act({ kind: 'lessonsSync', on: !l.sync })} />
+        <Switch on={l.sync} label="Sync memory to my other computers" onClick={() => act({ kind: 'lessonsSync', on: !l.sync })} />
       </div>
     </section>
   );
@@ -260,7 +506,7 @@ function Share({ share, someForAll }: { share: NonNullable<LessonsState['share']
       <SmallLine
         label="AGENTS.md"
         icon={<IconCheck size={12} />}
-        text={share.done ? `Added ${share.done === 1 ? '1 lesson' : `${share.done} lessons`} to AGENTS.md. Commit it to share.` : 'AGENTS.md already has all of them.'}
+        text={share.done ? `Added ${share.done === 1 ? '1 rule' : `${share.done} rules`} to AGENTS.md. Commit it to share.` : 'AGENTS.md already has all of them.'}
         links={[{ label: 'Open', on: () => send({ type: 'openFile', path: 'AGENTS.md' }) }]}
         close={{ on: close }}
       />
@@ -268,7 +514,7 @@ function Share({ share, someForAll }: { share: NonNullable<LessonsState['share']
   }
   return (
     <div class="tool-card" data-lesson="share">
-      <strong>{share.exists ? `Add ${n === 1 ? '1 lesson' : `${n} lessons`} to AGENTS.md?` : `Create AGENTS.md with ${n === 1 ? '1 lesson' : `${n} lessons`}?`}</strong>
+      <strong>{share.exists ? `Add ${n === 1 ? '1 rule' : `${n} rules`} to AGENTS.md?` : `Create AGENTS.md with ${n === 1 ? '1 rule' : `${n} rules`}?`}</strong>
       <span class="tool-sub">For everyone who works on this project. Nothing is committed.</span>
       <pre class="lesson-diff">{['## Lessons', ...share.add.map((t) => `- ${t}`)].map((t) => `+ ${t}`).join('\n')}</pre>
       <div class="tool-actions">
@@ -278,7 +524,7 @@ function Share({ share, someForAll }: { share: NonNullable<LessonsState['share']
         <button type="button" class="btn small quiet" onClick={close}>
           Cancel
         </button>
-        {someForAll && <span class="tool-sub">Lessons for all projects stay out</span>}
+        {someForAll && <span class="tool-sub">Rules for all projects stay out</span>}
       </div>
     </div>
   );

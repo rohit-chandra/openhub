@@ -1,4 +1,4 @@
-import { agentToolOf } from './agentTools';
+import { APP_TOOL, agentToolOf } from './agentTools';
 import { shortPath, stepCommand, stepKind, stepLabel, stepTarget } from './steps';
 import type { StepKind } from './steps';
 import { testRunner } from './testRuns';
@@ -57,6 +57,7 @@ export function stepLine(part: ToolPart, turn: readonly Part[], folder?: string)
     case 'todo':
       return { text: 'Updating the to-do list' };
     default:
+      if (agentToolOf(part.tool) === APP_TOOL) return { text: 'Asking OpenHub' };
       return { text: `Running ${stepLabel(part.tool)}` };
   }
 }

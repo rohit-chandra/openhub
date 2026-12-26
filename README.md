@@ -5,7 +5,16 @@
 </p>
 
 <p align="center">
-  <b>A free, open-source chat for VS Code that works with the AI coding agents and plans you already have.</b>
+  <b>A free, open-source chat for VS Code that works with the AI coding agents and plans you already have,<br>and learns how you work as you use it.</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/readme/gifs/learns.gif" alt="One rule in four steps. 1: you tell Claude Code to use pnpm, never npm, and press Save. 2: Codex, in a new chat, already knows it. 3: an agent runs npm all the same, OpenHub says so and has it set right, then asks whether to stop such commands. 4: npm install is stopped, and the agent uses pnpm by itself" width="720">
+</p>
+
+<p align="center">
+  <b>Correct it once. Every agent knows. The mistake stops coming back.</b><br>
+  <a href="#a-chat-that-improves-itself">How it learns</a> &nbsp;·&nbsp; <a href="docs/GUIDE.md#memory">In the guide</a> &nbsp;·&nbsp; <a href="#research-behind-it">Research behind it</a>
 </p>
 
 <p align="center">
@@ -21,6 +30,30 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-10a37f" alt="MIT licence"></a>
   <a href="#privacy"><img src="https://img.shields.io/badge/telemetry-none-22d3ee" alt="No telemetry"></a>
 </p>
+
+## A chat that improves itself
+
+**Recursive self-improvement, with you in charge.** Most agents start every chat from zero. In OpenHub, what goes wrong today becomes a rule, a check or a skill tomorrow, and the next round starts from there.
+
+<table>
+<tr>
+<td align="center" valign="top" width="20%"><h3>1</h3><b>Notice</b><br><sub>You correct an agent, undo a change, or ask for the same thing a third time</sub></td>
+<td align="center" valign="top" width="20%"><h3>2</h3><b>Suggest</b><br><sub>One line offers a rule or a skill. You say yes, change it, or say no</sub></td>
+<td align="center" valign="top" width="20%"><h3>3</h3><b>Use</b><br><sub>Every engine gets it, and each message only what fits it</sub></td>
+<td align="center" valign="top" width="20%"><h3>4</h3><b>Check</b><br><sub>What agents run is compared with your rules, and slips are set right</sub></td>
+<td align="center" valign="top" width="20%"><h3>5</h3><b>Tighten</b><br><sub>A rule that proved right three times can stop the mistake before it happens</sub></td>
+</tr>
+</table>
+
+| Built to be trusted | |
+|---|---|
+| **You are the judge** | An agent can suggest, never approve. What it read in a web page or a file does not become a memory unless you say so |
+| **One memory, five engines** | Taught in Claude Code, known in Codex, opencode, Copilot and your own API key |
+| **Small, however much it knows** | At most about 1,000 tokens in one chat. Choosing among 1,000 memories takes about 10 ms on your computer, without a model |
+| **Rules, not hopes** | A rule about a command is checked in code, in front of the engine, not only written into a prompt |
+| **Hard to lose, easy to erase** | Two copies with checksums and daily backups. Restore what you removed, or erase it from every copy |
+
+**What it does not do:** it does not train a model and does not rewrite its own code. It improves what surrounds the model: memory, rules, checks and skills. Nothing counts without your yes. There is no OpenHub server: your rules go only to the engine you are chatting with, and now and then its low-cost model gets one small question.
 
 ## Install
 
@@ -357,7 +390,7 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 <br>
 
 - **Steering:** edit, reorder or remove queued messages, or **Send now** to hand one to the agent mid-reply; long commands run in the background; say how far to go (depth, time, tests) for the next message; **Ask / Auto** approvals; questions from the agent; `/goal`.
-- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, a checked skill offered when one fits, a skill made of a task you repeat, lessons that every engine remembers, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
+- **Agent helpers:** editor checks after edits, a reviewer for larger changes, exact find and rename, a look at your running web app, noticing circles and checks that were made weaker, a checked skill offered when one fits, a skill made of a task you repeat, a memory for every engine that sends each chat what fits it, rules about commands that are held, OpenHub's own settings changed by asking the agent, a project card, and a high effort for the plan with a lower one for the work. Each has a switch.
 - **When a plan runs out:** choose a backup model, and a card offers to carry on there or wait for the reset. It always asks first.
 - **Trying things out:** worktree sessions, two agents in worktrees of their own, plans as documents you comment on.
 - **Context:** any file (Word, Excel, PDF and more, with a preview), `@` file mentions, image paste, terminal output, GitHub issues, failing tests, the debugger.
@@ -412,7 +445,7 @@ A power-up when a big job starts, a copy of himself for each running sub-agent, 
 
 - **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*. Agents can look at your running web app on this computer; other hosts are refused unless you allow them.
 - **Skill suggestions keep the words of your requests on your computer** for 30 days, without file names, numbers and links, to notice what repeats. Switch them off in **/ → Agent helpers**.
-- **Lessons stay on your computer** unless you switch on their sync; VS Code's Settings Sync then stores them with your Microsoft or GitHub account.
+- **Your memory stays on your computer**, in VS Code's state and as a copy in `~/.openhub/memory`, unless you switch on its sync; VS Code's Settings Sync then stores it with your Microsoft or GitHub account. Erasing takes a text out of every copy on this computer.
 - **Engines start without your secret variables.**
 - **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that. Pointing at the mic only gets the speech model ready; it does not record.
 - **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote. Live visuals and designs run in sealed frames with no network, files or access to the chat, and designs have no scripts at all; `opencodeHub.chat.liveVisuals` turns live visuals off.
@@ -427,11 +460,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
 | **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
 | **v0.48** | Skill suggestions: ask for a review or tests, and OpenHub offers a checked skill for it. Ask for the same task a third time, and it becomes a skill of your own, for every engine. |
 | **v0.47** | Attach any file from any folder: Word, Excel, PowerPoint, PDF and more go to every engine as text. Click an attached file to see it. |
 | **v0.46** | The secret check covers attached files, screenshots and what agents read. It asks in one line, mostly once. One notice at a time in the whole app. |
-| **v0.45** | A living start screen: it greets you by the time of day and shows a scene of the day, with sun, moon, stars, rain, snow on the message box, and two storms and two nights of northern lights every week. Gone as soon as you send a message. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 
@@ -446,6 +479,24 @@ Everything else is in the [changelog](CHANGELOG.md).
 | [Architecture](docs/ARCHITECTURE.md) | How the chat view, the controller and the five engines fit together |
 
 If OpenHub saves you time, a star on GitHub helps others find it.
+
+## Research behind it
+
+The learning loop takes its ideas from work on recursive self-improvement and agent memory. What each one changed here:
+
+| Source | What OpenHub took from it |
+|---|---|
+| [When AI builds itself](https://www.anthropic.com/institute/recursive-self-improvement), Anthropic | People choose the goals and judge the results. So every change needs your yes |
+| [TellOnce: Correcting Coding Agents Once, Improving Their Future Actions](https://arxiv.org/abs/2606.13174) | In its test, agents kept 55% of preferences written into the prompt, and 70% when they were turned into checks. So a rule about commands is checked |
+| [Agentic Context Engineering (ACE)](https://arxiv.org/abs/2510.04618) | A memory rewritten as a whole can collapse. So entries are separate and change one at a time |
+| [From Untrusted Input to Trusted Memory](https://arxiv.org/abs/2606.04329) | One poisoned entry steers later sessions. So only you can put something in |
+| [SkillsBench](https://arxiv.org/abs/2602.12670) | Small, curated skills help most. So you read and edit a skill before it is saved |
+| [Self evolving AI in practice](https://developers.googleblog.com/self-evolving-ai-in-practice-six-emerging-enterprise-patterns/), Google | Improve the harness around the model, not only the model |
+| [CS329A: Self-Improving AI Agents](https://www.youtube.com/playlist?list=PLangBM27OtEA), Stanford | Checking is the hard part. So doing, checking and approving are kept apart |
+| Talks: [recursive self-improvement](https://www.youtube.com/watch?v=Tx5XOjJhdQ8), [a self-improvement method with Claude](https://www.youtube.com/watch?v=UUg5oij7ptw), [Lydia Hallie on Claude Code](https://www.youtube.com/watch?v=vlfCjWuv4es) | What must never happen belongs in a hook, not in a prompt |
+| [awesome-rsi](https://github.com/Picrew/awesome-rsi) | The reading list that led to several of these |
+
+These are the authors' own results, not measurements of OpenHub. How often it saves you a correction has not been measured yet.
 
 ## Licence
 

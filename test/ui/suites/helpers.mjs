@@ -65,12 +65,12 @@ export default async function ({ test, open, slashMenu, menuRow, modelPopup, ass
       const t = await open(theme, width, 860);
       await t.host({ type: 'state', state: chat({ newFeatures: ['agentHelpers'], aids: aids({ appWhy: 'Needs Chrome, Edge or Chromium on this computer.' }) }) });
       await slashMenu(t);
-      assert.match(await t.text('[data-row="helpers"]'), /Agent helpers.*NEW.*9 on/s);
+      assert.match(await t.text('[data-row="helpers"]'), /Agent helpers.*NEW.*10 on/s);
       await menuRow(t, 'helpers');
       assert.deepEqual(await acts(t), [{ kind: 'cardOpen' }]);
       await t.host({ type: 'patch', patch: { panel: { name: 'helpers', nonce: 1 } } });
       await t.page.waitForSelector('.helper-list');
-      assert.equal((await t.page.$$('.helper-list [role="switch"][aria-checked="true"]')).length, 6);
+      assert.equal((await t.page.$$('.helper-list [role="switch"][aria-checked="true"]')).length, 7);
       assert.match(await t.text('[data-helper="app"]'), /Needs Chrome/);
       await t.clearPosted();
       await t.page.click('[data-helper="reviewer"] [role="switch"]');

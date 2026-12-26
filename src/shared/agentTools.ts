@@ -6,6 +6,7 @@
 export const CODE_SEARCH_TOOL = 'openhub_code_search';
 export const RENAME_TOOL = 'openhub_rename';
 export const LOOK_TOOL = 'openhub_look_at_app';
+export const APP_TOOL = 'openhub_app';
 
 export const AGENT_TOOLS = [
   {
@@ -50,6 +51,19 @@ export const AGENT_TOOLS = [
       required: ['url'],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: APP_TOOL,
+    description: 'OpenHub, the chat app the user is in: find or set its settings (also "model" and "effort"), open a panel, remember a rule for later chats, forget one. Only when the user asks for it. The user confirms what matters.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['find', 'set', 'open', 'remember', 'forget'] },
+        what: { type: 'string', description: 'Setting, panel, or the rule in plain words' },
+        value: { type: 'string', description: 'For set: the new value' },
+      },
+      required: ['action'],
+    },
   },
 ] as const;
 

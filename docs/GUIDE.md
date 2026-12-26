@@ -808,7 +808,7 @@ Under the latest reply that changed files, **Second opinion** asks a fresh agent
 
 Open **Agent helpers** in the `/` menu for the switches. All are on at first, and all work with every engine.
 
-![Agent helpers: the switches, the list of lessons and the project card](images/features/agent-helpers.png)
+![Agent helpers: the switches, the memory and the project card](images/features/agent-helpers.png)
 
 | Helper | What it does | What it costs |
 |---|---|---|
@@ -817,7 +817,8 @@ Open **Agent helpers** in the `/` menu for the switches. All are on at first, an
 | **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
 | **Notice weakened checks** | After a reply, the lines it changed are read for a test that was switched off or removed, a silenced lint rule or type check, and a loosened setting. See below | Nothing: no model is asked |
 | **Skill suggestions** | See below | Nothing for most messages. One small request when a message sounds like a job a checked skill does, and one when you press **Make a skill** |
-| **Lessons** | See below | About 15 tokens for each lesson, once per chat, and one small request after a message that looks like a correction |
+| **Memory** | See below | About 15 tokens for each memory that is sent, once per chat, 1,000 tokens in one chat at most. One small request after a message that looks like a correction |
+| **Change OpenHub by asking** | See below | About 150 tokens in every chat for the tool's description |
 | **Find and rename like an editor** | Two tools: find where something is defined or used, and rename it everywhere. They use the language extensions you have installed | About 250 tokens in every chat for their descriptions |
 | **Let agents see your app** | A tool that opens your running app in an invisible Chrome or Edge, takes a picture, and lists the browser errors and where the elements are. The browser may take up to a minute to start on a busy computer. Offered only in web projects with such a browser installed | About 150 tokens in every chat, and the picture when it is used |
 | **Project card** | See below | The card, once per chat |
@@ -865,19 +866,66 @@ There is at most one offer a day, from all of OpenHub, and none while an agent w
 | OpenCode 1 | Yes: OpenHub starts it again once nothing runs. Your chats stay | Yes |
 | Direct BYOK, Copilot | With the next message | Yes |
 
-#### Lessons
+#### Memory
 
 ![One line over the message box: Remember: Use pnpm, never npm, with Save](images/features/lessons.png)
 
-Correct an agent once, and every engine knows it in every later chat.
+Tell one agent, and every engine knows it in later chats.
 
-- **When it offers.** After a message that looks like a correction ("No, this project uses pnpm"), a low-cost model of the same provider is asked once whether it holds for later. If so, one line appears over the message box: **Save** keeps it for this project; the arrow has **Save for all projects** and **Edit**. It also appears when the same failing command was made to work by the same other command as before; no model is asked for that. OpenHub knows the usual English ways to correct someone. In other languages, use **Add a lesson**.
-- **You decide.** **This project** or **All projects** saves it, **Edit** lets you change it first, and × is a no: it is not offered again. Nothing is saved without a click. A lesson that holds a token or password is refused.
-- **What agents get.** Your lessons go with the first message of a new chat, as a chip like *4 lessons*: this project's first, then those for all projects, 10 at most. A lesson the engine reads in the project's own `AGENTS.md` or `CLAUDE.md` is left out.
-- **The list** is in **/ → Agent helpers**: add, edit, move, remove. A lesson you have not touched for 60 days asks whether it is still right.
-- **Copy to AGENTS.md** adds this project's lessons to that file under *Lessons*, for everyone who works on the project. You see the lines first; OpenHub does not commit. Codex and opencode read the file. Claude Code reads `CLAUDE.md`; unless that points to `AGENTS.md`, OpenHub goes on sending them there.
-- **Where they are kept.** In VS Code's own state on your computer, so Windows and WSL windows share one list. A project is known by its git remote: every clone and worktree has the same lessons. Without a remote it is the folder. Each VS Code profile has its own list. They stay when OpenHub is uninstalled; **Remove all** deletes the lessons of every project.
-- **Sync to my other computers** is off at first. It uses VS Code's Settings Sync, which stores them with the Microsoft or GitHub account you use there. Settings Sync has to be on, with **Extensions** included, and both computers need the same OpenHub version. If you use OpenHub only in WSL, install it on the Windows side too, because VS Code does not sync the extensions of a remote window. Lessons that changed on two computers are put together one by one. Lessons of a folder without a git remote stay where they are.
+**How something gets in**
+
+- **You correct an agent.** After a message that looks like a correction ("No, this project uses pnpm"), a low-cost model of the same provider is asked once whether it holds for later. If so, one line offers it: **Save** keeps it for this project; the arrow has **Save for all projects** and **Edit**. × is a no: it is not offered again.
+- **You say "remember that…"** or "from now on…": it is saved at once, with **Undo**.
+- **The same failure was fixed the same way twice.** No model is asked for that.
+- **You add it** in **/ → Agent helpers → Memory**.
+- OpenHub knows the usual English words for a correction. In other languages it looks at what you write after you took a change back, stopped a reply, or had the same file changed twice in a row; at most two such requests to a model in one chat.
+- What an agent wants to keep by itself is only offered. A memory with a token or password in it is refused.
+- **An offer you do not answer waits** in the list, under *Waiting for you*, and counts for nothing until you press **Keep**. Once a week at most, a line reminds you.
+
+**What an agent gets**
+
+![Memory: two suggestions that wait, the rules that go with every chat, those that go only when they fit, and the removed ones](images/features/memory.png)
+
+- **In every chat:** up to 10, once per chat. This is for what matters whatever you ask, such as which package manager to use.
+- **Only when it fits:** the rest. For each message OpenHub picks up to 5 whose words fit it, the names of the files, and the files changed last. This happens on your computer, without a model. Each goes once per chat, and all of them together take at most about 1,000 tokens in one chat, however many you have.
+- Which of the two a memory is, the low-cost model suggests when it is saved. Change it with the pencil: **Every chat** or **When it fits**.
+- This project's go before those for all projects. What you say in the chat goes before any memory. One the engine reads in the project's own `AGENTS.md` or `CLAUDE.md` is left out.
+- **The chip on your message** ("3 memories") shows what this chat was given. **Not in this chat** leaves one out; the agent is told that it no longer counts.
+
+**Rules about commands**
+
+![Broke your rule: Use pnpm, never npm, with Fix it, opened to show the command, It was fine and Change rule](images/features/memory-rule.png)
+
+When a memory forbids a command ("never npm", "don't use `jest`", "never run git push"), OpenHub compares it with what agents run.
+
+- **First it only says so**, after the reply. **Fix it** asks the agent to set it right, **It was fine** lets that command through from now on.
+- **After three times Fix it**, OpenHub asks whether to stop such commands. With **Stop it** they no longer run: the agent is told the rule and finds another way. **Allow once** lets one through; **Only warn** goes back.
+- It works with every engine, also with the secret check switched off. For Direct BYOK and Copilot these are the tools of MCP servers that take a command. Claude Code has to be version 2.1.295 or newer, and Codex one with hooks; with an older one OpenHub still tells you afterwards. It is there to keep agents to your habits, not to lock them in: a script that starts npm by itself is not seen.
+
+**Removing and keeping**
+
+- **Remove** puts a memory under *Removed*, where you can **Restore** it, and tells open chats that it no longer counts. **Erase for good** takes its text out of every copy, the daily ones too.
+- **You can also ask the agent**: "forget the rule about npm". A card asks you first.
+- A memory you have not touched for 60 days asks whether it is still right. Two that say the opposite of each other are shown together, and you pick one.
+- **Two copies.** One is in VS Code's own state, which Windows and WSL windows share and which stays when OpenHub is uninstalled. The other is a file in your home folder, `~/.openhub/memory`, with a copy for each of the last 7 days and one for each of the 4 weeks before. If one is lost, the other fills it in at the next start. Agents' file tools cannot open that folder (unless you switch [protected files](#protected-files) off), and a command that reaches into it is treated as a [dangerous one](#command-guard). VS Code profiles of one user share that file, so they share the memory too.
+- **Export** writes everything into one file, **Import** puts such a file together with what is there.
+- **Copy to AGENTS.md** adds this project's memories to that file under *Lessons*, for everyone who works on the project. You see the lines first; OpenHub does not commit. Codex and opencode read the file. Claude Code reads `CLAUDE.md`; unless that points to `AGENTS.md`, OpenHub goes on sending them there.
+- A project is known by its git remote: every clone and worktree has the same memory. Without a remote it is the folder.
+- **Sync to my other computers** is off at first. It uses VS Code's Settings Sync, which stores the memory with the Microsoft or GitHub account you use there. Settings Sync has to be on, with **Extensions** included, and both computers need the same OpenHub version. If you use OpenHub only in WSL, install it on the Windows side too, because VS Code does not sync the extensions of a remote window. Changes from two computers are put together one by one. The memory of a folder without a git remote stays where it is. With more than 500, the 500 changed last are synced.
+
+#### Change OpenHub by asking
+
+![Turn on Auto mode? with Turn on, and under it: Agents then run commands without asking you](images/features/ask-openhub.png)
+
+Tell the agent what you want of OpenHub itself: "turn the sound off", "make the text a bit larger", "switch to Opus", "open my usage", "what do you remember about this project?" It works with every engine.
+
+| | What happens |
+|---|---|
+| **Everyday settings**, the model and the effort | Changed at once. One line says what, with **Undo** |
+| **Safety, money and your data**: Auto mode, the secret check, protected files, the command guard, sandboxes, budgets, how long chats are kept, sync, the system prompt | A card asks you first and says what it means. Auto mode does not answer it. After a no, the agent cannot ask again in that reply. Going back to the more careful choice needs no click |
+| **Keys, passwords, server addresses and programs** | Only you. The chat shows a link to the right place, and the agent is not told what is set there |
+
+Switch it off with **Change OpenHub by asking** in **/ → Agent helpers**.
 
 #### The project card
 
@@ -1801,9 +1849,10 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
-| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, lessons, sending the project card |
-| `opencodeHub.lessons.sync` | `false` | Take your [lessons](#lessons) to your other computers through VS Code's Settings Sync |
+| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, the [memory](#memory) (`.lessons`), sending the project card |
+| `opencodeHub.lessons.sync` | `false` | Take your [memory](#memory) to your other computers through VS Code's Settings Sync |
 | `opencodeHub.agentTools.code`, `.app` | `true` | Give agents the find and rename tools, and the look at your running app. opencode picks a change up at its next start |
+| `opencodeHub.agentTools.openhub` | `true` | Let the agent [change OpenHub when you ask](#change-openhub-by-asking). opencode picks a change up at its next start |
 | `opencodeHub.agentTools.appHosts` | `[]` | Hosts besides this computer that agents may open (user setting only) |
 | `opencodeHub.agentTools.chromePath` | `""` | Chrome, Edge or Chromium for it. Empty: the one that is installed |
 | `opencodeHub.backup.model` | `{}` | The [backup model](#backup-model): `engine`, `provider`, `model` and `name`. Easiest to set from the `/` menu. Empty: none |
@@ -1883,7 +1932,7 @@ A custom provider looks like this:
 
 - API keys for Direct BYOK, and for Claude Code or Codex in API-key mode, live in VS Code Secret Storage (your OS keychain), never in settings files. Account logins (Claude, ChatGPT, opencode) stay with each CLI; the extension only asks the CLI whether it is signed in (`claude auth status`, `codex login status`) and does not read the credentials.
 - The opencode server the extension starts listens on `127.0.0.1` only and is protected with a random password for each run.
-- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with four exceptions you start yourself: the list, load and unload requests to your own Ollama or LM Studio when you open [Local models](#local-models), a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself. Your [lessons](#lessons) stay on this computer unless you switch their sync on; then VS Code itself stores them with your Settings Sync account. **Measure** in [What is slowing my replies](#what-is-slowing-my-replies) starts or contacts the MCP servers you configured, to list their tools. An agent can open your running web app on this computer in a browser without your sign-ins (see [Agent helpers](#agent-helpers)); the page itself may load what it always loads, and any other host is refused unless you allow it.
+- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with four exceptions you start yourself: the list, load and unload requests to your own Ollama or LM Studio when you open [Local models](#local-models), a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself. Your [memory](#memory) stays on this computer unless you switch its sync on; then VS Code itself stores it with your Settings Sync account. **Measure** in [What is slowing my replies](#what-is-slowing-my-replies) starts or contacts the MCP servers you configured, to list their tools. An agent can open your running web app on this computer in a browser without your sign-ins (see [Agent helpers](#agent-helpers)); the page itself may load what it always loads, and any other host is refused unless you allow it.
 - Saved secrets are kept in VS Code Secret Storage (values) and VS Code's global state (names, sites, dates). The tool the agents call (`dist/vaultServer.js`) holds no values: it forwards each call to the extension over a private socket (a named pipe on Windows) with a random token.
 - The git hooks OpenHub writes (no AI co-author, the secret check before a push) live in its storage folder, never in a repository, and only the processes OpenHub starts for an engine point git at them. The secret check before a push starts only git and, when installed, gitleaks or Betterleaks, on your computer; it sends nothing. A pull request is checked from the agent's own tool call; nothing is fetched from GitHub, and **Remove it** runs `gh pr edit` only when you click it.
 - Engines start without secret-looking environment variables, their file tools are refused protected files, and dangerous commands are stopped or asked about: see [Engines start without your secrets](#engines-start-without-your-secrets), [Protected files](#protected-files) and [Command guard](#command-guard). None of this is a sandbox. What it protects, and what it doesn't, is in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
