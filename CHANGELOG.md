@@ -27,6 +27,7 @@ Approvals take two slim lines, Codex asks you in the chat, and a change is check
 
 - A screen reader was read every change of the status line, and was never told that a reply had finished.
 - Snow came back in flat steps when the view got another width or was squeezed for a moment. It keeps its outline now.
+- With many memories, every start and every saved memory held OpenHub up, about a second with a thousand of them.
 
 ## v0.50.0 - 2026-12-25
 

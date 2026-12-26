@@ -125,7 +125,7 @@ export class LessonStore {
         // With nothing at all in the state, this is a computer that lost it, or a new profile.
         if (this.state.get(KEY) === undefined) lost = this.disk.filter((l) => !l.gone && !l.out && !l.wait).length;
         const all = this.all();
-        const missing = all.filter((l) => !this.disk.some((d) => same(d, l)));
+        const missing = notIn(this.disk, all);
         await this.file.erase(new Set(all.filter((l) => l.gone).map((l) => l.id)));
         if (f.from === 'copy' || f.bad || MemoryFile.tooLong(f.lines, all.length)) await this.file.rewrite(all);
         else await this.file.add(missing);
@@ -182,7 +182,7 @@ export class LessonStore {
     const was = this.all();
     const next = mergeLessons(read(f(was)), []);
     if (this.file && this.fileWorks) {
-      const now = next.filter((l) => !this.disk.some((d) => same(d, l)));
+      const now = notIn(this.disk, next);
       try {
         await this.file.add(now);
         const erased = now.filter((l) => l.gone);
@@ -270,11 +270,17 @@ export class LessonStore {
     });
     const next = mergeLessons(was, back);
     await this.change(() => next);
-    return next.filter((l) => !was.some((w) => same(w, l))).length;
+    return notIn(was, next).length;
   }
 }
 
 const gone = (l: Lesson, now: number): Lesson => ({ id: l.id, text: '', scope: l.scope, from: l.from, at: l.at, changed: Math.max(now, l.changed + 1), gone: true });
 /** Without the order of the keys, and without the ones that say nothing. */
 const plain = (v: unknown): unknown => (Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, plain(x)])) : v);
-const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+const written = (v: unknown): string => JSON.stringify(plain(v));
+const same = (a: unknown, b: unknown): boolean => a === b || written(a) === written(b);
+/** Those of `list` that `has` does not hold as they are. Each is written out once: comparing every pair took seconds with a thousand memories. */
+const notIn = (has: readonly Lesson[], list: readonly Lesson[]): Lesson[] => {
+  const there = new Set(has.map(written));
+  return list.filter((l) => !there.has(written(l)));
+};

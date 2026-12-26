@@ -234,10 +234,14 @@ describe('DoneChecks', () => {
     expect(await end).toBe('over');
     expect(view().view).toBeUndefined();
     const size = () => readFileSync(path.join(dir, 'beat')).length;
+    // It writes every 50 ms, and Windows takes a moment to end it: only a long silence says that it is gone.
     let last = -1;
-    await until(() => size() === last || ((last = size()), false), 'the child to end');
-    await new Promise((r) => setTimeout(r, 400));
-    expect(size()).toBe(last);
+    let since = 0;
+    const silent = () => {
+      if (size() !== last) [last, since] = [size(), Date.now()];
+      return Date.now() - since > 800;
+    };
+    await until(silent, 'the child to end');
     expect(existsSync(path.join(dir, 'second'))).toBe(false);
     expect(shown.some((x) => /failed|odd/.test(x))).toBe(false);
     expect(sent).toEqual([]);
