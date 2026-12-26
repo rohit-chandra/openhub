@@ -905,5 +905,15 @@
     "screenshot": "mem-10-ask-dark-440",
     "from": 0.7,
     "to": 1
+  },
+  "start-windy": {
+    "screenshot": "wx-07-windy-440",
+    "from": 0,
+    "to": 1
+  },
+  "engine-weather": {
+    "screenshot": "wx-04-codex",
+    "from": 0.27,
+    "to": 1
   }
 }

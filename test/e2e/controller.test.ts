@@ -568,6 +568,22 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(ctx.settings['chat.livingStart']).toBe(false);
     controller.onConfigChanged(false);
     expect([host.view!.livingStart, host.view!.avatar.remarks, host.view!.avatar.memes]).toEqual([false, false, true]);
+    // The start screen's weather: snow until something is picked, for all engines or for one; nonsense changes nothing.
+    expect(host.view!.weather).toEqual({ all: 'snow', engines: {}, random: false });
+    await controller.handleMessage({ type: 'weather', pick: 'windy' });
+    await controller.handleMessage({ type: 'weather', engine: 'codex', pick: 'northern-lights' });
+    await controller.handleMessage({ type: 'weather', engine: 'claude-code', pick: 'snow' });
+    await controller.handleMessage({ type: 'weather', engine: 'claude-code' });
+    await controller.handleMessage({ type: 'weather', random: true });
+    await controller.handleMessage({ type: 'weather', pick: 'hail' as never });
+    await controller.handleMessage({ type: 'weather', engine: 'constructor' as never, pick: 'rain' });
+    expect(Object.entries(ctx.settings).filter(([k]) => /weather/i.test(k)).sort()).toEqual([['chat.engineWeather.claudeCode', 'same'], ['chat.engineWeather.codex', 'northern-lights'], ['chat.weather', 'windy'], ['chat.weatherRandom', true]]);
+    controller.onConfigChanged(false);
+    expect(host.view!.weather).toEqual({ all: 'windy', engines: { codex: 'northern-lights' }, random: true });
+    // Written by hand in settings.json: what is no weather counts as none.
+    Object.assign(ctx.settings, { 'chat.weather': 'sunny', 'chat.engineWeather.codex': 7, 'chat.weatherRandom': 'yes' });
+    controller.onConfigChanged(false);
+    expect(host.view!.weather).toEqual({ all: 'snow', engines: {}, random: false });
     // The start screen moves only while VS Code is the active window.
     expect(host.view!.windowFocused).toBe(true);
     const presence = host.presence.bind(host);

@@ -40,6 +40,9 @@ export interface WinterFrame {
   mu: number;
   /** How the antenna swings: the hat's tip and the scarf's ends follow it. */
   sway: number;
+  /** The wind he feels, to his own right: -1..1. */
+  wind: number;
+  dt: number;
   /** How high he is in a hop. */
   lift: number;
   accent: string;
@@ -57,6 +60,10 @@ export class WinterOutfit {
   private readonly mats = new Map<string, MeshStandardMaterial>();
   private readonly segments: Group[] = [];
   private readonly ends = new Group();
+  /** Angle and speed of the hat's joints and of the scarf's short ends in the wind. */
+  private readonly blown = [0, 0, 0, 0, 0].map(() => ({ a: 0, v: 0 }));
+  private gale = 0;
+  private beat = 0;
   private readonly pom: MeshStandardMaterial;
   private readonly pomWhite = new Color(WHITE);
   private readonly snow: Mesh;
@@ -146,12 +153,35 @@ export class WinterOutfit {
 
   /** One frame, after his pose is set. */
   update(f: WinterFrame): void {
+    // How far the wind has a say, and the beat the cloth flaps at: a faster one in a stronger wind.
+    const hard = Math.abs(f.wind);
+    this.gale = f.wind ? 1 : Math.max(0, this.gale - f.dt * 1.5);
+    this.beat += f.dt * Math.PI * 2 * (0.7 + 2.1 * hard);
+    /** A damped spring towards where the air holds it: heavier parts follow later. */
+    const blow = (i: number, to: number, stiff: number, damp: number): number => {
+      const b = this.blown[i], n = Math.max(1, Math.ceil(f.dt / 0.008)), h = f.dt / n;
+      for (let j = 0; j < n; j++) {
+        b.v += ((to - b.a) * stiff - b.v * damp) * h;
+        b.a += b.v * h;
+      }
+      return b.a;
+    };
     this.segments.forEach((seg, i) => {
       // The tip falls to the side and lags behind him.
       seg.rotation.z = i ? -0.36 - i * 0.12 + f.sway * 0.35 * i + Math.sin(f.t * 1.7 + i) * 0.02 : 0;
+      if (i) {
+        // The cap hangs to one side by its weight; the wind takes it over to its own side and holds it up.
+        const hang = -0.36 - i * 0.12, held = -Math.sign(f.wind) * (0.2 + 0.15 * hard), say = Math.min(1, (hard * 1.9) ** 2);
+        const flap = Math.sin(this.beat - i * 1.1) * 0.16 * hard * hard * i;
+        const a = blow(i, hang + (held - hang) * say * this.gale + flap, 95 - i * 17, 7.5);
+        if (this.gale) seg.rotation.z += (a + f.sway * 0.35 * i - seg.rotation.z) * this.gale;
+      }
       seg.rotation.x = i ? 0.05 * i + f.lift * 0.3 : 0;
     });
     this.ends.rotation.z = f.sway * 0.6 + Math.sin(f.t * 1.9) * 0.05;
+    // The short ends in front: where their weight and the air's push balance, flapping round it.
+    const push = Math.atan(f.wind * hard * 2.6) * 0.86, swing = blow(4, push + Math.sin(this.beat * 1.15) * 0.17 * hard * hard, 46, 4.6);
+    this.ends.rotation.z += swing * this.gale;
     this.ends.rotation.x = -f.lift * 0.9;
     this.pom.color.copy(this.pomWhite).lerp(f.glow, f.glowK);
     this.pom.emissive.copy(this.pom.color);

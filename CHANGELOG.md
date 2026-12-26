@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.52.0 - 2026-12-26
+
+The start screen has the weather you pick, for all engines or a different one for each, and a windy one that Agent Smith's scarf really blows in.
+
+### Added
+
+- **Pick the weather** of the start screen under **/ → Personalize → Weather**: snow (the default, now at any time of the year), northern lights, windy, rain, thunderstorm or clear sky. Each engine can have its own, such as snow with Claude Code and northern lights with Codex. **Random**, off at first, draws another one each day, as before. An agent changes it too when you ask.
+- **Windy.** One wind moves the clouds, the leaves, thin lines of air that wave, loop and curl, and Agent Smith: his scarf streams in a gust and hangs down in a lull, his hat blows over, and he leans into it. The wind dies down before it turns, to either side at random.
+- **The moon and shooting stars** on windy nights too.
+
+### Changed
+
+- **Personalize** in the **/** menu holds what is about the start screen and Agent Smith: living start screen, weather, moves, remarks, meme lines, winter outfit and style. The *Companion* section is down to his switch and this row. Typing in the menu still finds each of them.
+- **The sun follows your computer's clock** so that it goes with the greeting: up at 5:30 AM, at the top at noon, down at 6:30 PM, all year. It used to be gone in December before "Good evening" began. It shows in a clear sky only.
+- **The moon's phase** is right to about an hour; it could be off by almost a day. It is still worked out on your computer.
+- *Winter look* is now **Winter outfit** and only about his hat, scarf and mittens; he also wears them whenever it snows. If you had it switched off, which used to keep the snow away too, you start with a clear sky.
+
+### Fixed
+
+- **Write the card** (Agent helpers) did nothing when no folder was open or the folder was not trusted. It now says so, with **Open folder** or **Trust folder**.
+- The switches for the winter look and **Suggest next step** showed their new state only after something else changed.
+- In the evening the sun rose into its place when the start screen opened. It sinks into it now.
+
 ## v0.51.1 - 2026-12-26
 
 ### Fixed

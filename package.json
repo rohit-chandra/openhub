@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.51.1",
+  "version": "0.52.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1047,12 +1047,153 @@
         "opencodeHub.winterLook": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "From December 15, 2026 to February 28, 2027: days with snow on the start screen (while `#opencodeHub.chat.livingStart#` is on), and Agent Smith in a hat, a scarf and mittens with winter moves."
+          "markdownDescription": "Agent Smith in a hat, a scarf and mittens, with winter moves: from December 15, 2026 to February 28, 2027, and at any time while it snows on the start screen."
         },
         "opencodeHub.chat.livingStart": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "The start screen shows the time of day and a scene of the day: sun, moon in its phase, stars, snow in winter, rain, and on two random days of each week a thunderstorm and on two others northern lights. It uses only your computer's clock: no location and no network. It is gone as soon as you send a message, holds still while VS Code is not the active window, and shows only the greeting when your computer is set to reduce motion or you use a high contrast theme."
+          "markdownDescription": "The start screen shows the time of day and the weather you picked (`#opencodeHub.chat.weather#`): in a clear sky the sun follows your computer's clock, and at night the moon has its real phase. It uses only that clock: no location and no network. It is gone as soon as you send a message, holds still while VS Code is not the active window, and shows only the greeting when your computer is set to reduce motion or you use a high contrast theme."
+        },
+        "opencodeHub.chat.weather": {
+          "type": "string",
+          "enum": [
+            "snow",
+            "northern-lights",
+            "windy",
+            "rain",
+            "thunderstorm",
+            "clear"
+          ],
+          "enumDescriptions": [
+            "Snow that gathers on the message box. The default.",
+            "Northern lights, stars and shooting stars.",
+            "Clouds, leaves and lines of air; Agent Smith's scarf and hat blow with the same wind.",
+            "Rain in showers; Agent Smith has an umbrella.",
+            "Rain with lightning now and then.",
+            "Sun by day, the moon in its phase, stars and shooting stars at night."
+          ],
+          "default": "snow",
+          "markdownDescription": "The weather on the start screen (while `#opencodeHub.chat.livingStart#` is on and `#opencodeHub.chat.weatherRandom#` is off), for every engine without one of its own. Also in the `/` menu under **Personalize → Weather**."
+        },
+        "opencodeHub.chat.engineWeather.opencode": {
+          "type": "string",
+          "enum": [
+            "same",
+            "snow",
+            "northern-lights",
+            "windy",
+            "rain",
+            "thunderstorm",
+            "clear"
+          ],
+          "enumDescriptions": [
+            "As set in opencodeHub.chat.weather.",
+            "Snow that gathers on the message box. The default.",
+            "Northern lights, stars and shooting stars.",
+            "Clouds, leaves and lines of air; Agent Smith's scarf and hat blow with the same wind.",
+            "Rain in showers; Agent Smith has an umbrella.",
+            "Rain with lightning now and then.",
+            "Sun by day, the moon in its phase, stars and shooting stars at night."
+          ],
+          "default": "same",
+          "markdownDescription": "The weather on the start screen while **opencode** is the engine and `#opencodeHub.chat.weatherRandom#` is off. `same`: as in `#opencodeHub.chat.weather#`."
+        },
+        "opencodeHub.chat.engineWeather.claudeCode": {
+          "type": "string",
+          "enum": [
+            "same",
+            "snow",
+            "northern-lights",
+            "windy",
+            "rain",
+            "thunderstorm",
+            "clear"
+          ],
+          "enumDescriptions": [
+            "As set in opencodeHub.chat.weather.",
+            "Snow that gathers on the message box. The default.",
+            "Northern lights, stars and shooting stars.",
+            "Clouds, leaves and lines of air; Agent Smith's scarf and hat blow with the same wind.",
+            "Rain in showers; Agent Smith has an umbrella.",
+            "Rain with lightning now and then.",
+            "Sun by day, the moon in its phase, stars and shooting stars at night."
+          ],
+          "default": "same",
+          "markdownDescription": "The weather on the start screen while **Claude Code** is the engine and `#opencodeHub.chat.weatherRandom#` is off. `same`: as in `#opencodeHub.chat.weather#`."
+        },
+        "opencodeHub.chat.engineWeather.codex": {
+          "type": "string",
+          "enum": [
+            "same",
+            "snow",
+            "northern-lights",
+            "windy",
+            "rain",
+            "thunderstorm",
+            "clear"
+          ],
+          "enumDescriptions": [
+            "As set in opencodeHub.chat.weather.",
+            "Snow that gathers on the message box. The default.",
+            "Northern lights, stars and shooting stars.",
+            "Clouds, leaves and lines of air; Agent Smith's scarf and hat blow with the same wind.",
+            "Rain in showers; Agent Smith has an umbrella.",
+            "Rain with lightning now and then.",
+            "Sun by day, the moon in its phase, stars and shooting stars at night."
+          ],
+          "default": "same",
+          "markdownDescription": "The weather on the start screen while **Codex** is the engine and `#opencodeHub.chat.weatherRandom#` is off. `same`: as in `#opencodeHub.chat.weather#`."
+        },
+        "opencodeHub.chat.engineWeather.copilot": {
+          "type": "string",
+          "enum": [
+            "same",
+            "snow",
+            "northern-lights",
+            "windy",
+            "rain",
+            "thunderstorm",
+            "clear"
+          ],
+          "enumDescriptions": [
+            "As set in opencodeHub.chat.weather.",
+            "Snow that gathers on the message box. The default.",
+            "Northern lights, stars and shooting stars.",
+            "Clouds, leaves and lines of air; Agent Smith's scarf and hat blow with the same wind.",
+            "Rain in showers; Agent Smith has an umbrella.",
+            "Rain with lightning now and then.",
+            "Sun by day, the moon in its phase, stars and shooting stars at night."
+          ],
+          "default": "same",
+          "markdownDescription": "The weather on the start screen while **Copilot / VS Code models** is the engine and `#opencodeHub.chat.weatherRandom#` is off. `same`: as in `#opencodeHub.chat.weather#`."
+        },
+        "opencodeHub.chat.engineWeather.direct": {
+          "type": "string",
+          "enum": [
+            "same",
+            "snow",
+            "northern-lights",
+            "windy",
+            "rain",
+            "thunderstorm",
+            "clear"
+          ],
+          "enumDescriptions": [
+            "As set in opencodeHub.chat.weather.",
+            "Snow that gathers on the message box. The default.",
+            "Northern lights, stars and shooting stars.",
+            "Clouds, leaves and lines of air; Agent Smith's scarf and hat blow with the same wind.",
+            "Rain in showers; Agent Smith has an umbrella.",
+            "Rain with lightning now and then.",
+            "Sun by day, the moon in its phase, stars and shooting stars at night."
+          ],
+          "default": "same",
+          "markdownDescription": "The weather on the start screen while **Direct BYOK** is the engine and `#opencodeHub.chat.weatherRandom#` is off. `same`: as in `#opencodeHub.chat.weather#`."
+        },
+        "opencodeHub.chat.weatherRandom": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Another weather each day, drawn from the calendar, instead of the ones you picked: two days a week with a thunderstorm, two with northern lights after dark, snow only in winter. Your picks are kept for when you switch it off."
         },
         "opencodeHub.avatar.remarks": {
           "type": "boolean",

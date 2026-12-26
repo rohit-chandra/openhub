@@ -1812,7 +1812,7 @@ Short moves for the moments worth noticing: a power-up when a big job starts, a 
 
 <img src="images/features/avatar-moves.png" alt="Agent Smith's sixteen moves, each caught at its key moment">
 
-<img src="images/features/avatar-moves-menu.png" alt="The Agent Smith moves row in the / menu, with a NEW tag and the value All">
+<img src="images/features/avatar-moves-menu.png" alt="The Personalize page of the / menu: Agent Smith's moves with a NEW tag and the value All, his remarks and his style">
 
 </td>
 <td width="50%" valign="top">
@@ -1832,7 +1832,7 @@ The same moods as a row of dots, for a quieter chat.
 #### A start screen with weather
 <sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
-One scene a day, from your computer’s clock: sun, moon and stars, rain, snow that gathers on the message box in winter, and two storms every week. It is gone as soon as you send a message.
+Snow that gathers on the message box, wind, rain, a thunderstorm, northern lights, or a clear sky with the sun by your computer’s clock and the moon in its real phase. It is gone as soon as you send a message.
 
 <img src="images/features/start-snow.png" alt="Snow falling on the start screen and lying on the message box, with Agent Smith standing in it">
 
@@ -1842,7 +1842,7 @@ One scene a day, from your computer’s clock: sun, moon and stars, rain, snow t
 #### Agent Smith in winter
 <sub>Since v0.40 · <a href="GUIDE.md#winter-look">In the guide</a></sub>
 
-In the same weeks he wears a hat, a scarf and mittens, and has winter moves: a snowball, a present, a snowman, a cocoa and a dance with a candy cane.
+In winter, and whenever it snows on the start screen, he wears a hat, a scarf and mittens, and has winter moves: a snowball, a present, a snowman, a cocoa and a dance with a candy cane.
 
 <img src="images/features/winter-smith.png" alt="Agent Smith in his winter clothes, warming up with a cup of cocoa">
 
@@ -1854,7 +1854,7 @@ In the same weeks he wears a hat, a scarf and mittens, and has winter moves: a s
 #### Northern lights
 <sub>Since v0.45 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
-Two nights a week, on random days, with stars and a shooting star now and then.
+For every engine, for one, or with Random on two nights a week, with stars and a shooting star now and then.
 
 <img src="images/features/start-aurora.png" alt="Green and violet northern lights over the start screen">
 
@@ -1889,6 +1889,28 @@ A snowman from the snow he stands in, a snow angel, or a snowball. All of it fal
 He hums when things go well, and three failures in a row put a small cloud over his head, once. Pat him too much and he turns his back.
 
 <img src="images/features/smith-cloud.png" alt="Agent Smith in the chat with a small rain cloud over his own head after three failed commands">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### A windy start screen
+<sub>Since v0.52 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+Leaves, clouds and lines of air go with one wind that gusts and turns. Agent Smith’s scarf streams in it and hangs down in a lull.
+
+<img src="images/features/start-windy.png" alt="A windy start screen: clouds, leaves and curling lines of air, and Agent Smith with his scarf streaming to the side">
+
+</td>
+<td width="50%" valign="top">
+
+#### A weather for each engine
+<sub>Since v0.52 · <a href="GUIDE.md#the-weather-for-each-engine">In the guide</a></sub>
+
+Snow with one engine, northern lights with another, or another weather each day. Everything about Agent Smith and the start screen is under **Personalize** in the `/` menu.
+
+<img src="images/features/engine-weather.png" alt="The Weather page of the / menu: snow for all engines, northern lights for Codex">
 
 </td>
 </tr>

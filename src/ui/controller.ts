@@ -102,6 +102,8 @@ import type { PlanDoc } from '../shared/plan';
 import type { FormReply } from '../shared/elicitation';
 import { splitTurn } from '../shared/turns';
 import { approvalMode } from '../shared/types';
+import { DEFAULT_WEATHER, ENGINE_WEATHER_KEYS, isWeather } from '../shared/startScene';
+import type { WeatherSetting } from '../shared/startScene';
 import { clipOutput } from '../shared/steps';
 import { filesChangedFrom, messageActions, promptText } from '../shared/rewind';
 import { NO_CHANGES } from '../shared/changes';
@@ -198,8 +200,8 @@ export interface ControllerHost {
   settings(): SettingInfos;
   /** The user's own folder for the memory's second copy (`~/.openhub/memory`); undefined: none is kept. */
   memoryDir?: string;
-  /** VS Code's own page for trusting this workspace, or for signing in to GitHub Copilot. */
-  openPage(page: 'trust' | 'copilot'): Promise<void>;
+  /** VS Code's own page for trusting this workspace, for signing in to GitHub Copilot, or for choosing the folder to open. */
+  openPage(page: 'trust' | 'copilot' | 'folder'): Promise<void>;
   /** Show VS Code's Source Control view. */
   openSourceControl(): Promise<void>;
   /** A setting of VS Code or another extension (`git.addAICoAuthor`), read only. */
@@ -624,6 +626,7 @@ export class ChatController {
       livingStart: host.config<boolean>('chat.livingStart', true) !== false,
       windowFocused: host.presence().focused,
       winterLook: host.config<boolean>('winterLook', true) !== false,
+      weather: this.weatherSetting(),
       suggestNext: host.config<boolean>('suggestNext', false) === true,
       spellWords: spellWords((host.globalState ?? host.state).get(SPELL_WORDS_KEY)),
       activeFile: undefined,
@@ -4408,6 +4411,16 @@ export class ChatController {
     if (clean.memes !== undefined) await this.host.updateConfig('avatar.memes', avatar.memes);
   }
 
+  /** The start screen's weather. Read in the constructor too, so from the host alone. */
+  private weatherSetting(): WeatherSetting {
+    const all = this.host.config<unknown>('chat.weather', DEFAULT_WEATHER.all), engines: WeatherSetting['engines'] = {};
+    for (const [id, key] of Object.entries(ENGINE_WEATHER_KEYS) as [EngineId, string][]) {
+      const own = this.host.config<unknown>(`chat.engineWeather.${key}`, 'same');
+      if (isWeather(own)) engines[id] = own;
+    }
+    return { all: isWeather(all) ? all : DEFAULT_WEATHER.all, engines, random: this.host.config<boolean>('chat.weatherRandom', false) === true };
+  }
+
   /** The companion's settings: on or off, its style, and which of Agent Smith's moves he plays. */
   private avatarSetting(): ViewState['avatar'] {
     return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false, memes: this.host.config<boolean>('avatar.memes', false) === true };
@@ -4433,7 +4446,7 @@ export class ChatController {
 
   onConfigChanged(providersChanged = true): void {
     if (approvalMode(this.host.config<string>('approvals', 'ask')) !== this.state.approvals) this.tellApprovals();
-    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, livingStart: this.host.config<boolean>('chat.livingStart', true) !== false, winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, livingStart: this.host.config<boolean>('chat.livingStart', true) !== false, weather: this.weatherSetting(), winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     this.aids.configChanged();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
@@ -5432,6 +5445,14 @@ export class ChatController {
       }
       case 'livingStart':
         return this.guard('Could not change the setting', () => this.host.updateConfig('chat.livingStart', msg.on === true)).then(() => undefined);
+      case 'weather': {
+        const id = msg.engine;
+        if (typeof msg.random === 'boolean') await this.guard('Could not change the setting', () => this.host.updateConfig('chat.weatherRandom', msg.random));
+        else if (id === undefined) {
+          if (isWeather(msg.pick)) await this.guard('Could not change the setting', () => this.host.updateConfig('chat.weather', msg.pick));
+        } else if (Object.hasOwn(ENGINE_WEATHER_KEYS, id) && (msg.pick === undefined || isWeather(msg.pick))) await this.guard('Could not change the setting', () => this.host.updateConfig(`chat.engineWeather.${ENGINE_WEATHER_KEYS[id]}`, msg.pick ?? 'same'));
+        return;
+      }
       case 'winterLook':
         return this.guard('Could not change the setting', () => this.host.updateConfig('winterLook', msg.on === true)).then(() => undefined);
       case 'spellAdd': {
@@ -5463,7 +5484,7 @@ export class ChatController {
       case 'installEngine':
         return this.installEngine();
       case 'hostPage':
-        return this.host.openPage(msg.page === 'trust' ? 'trust' : 'copilot');
+        return this.host.openPage(msg.page === 'trust' || msg.page === 'folder' ? msg.page : 'copilot');
       case 'restartEngine':
         this.stopInstallWait();
         return this.restartEngine();

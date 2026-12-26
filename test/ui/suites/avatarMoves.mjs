@@ -2,7 +2,7 @@ import path from 'node:path';
 
 // Agent Smith's moves: every move plays through the avatar's handle in both renderers, the
 // canvas widens for copies of him and shrinks back, and the / menu row with its NEW tag.
-export default async function ({ test, open, sleep, slashMenu, menuRow, assert, fixtures, browser, origin, outDir }) {
+export default async function ({ test, open, sleep, menuRow, assert, fixtures, browser, origin, outDir }) {
   await test('avatar moves: every move plays in WebGL and in the 2D fallback without errors, and ends', async () => {
     for (const renderer of ['webgl', '2d']) {
       const page = await browser.newPage();
@@ -61,11 +61,11 @@ export default async function ({ test, open, sleep, slashMenu, menuRow, assert, 
   await test('avatar moves: the / menu row cycles all, subtle and off, and its NEW tag goes after the first click', async () => {
     const t = await open();
     await t.host({ type: 'state', state: { ...fixtures.base, newFeatures: ['avatarMoves'] } });
-    await slashMenu(t);
-    // Right under the Agent Smith switch, with NEW by its label.
+    await menuRow(t, 'personalize');
+    // First of what is his, with NEW by its label.
     const rows = await t.page.$$eval('.cmd-section', (els) => [...els.at(-1).querySelectorAll('[data-row]')].map((r) => r.dataset.row));
-    // The winter row stands here for a few weeks a year (winter.mjs).
-    assert.deepEqual(rows.filter((r) => r !== 'winter'), ['avatar', 'avatar-moves', 'avatar-remarks', 'avatar-memes', 'living-start', 'avatar-style']);
+    // The winter row stands here for a few weeks a year, and with snow (winter.mjs).
+    assert.deepEqual(rows.filter((r) => r !== 'winter'), ['avatar-moves', 'avatar-remarks', 'avatar-memes', 'avatar-style']);
     assert.equal(await t.text('.cmd-menu [data-row="avatar-moves"] .new-tag'), 'NEW');
     assert.equal(await t.text('.cmd-menu [data-row="avatar-moves"] .cmd-value-text'), 'All');
     await t.page.$eval('.cmd-list', (el) => (el.scrollTop = el.scrollHeight));

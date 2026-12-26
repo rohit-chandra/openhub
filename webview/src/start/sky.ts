@@ -59,9 +59,9 @@ export const el = (cls: string, css = '', kids: Node[] = []): HTMLElement => {
   return e;
 };
 
-/** The layers of a clear sky. @param horizon the message box's top edge, in px from the sky's top */
-export function clearSky(now: number, scene: Scene, horizon: number, width: number): HTMLElement[] {
-  const { f, dark } = sunAt(now), out: HTMLElement[] = [];
+/** The sun where it stands now, and its glow near the horizon. */
+function daylight(now: number, horizon: number): HTMLElement[] {
+  const { f } = sunAt(now), out: HTMLElement[] = [];
   const up = f > -0.07 && f < 1.07, height = Math.sin(Math.PI * f); // 0 at the horizon, 1 at noon
   const low = clamp(1 - Math.abs(height) * 1.7, 0, 1) * (up ? 1 : 0);
   const eve = f > 0.5, glow = eve ? [[232, 92, 84], [142, 82, 178]] : [[255, 158, 92], [226, 104, 128]];
@@ -69,8 +69,14 @@ export function clearSky(now: number, scene: Scene, horizon: number, width: numb
   if (low > 0.02) out.push(el('glow', `background:radial-gradient(70% 58% at ${x}% ${horizon + 40}px, rgba(${glow[0]},${0.42 * low}), rgba(${glow[1]},${0.2 * low}) 46%, transparent 82%)`));
   if (up) {
     const tone = mix(eve ? [255, 122, 78] : [255, 164, 92], [255, 226, 150], clamp(height * 1.5, 0, 1)), core = mix([255, 208, 150], [255, 246, 214], clamp(height * 1.5, 0, 1));
-    out.push(el('sun', `left:${x}%;top:${y}px;background:radial-gradient(closest-side, rgb(${core}) 0 13%, rgba(${core},.96) 15%, rgba(${tone},.62) 17.5%, rgba(${tone},.4) 21%, rgba(${tone},.24) 28%, rgba(${tone},.13) 39%, rgba(${tone},.06) 56%, rgba(${tone},.02) 76%, transparent)`));
+    out.push(el(eve ? 'sun eve' : 'sun', `left:${x}%;top:${y}px;background:radial-gradient(closest-side, rgb(${core}) 0 13%, rgba(${core},.96) 15%, rgba(${tone},.62) 17.5%, rgba(${tone},.4) 21%, rgba(${tone},.24) 28%, rgba(${tone},.13) 39%, rgba(${tone},.06) 56%, rgba(${tone},.02) 76%, transparent)`));
   }
+  return out;
+}
+
+/** The layers of a clear sky. @param horizon the message box's top edge, in px from the sky's top */
+export function clearSky(now: number, scene: Scene, horizon: number, width: number): HTMLElement[] {
+  const { dark } = sunAt(now), out = daylight(now, horizon);
   if (dark > 0.05) {
     // Many faint stars and few bright ones, white to blue or amber. Seen through more air, a star near the
     // horizon twinkles faster and deeper than one overhead. The faint ones stand still, in one painted layer.

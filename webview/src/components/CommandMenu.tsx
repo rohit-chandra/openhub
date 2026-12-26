@@ -10,7 +10,7 @@ import '../styles/sessions.css';
 import { AWAKE_HOURS, AWAKE_MODES } from '../../../src/shared/keepAwake';
 import { goalUnsupportedReason } from '../../../src/shared/goal';
 import { ENGINE_LABELS } from '../../../src/shared/types';
-import type { ModelInfo, SlashCommand } from '../../../src/shared/types';
+import type { EngineId, ModelInfo, SlashCommand } from '../../../src/shared/types';
 import { billedInCredits, compact, costText, money, tokensAll, tokensCached, usageDetail } from '../format';
 import { IconChevron } from '../icons';
 import { useFitAbove } from '../hooks';
@@ -19,10 +19,12 @@ import { MOVES_LABELS, movesSetting, nextMovesSetting } from '../../../src/share
 import { mostUsed } from '../../../src/shared/menuUse';
 import type { NewFeature } from '../../../src/shared/newFeatures';
 import { NewTag, seenFeature } from './NewTag';
+import { WEATHERS, WEATHER_LABELS, weatherFor } from '../../../src/shared/startScene';
+import type { WeatherPick } from '../../../src/shared/startScene';
 import type { PanelName } from './Panels';
 import { AgentRows, EffortSlider, EngineRows, stepEffort } from './Pickers';
 
-type View = 'root' | 'engine' | 'agent' | 'commands' | 'awake';
+type View = 'personalize' | 'weather' | 'root' | 'engine' | 'agent' | 'commands' | 'awake';
 
 interface Row {
   id: string;
@@ -88,6 +90,9 @@ function FileLinksRow({ mode }: { mode: FileLinkMode }) {
   );
 }
 
+/** Short names: the row also holds its weather. */
+const WEATHER_ENGINES: Record<EngineId, string> = { opencode: 'opencode', 'claude-code': 'Claude Code', codex: 'Codex', 'vscode-lm': 'Copilot', direct: 'Direct BYOK' };
+
 /** Whether something behind the `/` button needs the user now (an MCP server that failed or wants a sign-in). */
 export function menuNeedsAttention(s: ViewState): boolean {
   return s.mcp.some((m) => m.status === 'failed' || m.status === 'needs_auth');
@@ -101,6 +106,8 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const [query, setQuery] = useState('');
   const [view, setView] = useState<View>('root');
   const [index, setIndex] = useState(0);
+  /** The weather row that is unfolded: every engine, or one. */
+  const [openWeather, setOpenWeather] = useState<string | undefined>('all');
   const root = useRef<HTMLDivElement>(null);
   useFitAbove(root);
   const input = useRef<HTMLInputElement>(null);
@@ -115,6 +122,8 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const cost = sessionCost(s);
   // As it was when the menu opened: a row that is used does not make the list jump.
   const [use] = useState(s.menuUse);
+  const w = s.weather;
+  const weatherNow = w.random ? 'Random' : WEATHER_LABELS[weatherFor(w, s.engine)];
   const sections: { title: string; rows: (Row | 'effort' | 'fileLinks')[] }[] = [
     {
       title: 'Context',
@@ -230,30 +239,35 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       title: 'Companion',
       rows: [
         { id: 'avatar', label: 'Agent Smith', hint: 'Show or hide the mascot', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
-        ...(s.avatar.enabled
-          ? [
-              {
-                id: 'avatar-moves',
-                label: 'Agent Smith moves',
-                title: 'All: power-ups, dances, copies of him for sub-agents, play in the snow and the rest. Subtle: the short moves only. Off: his moods only. Double-click him for a dance.',
-                value: MOVES_LABELS[movesSetting(s.avatar.moves)],
-                keep: true,
-                tag: 'avatarMoves' as const,
-                run: () => {
-                  seenFeature('avatarMoves', s.newFeatures);
-                  send({ type: 'setAvatar', moves: nextMovesSetting(s.avatar.moves) });
-                },
-              },
-            ]
-          : []),
-        ...(s.avatar.enabled ? [{ id: 'avatar-remarks', label: 'Agent Smith’s remarks', hint: 'A few a day, on the start screen', title: 'A short line now and then on the start screen, at most six a day. They are part of OpenHub: no model writes them.', on: s.avatar.remarks !== false, keep: true, run: () => send({ type: 'setAvatar', remarks: s.avatar.remarks === false }) }] : []),
-        ...(s.avatar.enabled && s.avatar.remarks !== false ? [{ id: 'avatar-memes', label: 'Meme lines', hint: 'Among his remarks', title: 'Adds lines for people who are online too much to Agent Smith’s remarks. Still at most six remarks a day.', on: s.avatar.memes === true, keep: true, run: () => send({ type: 'setAvatar', memes: s.avatar.memes !== true }) }] : []),
-        { id: 'living-start', label: 'Living start screen', hint: 'The time of day, and a sky for each day', title: 'Sun, moon, stars, rain and snow behind the start screen, from your computer’s clock alone. Gone as soon as you send a message.', on: s.livingStart, keep: true, tag: 'livingStart' as const, run: () => (seenFeature('livingStart', s.newFeatures), send({ type: 'livingStart', on: !s.livingStart })) },
-        ...(inWinter() ? [{ id: 'winter', label: 'Winter look', hint: 'Snow days, and a hat for him', title: 'Days with snow on the start screen, and Agent Smith in a hat and scarf with winter moves. Until February 28, 2027.', on: s.winterLook, keep: true, run: () => send({ type: 'winterLook', on: !s.winterLook }) }] : []),
-        ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
+        { id: 'personalize', label: 'Personalize', tag: 'weather', hint: 'Weather, moves, remarks', value: s.livingStart ? weatherNow : undefined, more: true, keep: true, run: () => (seenFeature('weather', s.newFeatures), setQuery(''), setView('personalize')) },
       ],
     },
   ];
+  const personal: { title: string; rows: Row[] }[] = [
+    {
+      title: 'Start screen',
+      rows: [
+        { id: 'living-start', label: 'Living start screen', hint: 'Sky and greeting', title: 'Sun, moon, stars and weather behind the start screen, from your computer’s clock alone. Gone as soon as you send a message.', on: s.livingStart, keep: true, tag: 'livingStart', run: () => (seenFeature('livingStart', s.newFeatures), send({ type: 'livingStart', on: !s.livingStart })) },
+        { id: 'weather', label: 'Weather', hint: s.livingStart ? undefined : 'Needs the living start screen', disabled: !s.livingStart, value: s.livingStart ? weatherNow : undefined, more: true, keep: true, run: () => void (s.livingStart && (setQuery(''), setView('weather'))) },
+      ],
+    },
+    ...(s.avatar.enabled
+      ? [
+          {
+            title: 'Agent Smith',
+            rows: [
+              { id: 'avatar-moves', label: 'Moves', tag: 'avatarMoves', hint: 'Dances, power-ups, play', title: 'All: power-ups, dances, copies of him for sub-agents, play in the snow and the rest. Subtle: the short moves only. Off: his moods only. Double-click him for a dance.', value: MOVES_LABELS[movesSetting(s.avatar.moves)], keep: true, run: () => (seenFeature('avatarMoves', s.newFeatures), send({ type: 'setAvatar', moves: nextMovesSetting(s.avatar.moves) })) },
+              { id: 'avatar-remarks', label: 'Remarks', hint: 'A few a day', title: 'A short line now and then on the start screen, at most six a day. They are part of OpenHub: no model writes them.', on: s.avatar.remarks !== false, keep: true, run: () => send({ type: 'setAvatar', remarks: s.avatar.remarks === false }) },
+              ...(s.avatar.remarks !== false ? [{ id: 'avatar-memes', label: 'Meme lines', hint: 'Among his remarks', title: 'Adds lines for people who are online too much to his remarks. Still at most six remarks a day.', on: s.avatar.memes === true, keep: true, run: () => send({ type: 'setAvatar', memes: s.avatar.memes !== true }) }] : []),
+              ...(inWinter() || (s.livingStart && !w.random && weatherFor(w, s.engine) === 'snow') ? [{ id: 'winter', label: 'Winter outfit', hint: 'Hat and scarf', title: 'Agent Smith in a hat, a scarf and mittens, with winter moves: until February 28, 2027, and whenever it snows on the start screen.', on: s.winterLook, keep: true, run: () => send({ type: 'winterLook', on: !s.winterLook }) }] : []),
+              { id: 'avatar-style', label: 'Style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) },
+            ] as Row[],
+          },
+        ]
+      : []),
+  ];
+  // Typing finds them from the first page too.
+  if (q) sections.push(...personal);
   if (!q) {
     // The rows used most move up; they are not shown twice.
     const all = sections.flatMap((sec) => sec.rows).filter((r): r is Row => typeof r === 'object');
@@ -313,7 +327,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     }
     if (e.key === 'ArrowLeft' && view !== 'root' && !query) {
       e.preventDefault();
-      return setView('root');
+      return setView(view === 'weather' ? 'personalize' : 'root');
     }
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
@@ -338,8 +352,8 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       )}
     </button>
   );
-  const back = (title: string) => (
-    <button type="button" role="menuitem" tabIndex={-1} class="cmd-row cmd-back" data-row="back" onClick={() => setView('root')}>
+  const back = (title: string, to: View = 'root') => (
+    <button type="button" role="menuitem" tabIndex={-1} class="cmd-row cmd-back" data-row="back" onClick={() => setView(to)}>
       <IconChevron size={11} class="chev-left" />
       <span class="cmd-label">{title}</span>
     </button>
@@ -357,7 +371,11 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
 
   return (
     <div class="oh-pop cmd-menu" ref={root} role="dialog" aria-label="Commands and settings" onKeyDown={onKeyDown}>
-      <input ref={input} type="text" class="cmd-filter" role="combobox" aria-expanded="true" aria-controls="oh-cmd-list" aria-label="Filter commands" placeholder={view === 'commands' ? 'Filter slash commands…' : 'Filter commands…'} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+      <input ref={input} type="text" class="cmd-filter" role="combobox" aria-expanded="true" aria-controls="oh-cmd-list" aria-label="Filter commands" placeholder={view === 'commands' ? 'Filter slash commands…' : 'Filter commands…'} value={query} onInput={(e) => {
+          setQuery(e.currentTarget.value);
+          // These pages are short: typing looks through the whole menu instead.
+          if (view === 'personalize' || view === 'weather') setView('root');
+        }} />
       <div class="cmd-list" id="oh-cmd-list" role="menu" aria-label="Commands and settings">
         {view === 'engine' && (
           <div class="cmd-sub">
@@ -369,6 +387,48 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
           <div class="cmd-sub">
             {back('Agent')}
             <AgentRows s={s} onDone={onClose} />
+          </div>
+        )}
+        {view === 'personalize' && (
+          <div class="cmd-sub">
+            {back('Personalize')}
+            {personal.map((sec) => (
+              <section class="cmd-section" key={sec.title} role="group" aria-label={sec.title}>
+                <h3>{sec.title}</h3>
+                {sec.rows.map(row)}
+              </section>
+            ))}
+          </div>
+        )}
+        {view === 'weather' && (
+          <div class="cmd-sub weather-view" role="group" aria-label="Weather">
+            {back('Weather', 'personalize')}
+            {[undefined, ...s.engines.map((e) => e.engine)].map((engine) => {
+              const all = !engine, id = engine ?? 'all', name = engine ? WEATHER_ENGINES[engine] : 'All engines', own = engine ? w.engines[engine] : w.all, unfolded = openWeather === id && !w.random;
+              const choose = (pick?: WeatherPick) => send({ type: 'weather', ...(engine ? { engine } : {}), ...(pick ? { pick } : {}) });
+              return (
+                <div key={id}>
+                  <button type="button" role="menuitem" aria-expanded={unfolded} aria-disabled={w.random} tabIndex={-1} class={`cmd-row ${w.random ? 'wf-greyed' : ''}`} data-row={`weather-${id}`} title={w.random ? 'Random picks the weather now' : undefined} onClick={() => !w.random && setOpenWeather(unfolded ? undefined : id)}>
+                    <span class="cmd-label">{name}</span>
+                    <span class="cmd-value">
+                      <span class={`cmd-value-text ${own && !all ? 'own' : ''}`}>{own ? WEATHER_LABELS[own] : 'Same'}</span>
+                      <IconChevron size={11} class={unfolded ? 'chev-up' : ''} />
+                    </span>
+                  </button>
+                  {unfolded && (
+                    <div class="weather-picks" role="group" aria-label={`Weather, ${name}`}>
+                      {[...(all ? [] : [undefined]), ...WEATHERS].map((p) => (
+                        <button type="button" role="menuitemradio" aria-checked={own === p} tabIndex={-1} class="cmd-row" key={p ?? 'same'} data-row={`pick-${id}-${p ?? 'same'}`} onClick={() => choose(p)}>
+                          <span class="cmd-label">{p ? WEATHER_LABELS[p] : 'Same as all engines'}</span>
+                          <span class="cmd-value">{own === p && <span class="radio-mark" aria-hidden="true" />}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <section class="cmd-section weather-random">{row({ id: 'weather-random', label: 'Random', hint: 'A new one each day', title: 'Two days a week with a thunderstorm, two with northern lights after dark, snow only in winter. What you picked is kept.', on: w.random, keep: true, run: () => send({ type: 'weather', random: !w.random }) })}</section>
           </div>
         )}
         {view === 'awake' && (
