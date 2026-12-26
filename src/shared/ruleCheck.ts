@@ -54,7 +54,8 @@ function commandsIn(line: string, depth = 0): string[][] {
   return commandSegments(line).flatMap((seg) => {
     const w = withoutWrappers(commandWords(seg));
     if (!w.length) return [];
-    const name = baseCommand(w[0]);
+    // `npm.cmd install` on Windows is npm too.
+    const name = baseCommand(w[0]).replace(/\.(?:cmd|bat|ps1)$/, '');
     if (SHELLS.has(name) && depth < 2) {
       const at = w.findIndex((x, i) => i > 0 && /^(?:-\w*c|\/c|-command)$/i.test(x));
       // Codex names a command as `bash -lc npm test`: what follows is the command, with its quotes gone.

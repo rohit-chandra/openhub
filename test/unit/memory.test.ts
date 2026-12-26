@@ -108,6 +108,11 @@ describe('a rule about a command', () => {
     ['/usr/local/bin/npm ls', 'npm ls'],
     ['pnpm test; npm test | tail -3', 'npm test'],
     ['npm', 'npm'],
+    ['npm.cmd install', 'npm install'],
+    ['C:\\nodejs\\npm.cmd ci', 'npm ci'],
+    ['"C:\\Program Files\\nodejs\\npm.cmd" ci', 'npm ci'],
+    ['powershell.exe -NoProfile -Command "npm test"', 'npm test'],
+    ['cmd /c "npm run build"', 'npm run build'],
   ])('finds it in: %s', (line, found) => expect(breaks(npm, line)).toBe(found));
   it.each(['pnpm install', 'echo "never use npm"', 'grep -rn npm README.md', 'cat npm-debug.log', 'npx vitest', 'node npm.js', "git commit -m 'npm to pnpm; npm goes'"])('leaves alone: %s', (line) => expect(breaks(npm, line)).toBeUndefined());
   it('does not take text that is written into a file for a command', () => {

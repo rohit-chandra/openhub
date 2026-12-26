@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { OutputCheck } from '../../src/core/outputCheck';
 import { UsageLedger } from '../../src/core/usageLedger';
@@ -119,9 +119,17 @@ for (const e of ENGINES) {
       await chat.activate();
       await chat.handleMessage({ type: 'setModel', model: r.model });
       await host.until((v) => !v.loading && !!v.model, 60_000, 'a model');
-      await act({ kind: 'lessonsImport', content: FILE });
-      expect(aids().lessons.list).toHaveLength(3);
     }, 300_000);
+    // Each test starts from the same three, also when CI runs one of them again.
+    beforeEach(async () => {
+      await host.until((v) => v.activity === 'idle', 60_000, 'the chat to be idle');
+      if (aids().app.ask) await act({ kind: 'appNo', id: aids().app.ask!.id });
+      await act({ kind: 'lessonsClear' });
+      await act({ kind: 'lessonsImport', content: FILE });
+      expect(aids().lessons.list.map((l) => [l.id, !!l.run?.stop])).toEqual(expect.arrayContaining([['pm', false], ['mig', false], ['btn', false]]));
+      expect(aids().lessons).toMatchObject({ waiting: [], removed: [] });
+      await chat.handleMessage({ type: 'newSession' });
+    });
     afterAll(async () => {
       chat?.dispose();
       bridge?.dispose();
@@ -156,7 +164,6 @@ for (const e of ENGINES) {
     }, 240_000);
 
     it('says when a command broke a rule, asks after three times, and then stops it without the secret check', async () => {
-      await chat.handleMessage({ type: 'newSession' });
       for (let i = 1; i <= 3; i++) {
         const got = await say(`Set it up ${npm()}`);
         expect(ran(), 'a new rule only warns').toBe(true);
@@ -198,7 +205,6 @@ for (const e of ENGINES) {
     }, 400_000);
 
     it('changes a setting for the user at once, and a safeguard only after a click, also in Auto mode', async () => {
-      await chat.handleMessage({ type: 'newSession' });
       await chat.setApprovals('auto');
       const got = await say(app({ action: 'set', what: 'notification sound', value: 'on' }));
       expect(r.ctx.settings['notifications.sound']).toBe(true);
@@ -219,6 +225,8 @@ for (const e of ENGINES) {
     }, 240_000);
 
     it('forgets after a click, tells the chat, and can bring it back', async () => {
+      await act({ kind: 'lessonStop', id: 'pm', on: true });
+      await say('Hello');
       const s = await send(app({ action: 'forget', what: 'pnpm' }));
       const v = await host.until((x) => !!x.aids.app.ask, 60_000, 'the question');
       expect(v.aids.app.ask!.title).toBe('Forget: Use pnpm, never npm?');
@@ -235,7 +243,6 @@ for (const e of ENGINES) {
     }, 240_000);
 
     it('keeps what the user says to remember, with Undo, and only offers what the agent makes up', async () => {
-      await chat.handleMessage({ type: 'newSession' });
       mock.lessons.reply = '{"lesson": "Write commit messages in English", "when": "commit, git", "always": false, "never": "", "replaces": 0}';
       await say('Remember that commit messages are in English');
       await host.until((v) => !!v.aids.lessons.saved, 60_000, 'the saved line');

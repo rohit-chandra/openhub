@@ -79,7 +79,8 @@ export function commandWords(segment: string): string[] {
     const c = segment[i];
     if (quote) {
       if (c === quote) quote = undefined;
-      else if (c === '\\' && quote === '"' && i + 1 < segment.length) cur += segment[++i];
+      // Inside double quotes a backslash escapes only these; "C:\Program Files" keeps its own.
+      else if (c === '\\' && quote === '"' && /[$`"\\\n]/.test(segment[i + 1] ?? '')) cur += segment[++i];
       else cur += c;
       continue;
     }

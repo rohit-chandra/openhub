@@ -23,6 +23,7 @@
     "localModels.test.ts": 0.1,
     "mcpPlugins.test.ts": 3.2,
     "mcpSwitches.test.ts": 25.4,
+    "memory.test.ts": 128.7,
     "modelList.test.ts": 24.9,
     "opencode.test.ts": 36.6,
     "opencodeSignIn.test.ts": 3.3,
