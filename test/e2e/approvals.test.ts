@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { OutputCheck } from '../../src/core/outputCheck';
@@ -363,9 +363,13 @@ describe.skipIf(!codexBin)('Codex asks in the chat before it leaves its sandbox 
   it('switching to Ask while a reply runs holds for its next step', async () => {
     await chat.controller.setApprovals('auto');
     const file = target();
+    // Outside the sandbox, let through by the reviewer: Codex's Windows sandbox runs nothing for a project in the temporary folder.
+    await chat.send(run('sleep 4'));
+    await until('the command to run', () => chat.steps().at(-1)?.status === 'running' && chat.view.messages.at(-1)?.reviews?.some((r) => r.allowed)).catch((e) => {
+      console.log(JSON.stringify(chat.view.messages.at(-1)), chat.view.notice, chat.ctx.logs.slice(-15));
+      throw e;
+    });
     const reviews = mock.reviews.requests.length;
-    await chat.send(`[[tool:exec_command ${JSON.stringify({ cmd: 'node -e "setTimeout(() => {}, 4000)"', yield_time_ms: 20_000 })}]]`);
-    await until('the command to run', () => chat.steps().at(-1)?.status === 'running');
     await chat.controller.setApprovals('ask');
     await chat.controller.handleMessage({ type: 'steer', text: `then ${run(write(file))}` });
     const p = await chat.asked();
@@ -377,7 +381,10 @@ describe.skipIf(!codexBin)('Codex asks in the chat before it leaves its sandbox 
   }, 150_000);
 });
 
-/** The engines that ask before an edit: what they send is enough to show the difference before it is made. */
+/**
+ * The engines that ask before an edit: what they send is enough to show the difference before it is made. The project goes by its real name: the temporary folder has a second one on a Mac (`/var`) and on
+ * Windows (`RUNNER~1`), and under that one the engines take the file for one outside the project.
+ */
 const EDITORS: [string, EngineId, boolean, () => Promise<{ ctx: TestContext; engine: Engine; edit: string; project: string; done(): Promise<void> }>][] = [
   [
     'Claude Code', 'claude-code', !!claudeBin,
@@ -385,9 +392,9 @@ const EDITORS: [string, EngineId, boolean, () => Promise<{ ctx: TestContext; eng
       const mock = createMockLlm() as Mock;
       const port = await mock.listen();
       const ctx = makeContext({ safety: true });
-      const project = path.join(ctx.dir, 'project');
       const claudeHome = path.join(ctx.dir, 'claude-home');
-      mkdirSync(project, { recursive: true });
+      mkdirSync(path.join(ctx.dir, 'project'), { recursive: true });
+      const project = realpathSync.native(path.join(ctx.dir, 'project'));
       mkdirSync(claudeHome, { recursive: true });
       Object.assign(ctx, { cwd: () => project, env: cliEnv({ CLAUDE_CONFIG_DIR: claudeHome, ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, ANTHROPIC_API_KEY: 'sk-ant-mock', IS_SANDBOX: '1' }) });
       Object.assign(ctx.settings, { 'claudeCode.path': claudeBin, 'claudeCode.auth': 'apiKey', 'claudeCode.permissionMode': 'default' });
@@ -399,7 +406,8 @@ const EDITORS: [string, EngineId, boolean, () => Promise<{ ctx: TestContext; eng
     name, 'opencode', !!bin,
     async () => {
       const mock = createMockLlm() as Mock;
-      const made = make(await mock.listen());
+      const project = make(await mock.listen());
+      const made = { ...project, dir: realpathSync.native(project.dir) };
       const settings = path.join(made.dir, 'opencode.json');
       const own = JSON.parse(readFileSync(settings, 'utf8')) as { permission?: object; permissions?: object[] };
       writeFileSync(settings, JSON.stringify(name === 'OpenCode 2' ? { ...own, permissions: [...own.permissions!, { action: 'edit', resource: '*', effect: 'ask' }] } : { ...own, permission: { ...own.permission, edit: { '*': 'ask' }, mockmcp_echo: 'ask' } }));

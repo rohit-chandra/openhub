@@ -35,6 +35,7 @@ const opencode2Bin = process.env.OPENCODE2_BIN ? await findBin('opencode2', 'OPE
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
 
+const windows = process.platform === 'win32';
 const toolsOf = (host: FakeHost): ToolPart[] => (host.view?.messages ?? []).flatMap((m) => m.parts).filter((p): p is ToolPart => p.type === 'tool');
 
 async function until<T>(what: string, check: () => T | undefined | false, timeoutMs = 60_000): Promise<T> {
@@ -310,6 +311,12 @@ describe.skipIf(!codexBin)('guard with Codex (real CLI, through the chat)', () =
     // A script, not `printenv`: Codex runs commands in PowerShell on Windows.
     writeFileSync(path.join(ctx.cwd()!, 'show-env.cjs'), "console.log(process.env.GITHUB_TOKEN ?? ''); console.log(process.env.MOCK_API_KEY ?? ''); console.log('end-of-env');\n");
     await controller.handleMessage({ type: 'send', text: 'env [[tool:exec_command {"cmd":"node show-env.cjs"}]]' });
+    // Without its Windows sandbox Codex runs nothing there by itself: it asks first.
+    if (windows) {
+      const ask = await until('the approval', () => host.view?.permissions[0], 60_000);
+      expect(ask).toMatchObject({ detail: 'node show-env.cjs', outside: {} });
+      await controller.handleMessage({ type: 'permissionReply', requestId: ask.id, reply: 'once' });
+    }
     await until('idle', () => host.view?.activity === 'idle' && toolsOf(host).some((t) => t.status !== 'running'), 100_000).catch((e) => {
       console.log(JSON.stringify(host.view?.notice), host.errors, host.infos, host.view?.model, host.view?.auth, host.view?.engines);
       throw e;
@@ -317,12 +324,8 @@ describe.skipIf(!codexBin)('guard with Codex (real CLI, through the chat)', () =
     const tool = toolsOf(host)[0];
     const text = `${tool.output ?? ''}${tool.error ?? ''}`;
     expect(text).not.toContain(FAKE_TOKEN);
-    // On the Windows runners Codex's read-only sandbox runs no command at all ("exit code ?"), so
-    // the output can only be checked elsewhere; the report below holds everywhere.
-    if (process.platform !== 'win32') {
-      expect(text).toContain('end-of-env');
-      expect(text).toContain('sk-mock');
-    }
+    expect(text).toContain('end-of-env');
+    expect(text).toContain('sk-mock');
     const report = ctx.safety!.report('codex')!;
     expect(report.removed.map((r) => r.name)).toContain('GITHUB_TOKEN');
     expect(report.kept.map((k) => k.name)).toContain('MOCK_API_KEY');
@@ -331,6 +334,16 @@ describe.skipIf(!codexBin)('guard with Codex (real CLI, through the chat)', () =
   it('stops the reply when Codex starts a dangerous command, and says it may have run', async () => {
     await controller.handleMessage({ type: 'newSession' });
     await controller.handleMessage({ type: 'send', text: 'push [[tool:exec_command {"cmd":"sleep 3; git push --force origin main"}]]' });
+    if (windows) {
+      // Asked about before it runs, in red, instead of stopped after it started.
+      const ask = await until('the approval', () => host.view?.permissions[0], 60_000);
+      expect(ask.danger).toBeDefined();
+      expect(ask.detail).toContain('git push --force');
+      await controller.handleMessage({ type: 'permissionReply', requestId: ask.id, reply: 'reject' });
+      await until('the end', () => host.view?.activity === 'idle', 60_000);
+      expect(host.view!.guard.stops).toEqual([]);
+      return;
+    }
     const stop = await until('stop card', () => host.view?.guard.stops[0], 100_000).catch((e) => {
       console.log(JSON.stringify(toolsOf(host)), host.view?.activity, JSON.stringify(host.view?.notice));
       throw e;
