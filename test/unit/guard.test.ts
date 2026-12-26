@@ -99,8 +99,10 @@ describe('protected files', () => {
   it('turns the patterns into each engine\'s rules', () => {
     expect(claudeDenyRules(['.env', '~/.ssh/*', 'secrets/db.txt'])).toEqual(['Read(**/.env)', 'Edit(**/.env)', 'Read(~/.ssh/*)', 'Edit(~/.ssh/*)', 'Read(./secrets/db.txt)', 'Edit(./secrets/db.txt)']);
     const v1 = opencodeV1Permission(['.env', '~/.ssh/*'], ctx);
-    expect(v1.read).toMatchObject({ '.env': 'ask', '*/.env': 'ask', '/home/me/.ssh/*': 'ask', '*/.env.example': 'allow' });
-    expect(v1.edit['.env']).toBe('ask');
+    expect(v1['rea?']).toMatchObject({ '.env': 'ask', '*/.env': 'ask', '/home/me/.ssh/*': 'ask', '*/.env.example': 'allow' });
+    expect(v1['edi?']['.env']).toBe('ask');
+    // Never under the plain names: there they would replace the user's own "edit": "deny".
+    expect(Object.keys(v1)).toEqual(['rea?', 'edi?']);
     const v2 = opencodeV2Rules(['*.pem'], ctx);
     expect(v2).toContainEqual({ action: 'read', resource: '*/*.pem', effect: 'ask' });
     expect(v2).toContainEqual({ action: 'edit', resource: '*.pem', effect: 'ask' });

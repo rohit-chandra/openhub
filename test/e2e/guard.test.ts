@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
@@ -144,6 +144,66 @@ describe.skipIf(!opencodeBin)('guard with opencode 1 (real server, through the c
     await until('idle', () => host.view?.activity === 'idle');
     await controller.handleMessage({ type: 'setApprovals', mode: 'ask' });
   }, 120_000);
+});
+
+/** One word for a whole tool ("edit": "deny") is how most people write it. Protected files are on, so OpenHub's own rules come with it. */
+describe.skipIf(!opencodeBin)('the user’s own rules in one word, with opencode 1 (real server)', () => {
+  const cases: { name: string; config?: unknown; env?: unknown; read: 'free' | 'asked'; edit: 'free' | 'refused' | 'asked' }[] = [
+    { name: 'edit: deny', config: { edit: 'deny' }, read: 'free', edit: 'refused' },
+    { name: 'edit: ask', config: { edit: 'ask' }, read: 'free', edit: 'asked' },
+    { name: 'read: ask, edit: deny', config: { read: 'ask', edit: 'deny' }, read: 'asked', edit: 'refused' },
+    { name: 'ask for everything', config: 'ask', read: 'asked', edit: 'asked' },
+    { name: 'edit: deny in OPENCODE_PERMISSION', env: { edit: 'deny' }, read: 'free', edit: 'refused' },
+    { name: 'a list in the config and one in OPENCODE_PERMISSION', config: { edit: { '*': 'ask' } }, env: { edit: { '*.txt': 'deny' } }, read: 'free', edit: 'refused' },
+    { name: 'everything allowed', config: 'allow', read: 'free', edit: 'free' },
+  ];
+  it.each(cases)('$name', async ({ config, env, read, edit }) => {
+    const mock = createMockLlm();
+    const project = makeOpencodeProject(await mock.listen());
+    const file = path.join(project.dir, 'opencode.json');
+    writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, 'utf8')) as object), permission: config ?? {} }));
+    const at = (name: string) => path.join(project.dir, name);
+    writeFileSync(at('.env'), `TOKEN=${SECRET}\n`);
+    writeFileSync(at('notes.txt'), 'before\n');
+    const ctx = makeContext({ cwd: project.dir, env: { ...project.env, ...(env ? { OPENCODE_PERMISSION: JSON.stringify(env) } : {}) }, settings: { 'opencode.path': opencodeBin }, safety: true });
+    const engine = new OpencodeEngine(ctx);
+    const { host, controller } = controllerFor(ctx, 'opencode', [['opencode', engine]]);
+    /** One tool call to its end: whether the user was asked (and said no), and how it ended. */
+    const call = async (tool: string, input: object) => {
+      const before = toolsOf(host).length;
+      let asked = 0;
+      await controller.handleMessage({ type: 'send', text: `do it [[tool:${tool} ${JSON.stringify(input)}]]` });
+      const end = await until(`the end of ${tool}`, () => {
+        const p = host.view?.permissions[0];
+        if (p && !asked) {
+          asked++;
+          void controller.handleMessage({ type: 'permissionReply', requestId: p.id, reply: 'reject' });
+        }
+        const t = toolsOf(host).slice(before).find((x) => x.tool === tool && (x.status === 'error' || x.status === 'completed'));
+        return host.view?.activity === 'idle' && t;
+      });
+      return { asked: asked > 0, status: end.status };
+    };
+    try {
+      await controller.handleMessage({ type: 'ready' });
+      await controller.activate();
+      await until('opencode ready', () => host.view?.engines.find((e) => e.engine === 'opencode')?.state === 'ready', 90_000);
+      expect(await call('read', { filePath: at('hello.txt') })).toEqual(read === 'free' ? { asked: false, status: 'completed' } : { asked: true, status: 'error' });
+      // OpenHub's rules still come first: a protected file is refused without a question, whatever the user's say.
+      expect(await call('read', { filePath: at('.env') })).toEqual({ asked: false, status: 'error' });
+      expect(await call('write', { filePath: at('notes.txt'), content: 'after\n' })).toEqual({ asked: edit === 'asked', status: edit === 'free' ? 'completed' : 'error' });
+      expect(await call('write', { filePath: at('.env'), content: 'TOKEN=changed\n' })).toEqual({ asked: false, status: 'error' });
+      expect(readFileSync(at('notes.txt'), 'utf8')).toBe(edit === 'free' ? 'after\n' : 'before\n');
+      expect(readFileSync(at('.env'), 'utf8')).toContain(SECRET);
+      expect(JSON.stringify(mock.log)).not.toContain(SECRET);
+    } finally {
+      controller.dispose();
+      await engine.dispose();
+      await mock.close();
+      project.cleanup();
+      ctx.cleanup();
+    }
+  }, 180_000);
 });
 
 describe.skipIf(!opencode2Bin)('guard with OpenCode 2 (real server)', () => {
