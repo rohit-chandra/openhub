@@ -1,3 +1,4 @@
+import { plainFailure } from '../../shared/failure';
 import { FREE_MODELS } from '../../shared/setup';
 import { sendsCacheKey } from '../../shared/promptCache';
 import { promises as fs } from 'node:fs';
@@ -873,7 +874,7 @@ function hasKeys(o: Record<string, unknown> | undefined): o is Record<string, un
 
 function describe(err: V2Error): string {
   const text = err.message || err.type || 'opencode reported an error';
-  return err.status && !text.includes(String(err.status)) ? `${text} (HTTP ${err.status})` : text;
+  return plainFailure('opencode', err.status && !text.includes(String(err.status)) ? `${text} (HTTP ${err.status})` : text);
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {

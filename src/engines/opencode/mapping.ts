@@ -1,4 +1,5 @@
 import { toolImages } from '../../core/toolImages';
+import { plainFailure } from '../../shared/failure';
 import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { clipOutput } from '../../shared/steps';
 import { toEffortLevels } from '../../shared/effort';
@@ -165,7 +166,7 @@ export function mapMessage(info: OcMessageInfo, parts: OcPart[] = []): ChatMessa
     usage,
     // opencode writes one message per model call, so a message's tokens are the context after it.
     ...(usage && totalTokens(usage) > 0 ? { contextTokens: totalTokens(usage), calls: 1 } : {}),
-    error: info.error && info.error.name !== 'MessageAbortedError' ? (info.error.data?.message ?? info.error.name ?? 'Error') : undefined,
+    error: info.error && info.error.name !== 'MessageAbortedError' ? plainFailure('opencode', info.error.data?.message ?? info.error.name ?? 'Error') : undefined,
   };
 }
 
