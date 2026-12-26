@@ -1,3 +1,4 @@
+import { isModelProblem } from '../../shared/failure';
 import { readSse } from '../../core/sse';
 import type { TokenUsage } from '../../shared/types';
 import { markForCache, maxOutputTokens, noteCacheRefused, refusesCache, repair } from './anthropicRequest';
@@ -102,8 +103,8 @@ async function failure(res: Response, what: string): Promise<Error> {
   } catch {
     /* not JSON */
   }
-  const hint = res.status === 401 || res.status === 403 ? ' Check the API key for this provider (OpenHub: Manage BYOK Providers & API Keys…).' : res.status === 404 ? ' Check the base URL and model name.' : '';
-  return new Error(`${what} failed (${res.status}): ${detail || res.statusText}.${hint}`);
+  const hint = isModelProblem(detail) ? '' : res.status === 401 || res.status === 403 ? ' Check the API key for this provider (OpenHub: Manage BYOK Providers & API Keys…).' : res.status === 404 ? ' Check the base URL and model name.' : '';
+  return new Error(`${what} failed (${res.status}): ${(detail || res.statusText).trim().replace(/\.$/, '')}.${hint}`);
 }
 
 export async function streamOpenAi(req: ChatRequest, handlers: StreamHandlers): Promise<StreamResult> {

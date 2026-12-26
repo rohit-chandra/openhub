@@ -21,6 +21,14 @@ describe('effort levels', () => {
     expect(['high', 'xhigh', 'max', 'ultra'].map(isCostlyEffort)).toEqual([false, false, true, true]);
   });
 
+  it('explains OpenCode’s Persistent, puts it last and marks that it uses more', () => {
+    expect(toEffortLevels(['persistent', 'low', 'max', 'high'])!.map((e) => e.id)).toEqual(['low', 'high', 'max', 'persistent']);
+    expect(effortLabel('persistent')).toBe('Persistent');
+    expect(effortShortLabel('persistent')).toBe('Pers.');
+    expect(effortHint({ id: 'persistent' })).toBe('Keeps working until the task is done and checked');
+    expect(isCostlyEffort('persistent')).toBe(true);
+  });
+
   it('only sends a level the model has', () => {
     const model = { efforts: [{ id: 'low' }, { id: 'high' }] };
     expect(resolveEffort('high', model)).toBe('high');

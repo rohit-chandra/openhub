@@ -96,12 +96,22 @@ function load(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** The PNG of the diagram drawn in `block` (a `.code` element). Throws when there is none, or it cannot be painted. */
-export async function diagramPng(block: HTMLElement): Promise<Blob> {
-  const svg = block.querySelector<SVGSVGElement>('.diagram-host svg');
-  if (!svg) throw new Error('there is no diagram');
-  const background = backgroundOf(block);
-  const { text, frame } = standalone(svg);
+/** A drawing of the chat as an SVG file: with its size, and the text styles it took from the chat. */
+export const standaloneSvg = (svg: SVGSVGElement): string => standalone(svg).text;
+
+/** The PNG of a drawing, over the background of the chat at `over`. Throws when it cannot be painted. */
+export async function svgPng(svg: SVGSVGElement, over: HTMLElement): Promise<Blob> {
+  return paint(standalone(svg), backgroundOf(over));
+}
+
+/** The PNG of an SVG that is text already (a chart, which draws its own background). */
+export async function svgTextPng(text: string): Promise<Blob> {
+  const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
+  const { width, height } = svg.viewBox.baseVal;
+  return paint({ text, frame: { x: 0, y: 0, width: width || Number(svg.getAttribute('width')) || 800, height: height || Number(svg.getAttribute('height')) || 400 } }, '#ffffff');
+}
+
+async function paint({ text, frame }: { text: string; frame: Box }, background: string): Promise<Blob> {
   const img = await load(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`);
   const size = pictureSize(frame.width, frame.height);
   const canvas = document.createElement('canvas');

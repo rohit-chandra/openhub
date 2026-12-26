@@ -454,10 +454,14 @@ export type WebviewToHost =
   | { type: 'insertCode'; text: string }
   /** Save a rendered preview as a self-contained HTML file. */
   | { type: 'saveHtml'; html: string }
-  /** A chart of a reply as a picture (see `chartSvg.ts`). */
-  | { type: 'saveChart'; svg: string; title?: string }
-  /** A diagram of a reply as a PNG the chat drew (see `webview/src/diagramPicture.ts`), for a file of the user's choice. */
-  | { type: 'savePicture'; data: ArrayBuffer | Uint8Array }
+  /** Save a drawing of a reply (a diagram, an SVG, a chart) as an SVG file; `name` without its ending. */
+  | { type: 'saveDrawing'; svg: string; name?: string }
+  /** Save a table as a file: the cells of one in a reply, or a sheet of a file, which the host reads again (the chat has only its first rows). */
+  | { type: 'saveTable'; format: 'csv' | 'xlsx'; name?: string; rows?: string[][]; file?: { id?: string; name: string; path?: string; sessionId?: string; sheet: number } }
+  /** Save a copy of an attached or changed file where the user says. */
+  | { type: 'saveCopy'; file: { id?: string; name: string; path?: string; sessionId?: string } }
+  /** A drawing of a reply as a PNG the chat made (see `webview/src/diagramPicture.ts`), for a file of the user's choice. */
+  | { type: 'savePicture'; data: ArrayBuffer | Uint8Array; name?: string }
   /** A picture a tool returned (`ToolPart.images`): its bytes, to show it, or a copy in a file of the user's choice. */
   | { type: 'toolImage'; id: string }
   | { type: 'saveImage'; id: string }

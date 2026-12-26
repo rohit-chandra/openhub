@@ -69,3 +69,10 @@ export function unreadable(name: string, type: FileType): string {
   if (/^(doc|xls|ppt)$/.test(ext)) return 'a file in the old Office format';
   return 'a binary file';
 }
+
+/** A name the chat proposes for a file, without what a file system does not take; `otherwise` when nothing is left. */
+export function fileNameOf(name: unknown, otherwise: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = typeof name === 'string' ? name.replace(/[\\/:*?"<>|\u0000-\u001F]+/g, '-').replace(/^[\s.-]+|[\s.-]+$/g, '').slice(0, 80) : '';
+  return clean || otherwise;
+}

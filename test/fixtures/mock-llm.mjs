@@ -10,7 +10,8 @@
 //   - If the last user text contains `[[tool:NAME {json}]]` and a tool called NAME was
 //     offered, it emits a tool call instead; after the tool result it replies
 //     "TOOL_RESULT: <result text>". `[[tool!:NAME {json}]]` skips the "was offered" check.
-//   - If the last user text contains `[[think]]` it emits reasoning first.
+//   - If the last user text contains `[[think]]` it emits reasoning first. With `thinking.display: "titles"`
+//     (Anthropic messages) that is a title a step, each a delta that ends in a line break, with empty deltas between.
 //   - If the last user text contains `[[error]]` it responds with HTTP 500 (400 on /responses: Codex tries a 500 again).
 //   - If the last user text contains `[[designs]]` and the design canvas's instructions, it draws three designs.
 //   - If the last user text contains `[[slow]]` all three streams pause 150 ms per text chunk.
@@ -318,7 +319,9 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       } else {
         if (pl.think) {
           ev('content_block_start', { index: idx, content_block: { type: 'thinking', thinking: '' } });
-          for (const c of chunks('Thinking about it...')) { ev('content_block_delta', { index: idx, delta: { type: 'thinking_delta', thinking: c } }); await sleep(delayMs); }
+          const titles = body.thinking?.display === 'titles' && ['Reading the refund rules.\n', '', 'Comparing the two limits.\n', '', 'Choosing where the check goes.\n'];
+          for (const c of titles || chunks('Thinking about it...')) { ev('content_block_delta', { index: idx, delta: { type: 'thinking_delta', thinking: c } }); await sleep(titles ? 60 : delayMs); }
+          ev('content_block_delta', { index: idx, delta: { type: 'signature_delta', signature: 'bW9jaw==' } });
           ev('content_block_stop', { index: idx });
           idx++;
         }

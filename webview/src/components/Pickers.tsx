@@ -77,7 +77,9 @@ export function EffortSlider({ s, model, id }: { s: ViewState; model: ModelInfo 
       </div>
       {mixed ? null : costly ? (
         <div class="effort-hint warn">
-          <IconWarn size={11} /> Uses your limits much faster
+          <IconWarn size={11} />
+          {/* The other levels say what they are with their name; this one does not. */}
+          <span>{chosen?.toLowerCase() === 'persistent' ? `${hint}. Can use your limits much faster` : 'Uses your limits much faster'}</span>
         </div>
       ) : (
         hint && <div class="effort-hint">{hint}</div>
