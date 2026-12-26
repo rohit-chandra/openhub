@@ -901,7 +901,7 @@ Tell one agent, and every engine knows it in later chats.
 - **The same failure was fixed the same way twice.** No model is asked for that.
 - **You add it** in **/ → Agent helpers → Memory**.
 - OpenHub knows the usual English words for a correction. In other languages it looks at what you write after you took a change back, stopped a reply, or had the same file changed twice in a row; at most two such requests to a model in one chat.
-- The suggestion is held against your message. If a name, path, value or example you typed is missing from it, you are offered your own words instead. If it shares no word with your message, it is dropped.
+- The suggestion is held against your message. If a name, path, value or example you typed is missing from it, you are offered your own words instead. If it shares no word with your message, it is dropped. If the model hears no rule but you state one plainly ("in this project…", "our tests need…", "always…", in English), your sentence is offered as it is, unless a rule about the same is kept already or you turned it down.
 - What an agent wants to keep by itself is only offered. A memory with a token or password in it is refused.
 - **An offer you do not answer waits** in the list, under *Waiting for you*, and counts for nothing until you press **Keep**. Once a week at most, a line reminds you.
 

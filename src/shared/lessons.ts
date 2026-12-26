@@ -275,6 +275,12 @@ export function parseLesson(answer: string, count = 0): FoundLesson | undefined 
   return text ? described(o!, text, count) : undefined;
 }
 
+/** Whether a model answered, and found no lesson. Without an answer nothing is known. */
+export function foundNone(answer: string): boolean {
+  const o = objectIn(answer);
+  return !!o && ('lesson' in o || 'holds' in o) && !parseLesson(answer);
+}
+
 export function parseDescribed(answer: string, texts: readonly string[]): (FoundLesson | undefined)[] {
   const list = objectIn(answer)?.rules;
   if (!Array.isArray(list) || list.length !== texts.length) return [];

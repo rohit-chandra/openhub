@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { exactParts, ownWords, trueToMessage, whenWith } from '../../src/shared/lessonCheck';
-import { LESSON_CHARS, describeRequest, lessonRequest, parseLesson } from '../../src/shared/lessons';
+import { exactParts, ownWords, sameMatter, statedRule, trueToMessage, whenWith } from '../../src/shared/lessonCheck';
+import { LESSON_CHARS, describeRequest, foundNone, lessonRequest, parseLesson } from '../../src/shared/lessons';
 import type { Lesson } from '../../src/shared/lessons';
 import { pickMemories } from '../../src/shared/memoryPick';
 
@@ -62,6 +62,35 @@ describe('a lesson is held against the message', () => {
   });
   it('shows a model no rule it could give back', () => {
     for (const p of [lessonRequest({ message: 'MESSAGE', before: '', kept: [] }), describeRequest(['RULE'])]) expect(p).not.toMatch(/npm|git push|package\.json/i);
+  });
+});
+
+describe('a rule the user states in so many words', () => {
+  it.each([
+    ['No, every function in this project has a docstring.', 'Every function in this project has a docstring.'],
+    ['Not like that. In our code the names of booleans start with is.', 'In our code the names of booleans start with is.'],
+    ["We don't change arrays in place.", "We don't change arrays in place."],
+    ['Wrong start. Our bash scripts always begin with set -euo pipefail.', 'Wrong start. Our bash scripts always begin with set -euo pipefail.'],
+    ['Nope, all text goes through the translation file', 'All text goes through the translation file'],
+    ['Please always start test names with "should"', 'Always start test names with "should"'],
+    ['I always want the types written out', 'I always want the types written out'],
+  ])('%s', (from, to) => expect(statedRule(from)?.text).toBe(to));
+  it.each([
+    'No, make this one shorter.', 'Never mind.', 'Never mind the case of zero.', 'No, start at zero here.', "Don't use a table.",
+    'Wrong, I asked about Australia.', 'I never saw this error before', 'In this project I get another error', 'No, "never" is the wrong word',
+    'Do we always do it like this?', 'Not our logo, the partner’s', 'No, all of them',
+    'Always answer this time in French', '```\nwe always use tabs\n```',
+  ])('is no rule: %s', (m) => expect(statedRule(m)).toBeUndefined());
+  it('knows the command it forbids, and leaves long messages alone', () => {
+    expect(statedRule('No, never run npm in this repo')).toEqual({ text: 'Never run npm in this repo', never: 'npm' });
+    expect(statedRule(`We always use tabs. ${'And so on. '.repeat(40)}`)).toBeUndefined();
+  });
+  it('is not offered when a kept rule is about the same', () => {
+    expect(sameMatter('Use pnpm, never npm', 'We always use pnpm here')).toBe(true);
+    expect(sameMatter('Commit messages are in English', 'We always use pnpm here')).toBe(false);
+  });
+  it('tells a model that found none from one that did not answer', () => {
+    expect([foundNone('{"holds": "this answer"}'), foundNone('{"lesson": ""}'), foundNone(''), foundNone('I am not sure'), foundNone('{"lesson": "Use tabs"}')]).toEqual([true, true, false, false, false]);
   });
 });
 

@@ -71,6 +71,41 @@ export function trueToMessage(found: FoundLesson, message: string): FoundLesson 
   return { ...rest, text: own, ...(forbids ? { never: forbids } : {}) };
 }
 
+/** About one answer, whatever other words are in it. */
+const ONE_ANSWER = /\b(?:this|that) (?:one|time|answer|reply|sentence|text|title|version)\b|\b(?:for now|this once|just once|never ?mind)\b/i;
+/** The user tells what happened to them; "I want" and "I prefer" are said of rules too. */
+const MY_CASE = /\bi(?:['’]?m|['’]?ve)?\b(?! (?:always |never )?(?:want|prefer|like|expect|write|use|name)\b)/i;
+const STANDING = [
+  /\b(?:in|for|of|across|throughout) (?:this|our) (?:whole |entire )?(?:project|repo|repository|codebase|code|team|company|app|api)\b/i,
+  /\bwe (?:only |always |never |do not |don['’]?t )?(?:use|write|keep|return|call|name|put|prefer|store|log|import|format|test|pin)\b/i,
+  /\bwe (?:only|always|never|do not|don['’]?t) (?!have\b|need\b|know\b|want\b|see\b)[a-z]+/i,
+  /\bour (?:[\p{L}\p{N}_-]+ ){1,3}(?:are|is|have|has|needs?|starts?|begins?|ends?|uses?|look|goes?|must|should|always|never)\b/iu,
+  /\b(?:every|each|all) (?:[\p{L}\p{N}_-]+ ){1,4}(?:must|needs?|has to|have to|should|goes|go|starts?|begins?|ends?|always|never)\b/iu,
+  /\b(?:always|never) [a-z]+/i,
+];
+
+/**
+ * A rule the user states in so many words ("our tests need…", "in this project", "always…"), taken
+ * as it was written. For when the model says that it was about one answer only: a small one does
+ * so for every second real rule. English only; the user decides about the offer as always.
+ */
+export function statedRule(message: string): FoundLesson | undefined {
+  const t = withoutBlocks(message).replace(/\s+/g, ' ').trim();
+  if (!t || t.length > LESSON_CHARS || /\?["'”’)]*$/.test(t) || ONE_ANSWER.test(t)) return undefined;
+  // A quoted "always" is a word that is talked about.
+  const said = t.replace(/`[^`]*`|"[^"]*"|“[^”]*”/g, ' … ');
+  if (!said.split(/(?<=[.!;:])\s+/).some((s) => !MY_CASE.test(s) && STANDING.some((r) => r.test(s)))) return undefined;
+  const text = ownWords(message);
+  const never = commandOfRule(text);
+  return { text, ...(never ? { never } : {}) };
+}
+
+/** Whether a kept rule is about the same: more than half of the words of the shorter one are in the other. */
+export function sameMatter(a: string, b: string): boolean {
+  const [x, y] = [subject(a), subject(b)].sort((p, q) => p.size - q.size);
+  return x.size > 0 && [...x].filter((w) => y.has(w)).length / x.size > 0.5;
+}
+
 /** How many words of the corrected request are added to those a model names. */
 const FROM_REQUEST = 8;
 

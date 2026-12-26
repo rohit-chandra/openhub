@@ -240,7 +240,7 @@ describe('installed skills in Direct BYOK (loaded by OpenHub)', () => {
       await mcp.dispose();
       await mock.close();
       ctx.cleanup();
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   }, 60_000);
 });

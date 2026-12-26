@@ -9,6 +9,7 @@ The memory learns whole rules, and offers fewer that are none. Found by its firs
 - **A rule keeps its details.** "Every migration has a part under `-- up` and one under `-- down`" could be offered as "Never write a migration without a way back". When a name, path, value or example you typed is missing from the suggestion, OpenHub now offers your own words. A memory can have 300 characters instead of 200.
 - **No rule you never said.** A small model could give back the example from OpenHub's instructions ("Use pnpm, never npm"). The instructions hold no example rule any more, and a suggestion that shares no word with your message is dropped.
 - **Fewer offers for one-off remarks** such as "make this shorter": the model first has to say whether your message holds for this answer or for later chats.
+- **A rule you state plainly is offered**, also when a small model takes it for a remark about one answer: "in this project…", "our tests need…", "we never…", "always…". It is offered in your own words, and you decide. English only.
 - **Rules reach the chats they are for.** A memory also remembers what the request was about when you corrected it, so a rule learned while writing a TypeScript function goes along with the next one.
 - "Code", "file" and "make" in a message no longer count as a match with a memory.
 

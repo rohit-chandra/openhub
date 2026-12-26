@@ -46,7 +46,7 @@ npm run benchmark:memory -- --model qwen2.5-coder:7b
 - Another server: `--url https://api.openai.com/v1 --model <model>`, with the key in the environment variable `BENCHMARK_API_KEY`. The key is never written anywhere.
 - Shorter: `--rounds 1`, `--parts rule`, `--only frozen`. `--help` lists everything.
 - A computer without the repository: `npm run benchmark:memory -- --bundle memory-benchmark.cjs` writes one file, which runs there with `node memory-benchmark.cjs --model <model>`.
-- On GitHub: the **Memory benchmark** workflow runs three rounds with a free model, once with the memory as it is on `main` and once as it is on the branch, each round shared by two machines (`--shard 1/2`), and puts both reports on the run's page.
+- On GitHub: the **Memory benchmark** workflow runs three rounds with two free models (`qwen2.5-coder` with 7B and 14B), once with the memory as it is on `main` and once as it is on the branch, each round shared by two machines (`--shard 1/2`), and puts the reports on the run's page. A push that changes neither `src/` nor the benchmark is not measured again.
 
 Each run writes a report and a `.json` with every answer. The log shows what was learned, for which requests, and every answer that failed, so a verdict can be checked by reading. One round is about 120 requests.
 

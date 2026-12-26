@@ -88,7 +88,7 @@ async function openhub(url: string, model: string, memory: boolean) {
       await engine.dispose();
       await mcp.dispose();
       ctx.cleanup();
-      rmSync(cwd, { recursive: true, force: true });
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }
