@@ -77,21 +77,26 @@ describe('his scarf in the wind', () => {
     for (const uneven of [false, true]) {
       const { scarf } = dress();
       let ms = 0, seed = 7, was = scarf.ends.map((e) => e.clone());
+      const worst = { low: Infinity, length: 0, flap: 0 };
       const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       while (ms < 600_000) {
         const dt = uneven ? 0.008 + random() * 0.03 : 1 / 60;
         ms += dt * 1000;
         scarf.update(dt, windAt(ms, 77) * WIND_SPEED, true);
+        // The worst of every frame, looked at once: an `expect` for each took longer than the cloth.
         scarf.ends.forEach((e, i) => {
-          expect(Number.isFinite(e.x + e.y + e.z)).toBe(true);
-          expect(e.y).toBeGreaterThan(-1.03);
-          // Not longer than its cloth, from the knot at his neck.
-          expect(Math.hypot(e.x, e.y + 0.3, e.z + 1)).toBeLessThan(2.35);
-          // Its fastest flap: he is about 15 px to a unit, so this is a few px in a frame.
-          expect(e.distanceTo(was[i])).toBeLessThan(dt * 22);
+          // Not a number stays one through Math.min and Math.max, and fails below.
+          worst.low = Math.min(worst.low, e.y);
+          worst.length = Math.max(worst.length, Math.hypot(e.x, e.y + 0.3, e.z + 1));
+          worst.flap = Math.max(worst.flap, e.distanceTo(was[i]) / dt);
         });
         was = scarf.ends.map((e) => e.clone());
       }
+      expect(worst.low).toBeGreaterThan(-1.03);
+      // Not longer than its cloth, from the knot at his neck.
+      expect(worst.length).toBeLessThan(2.35);
+      // Its fastest flap: he is about 15 px to a unit, so this is a few px in a frame.
+      expect(worst.flap).toBeLessThan(22);
     }
   });
 
