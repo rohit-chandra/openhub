@@ -35,6 +35,8 @@ const ROUND = 16;
 const REST = 1;
 /** The drift's canvas below the box's edge. */
 const UNDER = LAP + ROUND + 4;
+/** No message box is this narrow: the view is being hidden or shown. */
+const NARROW = 120;
 /** One footprint every step length of his walk. */
 const STEP = 6.2;
 /** Notices over the message box: he stands on them, and no snow lies there. */
@@ -319,6 +321,8 @@ export class GroundLayer {
   measure(): void {
     if (this.raf === -1 || this.left) return;
     const frame = this.root.getBoundingClientRect(), b = this.box.getBoundingClientRect(), w = b.width + OVER * 2;
+    // Hidden, or squeezed flat for a moment: the snow would come back in steps.
+    if (b.width < NARROW) return;
     this.origin = { x: b.left - OVER, y: b.top };
     this.round = Math.min(ROUND, parseFloat(getComputedStyle(this.box).borderTopLeftRadius) || 0);
     const covered = !!this.app.querySelector(CARDS);

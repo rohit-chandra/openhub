@@ -50,7 +50,11 @@ export class Pile {
       const round = side <= 0 ? 0 : side >= END ? 1 : Math.max(0, 1 - ((END - side) / END) ** 2) ** 0.72;
       return clamp(0.8 + 0.12 * Math.sin(x / 71 + 1.3) + 0.07 * Math.sin(x / 37 + 4.1) + 0.03 * Math.sin(x / 17 + 2.2), 0.6, 1) * PEAK * round;
     });
-    this.h = Array.from({ length: n }, (_, i) => (old.length ? old[Math.floor((i * old.length) / n)] : 0));
+    this.h = Array.from({ length: n }, (_, i) => {
+      if (!old.length || !this.want[i]) return 0;
+      const at = (i / (n - 1)) * (old.length - 1), a = Math.floor(at);
+      return old[a] + ((old[a + 1] ?? old[a]) - old[a]) * (at - a);
+    });
   }
   /** 0 bare, 1 a full drift. */
   get amount(): number {

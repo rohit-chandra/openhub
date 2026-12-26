@@ -173,6 +173,29 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.page.close();
   });
 
+  await test('start: a view that is hidden for a moment keeps the snow as it was, and it rests on the round corners', async () => {
+    const t = await show('snow');
+    await call(t, 'fall', 9);
+    await sleep(900);
+    const was = (await scene(t)).heights;
+    await t.page.addStyleTag({ content: '.squeezed .input-box { width: 12px !important; min-width: 0 !important; flex: none !important; overflow: hidden; }' });
+    await t.page.evaluate(() => document.body.classList.add('squeezed'));
+    await sleep(400);
+    await t.page.evaluate(() => document.body.classList.remove('squeezed'));
+    await sleep(600);
+    const now = (await scene(t)).heights;
+    assert.equal(now.length, was.length);
+    assert.ok(now.every((h, i) => Math.abs(h - was[i]) < 1.5), 'not in steps');
+    // What is drawn at both ends: nothing beside the box, and snow down on the curve of its corners.
+    const ends = await t.page.evaluate(() => {
+      const c = document.querySelector('.drift'), b = c.getBoundingClientRect(), box = document.querySelector('.input-box').getBoundingClientRect(), k = c.width / b.width, g = c.getContext('2d');
+      const solid = (x, y) => g.getImageData(Math.round((x - b.left) * k), Math.round((y - b.top) * k), 1, 1).data[3] > 150;
+      return [1, -1].map((s) => { const edge = s > 0 ? box.left : box.right; return { beside: solid(edge - s * 3.4, box.top - 1), corner: solid(edge + s * 1.6, box.top + 5) }; });
+    });
+    assert.deepEqual(ends, [{ beside: false, corner: true }, { beside: false, corner: true }]);
+    await t.page.close();
+  });
+
   await test('start: a message is sent: the drift falls past the box in slabs, and stays smooth while the chat is busy', async () => {
     for (const theme of ['dark', 'light']) {
       const t = await show('snow', { theme });
