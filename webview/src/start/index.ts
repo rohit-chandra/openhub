@@ -3,6 +3,7 @@
  * (dist/start.js), loaded after the chat is up and only while the start screen is shown. Everything
  * is removed, and nothing of it runs, as soon as a message is sent.
  */
+import type { MoveName } from '../../../src/shared/moveNames';
 import type { Scene } from '../../../src/shared/startScene';
 import { moonPhase, sunAt } from '../../../src/shared/startScene';
 import { GroundLayer } from './ground';
@@ -12,7 +13,7 @@ import { ShootingStars } from './stars';
 import { Storm, clouds } from './storm';
 import { Weather } from './weather';
 
-export type StartEvent = { type: 'strike'; near: boolean; delay: number } | { type: 'star'; dir: 1 | -1; ms: number } | { type: 'landed'; on: 'snow' | 'rain'; speed: number } | { type: 'plain' } | { type: 'falling' };
+export type StartEvent = { type: 'strike'; near: boolean; delay: number } | { type: 'star'; dir: 1 | -1; ms: number } | { type: 'landed'; on: 'snow' | 'rain'; speed: number } | { type: 'played'; what: 'angel' | 'manUp' | 'manDown' } | { type: 'plain' } | { type: 'falling' };
 export interface StartOptions {
   /** Behind the words, inside the view's body. */
   back: HTMLElement;
@@ -24,7 +25,9 @@ export interface StartOptions {
 export interface StartHandle {
   /** The scene at this moment. Called again as the hours pass. */
   show(scene: Scene, now: number): void;
-  /** Nobody looks: everything holds still. */
+  /** He plays in the snow by himself, if there is enough of it and room. @returns whether he does */
+  amuse(): boolean;
+  /** Nobody looks: everything holds still, once what he is at is done. */
   pause(on: boolean): void;
   /** Back to the plain chat: it goes within a moment. */
   leave(): void;
@@ -164,12 +167,13 @@ function mount(o: StartOptions): StartHandle {
         }
         if (fresh || !ground) {
           ground?.dispose();
-          ground = new GroundLayer(next.weather, o.front, o.back, o.link, { light: isLight, shape, hard: () => weather?.hard ?? 0.3, landed: (on, speed) => o.on({ type: 'landed', on, speed }) });
+          ground = new GroundLayer(next.weather, o.front, o.back, o.link, { light: isLight, shape, hard: () => weather?.hard ?? 0.3, landed: (on, speed) => o.on({ type: 'landed', on, speed }), played: (what) => o.on({ type: 'played', what }) });
         } else ground.measure();
         if (next.storm) storm.run(layer);
       }
       run();
     },
+    amuse: () => awake() && !gone && !!ground?.amuse(),
     pause(on) {
       if (on === paused) return;
       paused = on;
@@ -213,10 +217,12 @@ function mount(o: StartOptions): StartHandle {
   // For the UI tests: what runs, and a storm or a star without waiting for one.
   (o.back as unknown as { __start: unknown }).__start = {
     get state() {
-      return { bits: ground?.flying, pieces: ground?.falling, clock: weather?.time, level: weather?.pace.level, weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film };
+      return { bits: ground?.flying, pieces: ground?.falling, clock: weather?.time, level: weather?.pace.level, weather: weather?.kind, drawn: weather?.frames ?? 0, hard: weather?.hard, ground: ground?.kind, covered: ground?.covered, steps: ground?.frames ?? 0, amount: ground?.pile.amount, heights: ground?.pile.h.slice(), origin: ground?.origin, film: ground?.film, play: ground?.play.state };
     },
     fall: (minutes: number) => ground?.pile.fall(minutes * 60),
+    amuse: (only: 'angel' | 'man' | 'throw') => ground?.amuse(only),
     step: (seconds: number) => weather?.step(seconds),
+    act: (move: MoveName) => o.link.act?.(move),
     strike: () => storm.strike(true),
     star: (big: boolean) => stars?.shoot(big),
   };

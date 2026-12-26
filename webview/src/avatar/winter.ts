@@ -11,6 +11,7 @@ import type { Material, Object3D , BufferGeometry} from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MoveName } from './moves';
 import { clamp, ease, easeOutBack, env } from './moves';
+import { RELEASE } from '../start/man';
 import type { ParticleKind, Particles } from './particles';
 
 const RED = '#d8303a';
@@ -61,6 +62,8 @@ export class WinterOutfit {
   private readonly snow: Mesh;
   private gift?: { g: Group; lid: Group };
   private ball?: Mesh;
+  private tossed?: Mesh;
+  private readonly v = new Vector3();
   private mug?: Group;
   private cane?: Group;
   private snowman?: Group;
@@ -158,6 +161,7 @@ export class WinterOutfit {
     this.shakeSnow(at('shakeSnow'), f.t);
     this.openGift(at('openGift'), f.t);
     this.throwBall(at('snowball'), f.t);
+    this.toss(at('tossRight'), at('tossLeft'));
     this.drinkCocoa(at('cocoa'), f.t);
     this.dance(at('caneDance'), f.t, f.accent);
     this.showSnowman(at('buildSnowman'), f.t);
@@ -217,6 +221,19 @@ export class WinterOutfit {
     ball.position.set(0.9 + k * 2.3, 0.85 + Math.sin(k * 2.2) * 0.45, 0.7);
     if (k < 0.95 && this.due('trail', t, 0.03)) this.emit('dot', { x: ball.position.x, y: ball.position.y, z: 0.7, ttl: 0.4, size: 0.09 });
     if (k > 0.85 && this.due('splat', t, 1)) for (let i = 0; i < 12; i++) this.emit('dot', { x: 2.35, y: 0.95, z: 0.7, vx: rand(-2.1, 0.9), vy: rand(-0.9, 2.1), gravity: 4, ttl: 0.6, size: 0.12 });
+  }
+
+  /** The ball in his hand, until it flies: from then on it is the snow's (`start/play.ts`). */
+  private toss(right: number, left: number): void {
+    const u = Math.max(right, left), shown = u >= 0.3 && u < RELEASE;
+    if (!this.tossed && !shown) return;
+    const ball = (this.tossed ??= this.hang(this.rig.torso, this.merged([[new IcosahedronGeometry(0.2, 2), (m) => m.identity()]], WHITE)));
+    ball.visible = shown;
+    if (!shown) return;
+    const l = this.rig.handL.position, r = this.rig.handR.position, [h, s] = left >= 0 ? [l, -1] : [r, 1], k = ease((u - 0.68) / 0.2);
+    // Between his mittens, then on the one that throws.
+    ball.position.set((l.x + r.x) / 2, (l.y + r.y) / 2 + 0.06, Math.max(l.z, r.z) + 0.04).lerp(this.v.set(h.x + s * 0.03, h.y + 0.25, h.z), k);
+    ball.scale.setScalar(Math.max(0.01, ease((u - 0.3) / 0.3)) * 1.05);
   }
 
   private drinkCocoa(u: number, t: number): void {

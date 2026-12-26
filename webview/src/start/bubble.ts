@@ -1,7 +1,20 @@
 /** What a remark must not cover. */
-const WORDS = '.brand-mark, .recent h2, .recent-row, .welcome-line, .dictation-offer, .setup-offer, .small-card, .msg, .status-line';
+export const WORDS = '.brand-mark, .recent h2, .recent-row, .welcome-line, .dictation-offer, .setup-offer, .small-card, .msg, .status-line';
+/** No word stands in this part of the window. Rows are as wide as their list: only what is written in them counts. */
+export function clearOf(left: number, top: number, right: number, bottom: number): boolean {
+  const text = document.createRange();
+  return ![...document.querySelectorAll(WORDS)].some((e) => {
+    if (e.getBoundingClientRect().bottom < top) return false;
+    const parts = e.classList.contains('recent-row') ? [...e.children] : [e];
+    return parts.some((p) => {
+      text.selectNodeContents(p);
+      const r = text.getBoundingClientRect();
+      return r.width > 0 && r.left < right && r.right > left && r.top < bottom && r.bottom > top;
+    });
+  });
+}
 /** While one of these is open, it has the floor. */
-const OPEN = '.oh-pop, .popup, .menu, .sheet';
+export const OPEN = '.oh-pop, .popup, .menu, .sheet';
 let bubble: HTMLElement | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 

@@ -23,10 +23,11 @@ import {
 import { MOOD_COLORS, blinkAt, drawFace } from './face';
 import type { Mood, Reaction, WorkKind } from './face';
 import { CAMERA, FOOT, WALK, footStep, layout, profile, walkSpeed } from './motion';
-import { MOVE_SECONDS, SPLIT_SECONDS, ease, freshExtra, holdPose, movePose, resetExtra, singPose, splitPose } from './moves';
+import { MOVE_SECONDS, SPLIT_SECONDS, STOP_SECONDS, cloudAt, ease, fadeOut, freshExtra, holdPose, juggledBall, jugglingK, keep, movePose, resetExtra, singPose, splitPose } from './moves';
+import { CALM_MOVES } from '../../../src/shared/moveNames';
 import type { MoveName, Pose } from './moves';
 import { Particles } from './particles';
-import { MoveProps } from './props';
+import { BALLS, CLOUD_Y, MoveProps, PUFFS } from './props';
 import { WinterOutfit } from './winter';
 import { DayProps } from './day';
 import type { Hold } from './moves';
@@ -71,6 +72,10 @@ export interface AvatarHandle {
    * `setAccent` with that colour meanwhile waits for it. Nothing plays with reduced motion.
    */
   play(move: MoveName, opts?: { to?: string }): void;
+  /** Ends the move that plays (or only that one); he eases back from where he is. */
+  stop?(moves?: readonly MoveName[]): void;
+  /** Grumpy: he turns his back until this is taken back. A move that plays turns him round for its time. */
+  setTurned?(on: boolean): void;
   /** Sub-agents at work: 0 none, 1 (3+ agents) a glow and a ring on the floor, 2 (6+) a second ring, orbs and rising sparks. */
   setAura(level: number): void;
   /** Copies of him beside him, one per running sub-agent (0 to 4). Each new one splits off with a pop; each that goes zips back into him. */
@@ -201,6 +206,8 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     splitAt: -1e9,
     sing: false,
     level: 0,
+    /** He has turned his back. */
+    turned: false,
     /** The width the host was last asked for (see `Options.onReach`). */
     reach: 1,
   };
@@ -325,6 +332,12 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     canvas.dataset.move = '';
     return sweep;
   };
+  const setTurned = (on: boolean): void => {
+    if (s.turned === (on && !s.reduced)) return;
+    s.turned = on && !s.reduced;
+    canvas.dataset.turned = String(s.turned);
+    s.wake();
+  };
   const setAura = (level: number): void => {
     const next = s.reduced ? 0 : clamp(Math.round(level) || 0, 0, 2);
     if (next === s.aura) return;
@@ -361,7 +374,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
   canvas.dataset.falling = 'false';
   canvas.dataset.gaze = 'pointer';
   canvas.dataset.reach = '1';
-  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, setCovered, play, moveTime, stopMove, setAura, setClones, setSinging, reach };
+  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, setCovered, play, moveTime, stopMove, setTurned, setAura, setClones, setSinging, reach };
 }
 
 type Shared = ReturnType<typeof sharedState>['s'];
@@ -453,6 +466,14 @@ function blobGeometry(phi0: number, phiLen: number, t0: number, tLen: number, se
   if (col) geo.setAttribute('color', new BufferAttribute(col, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
+  if (phiLen === Math.PI * 2) {
+    // All the way round: both edges of the seam get one normal, or it shows as a line on his back.
+    const nor = geo.getAttribute('normal');
+    for (let j = 0; j <= segV; j++) {
+      const a = j * (segU + 1), b = a + segU, sum = [nor.getX(a) + nor.getX(b), nor.getY(a) + nor.getY(b), nor.getZ(a) + nor.getZ(b)], l = Math.hypot(...sum) || 1;
+      for (const i of [a, b]) nor.setXYZ(i, sum[0] / l, sum[1] / l, sum[2] / l);
+    }
+  }
   return geo;
 }
 
@@ -498,7 +519,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
   const skin = track(new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, emissive: new Color(OWN.emissive), emissiveIntensity: 0.22 }));
   const limb = track(new MeshStandardMaterial({ color: BOTTOM, roughness: 0.62, emissive: new Color(OWN.emissive), emissiveIntensity: 0.22 }));
-  // The angular range starts at the back so the seam of the surface is never in view.
+  // The angular range starts at the back, so the seam of the surface is out of view while he looks at you.
   const bodyGeometry = (belly: string) => blobGeometry(Math.PI, Math.PI * 2, 0, Math.PI, 40, 26, 1, { top: TOP, bottom: BOTTOM, belly: new Color(belly) });
   const body = new Mesh(bodyGeometry(OWN.belly), skin);
   torso.add(body);
@@ -699,10 +720,14 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let props: MoveProps | undefined;
   /** When the moves last had anything going on; their parts are let go after `PROPS_IDLE_MS` of rest. */
   let propsBusyAt = 0;
-  const moveProps = (): MoveProps => (props ??= new MoveProps({ scene, buddy, torso, handR, bulb, bank: particles.bank, impulse, applyAccent: (c) => applyAccent(c, true) }));
+  const moveProps = (): MoveProps => (props ??= new MoveProps({ scene, buddy, torso, handL, handR, bulb, bank: particles.bank, impulse, applyAccent: (c) => applyAccent(c, true) }));
   /** The pose targets of the frame, handed to the move maths and read back (one object, reused). */
   const pose: Pose = { yaw: 0, pitch: 0, roll: 0, squash: 0, lift: 0, earDroop: 0, ant: 0, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, rRotZ: 0 };
   const ex = freshExtra();
+  /** What he had of a move that was ended early, and since when it goes. */
+  const rest = freshExtra();
+  let restAt = -1e9;
+  let turnK = 0;
   let singK = 0;
   let singFrom = 0;
 
@@ -717,9 +742,11 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       props.dispose();
       props = undefined;
     }
-    const lively = (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02 || acting;
+    // A slow move is smooth at the calm rate, and he turns no faster than he looks round.
+    const calm = !!s.move && CALM_MOVES.has(s.move) && !s.sing && !s.aura && !s.clones && singK === 0;
+    const lively = (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02 || (acting && !calm);
     // 60 fps only while something lively happens; calm states and unfocused windows need far less.
-    const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' && !lively ? 66 : lively || (particles.active > 0 && holdK < 0.5) || s.reaction ? 15 : 32;
+    const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' && !lively ? 66 : lively || (particles.active > 0 && holdK < 0.5 && !calm) || s.reaction ? 15 : 32;
     if (now - last < budget) return false;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -889,6 +916,10 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         if (mu >= 0 && s.move) movePose(s.move, mu, pose, ex);
         ({ yaw: tYaw, pitch: tPitch, roll: tRoll, squash, lift, earDroop, ant: antTarget, lx, ly, lz, rx, ry, rz, rRotZ } = pose);
       }
+      if (mu >= 0) keep(ex, rest);
+      else if (now - restAt < STOP_SECONDS * 1000 && !held) fadeOut(ex, rest, 1 - ease((now - restAt) / 1000 / STOP_SECONDS));
+      turnK = clamp(turnK + ((s.turned && mood === 'idle' && !held && !s.walk && mu < 0 && singK === 0 ? 1 : -1) * dt) / 0.6, 0, 1);
+      ex.spin += ease(turnK) * Math.PI;
       /** Moves snap to their poses faster than moods ease into theirs. */
       const km = posing && (mu >= 0 || singK > 0) ? 1 - Math.pow(2e-7, dt) : k;
 
@@ -1020,7 +1051,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       outfit?.update({ t, move: s.move, mu: posing ? mu : -1, sway: antA, lift: hop, accent: s.accent ?? OWN.top, glow: moodColor, glowK: mood === 'idle' || mood === 'sleepy' ? 0 : 0.55 });
       shadow.scale.x = 1 - hop * 0.5;
       shadow.scale.y = 0.5 * (1 - hop * 0.5);
-      shadowMat.opacity = shadowOpacity * (1 - airK); // no ground under him in the air
+      shadowMat.opacity = shadowOpacity * (1 - airK) * ex.shade; // no ground under him in the air
 
       /* ----- particles ----- */
       if (!still && t > emitAt) {
@@ -1179,6 +1210,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       if (s.style !== 'buddy' || !shared.play(move, opts)) return;
       moveProps().restart();
     },
+    stop(moves) {
+      if (!s.move || (moves && !moves.includes(s.move))) return;
+      restAt = performance.now();
+      endMove();
+    },
+    setTurned: shared.setTurned,
     setAura: shared.setAura,
     setClones: shared.setClones,
     setSinging: shared.setSinging,
@@ -1324,13 +1361,15 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let singK = 0;
   let singFrom = 0;
   let movePrev = -1;
+  let turnK = 0;
+  const at = { x: 0, y: 0 };
   let winter = false;
   const ro = new ResizeObserver(() => shared.nudge());
   ro.observe(canvas);
   const step = (now: number): boolean => {
     if (!g || !fg) return true;
     const acting = !!s.move || s.sing || singK > 0 || s.aura > 0 || auraK > 0.01 || ghosts.some((v) => v > 0.01);
-    if (now - last < (moving(s) || acting ? 30 : 50)) return false;
+    if (now - last < (moving(s) || acting || (turnK > 0 && turnK < 1) ? 30 : 50)) return false;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (!s.reduced) t += dt;
@@ -1360,6 +1399,9 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       if (splitU < SPLIT_SECONDS) splitPose(splitU, pose);
       if (mu >= 0 && s.move) movePose(s.move, mu, pose, ex);
     }
+    const playing = mu >= 0 && !s.reduced && !held ? s.move : undefined;
+    turnK = clamp(turnK + ((s.turned && mood === 'idle' && !held && !s.walk && mu < 0 ? 1 : -1) * dt) / 0.6, 0, 1);
+    ex.spin += ease(turnK) * Math.PI;
     // The colour sweep's new colour goes on halfway round, as in 3D.
     if (s.move === 'colourSweep' && s.sweep && movePrev < 0.25 && mu >= 0.25) {
       s.accent = s.sweep.accent;
@@ -1440,8 +1482,36 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     g.fill();
     const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : (ex.face ?? mood);
     drawFace(fg, face.width, face.height, { mood: look, t, gazeX: s.walk || lookX(s), gazeY: lookY(s), energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
-    g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + lookX(s) * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
+    // With his back to you there is no face.
+    if (turnK < 0.5) g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + lookX(s) * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
     if (winter) drawWinter(g, r, Math.sin(t * 1.7) * 0.05);
+    if (playing === 'juggle') {
+      const k = jugglingK(mu);
+      BALLS.forEach((color, i) => {
+        juggledBall(mu, i, at);
+        g.fillStyle = color;
+        g.beginPath();
+        g.arc(at.x * r, -at.y * r * 0.85, r * 0.13 * k, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    if (playing === 'cry') {
+      g.globalAlpha = cloudAt(mu);
+      g.fillStyle = '#8d99ad';
+      for (const [x, y, , q] of PUFFS) {
+        g.beginPath();
+        g.arc(x * r, (-CLOUD_Y * 0.75 - y) * r, q * r, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = '#8fc6f4';
+      for (let i = 0; mu > 0.9 && i < 5; i++) {
+        const k = (mu * 1.5 + i * 0.37) % 1;
+        g.beginPath();
+        g.ellipse((i - 2) * 0.22 * r, (-1.15 + k * k * 0.9) * r, r * 0.03, r * 0.07, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    }
     if (singK > 0.01) {
       // The mic at his mouth, its head glowing with the voice.
       g.globalAlpha = ease(singK);
@@ -1501,6 +1571,10 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     play(move, opts) {
       if (s.style === 'buddy') shared.play(move, opts);
     },
+    stop(moves) {
+      if (s.move && (!moves || moves.includes(s.move))) endMove();
+    },
+    setTurned: shared.setTurned,
     setAura: shared.setAura,
     setClones: shared.setClones,
     setSinging: shared.setSinging,

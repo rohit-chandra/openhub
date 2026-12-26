@@ -84,6 +84,24 @@ export class Pile {
       if (Math.abs(m) < 1.6) h[i] += m * 0.12;
     }
   }
+  /** Snow is taken from around a place, most from its middle, and never all of it. @returns how much, px² */
+  take(x: number, half: number, much: number): number {
+    const c = Math.floor(x / COL), reach = Math.ceil(half / COL), share = (i: number): number => 0.5 + 0.5 * Math.cos((Math.PI * (i - c)) / (reach + 1));
+    let sum = 0;
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] > 0) sum += this.h[i] * share(i) * COL;
+    if (sum <= 0) return 0;
+    const k = Math.min(0.9, much / sum);
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] > 0) this.h[i] -= this.h[i] * share(i) * k;
+    return k * sum;
+  }
+  /** A ball of snow comes down: its snow is a small heap, which slides flat. */
+  give(x: number, half: number, much: number): void {
+    const c = Math.floor(x / COL), reach = Math.ceil(half / COL);
+    let sum = 0;
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] !== undefined) sum += 1 + Math.cos((Math.PI * (i - c)) / (reach + 1));
+    for (let i = c - reach; i <= c + reach; i++) if (this.h[i] !== undefined) this.h[i] = Math.min(MOST, this.h[i] + (much / COL) * ((1 + Math.cos((Math.PI * (i - c)) / (reach + 1))) / sum));
+    this.sliding = Math.max(this.sliding, 0.8);
+  }
   /** A footprint. */
   dent(x: number, wide: number, deep: number): void {
     const c = Math.floor(x / COL), w = Math.ceil((wide * 1.6) / COL);

@@ -240,12 +240,20 @@ describe('his remarks', () => {
     expect(r.pick('cheer', 'd', GAP_MS)).toBeTruthy();
   });
 
+  it('count the meme lines like all others: six a day together', () => {
+    const a = book();
+    const said = (['meme', 'witty', 'meme', 'cheer', 'meme', 'happy', 'meme', 'trick'] as const).map((k) => a.say(k, 'd1')).filter(Boolean);
+    expect(said).toHaveLength(PER_DAY);
+  });
+
   it('are short, and none says anything about the user’s ability', () => {
     for (const lines of Object.values(LINES)) {
       expect(new Set(lines).size).toBe(lines.length);
       for (const l of lines) {
         expect(l.length).toBeLessThanOrEqual(60);
         expect(l).not.toMatch(/\b(stupid|dumb|idiot|you broke|your fault|bad code)\b/i);
+        // He has not read anything of the user's, and never says so.
+        expect(l).not.toMatch(/\b(your (code|diff|tests?|semicolons)|I('|’)ve seen|LGTM|lines of)\b/i);
       }
     }
   });

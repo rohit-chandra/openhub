@@ -4380,19 +4380,20 @@ export class ChatController {
     await this.host.updateConfig('chat.zoom', zoom);
   }
 
-  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean }): Promise<void> {
-    const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves), remarks: typeof patch.remarks === 'boolean' ? patch.remarks : undefined };
+  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean; memes?: boolean }): Promise<void> {
+    const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves), remarks: typeof patch.remarks === 'boolean' ? patch.remarks : undefined, memes: typeof patch.memes === 'boolean' ? patch.memes : undefined };
     const avatar = { ...this.state.avatar, ...Object.fromEntries(Object.entries(clean).filter(([, v]) => v !== undefined)) };
     this.set({ avatar });
     if (clean.enabled !== undefined) await this.host.updateConfig('avatar.enabled', avatar.enabled);
     if (clean.style !== undefined) await this.host.updateConfig('avatar.style', avatar.style);
     if (clean.moves !== undefined) await this.host.updateConfig('avatar.moves', avatar.moves);
     if (clean.remarks !== undefined) await this.host.updateConfig('avatar.remarks', avatar.remarks);
+    if (clean.memes !== undefined) await this.host.updateConfig('avatar.memes', avatar.memes);
   }
 
   /** The companion's settings: on or off, its style, and which of Agent Smith's moves he plays. */
   private avatarSetting(): ViewState['avatar'] {
-    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false };
+    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false, memes: this.host.config<boolean>('avatar.memes', false) === true };
   }
 
   /** Tells the companion about something the rest of the state does not show (a rewind or fork, a compaction). */

@@ -1,3 +1,4 @@
+import type { MoveName } from '../../../src/shared/moveNames';
 import type { Hold } from '../../../src/shared/startScene';
 
 /**
@@ -8,7 +9,7 @@ export interface Him {
   /** The middle of his body and the message box's edge under his feet, in the window's pixels. */
   x: number;
   y: number;
-  mode: 'stand' | 'walk' | 'carried' | 'fall';
+  mode: 'stand' | 'walk' | 'carried' | 'fall' | 'hop';
   el: HTMLElement;
   hold?: Hold;
 }
@@ -27,5 +28,13 @@ export interface Link {
   /** A big shooting star: he follows it across. */
   glance?: (dir: 1 | -1, ms: number) => void;
   wave?: () => void;
+  /** Has him play a move by himself: now or not at all. @returns whether he does */
+  act?: (move: MoveName) => boolean;
+  /** Ends one of these moves, if it plays. */
+  stop?: (moves: readonly MoveName[]) => void;
+  /** He was patted too much, or is patted while he sulks. */
+  sulks?: (what: 'tooMuch' | 'grumpy') => void;
+  /** One jump to the side, px, in so many ms. */
+  hop?: (dx: number, ms: number) => void;
 }
 export const link: Link = {};

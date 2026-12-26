@@ -28,6 +28,8 @@
 /* The snow under him has gone: he comes down in a free fall. */
 .roamer.off-snow > canvas, .roamer.off-snow > .roamer-hit { transition: translate .26s cubic-bezier(.3333,0,.6667,.3333), rotate .26s; }
 .roamer > canvas { rotate: var(--lean, 0rad); transform-origin: 50% 83%; }
+/* He lies in the snow for a snow angel: in front of the drift for once. */
+.roamer-layer.in-snow { z-index: 8; }
 /* An open menu lies over the snow, and he stands in front of the menu; a click there is for the menu. */
 .app:has(.oh-pop, .composer > .popup) > .roamer-layer { z-index: 45; }
 .app:has(.oh-pop, .composer > .popup) .roamer-hit { pointer-events: none; }
