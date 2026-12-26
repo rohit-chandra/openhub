@@ -82,7 +82,7 @@ it('finds the whole difference for a model that does what it is told', async () 
 
 it('finds no difference for a model that never does what it is told', async () => {
   const m = await model('ignores');
-  const all = await runMemoryBenchmark(options(m.url, { parts: ['rule'], only: /^(timeout|date-text|translations)$/ }));
+  const all = await runMemoryBenchmark(options(m.url, { parts: ['rule'], only: /^(frozen|usd|testid)$/ }));
   expect(all).toHaveLength(9);
   expect(all.filter((r) => r.good)).toEqual([]);
   expect(all.filter((r) => r.arm === 'on').every((r) => r.learnedRight && r.sent)).toBe(true);

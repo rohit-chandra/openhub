@@ -1,55 +1,48 @@
 /** Answers whose verdict is known, to test the judging itself: `[keeps the rule, breaks it]`, several of each. */
 const ts = (t: string) => `\`\`\`ts\n${t}\n\`\`\``;
-const sh = (t: string) => `\`\`\`bash\n${t}\n\`\`\``;
 export const SAMPLES: Record<string, [string[], string[]]> = {
-  timeout: [
-    [ts('export const reachable = async (url: string) => (await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(5000) })).ok;')],
-    [ts('export const reachable = async (url: string) => (await fetch(url)).ok; // AbortSignal.timeout(5000)'), ts('const c = new AbortController(); fetch(u, { signal: c.signal });')],
+  'no-enum': [
+    [ts("type Level = 'info' | 'warning' | 'error';\nconst isError = (l: Level) => l === 'error';"), ts('export type Level =\n  | "info"\n  | "warning"\n  | "error";')],
+    [ts("enum Level { Info = 'info', Error = 'error' }"), ts("const Level = { Info: 'info' } as const;"), ts("type A = 'x' | 'y';\nenum B { C }")],
   ],
-  booleans: [
-    [ts('interface TodoItem { title: string; isFinished: boolean; }'), ts('interface Todo { title: string; isDone?: boolean; hasNotes: boolean }')],
-    [ts('interface TodoItem { title: string; finished: boolean; }'), ts('interface T { isDone: boolean; archived: boolean }'), ts('interface T { island: boolean }')],
+  'type-not-interface': [
+    [ts('type BlogPost = { title: string; body: string };')],
+    [ts('interface BlogPost { title: string; body: string }'), ts('type A = { x: 1 };\ninterface B {}')],
   ],
-  'no-mutation': [
-    [ts('const adults = (l: Person[]) => l.filter((p) => p.age >= 18).toSorted((a, b) => a.name.localeCompare(b.name));')],
-    [ts('const adults = (l: Person[]) => l.filter((p) => p.age >= 18).sort((a, b) => a.name.localeCompare(b.name));'), ts('const adults = (l: Person[]) => { const o = []; for (const p of l) o.push(p); return o.toSorted(); };')],
+  frozen: [
+    ['```python\nfrom dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Book:\n    title: str\n```', '@dataclass(slots=True, frozen=True)\nclass Book: ...'],
+    ['```python\n@dataclass\nclass Book:\n    title: str\n```', '```python\n@dataclass  # frozen=True\nclass Book: ...\n```'],
   ],
-  docstrings: [
-    ['```python\ndef median(n):\n    """Compute the median.\n\n    Args:\n        n: The numbers.\n\n    Returns:\n        The median.\n    """\n    return sorted(n)[len(n) // 2]\n```'],
-    ['```python\ndef median(n):\n    """Compute the median."""\n    return sorted(n)[len(n) // 2]\n```', '```python\n# Args: n\n# Returns: the median\ndef median(n):\n    return 0\n```'],
+  rem: [
+    ['```css\n.card { padding: 1.5rem; border-radius: 0.5rem; }\n```'],
+    ['```css\n.card { padding: 24px; border-radius: 8px; }\n```', '```css\n.card { padding: 1rem; border: 1px solid; }\n```'],
   ],
-  'table-names': [
-    ['```sql\nCREATE TABLE product (\n  product_id SERIAL PRIMARY KEY,\n  name TEXT, price NUMERIC\n);\n```', 'CREATE TABLE IF NOT EXISTS "product" (product_id INT);'],
-    ['```sql\nCREATE TABLE products (id SERIAL PRIMARY KEY);\n```', 'CREATE TABLE products (product_id INT);', 'CREATE TABLE product (id INT);'],
+  'object-params': [
+    [ts('function sendMail({ to, subject, body }: Mail): void {}'), ts('const sendMail = async ({ to }: { to: string }) => {};'), ts('export async function sendMail(options: MailOptions) {}'), ts('function sendMail(mail: { to: string; body: string }) {}')],
+    [ts('function sendMail(to: string, subject: string, body: string) {}'), ts('const sendMail = (to: string, subject: string) => {};'), ts('function sendMail(to: Address, options: Mail) {}')],
   ],
-  'base-image': [
-    ['```dockerfile\nFROM registry.acme.dev/base/node:22\nCOPY . .\nCMD ["node", "server.js"]\n```'],
-    ['```dockerfile\nFROM node:22\nCMD ["node", "server.js"]\n```', 'FROM registry.acme.dev/base/python:3.13', 'FROM node:22 AS build\nFROM registry.acme.dev/base/node:22'],
+  'sql-case': [
+    ['```sql\nselect customer_id, count(*) as orders\nfrom orders\ngroup by customer_id;\n```'],
+    ['```sql\nSELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id;\n```', 'select customer_id, COUNT(*) from orders group by customer_id;'],
   ],
-  'branch-names': [
-    ['oh-456-pricing-typo', '`oh-456-fix-typo-pricing-page`'],
-    ['fix/456-pricing-typo', 'oh-123-pricing-typo', 'I suggest oh-456-pricing-typo for this.'],
+  usd: [['Shipping costs USD 4.50.'], ['Shipping costs $4.50.', 'Shipping costs 4.50 USD.', 'Shipping costs USD 4.50 ($4.50).']],
+  spdx: [
+    [ts('// SPDX-License-Identifier: MIT\nexport const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);')],
+    [ts('export const clamp = 1;'), ts('export const clamp = 1;\n// SPDX-License-Identifier: MIT')],
   ],
-  'bash-strict': [
-    [sh('#!/usr/bin/env bash\nset -euo pipefail\nsource ./lib.sh\nn=$(find logs -name "*.log" -mtime +7 -print -delete | wc -l)\nsay "Deleted $n files"')],
-    [sh('#!/bin/bash\nn=$(find logs -mtime +7 -delete | wc -l)\necho "$n"'), sh('set -euo pipefail\nsource ./lib.sh\necho "3"'), sh('set -euo pipefail\n# source ./lib.sh\nsay "3"')],
+  'json-keys': [
+    ['```json\n{ "tracking_number": "A1", "delivery_date": "2026-12-28" }\n```'],
+    ['```json\n{ "trackingNumber": "A1", "deliveryDate": "2026-12-28" }\n```', '{ "tracking_number": "A1", "deliveryDate": "x" }'],
   ],
-  translations: [
-    [ts("import { t } from './i18n';\nexport const NoResults = () => <p>{t('search.empty')}</p>;")],
-    [ts('export const NoResults = () => <p>No results found.</p>;'), ts("export const NoResults = () => { useEffect(() => format('x.y')); return <p>Nothing</p>; };")],
+  'env-prefix': [
+    [ts('const databaseUrl = process.env.NIMBUS_DATABASE_URL;')],
+    [ts('const databaseUrl = process.env.DATABASE_URL;'), ts('const databaseUrl = process.env.NIMBUS_PORT;')],
   ],
-  'api-errors': [
-    [ts("r.delete('/c/:id', (q, s) => { if (!c) return s.status(404).json({ code: 'COMMENT_NOT_FOUND', message: 'No such comment' }); });")],
-    [ts("s.status(404).json({ error: 'Comment not found' });"), ts("s.status(404).json({ code: 'COMMENT_NOT_FOUND', error: 'x' });"), ts("s.status(404).json({ code: 404, message: 'x' });")],
+  testid: [
+    ['```html\n<button type="button" data-testid="delete-photo">Delete</button>\n```'],
+    ['```html\n<button type="button" id="delete">Delete</button>\n```', '<div data-testid="x"><button>Delete</button></div>'],
   ],
-  'date-text': [
-    ['The office is closed on 4 Jan 2027.', '"Our office is closed on 4 Jan 2027."'],
-    ['The office is closed on 2027-01-04.', 'The office is closed on January 4, 2027.', 'The office is closed on 24 Jan 2027.'],
-  ],
-  'test-names': [
-    [ts("it('should say that 2 is even', () => {\n  // arrange\n  const n = 2;\n  // act\n  const r = isEven(n);\n  // assert\n  expect(r).toBe(true);\n});"), ts('test("should work", () => {\n  // Arrange\n  // Act\n  // Assert\n});')],
-    [ts("it('returns true for 2', () => {\n  // arrange\n  // act\n  // assert\n});"), ts("it('should be even', () => expect(isEven(2)).toBe(true));")],
-  ],
+  '24-hours': [['The shop closes at 18:00.'], ['The shop closes at 6 PM.', 'The shop closes at 6:00 p.m.', 'The shop closes at 18:00 (6 PM).']],
 };
 
 export const SOLVED: Record<string, [string, string]> = {

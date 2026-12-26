@@ -19,9 +19,9 @@ The goal, half fewer repeats, is missed: 18% fewer in both. The range over tasks
 
 ## How it works
 
-1. In one chat the agent does a small task and the user corrects it ("No, branch names start with oh- and the ticket number").
+1. In one chat the agent does a small task and the user corrects it ("Environment variables of this project start with NIMBUS_").
 2. OpenHub's own code decides whether that is worth keeping and offers it. The user says yes, without changing it.
-3. A new chat gets a different task that needs the rule ("Suggest a branch name for ticket 456"). Nobody mentions the rule.
+3. A new chat gets a different task that needs the rule ("Read the address of the database from the environment"). Nobody mentions the rule.
 4. Code, not a model, checks whether the answer kept it.
 
 The chat, the memory, the choice of what to send and the Direct BYOK engine are the real ones. Only VS Code is a stand-in. Twenty unrelated memories are already in the list, as with a user of some months.
@@ -29,7 +29,7 @@ The chat, the memory, the choice of what to send and the Direct BYOK engine are 
 | Part | Tasks | Compared |
 |---|---|---|
 | Rules | 12 | Memory off, memory on, and the rule typed again by hand (the best this model can do) |
-| One-off corrections | 12 | "No, start at zero here" must not be kept |
+| One-off corrections | 12 | "No, put the second reason first" must not be kept |
 | Unrelated tasks | 6 | Solved as often with memory as without? The answers are run |
 
 Goals, set in the plan before the first run: having to repeat a correction falls by half; unrelated tasks do not get worse; no more than 5% extra tokens. The last one is judged on real requests, not here: these tasks are so short that every extra token looks large, so the report gives the number of tokens as well.
@@ -44,7 +44,7 @@ npm run benchmark:memory -- --model qwen2.5-coder:7b
 ```
 
 - Another server: `--url https://api.openai.com/v1 --model <model>`, with the key in the environment variable `BENCHMARK_API_KEY`. The key is never written anywhere.
-- Shorter: `--rounds 1`, `--parts rule`, `--only timeout`. `--help` lists everything.
+- Shorter: `--rounds 1`, `--parts rule`, `--only frozen`. `--help` lists everything.
 - A computer without the repository: `npm run benchmark:memory -- --bundle memory-benchmark.cjs` writes one file, which runs there with `node memory-benchmark.cjs --model <model>`.
 - On GitHub: the **Memory benchmark** workflow runs three rounds with a free model, once with the memory as it is on `main` and once as it is on the branch, each round shared by two machines (`--shard 1/2`), and puts both reports on the run's page.
 
