@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.51.1 - 2026-12-26
+
+### Fixed
+
+- **OpenCode 1: your own rule for edits or reads counts again.** With protected files on (they are, unless you switched them off), a rule in one word in `opencode.json`, such as `"edit": "ask"` or `"edit": "deny"`, was lost: the agent could edit any file that is not protected without asking you. The same went for `"read"`, and for `OPENCODE_PERMISSION`. Rules written as a list (`"edit": { "*": "ask" }`), `"permission": "ask"` for everything, and OpenCode 2 were not affected.
+
 ## v0.51.0 - 2026-12-25
 
 Approvals take two slim lines, Codex asks you in the chat, and a change is checked by your own tests before it counts as done.

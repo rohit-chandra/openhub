@@ -410,7 +410,7 @@ const EDITORS: [string, EngineId, boolean, () => Promise<{ ctx: TestContext; eng
       const made = { ...project, dir: realpathSync.native(project.dir) };
       const settings = path.join(made.dir, 'opencode.json');
       const own = JSON.parse(readFileSync(settings, 'utf8')) as { permission?: object; permissions?: object[] };
-      writeFileSync(settings, JSON.stringify(name === 'OpenCode 2' ? { ...own, permissions: [...own.permissions!, { action: 'edit', resource: '*', effect: 'ask' }] } : { ...own, permission: { ...own.permission, edit: { '*': 'ask' }, mockmcp_echo: 'ask' } }));
+      writeFileSync(settings, JSON.stringify(name === 'OpenCode 2' ? { ...own, permissions: [...own.permissions!, { action: 'edit', resource: '*', effect: 'ask' }] } : { ...own, permission: { ...own.permission, edit: 'ask', mockmcp_echo: 'ask' } }));
       const ctx = makeContext({ cwd: made.dir, env: made.env, settings: { 'opencode.path': bin }, safety: true });
       const file = path.join(made.dir, 'notes.txt');
       const edit = name === 'OpenCode 2' ? `[[tool:edit ${JSON.stringify({ path: file, oldString: 'two', newString: '2' })}]]` : `[[tool:write ${JSON.stringify({ filePath: file, content: 'one\n2\nthree\n' })}]]`;
