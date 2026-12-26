@@ -212,7 +212,7 @@ async function checkPlugin(ctx: EngineContext, exe: string, directory: string, e
 /**
  * Make opencode ask before its file tools open a protected file; OpenHub answers those requests
  * (refused, unless the user allowed one read). OpenCode 1 merges `OPENCODE_PERMISSION` over the
- * user's own rules; OpenCode 2 reads more rules from `OPENCODE_CONFIG_CONTENT` (added to any the
+ * user's own rules, where ours have names that take nobody's place (`opencodeV1Permission`); OpenCode 2 reads more rules from `OPENCODE_CONFIG_CONTENT` (added to any the
  * user put there). The two refuse each other's format, so the version has to be known first.
  */
 async function protectFiles(ctx: EngineContext, exe: string, directory: string, env: NodeJS.ProcessEnv, versions: VersionCache, prepared: Prepared): Promise<void> {
@@ -233,11 +233,9 @@ async function protectFiles(ctx: EngineContext, exe: string, directory: string, 
       const rules = Array.isArray(own.permissions) ? own.permissions : [];
       env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, permissions: [...rules, ...opencodeV2Rules(patterns, paths)] });
     } else {
-      const own = env.OPENCODE_PERMISSION ? (JSON.parse(env.OPENCODE_PERMISSION) as Record<string, Record<string, string> | string>) : {};
-      const ours = opencodeV1Permission(patterns, paths);
-      const merged: Record<string, unknown> = { ...own };
-      for (const key of ['read', 'edit'] as const) merged[key] = typeof own[key] === 'object' ? { ...(own[key] as Record<string, string>), ...ours[key] } : ours[key];
-      env.OPENCODE_PERMISSION = JSON.stringify(merged);
+      const own = env.OPENCODE_PERMISSION ? (JSON.parse(env.OPENCODE_PERMISSION) as string | Record<string, unknown>) : {};
+      // One word for everything ("ask") is short for a rule for every tool.
+      env.OPENCODE_PERMISSION = JSON.stringify({ ...(typeof own === 'string' ? { '*': own } : own), ...opencodeV1Permission(patterns, paths) });
     }
     safety.noteProtection('opencode', { level: 'blocked', note: 'Its file tools are refused', allowOnce: true });
   } catch (err) {

@@ -169,6 +169,10 @@ function opencodeGlobs(raw: string, ctx: PathContext): string[] {
 /**
  * OpenCode 1's `OPENCODE_PERMISSION` (merged over the user's own config): reading or editing a
  * protected file asks, and OpenHub answers it (refuses, or allows once when the user said so).
+ *
+ * The names are patterns for opencode: `edi?` means `edit`. Under its plain name our list would take
+ * the place of the user's `"edit": "ask"` or `"deny"`, and everything else could be edited freely.
+ * Under a name of their own both stay, ours last, and the last rule that fits counts.
  */
 export function opencodeV1Permission(patterns: string[], ctx: PathContext): Record<string, Record<string, 'ask' | 'allow'>> {
   const rules: Record<string, 'ask' | 'allow'> = {};
@@ -179,7 +183,7 @@ export function opencodeV1Permission(patterns: string[], ctx: PathContext): Reco
       rules[`*/${n}`] = 'allow';
     }
   }
-  return { read: { ...rules }, edit: { ...rules } };
+  return { 'rea?': { ...rules }, 'edi?': { ...rules } };
 }
 
 /** OpenCode 2's permission rules (`permissions` of `OPENCODE_CONFIG_CONTENT`), the same as above. */

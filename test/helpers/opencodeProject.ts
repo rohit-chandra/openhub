@@ -1,7 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
+
+/** By its real name: the temporary folder has a second one on a Mac (`/var`) and on Windows (`RUNNER~1`), and under that one opencode takes its files for files outside the project. */
+const tempFolder = (name: string): string => realpathSync.native(mkdtempSync(path.join(os.tmpdir(), name)));
 
 /**
  * A throw-away project configured so the real opencode server talks to the mock LLM,
@@ -9,7 +12,7 @@ import * as path from 'node:path';
  * XDG dirs are redirected so the developer's own opencode data is never touched.
  */
 export function makeOpencodeProject(mockPort: number): { dir: string; env: NodeJS.ProcessEnv; cleanup(): void } {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'ochub-oc-'));
+  const root = tempFolder('ochub-oc-');
   const dir = path.join(root, 'project');
   mkdirSync(path.join(dir, '.opencode', 'command'), { recursive: true });
   writeFileSync(
@@ -76,7 +79,7 @@ export function makeOpencodeProject(mockPort: number): { dir: string; env: NodeJ
  * `mcp.servers`, `commands`).
  */
 export function makeOpencodeV2Project(mockPort: number): { dir: string; env: NodeJS.ProcessEnv; cleanup(): void } {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'ochub-oc2-'));
+  const root = tempFolder('ochub-oc2-');
   const dir = path.join(root, 'project');
   mkdirSync(dir, { recursive: true });
   writeFileSync(

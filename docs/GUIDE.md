@@ -548,7 +548,7 @@ Protected files stop the engines' file tools, not the shell: a command such as `
 
 | Engine | Protected files | How |
 |---|---|---|
-| opencode 1.x | Blocked, Allow once | `OPENCODE_PERMISSION` (merged over your own rules by opencode) makes `read` and `edit` of a protected path ask, and OpenHub answers those requests itself |
+| opencode 1.x | Blocked, Allow once | `OPENCODE_PERMISSION` (added after your own rules, which stay as they are) makes `read` and `edit` of a protected path ask, and OpenHub answers those requests itself. Example files (`.env.example` and the like) stay open in both versions, also when a rule of yours asks or denies |
 | OpenCode 2 | Blocked, Allow once | The same rules as `permissions` in `OPENCODE_CONFIG_CONTENT`, added to any you put there |
 | opencode server you started (`serverUrl`) | Can't block | OpenHub did not start it, so its rules are its own. The panel says so |
 | Claude Code | Blocked, no Allow once | Deny rules (`Read(**/.env)`, `Edit(**/.env)`, …) in a settings file given with `--settings`, added to your own settings. Deny rules have no exceptions, so `.env.*` also covers `.env.example` there |
