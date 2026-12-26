@@ -1728,7 +1728,7 @@ The empty start screen greets you by the time of day and shows one scene for the
 - **Clear**: the sun where it stands by the clock, or the moon in its real phase with stars and a shooting star now and then.
 - **Rain**, sometimes gentle and sometimes harder, with a film of water on the message box. **Two days of every week** bring a thunderstorm.
 - **Northern lights** on **two nights of every week**, without the moon.
-- **Snow** on some days of the [winter season](#winter-look). The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
+- **Snow** on some days of the [winter season](#winter-look). The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes that follows the round corners of the box, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
 
 **He plays in the snow.** Once enough of it lies there, and at most every 45 seconds, Agent Smith makes a snow angel, builds a snowman from the snow he stands in, or throws a snowball that lands in the drift again. Break the snow under his snowman or his angel, drop him on them, or send a message, and they fall with it, behind the message box. While there is text in the message box he does not start.
 

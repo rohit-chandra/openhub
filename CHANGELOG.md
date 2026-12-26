@@ -20,11 +20,13 @@ Approvals take two slim lines, Codex asks you in the chat, and a change is check
 - **Approvals are two slim lines instead of a card**, with every engine: what the agent wants, always in full, then **Allow once**, **Deny** and **Always**. **Change** opens what an edit would change before you answer; **Details** shows what is sent to a tool. A dangerous command is red, with **Deny** as the button. Alt+1, Alt+2 and Alt+3 work as before; **Switch to Auto** is behind the sliders button.
 - In Ask mode you decide what leaves Codex's sandbox, also when `approvals_reviewer` in `~/.codex/config.toml` names Codex's reviewer. To keep that reviewer, use Auto mode.
 - Switching to Auto while a dangerous command waits no longer approves it.
+- **The snow on the start screen rests on the message box.** It follows the box's round corners down and thins out there; its ends used to stand in the air beside them.
 - **The keyboard follows what opens.** Sheets and small menus take it, arrow keys walk a menu, and `Esc` gives it back to what opened it.
 
 ### Fixed
 
 - A screen reader was read every change of the status line, and was never told that a reply had finished.
+- Snow came back in flat steps when the view got another width or was squeezed for a moment. It keeps its outline now.
 
 ## v0.50.0 - 2026-12-25
 
