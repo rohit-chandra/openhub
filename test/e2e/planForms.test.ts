@@ -500,16 +500,18 @@ describe.skipIf(!codexBin)('Codex: MCP forms are not passed on', () => {
     ctx?.cleanup();
   });
 
-  it('Codex says it can take requests for input, but in `codex exec` answers them itself: nothing reaches the chat', async () => {
+  it('Codex takes requests for input, and the chat has no form for them: the call is asked about, its form is cancelled', async () => {
     const rec = record(engine);
     const session = await engine.createSession();
+    rec.waitFor('permission.asked', (e) => e.request.sessionId === session.id, 100_000).then((e) => engine.replyPermission(session.id, e.request.id, 'once'), () => undefined);
     await engine.sendPrompt(session.id, { text: 'book [[tool:mcp__mockmcp.book {}]]', attachments: [], model: { providerId: 'codex', modelId: 'default' } });
     await rec.waitIdle(session.id, 100_000);
     const clients = clientCapabilities(capsFile);
     expect(clients.length).toBeGreaterThan(0);
     expect(clients[0].capabilities.elicitation).toBeDefined();
     expect(rec.events.some((e) => e.type === 'question.asked' && !!e.request.form)).toBe(false);
-    // `codex exec` cannot ask anyone: it cancels the call (as of 0.178, before the server could ask).
+    // The user allowed the tool; the server then asked for details, which Codex passes on and OpenHub cancels.
+    expect(rec.events.filter((e) => e.type === 'permission.asked')).toHaveLength(1);
     const tool = toolOf(rec.messages(session.id)[1].parts, /book/)!;
     expect(`${tool.error ?? ''}${tool.output ?? ''}`).toMatch(/cancel|decline/i);
   });

@@ -797,10 +797,10 @@
           "enumDescriptions": [
             "Codex can read files but not change them or reach the network.",
             "Codex can change files in the project folder only (the default).",
-            "Warning: no sandbox. Codex can change any file on this computer and reach the network, and it runs commands without asking OpenHub, so the command guard can only stop a reply after a command started."
+            "Warning: no sandbox. Codex can change any file on this computer and reach the network, and it runs commands without asking you, so the command guard can only stop a reply after a command started."
           ],
           "default": "workspace-write",
-          "markdownDescription": "Sandbox policy passed to Codex. Codex runs commands without asking OpenHub, so its sandbox is what keeps it inside the project. **Warning:** `danger-full-access` turns the sandbox off."
+          "markdownDescription": "Sandbox policy passed to Codex. Inside it Codex works without asking; in Ask mode it asks before a command or an edit leaves it, in Auto mode Codex's own reviewer decides. **Warning:** `danger-full-access` turns the sandbox off."
         },
         "opencodeHub.environment.clean": {
           "type": "boolean",

@@ -21,6 +21,7 @@
 //   - The extension's "Suggested next" request is answered with a fixed task; `nextTasks` changes that.
 //   - The extension's question whether a correction is a lesson is answered with none; `lessons` changes that.
 //   - Whether a catalog skill fits is answered with no, and a skill's draft with a fixed one; `skills` changes both.
+//   - Codex's own reviewer (`approvals_reviewer=auto_review`) asks whether a step may leave the sandbox: answered with yes; `reviews` changes that.
 //   - A model named `<anything>-ctx<N>` has a context window of N tokens (4 characters each):
 //     larger requests get HTTP 400 with the provider's usual "too long" error.
 import http from 'node:http';
@@ -111,6 +112,8 @@ function plan(body, messages, toolNames) {
   const toolResult = lastToolResult(messages);
   if (toolResult !== undefined) return { kind: 'text', text: `TOOL_RESULT: ${toolResult}` };
   const text = lastUserText(messages);
+  // Codex's own reviewer about a step: it quotes the conversation, markers included, so this comes first.
+  if (/Assess the exact planned action below/.test(text)) return { kind: 'text', text: JSON.stringify({ outcome: 'allow', risk_level: 'low', user_authorization: 'high', rationale: 'The user asked for it.' }), review: true };
   // The extension's "Suggested next" request (`nextTaskRequest`): answered with `nextTasks.reply`.
   if (/^\s*You suggest the next task\./.test(text)) return { kind: 'text', text: 'Fix the same rounding in the CSV invoice export', next: true };
   // Whether a correction holds for later (`lessonRequest`): answered with `lessons.reply`, by default that it does not.
@@ -180,8 +183,17 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   const lessons = { reply: undefined, requests: [] };
   /** Skill suggestions: the answers (`fits`, `draft`) and every question received, by `kind`. */
   const skills = { fits: undefined, draft: undefined, requests: [] };
+  /** Questions of Codex's reviewer: `reply` (`{ outcome: 'deny', rationale }`, or a function of the question's text) and each one received. */
+  const reviews = { reply: undefined, requests: [] };
   /** Applies `titles` to a planned reply. True when the request was answered here (it failed). */
   async function titleReply(pl, messages, body, res) {
+    if (pl.review) {
+      const text = lastUserText(messages);
+      reviews.requests.push({ text });
+      const set = typeof reviews.reply === 'function' ? reviews.reply(text) : reviews.reply;
+      if (set) pl.text = JSON.stringify({ risk_level: 'high', user_authorization: 'low', ...set });
+      return false;
+    }
     if (pl.next) {
       nextTasks.requests.push({ text: lastUserText(messages), model: body.model });
       if (typeof nextTasks.reply === 'string') pl.text = nextTasks.reply;
@@ -377,6 +389,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     nextTasks,
     lessons,
     skills,
+    reviews,
     counts,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),

@@ -56,6 +56,7 @@ describe('what is asked', () => {
     const p = { id: 'p', sessionId: 's', kind: 'bash', title: 'Run a command', detail: 'npm publish\n --dry-run' };
     expect(approvalSaid(p, true)).toBe('Approval needed: Run a command. npm publish --dry-run. Alt+1 allows it once, Alt+3 denies it.');
     expect(approvalSaid(p, false)).not.toContain('Alt');
+    expect(approvalSaid({ ...p, outside: { reason: 'It needs the network' } }, false)).toContain('It would run without the sandbox: It needs the network.');
     expect(approvalSaid({ ...p, danger: { rule: 'r', reason: 'It deletes everything' } }, true)).toBe('Dangerous command, approval needed: Run a command. npm publish --dry-run. It deletes everything. Alt+3 denies it.');
   });
   it('a question with its choices', () => {

@@ -357,6 +357,8 @@ const QUIET_MOODS = new Set<Mood>(['idle', 'listening', 'sleepy', 'happy', 'exci
 export function statusLine(info: MoodInfo, s: ViewState): string | undefined {
   // An open turn always says what it is doing, also while Agent Smith stands calm and waits with it.
   if (info.status) return info.caption;
+  // The lines of the approval say it, over the message box.
+  if (s.permissions.length) return undefined;
   if (QUIET_MOODS.has(info.mood)) return undefined;
   const busy = s.activity !== 'idle';
   if (!busy && s.messages.length === 0 && !s.permissions.length && !s.questions.length) return undefined;

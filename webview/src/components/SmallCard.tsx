@@ -17,7 +17,7 @@ import '../styles/smallCard.css';
  *    `quiet` for plain information.
  * With `notice` it is one line over the message box, one at a time (`NoticeStack.tsx`).
  * What only informs is a `SmallLine`, without a box. What the user has to decide from its full
- * text (approvals, questions, plans) is not a notice and has its own card.
+ * text is not a notice: an approval is two lines of its own (`Ask.tsx`), questions and plans have cards.
  */
 export interface CardAction {
   label: string;

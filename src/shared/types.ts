@@ -306,6 +306,8 @@ export interface ChatMessage {
   shell?: ShellRun;
   /** A user message handed to the agent while it was working ("Send now"), read in the same turn. */
   steered?: boolean;
+  /** Codex in Auto mode: what its own reviewer let out of the sandbox, or refused, in this reply. */
+  reviews?: SandboxReview[];
 }
 
 /** What putting the files back reported. */
@@ -396,10 +398,42 @@ export interface PermissionRequest {
   callId?: string;
   /** Files the request is about (opencode's read and edit requests), for the protected-files check. */
   paths?: string[];
-  /** The MCP server that says this tool only reads: the card offers to stop asking for its read-only tools. */
+  /** The MCP server and tool of the call, where the engine names them apart. */
+  mcp?: { server: string; tool: string };
+  /** What an edit would change, for **Change**: the difference is opened in the editor before anyone answers. */
+  edits?: EditPreview[];
+  /** The MCP server that says this tool only reads: Details offers to stop asking for its read-only tools. */
   readOnlyServer?: string;
-  /** Set by the chat when the command guard flags the command: drawn as the red card, never auto-approved. */
+  /**
+   * Codex wants out of its sandbox. Only the user's own yes lets it: never auto-approved, in Auto
+   * mode either, and never offered outside its chat. `sandboxed`: it asks, but would still run inside.
+   */
+  outside?: { reason?: string; sandboxed?: boolean };
+  /** Set by the chat when the command guard flags the command: drawn in red, never auto-approved. */
   danger?: CommandDanger;
+}
+
+/** One file of an edit that waits: the whole new text, some replacements, or a diff in the unified format. */
+export interface EditPreview {
+  path: string;
+  /** The file as it would be; an empty text for one that is deleted. */
+  content?: string;
+  replace?: { from: string; to: string; all?: boolean }[];
+  diff?: string;
+}
+
+/** What Codex's own reviewer decided about a step that wanted out of the sandbox (Auto mode). */
+export interface SandboxReview {
+  id: string;
+  /** The step it was about. */
+  callId?: string;
+  /** The command as the agent wrote it, or the other thing it wanted in a few words. */
+  text: string;
+  command?: boolean;
+  allowed: boolean;
+  why?: string;
+  /** Refused, and then allowed once by the user. */
+  allowedOnce?: boolean;
 }
 
 export interface QuestionItem {

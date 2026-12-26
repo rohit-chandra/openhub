@@ -2,6 +2,7 @@ import { INSTALL_COMMANDS } from '../shared/setup';
 import { KEEP_ON_KEY, keptOpencodeProviders } from '../shared/promptCache';
 import { Advice } from './advice';
 import { Elsewhere } from './elsewhere';
+import { editSides } from '../shared/editPreview';
 import { NOTHING_ELSEWHERE } from '../shared/elsewhere';
 import { LocalModels } from './localModels';
 import { NO_LOCAL_MODELS } from '../shared/localModels';
@@ -133,7 +134,7 @@ import type { DiffSide } from './changeTracker';
 import { Safety } from '../core/safety';
 import { GuardKeeper } from './guardKeeper';
 import { GUARD_DEFAULT } from '../shared/guard';
-import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
+import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PermissionReply, PermissionRequest, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
   label: string;
@@ -1088,6 +1089,22 @@ export class ChatController {
     const own = this.toolAsks.get(requestId);
     if (own) return own(reply !== 'reject');
     await engine?.replyPermission?.(sessionId, requestId, reply);
+  }
+
+  /** What a waiting edit would change, in the editor: the files as they are, and as they would be. */
+  private async showEdit(req: PermissionRequest): Promise<void> {
+    const cwd = this.workFolder(this.state.engine, this.state.sessionId);
+    const files = await Promise.all(
+      (req.edits ?? []).map(async (edit) => {
+        const name = path.basename(edit.path);
+        const now = await fs.readFile(path.resolve(cwd ?? '.', edit.path), 'utf8').catch(() => undefined);
+        const { before, after, partly } = editSides(edit, now);
+        const left = { content: before, label: `${name} (${now === undefined ? 'new file' : 'now'})` };
+        return { left, right: { content: after, label: name }, label: edit.path, title: `${name} (${partly ? 'only the lines of the change' : 'waiting for your approval'})` };
+      }),
+    );
+    if (files.length === 1) await this.host.openDiff(files[0].left, files[0].right, files[0].title);
+    else if (files.length) await this.host.openChanges(`${files.length} files (waiting for your approval)`, files);
   }
 
   /** Messages of OpenHub's own that were handed to the working agent, until they show up in the conversation. */
@@ -2404,7 +2421,7 @@ export class ChatController {
     }
     this.guardKeeper.event(engineId, event);
     // Auto mode: approve right away, for any engine and session (engines that ask in-process do this themselves).
-    if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger) {
+    if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger && !event.request.outside) {
       const engine = this.engines.get(engineId);
       this.host.log.info(`Auto-approved: ${event.request.title}`);
       void this.replyTo(engine, event.request.sessionId, event.request.id, 'once').catch((e) => this.host.log.warn(`auto-approve: ${errorMessage(e)}`));
@@ -4415,6 +4432,7 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
+    if (approvalMode(this.host.config<string>('approvals', 'ask')) !== this.state.approvals) this.tellApprovals();
     this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, livingStart: this.host.config<boolean>('chat.livingStart', true) !== false, winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     this.aids.configChanged();
@@ -4887,16 +4905,22 @@ export class ChatController {
     this.signInPending = undefined;
   }
 
+  private tellApprovals(): void {
+    for (const e of this.engines.values()) void e.approvalsChanged?.().catch((err) => this.host.log.warn(`approvals: ${errorMessage(err)}`));
+  }
+
   /** Ask before tools run, or proceed without asking. Switching to auto also approves what is waiting. */
   async setApprovals(mode: ApprovalMode): Promise<void> {
     const changed = mode !== this.state.approvals;
     this.set({ approvals: mode });
     await this.host.updateConfig('approvals', mode);
+    if (changed) this.tellApprovals();
     if (mode === 'auto') {
-      const waiting = this.state.permissions;
+      // What Auto mode would ask about too goes on waiting: a dangerous command, and one that leaves Codex's sandbox.
+      const waiting = this.state.permissions.filter((p) => !p.danger && !p.outside);
       for (const p of waiting) this.attention.resolve(p.id);
       if (waiting.length) {
-        this.set({ permissions: [] });
+        this.set({ permissions: this.state.permissions.filter((p) => !waiting.includes(p)) });
         this.attentionChanged();
       }
       for (const p of waiting) await this.guard('Could not approve', async () => this.replyTo(this.engine, p.sessionId, p.id, 'once'));
@@ -5309,6 +5333,16 @@ export class ChatController {
         this.set({ permissions: this.state.permissions.filter((p) => p.id !== msg.requestId) });
         await this.guard('Could not answer the permission request', () => this.replyTo(this.engine, req.sessionId, req.id, msg.reply));
         return;
+      }
+      case 'permissionChange': {
+        const req = this.state.permissions.find((p) => p.id === msg.requestId);
+        return req && this.guard('Could not open the difference', () => this.showEdit(req));
+      }
+      case 'reviewAllow': {
+        const { engine, sessionId } = this.state;
+        if (!sessionId || this.state.activity !== 'idle') return;
+        const text = await this.engines.get(engine)?.allowRefused?.(sessionId, msg.reviewId);
+        return text ? this.send(text) : undefined;
       }
       case 'questionReply': {
         const q = this.state.questions.find((x) => x.id === msg.requestId);

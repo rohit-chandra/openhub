@@ -156,7 +156,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.close();
   });
 
-  await test('guard: a dangerous command gets the red card, Deny first and no Always allow (board 3)', async () => {
+  await test('guard: a dangerous command is asked about in red, Deny first and no Always (board 3)', async () => {
     const t = await open('dark', 380, 760);
     const state = claude(fixtures);
     await t.host({
@@ -184,13 +184,13 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
         ],
       },
     });
-    await t.page.waitForSelector('.danger-card');
+    await t.page.waitForSelector('.ask-line.danger');
     await sleep(550);
-    assert.equal(await t.text('.danger-title'), 'Dangerous command');
-    assert.equal(await t.text('.danger-command'), 'rm -rf ./dist ../shared/cache');
-    assert.equal(await t.text('.danger-reason b'), 'outside this project');
-    assert.deepEqual(await t.page.$$eval('.danger-card .btn', (els) => els.map((b) => b.textContent)), ['Deny', 'Allow once']);
-    assert.match(await t.text('.danger-rules'), /Rules: delete outside the project, force push, reset --hard, drop table, curl \| sh… · Edit in settings/);
+    assert.match(await t.page.$eval('.ask-line', (el) => el.getAttribute('aria-label')), /^Dangerous command: rm -rf/);
+    assert.equal(await t.text('.ask-line code'), 'rm -rf ./dist ../shared/cache');
+    assert.equal((await t.text('.ask-why')).trim(), 'outside the project');
+    assert.equal(await t.page.$eval('.ask-why', (el) => el.title), 'Deletes files outside this project (../shared/cache) with no way back.');
+    assert.deepEqual(await t.page.$$eval('.ask-acts button', (els) => els.map((b) => b.textContent)), ['Deny', 'Allow once']);
     await t.shot('g-danger');
     // Alt+2 (Always allow) and Alt+1 do nothing on it; Alt+3 denies.
     await t.clearPosted();
@@ -202,7 +202,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.deepEqual((await t.posted('permissionReply')).map((m) => m.reply), ['reject']);
     await t.clearPosted();
     await sleep(950);
-    await t.page.click('.danger-allow');
+    await t.page.click('.ask-once');
     assert.deepEqual((await t.posted('permissionReply')).map((m) => m.reply), ['once']);
     assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
@@ -234,7 +234,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.match(await t.text('.codex-info'), /Codex: dangerous commands are stopped, not asked first\./);
     await t.shot('g-codex-stop');
     await t.page.click('.stop-card .small-fold');
-    assert.match(await t.text('.stop-card .small-detail'), /Overwrites the branch on the remote.*Codex runs commands without asking OpenHub, so this was stopped as it started\./);
+    assert.match(await t.text('.stop-card .small-detail'), /Overwrites the branch on the remote.*Codex runs commands in its sandbox without asking OpenHub, so this was stopped as it started\./);
     await t.page.click('.codex-info .small-link');
     assert.match(await t.text('.codex-info .small-line-detail'), /workspace-write/);
     await t.clearPosted();

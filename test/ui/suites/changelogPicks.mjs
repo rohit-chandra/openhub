@@ -116,13 +116,14 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, m
   });
 
   await test('picks: a read-only MCP tool offers to stop asking for the ones that only read', async () => {
-    const request = { id: 'p1', sessionId: 's1', kind: 'mcp', title: 'Allow github › search_issues?', detail: JSON.stringify({ query: 'is:open dictation', per_page: 30 }, null, 2), readOnlyServer: 'github' };
+    const request = { id: 'p1', sessionId: 's1', kind: 'mcp', title: 'Allow github › search_issues?', detail: JSON.stringify({ query: 'is:open dictation', per_page: 30 }, null, 2), mcp: { server: 'github', tool: 'search_issues' }, readOnlyServer: 'github' };
     const t = await show(direct({ activity: 'busy', permissions: [request] }));
     await sleep(1000);
-    assert.match(await t.text('.request-note'), /github says this tool only reads\./);
+    assert.equal(await t.text('.ask-what'), 'Use Github: search issues · only reads');
+    await t.page.click('.ask-details');
     await t.shot('cp-mcp-read-only-card');
     await t.clearPosted();
-    await t.page.evaluate(() => [...document.querySelectorAll('.request-actions .btn')].find((b) => /Always allow reading/.test(b.textContent)).click());
+    await t.page.evaluate(() => [...document.querySelectorAll('.ask-sent button')].find((b) => /Always allow reading/.test(b.textContent)).click());
     assert.deepEqual((await t.posted('mcpReadOnly')).map(({ name, on }) => [name, on]), [['github', true]]);
     await close(t);
   });

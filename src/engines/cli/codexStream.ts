@@ -120,7 +120,7 @@ export class CodexStreamTranslator {
           input: { command: asWritten(item.command) },
           status: !completed ? 'running' : ok ? 'completed' : 'error',
           output: completed && ok ? (item.aggregated_output ?? '') : undefined,
-          error: completed && !ok ? `${item.aggregated_output ?? ''}\n(exit code ${item.exit_code ?? '?'}${item.status === 'declined' ? ', declined by sandbox policy' : ''})`.trim() : undefined,
+          error: completed && !ok ? (item.status === 'declined' ? `${item.aggregated_output ?? ''}\nDeclined: the command did not run.`.trim() : `${item.aggregated_output ?? ''}\n(exit code ${item.exit_code ?? '?'})`.trim()) : undefined,
         });
         return;
       }
@@ -225,7 +225,7 @@ function oneLine(text: string | undefined): string | undefined {
 }
 
 /** What a shell reads as one word: `'…'`, `"…"`, `\\x` and plain letters, joined. */
-function unquoted(word: string): string {
+export function unquoted(word: string): string {
   return word.replace(/'([^']*)'|"((?:[^"\\]|\\[^])*)"|\\([^])/g, (_, single?: string, double?: string, one?: string) => single ?? (double !== undefined ? double.replace(/\\([\\"$`])/g, '$1') : (one ?? '')));
 }
 

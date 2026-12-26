@@ -31,11 +31,8 @@ export interface GuardOptions {
   pushCheck?: boolean;
 }
 
-/** The rules' names, for the line under the card. */
+/** The rules' names. */
 export const GUARD_RULES = ['delete outside the project', 'force push', 'reset --hard', 'clean -fdx', 'drop table', 'curl | sh', 'chmod -R 777', 'disk wipes', 'printing the environment', 'reading protected files', 'push without the secret check', "OpenHub's memory"];
-
-/** The line under a dangerous command's card. */
-export const RULES_LINE = 'Rules: delete outside the project, force push, reset --hard, drop table, curl | sh…';
 
 /** Split on `;`, `&&`, `||`, `|`, `&` and new lines, outside quotes. */
 export function commandSegments(command: string): string[] {

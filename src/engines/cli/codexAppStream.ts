@@ -40,6 +40,10 @@ export class CodexAppTranslator {
   /** A message handed over with `turn/steer` was read here. */
   onSteered: (() => void) | undefined;
   private readonly output = new Map<string, { text: string; at: number; timer?: ReturnType<typeof setTimeout> }>();
+  /** File changes as Codex sent them, with their text: a request for approval names only the step. */
+  private readonly changes = new Map<string, unknown>();
+  /** The reviewer of Codex decided about a step of this turn, or of one of its agents. */
+  onReview: ((p: Params) => void) | undefined;
   private plan: Json | undefined;
   /** Sub-agents of this turn: thread → the turn it is working on, if any. */
   private readonly agents = new Map<string, string | undefined>();
@@ -69,8 +73,25 @@ export class CodexAppTranslator {
     return [...this.agents].flatMap(([threadId, turnId]) => (turnId ? [{ threadId, turnId }] : []));
   }
 
+  /** Whether a conversation is this turn's, or one of its agents'. */
+  has(threadId: unknown): boolean {
+    return typeof threadId === 'string' && (threadId === this.threadId || this.agents.has(threadId));
+  }
+
+  /** The files of a step that asks to change some. */
+  changesOf(itemId: unknown): unknown {
+    return this.changes.get(String(itemId));
+  }
+
   handle(method: string, p: Params): void {
     if (this.finished) return;
+    if (this.has(p.threadId)) {
+      const item = p.item as Json | undefined;
+      if (method === 'item/started' && item?.type === 'fileChange') this.changes.set(String(item.id), item.changes);
+      else if (method === 'item/fileChange/patchUpdated') this.changes.set(String(p.itemId), p.changes);
+      else if (method === 'item/completed' && item?.type === 'fileChange') this.changes.delete(String(item.id));
+      else if (method === 'item/autoApprovalReview/completed') return this.onReview?.(p);
+    }
     if (p.threadId !== this.threadId) return this.onOther(method, p);
     // A command of an earlier reply that runs on in the background is not a step of this one.
     if (method.startsWith('item/') && this.turnId && typeof p.turnId === 'string' && p.turnId !== this.turnId) return;

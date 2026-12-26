@@ -60,6 +60,8 @@ function savedSpot(): number {
 /** What is over the message box, the upper one first: he stands on a card or on what runs in the background, and behind a line. */
 const CARDS = ':scope > :is(.small-card, .bg-tray, .notice-rows, .att-line-row)';
 const LINE = '.notice-line, .notice-rows, .att-line-row';
+/** Approvals wait beside him: he keeps to the right end, where they leave room, and goes back to his place once they are answered. */
+const ASKS = ':scope > .ask-lines';
 /** How deep he stands behind a line: his eyes look over it. */
 const BEHIND_PX = 10;
 /** What he stands on: the upper card while there is one, else the message box. */
@@ -111,8 +113,10 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     const on = standsOn(layer.current?.parentElement);
     const box = on?.getBoundingClientRect();
     if (!frame || !box) return undefined;
-    const left = box.left - frame.left;
-    const max = Math.max(left, box.right - frame.left - SIZE - RIGHT_GAP);
+    const asked = !!layer.current?.parentElement?.querySelector(ASKS);
+    const start = box.left - frame.left;
+    const max = Math.max(start, box.right - frame.left - SIZE - RIGHT_GAP);
+    const left = asked ? max : start;
     const still = !!on?.matches(LINE);
     const ground = box.top + (still ? BEHIND_PX : 0) - frame.top - (info().layout?.footline ?? FOOTLINE) * SIZE;
     return { min: left, max, still, ground, width: frame.width, height: frame.height };
@@ -138,8 +142,9 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
   const remember = () => {
     const e = edge();
     const a = at.current;
-    if (!e) return;
-    a.spot = e.max > e.min ? Math.min(1, Math.max(0, (a.x - e.min) / (e.max - e.min))) : 1;
+    // No room to choose from (an approval waits beside him): his place stays the one he had.
+    if (!e || e.max <= e.min) return;
+    a.spot = Math.min(1, Math.max(0, (a.x - e.min) / (e.max - e.min)));
     vscode.setState({ ...((vscode.getState() as object | undefined) ?? {}), roamerX: Number(a.spot.toFixed(3)) });
   };
   /** No stroll for now: the wait is called off, and a walk under way stops where he is. A fall always finishes. */
@@ -371,7 +376,14 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     // So does the line about a session that waits, and its words change its length.
     let tray: Element | null = null;
     let line: Element | null = null;
+    let asks: Element | null = null;
     const look = () => {
+      const waits = app.querySelector(ASKS);
+      if (waits !== asks) {
+        asks = waits;
+        halt();
+        stand();
+      }
       const now = app.querySelector(CARDS);
       const words = app.querySelector(':scope > :is(.att-line-row, .notice-line)');
       if (words !== line) {

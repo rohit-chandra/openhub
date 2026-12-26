@@ -412,6 +412,10 @@ export type WebviewToHost =
   | { type: 'mcpRefresh' }
   | { type: 'mcpDo'; name: string; what: McpDo }
   | { type: 'permissionReply'; requestId: string; reply: PermissionReply }
+  /** Open what a waiting edit would change as a difference in the editor. */
+  | { type: 'permissionChange'; requestId: string }
+  /** Let Codex run a command its own reviewer refused, this once. */
+  | { type: 'reviewAllow'; reviewId: string }
   | { type: 'questionReply'; requestId: string; answers: string[][] | null }
   /** An MCP server's form (a question with `form`): Send (`accept` with the content), Decline, or Cancel the call. */
   | { type: 'formReply'; requestId: string; action: 'accept' | 'decline' | 'cancel'; content?: Record<string, string | number | boolean> }

@@ -32,8 +32,11 @@ export interface GuardKeeperHost {
 
 const CODEX_INFO = 'codex-guard';
 
-/** Engines that run commands without asking OpenHub first. */
-const NEVER_ASKS: EngineId[] = ['codex'];
+/**
+ * Codex runs a command in its sandbox without asking, and asks about one that is to leave it, in Ask
+ * mode: the request comes right behind the step. A command nobody is asked about is stopped after this.
+ */
+export const CODEX_GRACE_MS = 120;
 /** How long Claude Code gets to ask about a Bash call it streamed, before the guard decides it will not ask. */
 export const ASK_GRACE_MS = 1500;
 
@@ -159,7 +162,7 @@ export class GuardKeeper {
   }
 
   /**
-   * An engine that does not ask OpenHub before a command (Codex; Claude Code when its own
+   * An engine that does not ask OpenHub before a command (Codex inside its sandbox; Claude Code when its own
    * settings allow Bash, or with permissions bypassed): a dangerous command is stopped as it
    * starts. It may have run already; the card says so.
    */
@@ -181,9 +184,11 @@ export class GuardKeeper {
     if (this.letThrough.get(sessionId)?.delete(command)) return;
     const danger = this.host.safety.dangerOf(command);
     if (!danger) return;
-    if (NEVER_ASKS.includes(engine)) return void this.stop(engine, sessionId, command, danger);
+    // In Auto mode Codex's own reviewer would decide: the guard comes first.
+    const codexAsks = engine === 'codex' && this.host.config<string>('approvals', 'ask') !== 'auto' && this.host.config<string>('codex.sandbox', 'workspace-write') !== 'danger-full-access' && this.host.config<boolean>('codex.stream', true) !== false;
+    if (engine === 'codex' && !codexAsks) return void this.stop(engine, sessionId, command, danger);
     // With permissions bypassed Claude Code never asks.
-    if (this.host.config<string>('claudeCode.permissionMode', 'acceptEdits') === 'bypassPermissions') return void this.stop(engine, sessionId, command, danger);
+    if (engine === 'claude-code' && this.host.config<string>('claudeCode.permissionMode', 'acceptEdits') === 'bypassPermissions') return void this.stop(engine, sessionId, command, danger);
     // Otherwise it streams the call before it asks about it (in Auto mode too: OpenHub asks about
     // a dangerous command). If no request comes, its own settings let the command run unasked.
     this.waits.set(
@@ -191,7 +196,7 @@ export class GuardKeeper {
       setTimeout(() => {
         this.waits.delete(`${sessionId}|${part.callId}`);
         if (!this.asked.has(key)) void this.stop(engine, sessionId, command, danger);
-      }, ASK_GRACE_MS),
+      }, engine === 'codex' ? CODEX_GRACE_MS : ASK_GRACE_MS),
     );
   }
 

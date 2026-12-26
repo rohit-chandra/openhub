@@ -119,7 +119,7 @@ const key = (engine: EngineId, sessionId: string) => `${engine}|${sessionId}`;
 
 /** Commands with these words are never approved from outside the session. */
 const RISKY = /(^|[\s;&|(])(rm|rmdir|del|erase|rd|remove-item|mv|move|dd|mkfs|format|shutdown|reboot|kill|pkill|killall|sudo|su|chmod|chown|truncate|drop|curl|wget|iwr|invoke-webrequest|ssh|scp)(\s|$)|git\s+(push|reset|clean|checkout|rebase|branch\s+-D)|--force|-rf\b|>|\|\s*(sh|bash|zsh|pwsh|powershell)\b/i;
-const COMMAND_KINDS = /^(bash|shell|command|exec|run_shell_command|terminal)$/i;
+export const COMMAND_KINDS = /^(bash|shell|command|exec|run_shell_command|terminal)$/i;
 export const QUICK_MAX = 80;
 
 /**
@@ -128,8 +128,8 @@ export const QUICK_MAX = 80;
  * downloads, force-pushes or redirects. Edits, tools and everything else need the full card.
  */
 export function quickCommand(p: PermissionRequest): string | undefined {
-  // A command the guard flagged is answered on its own card, never from the banner.
-  if (p.danger || !COMMAND_KINDS.test(p.kind)) return undefined;
+  // A command the guard flagged, or one that leaves Codex's sandbox, is answered in its own chat, never from the banner.
+  if (p.danger || p.outside || !COMMAND_KINDS.test(p.kind)) return undefined;
   const command = (p.detail ?? '').trim();
   if (!command || command.includes('\n') || command.length > QUICK_MAX) return undefined;
   if (RISKY.test(command)) return undefined;

@@ -112,7 +112,7 @@ export function replySaid(s: Pick<ViewState, 'messages' | 'steered' | 'canRetry'
 export function approvalSaid(p: PermissionRequest, first: boolean): string {
   const detail = p.detail && !p.title.includes(p.detail) ? sentence(cut(oneLine(p.detail), ASKED_CHARS)) : '';
   const keys = !first ? '' : p.danger ? 'Alt+3 denies it.' : 'Alt+1 allows it once, Alt+3 denies it.';
-  return [p.danger ? `Dangerous command, approval needed: ${sentence(p.title)}` : `Approval needed: ${sentence(p.title)}`, detail, p.danger ? sentence(p.danger.reason) : '', keys].filter(Boolean).join(' ');
+  return [p.danger ? `Dangerous command, approval needed: ${sentence(p.title)}` : `Approval needed: ${sentence(p.title)}`, detail, p.danger ? sentence(p.danger.reason) : '', p.outside && !p.outside.sandboxed ? sentence(`It would run without the sandbox${p.outside.reason ? `: ${cut(oneLine(p.outside.reason), ASKED_CHARS)}` : ''}`) : '', keys].filter(Boolean).join(' ');
 }
 
 const options = (q: QuestionItem): string => (q.options.length ? ` ${q.multiple ? 'Choose any of' : 'Choose'}: ${q.options.map((o) => oneLine(o.label)).join(', ')}.` : '');

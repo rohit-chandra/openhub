@@ -969,9 +969,9 @@ The list the agents may not open, with **Add pattern…**, **Reset to defaults**
 #### Dangerous commands ask first
 <sub>Since v0.28 · <a href="GUIDE.md#command-guard">In the guide</a></sub>
 
-A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh` turns the request red: the reason, **Deny** first, no "always". Asked in Auto mode too.
+A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh` turns the request red: the reason in a few words, **Deny** first, no "Always". Asked in Auto mode too.
 
-<img src="images/features/dangerous-command.png" alt="Dangerous command: rm -rf ./dist ../shared/cache, deletes files outside this project with no way back, with Deny, Allow once and No always for this one">
+<img src="images/features/dangerous-command.png" alt="A dangerous command in red: rm -rf ./dist ../shared/cache, outside the project, with Deny as the button and Allow once as a link">
 
 </td>
 </tr>
@@ -981,7 +981,7 @@ A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh
 #### Stopped as it starts
 <sub>Since v0.28 · <a href="GUIDE.md#command-guard">In the guide</a></sub>
 
-Engines that don't ask first (Codex) have the reply stopped as the command starts, and the card says it may already have run. Keep Codex's sandbox on.
+Where nobody is asked first (Codex inside its sandbox) the reply is stopped as the command starts, and the card says it may already have run. Keep Codex's sandbox on.
 
 <img src="images/features/codex-stop.png" alt="Stopped: dangerous command, git push --force origin main, It may already have run, with Leave stopped and Let it continue, and one line saying that Codex commands are stopped, not asked first">
 
@@ -1036,9 +1036,9 @@ Before an agent's `git push` leaves this computer, OpenHub reads the commits bei
 #### Ask or Auto
 <sub>Since v0.4 · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
 
-In **Ask** mode the agent waits for you before commands, file edits and tool calls: **Allow once**, **Always allow** or **Deny**. **Auto** lets it go ahead. The switch is behind the sliders button in the message box, which always says **Auto** while it is on.
+In **Ask** mode the agent waits for you before commands, file edits and tool calls, in two slim lines: what, in full, then **Allow once**, **Deny** or **Always**. **Change** opens an edit in the editor first. **Auto** lets it go ahead. The switch is behind the sliders button in the message box, which always says **Auto** while it is on.
 
-<img src="images/features/permission.png" alt="An approval card for rm -rf dist && npm run build with Allow once, Always allow and Deny">
+<img src="images/features/permission.png" alt="Run npm install react-day-picker, with a copy icon, over Allow once, Deny and Always, beside Agent Smith">
 
 <img src="images/features/approvals.png" alt="The approvals choices: Ask before acting, or Auto">
 
@@ -1062,7 +1062,7 @@ When the agent asks clarifying questions, they come one at a time, each with its
 
 A server can mark tools that only read. Allow those for a server you trust, and keep the question for the rest.
 
-<img src="images/features/read-only-card.png" alt="Allow github search_issues, with the note that github says this tool only reads and Always allow reading from github">
+<img src="images/features/read-only-card.png" alt="Use Github: search issues, only reads, with Allow once, Deny, Always and Details, and under Details what is sent and Always allow reading from github">
 
 </td>
 <td width="50%" valign="top">
@@ -1073,6 +1073,28 @@ A server can mark tools that only read. Allow those for a server you trust, and 
 Off by default, for each MCP server of Direct BYOK and Copilot.
 
 <img src="images/features/mcp-read-only.png" alt="MCP servers with a switch under github and postgres: Run its read-only tools without asking">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Codex asks before it leaves its sandbox
+<sub>New · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
+
+A command, an edit or an MCP tool of Codex that needs more than its sandbox allows waits for you like any other. Point at **no sandbox** for the reason.
+
+<img src="images/features/codex-ask.png" alt="Run npm install react-day-picker, with Allow once, Deny, Always and no sandbox">
+
+</td>
+<td width="50%" valign="top">
+
+#### Codex's reviewer, in the open
+<sub>New · <a href="GUIDE.md#ask-or-auto">In the guide</a></sub>
+
+In **Auto** mode Codex's own reviewer decides, and the reply says what it let out of the sandbox. What it refused, you can allow once.
+
+<img src="images/features/codex-refused.png" alt="Refused: rm -r ~/builds/old-1, with a copy icon, Allow once and Why">
 
 </td>
 </tr>

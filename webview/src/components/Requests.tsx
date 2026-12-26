@@ -2,27 +2,18 @@ import { questionSaid } from '../spoken';
 import { Say } from './Say';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanDoc } from '../../../src/shared/plan';
-import type { PermissionRequest, QuestionRequest } from '../../../src/shared/types';
-import { IconShield } from '../icons';
+import type { PermissionReply, PermissionRequest, QuestionRequest } from '../../../src/shared/types';
 import { send } from '../store';
 import { McpFormCard } from './McpForm';
 import { PlanCard } from './Plan';
-import { DangerCard } from './Guard';
+import { AskLines, REPLIES } from './Ask';
 
 /** The message box: answering a prompt hands the keyboard back to it. */
 const messageBox = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
-/** A key press (not a click) this soon after a prompt appears is a stray key meant for something else. */
-const ARM_MS = 900;
-const REPLIES = [
-  { reply: 'once', label: 'Allow once', key: '1' },
-  { reply: 'always', label: 'Always allow', key: '2' },
-  { reply: 'reject', label: 'Deny', key: '3' },
-] as const;
-
 /**
  * Permission and question prompts raised by the agent, an MCP server's form, and the plan
- * that waits; pinned above the composer until answered. A plan's request is answered from
- * its card and document, not drawn as a question.
+ * that waits; pinned above the composer until answered. An approval is two slim lines (`Ask.tsx`),
+ * the others are cards. A plan's request is answered from its card and document, not drawn as a question.
  * A prompt never takes the focus: what you are typing stays in the message box, and Enter or a
  * number typed there does not answer it. Alt+1, Alt+2 and Alt+3 answer the first permission.
  */
@@ -45,72 +36,21 @@ export function Requests({ permissions, questions: all, plan }: { permissions: P
   }, [first?.id]);
   if (permissions.length === 0 && questions.length === 0 && !showPlan) return null;
   return (
-    <div class="requests">
-      {showPlan && <PlanCard plan={plan} />}
-      {permissions.map((p, i) => (
-        <Permission key={p.id} request={p} first={i === 0} />
-      ))}
-      {questions.map((q) => (q.form ? <McpFormCard key={q.id} request={q} /> : <Question key={q.id} request={q} />))}
-    </div>
+    <>
+      <AskLines requests={permissions} onAnswer={answer} />
+      {(questions.length > 0 || showPlan) && (
+        <div class="requests">
+          {showPlan && <PlanCard plan={plan} />}
+          {questions.map((q) => (q.form ? <McpFormCard key={q.id} request={q} /> : <Question key={q.id} request={q} />))}
+        </div>
+      )}
+    </>
   );
 }
 
-function answer(requestId: string, reply: 'once' | 'always' | 'reject'): void {
+function answer(requestId: string, reply: PermissionReply): void {
   send({ type: 'permissionReply', requestId, reply });
   messageBox()?.focus();
-}
-
-function Permission({ request: p, first }: { request: PermissionRequest; first: boolean }) {
-  const shownAt = useRef(Date.now());
-  // `detail` is 0 for a button pressed with Enter or Space: one that comes right after the prompt appeared was meant for something else.
-  const onPress = (e: MouseEvent, reply: 'once' | 'always' | 'reject') => {
-    if (e.detail === 0 && Date.now() - shownAt.current < ARM_MS) return;
-    answer(p.id, reply);
-  };
-  if (p.danger) return <DangerCard request={p} danger={p.danger} onAnswer={onPress} />;
-  return (
-    <div class="request" role="group" aria-label={p.title}>
-      <div class="request-title">{p.title}</div>
-      {p.detail && <pre class="request-detail">{p.detail}</pre>}
-      {p.readOnlyServer && (
-        <p class="request-note">
-          <IconShield size={13} /> {p.readOnlyServer} says this tool only reads.
-        </p>
-      )}
-      <div class="request-actions">
-        {REPLIES.map((r) => (
-          <button
-            type="button"
-            key={r.reply}
-            class={`btn ${r.reply === 'once' ? 'primary' : r.reply === 'reject' ? 'quiet' : ''}`}
-            title={first ? `${r.label} (Alt+${r.key})` : undefined}
-            aria-keyshortcuts={first ? `Alt+${r.key}` : undefined}
-            onClick={(e) => onPress(e, r.reply)}
-          >
-            {r.label}
-            {first && <kbd class="request-key">Alt+{r.key}</kbd>}
-          </button>
-        ))}
-        <button type="button" class="btn quiet auto-switch" title="Approve this and everything after it without asking (/ask switches back)" onClick={() => send({ type: 'setApprovals', mode: 'auto' })}>
-          Switch to Auto
-        </button>
-        {p.readOnlyServer && (
-          <button
-            type="button"
-            class="btn"
-            title={`Run every tool that ${p.readOnlyServer} marks read only without asking. Change it under MCP servers.`}
-            onClick={(e) => {
-              if (e.detail === 0 && Date.now() - shownAt.current < ARM_MS) return;
-              send({ type: 'mcpReadOnly', name: p.readOnlyServer!, on: true });
-              answer(p.id, 'once');
-            }}
-          >
-            Always allow reading from {p.readOnlyServer}
-          </button>
-        )}
-      </div>
-    </div>
-  );
 }
 
 /**
