@@ -2,7 +2,7 @@
 
 ## v0.52.0 - 2026-12-26
 
-Tables and pictures in the chat: CSV and SVG are drawn, large tables scroll, and everything drawn can be copied and downloaded.
+Tables and pictures in the chat: CSV and SVG are drawn, large tables scroll, and everything drawn can be copied and downloaded. A reply that fails says why in plain words.
 
 ### Added
 
@@ -15,11 +15,6 @@ Tables and pictures in the chat: CSV and SVG are drawn, large tables scroll, and
 
 - **Tables are drawn in the engine's colour**: the column names and the line under them, with faint lines between the cells. A large table scrolls both ways inside its card, and its column names stay in view.
 - On charts and pictures **Download** takes the place of **Save**, and on live visuals of **Save as HTML**.
-
-## v0.51.3 - 2026-12-26
-
-### Changed
-
 - **A failed reply says why, in plain words**, when the model is not available to your account and when this computer does not trust the server's certificate, as behind a company proxy. It names the variable that engine reads: `NODE_EXTRA_CA_CERTS`, or `CODEX_CA_CERTIFICATE` for Codex. What the provider said stands behind it. Until now that was "fetch failed" with Direct BYOK, or "self signed certificate" with OpenCode 1.
 - **OpenCode's "Persistent" effort is explained** under the slider, and marked as one that can use your limits much faster.
 
