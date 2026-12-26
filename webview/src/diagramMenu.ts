@@ -1,3 +1,4 @@
+import { announce } from './announcer';
 import { moveFocus } from './components/Pickers';
 import { diagramPng } from './diagramPicture';
 import { send } from './store';
@@ -19,6 +20,7 @@ export function flashDone(button: HTMLElement, word = 'Copied'): void {
   // Pressed again while it still says so: the word to go back to is the one from before.
   const label = (button.dataset.label ??= button.textContent ?? '');
   button.textContent = word;
+  announce(word);
   setTimeout(() => (button.textContent = label), DONE_MS);
 }
 
@@ -54,6 +56,7 @@ export function toggleDiagramMenu(button: HTMLElement, block: HTMLElement, code:
   const say = (text: string) => {
     note.textContent = text;
     note.hidden = false;
+    announce(text);
     if (menu.isConnected) place();
   };
 

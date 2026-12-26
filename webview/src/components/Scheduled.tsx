@@ -1,3 +1,4 @@
+import { Menu } from './Menu';
 import { asTyped } from '../../../src/shared/htmlPreview';
 import { useEffect, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -54,11 +55,11 @@ export function WhenRows({ busy, onPick, label = 'Schedule' }: { busy: boolean; 
 }
 
 /** The same choices as a small menu of their own: a scheduled or queued message's time. */
-export function WhenMenu(props: { busy: boolean; onPick: (at: number) => void; label?: string }) {
+export function WhenMenu({ onClose, ...props }: { busy: boolean; onPick: (at: number) => void; label?: string; onClose: () => void }) {
   return (
-    <div class="menu when-menu align-right" role="menu" aria-label="Send later">
+    <Menu class="when-menu align-right" label="Send later" onClose={onClose}>
       <WhenRows {...props} />
-    </div>
+    </Menu>
   );
 }
 
@@ -102,7 +103,7 @@ function Item({ m, s, now }: { m: ScheduledMessage; s: ViewState; now: number })
           <button type="button" class="icon-btn" title="Change the time" aria-label="Change the time" aria-haspopup="menu" aria-expanded={moving} onClick={() => setMoving(!moving)}>
             <IconClock size={13} />
           </button>
-          {moving && <WhenMenu busy={false} label="Move" onPick={(at) => (setMoving(false), send({ type: 'scheduledReschedule', id: m.id, at }))} />}
+          {moving && <WhenMenu busy={false} label="Move" onClose={() => setMoving(false)} onPick={(at) => (setMoving(false), send({ type: 'scheduledReschedule', id: m.id, at }))} />}
         </span>
         <button type="button" class="icon-btn" title="Cancel" aria-label="Cancel this scheduled message" onClick={() => send({ type: 'scheduledCancel', id: m.id })}>
           <IconClose size={13} />

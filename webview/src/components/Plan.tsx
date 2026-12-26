@@ -1,3 +1,4 @@
+import { Say } from './Say';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lineLabel, planLines, planText } from '../../../src/shared/plan';
 import type { PlanDoc } from '../../../src/shared/plan';
@@ -285,7 +286,8 @@ export function PlanDocument() {
           {waiting && !pick && <div class="plan-hint">Select a line and press Ctrl+Shift+M, or click its number, to comment</div>}
         </aside>
       </div>
-      <div class="plan-status" role="status">
+      <div class="plan-status">
+        <Say text={status} />
         <span>OpenHub · {status}</span>
         {waiting && <span class="plan-status-hint">Send comments → the agent revises the plan; Approve → it starts building</span>}
       </div>

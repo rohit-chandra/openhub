@@ -47,6 +47,27 @@ body {
   line-height: 1.5;
   overflow: hidden;
 }
+/* These take the keyboard when they open, so a screen reader starts there; their edge is no control. */
+.sheet:focus,
+.menu:focus {
+  outline: none;
+}
+/* For screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px !important;
+  height: 1px;
+  margin: 0 !important;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* At the end of the page they would make it a pixel too high, and it could be scrolled. */
+[data-announcer] {
+  position: fixed;
+  top: 0;
+  left: 0;
+}
 button {
   font: inherit;
   color: inherit;

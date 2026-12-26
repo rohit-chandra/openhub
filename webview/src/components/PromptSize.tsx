@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import { useEffect, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import { engineTokens, partName, shortTokens, sumParts } from '../../../src/shared/promptSize';
@@ -37,11 +38,11 @@ export function PromptSizeSheet({ s, onClose }: { s: ViewState; onClose: () => v
         </p>
       ) : (
         <div class="prompt-size">
-          <div class="ps-total" aria-live="polite">
+          <Spoken class="ps-total" wait={400}>
             <span class="ps-number">{tokens || !unknown ? `about ${shortTokens(tokens)}` : 'not known'}</span>
             <span class="ps-sub">tokens before your first message{unknown > 0 && tokens > 0 ? `, plus ${unknown === 1 ? 'one part' : `${unknown} parts`} whose size is not known` : ''}</span>
             {measured !== undefined && <span class="ps-sub">Your last new chat started with about {shortTokens(measured)}, counted by the provider.</span>}
-          </div>
+          </Spoken>
           <ul class="list ps-list">
             {parts.map((p) => (
               <Line key={p.id} p={p} max={max} onSwitch={() => setChanged({ ...changed, [p.id]: !p.off })} />

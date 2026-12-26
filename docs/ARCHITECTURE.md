@@ -585,6 +585,18 @@ The message box (`Composer.tsx`) posts `draftSave {key, text}` 400 ms after its 
 
 Permission prompts (`Requests.tsx`) never move the focus. A button press with `detail === 0` (Enter or Space, not a click) within 900 ms of the prompt appearing is ignored. A window `keydown` listener answers the first prompt on `Alt+1/2/3` (by `KeyboardEvent.code`, so keyboard layouts do not matter), and every answer focuses the message box again. A question card puts the cursor in its answer box only when the message box is not holding text being written.
 
+## Screen readers
+
+One module speaks: `webview/src/announcer.ts` keeps two live regions on the page, one polite and one that interrupts, and `announce` puts a text into one of them. Nothing else in the webview is a live region (no `aria-live`, no `role="status"`, `alert` or `log`, and no `alertdialog` for something that appears by itself), so nothing is read twice and a reply being written is not read word by word. `test/ui/suites/screenReader.mjs` fails when another one appears in the chat.
+
+- **The conversation** (`spoken.ts`, `Speaker`; plain code, tested in `test/unit/spoken.test.ts`): follows `ViewState`, never the markup. It says *Working.* when a turn starts; a step that has run for ten seconds, once; each approval, question, form and version of a plan once, by its id; background tasks and `!` commands that ended; what OpenHub answers to a slash command; notices of the host; and how the turn ended, with the answer in plain words (`spokenText`), whole up to 600 characters and else its first sentences. Only errors interrupt. Another conversation that is opened is not news; a request that waits in it is.
+- **Parts of the view** use `Say` (a text, when it appears or changes) or `Spoken` (an element that tells its own words) from `components/Say.tsx`. A `SmallCard` tells its first line and its fact once; `role="status"` and `role="alert"` on it mean polite and at once, and do not reach the page. Offers, counters, timers, percentages and Agent Smith are never told.
+- **Places to jump to.** Each message is an `article` named by a heading that has a label and no text (`MessageHeading`), so search, copy and selection do not meet it. Headings inside a reply are two levels lower (`markdown.ts`). A step's button is named by one sentence with how it went.
+- **The keyboard.** `useFocusInside` (`focus.ts`) puts it into a sheet, a small menu (`components/Menu.tsx`) or a question about an action, and back to what opened it, or to the message box when that is gone. Prompts of the agent still never take it.
+- With VS Code's screen reader mode or its *reduce motion* setting (`vscode-using-screen-reader`, `vscode-reduce-motion` on the page) a reply's text is shown as it arrives instead of being paced (`still` in `reveal.ts`).
+
+`nameless(page)` in `test/ui/a11y.mjs` reads Chrome's accessibility tree and lists what can be reached and has no name. The suite runs it on every sheet, menu and popup; `UI_A11Y=1 npm run test:ui` prints it for every screenshot of every suite.
+
 ## HTML previews
 
 A fenced block with the language `html-preview` is drawn instead of shown as code (`webview/src/preview.ts`); `/preview <request>` asks a model for one by appending instructions after a marker (`src/shared/htmlPreview.ts`), which the chat hides when it shows the request. The markup goes through DOMPurify with a stricter configuration than Markdown, its stylesheets are scoped, and it is mounted in a shadow root inside an element with `contain: content`, so neither its CSS nor a positioned element can reach the chat around it. A block that is still streaming stays code until its fence is closed.

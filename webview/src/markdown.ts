@@ -75,6 +75,10 @@ const marked = new Marked({
   gfm: true,
   breaks: false,
   renderer: {
+    // Each message is a heading of its own for screen readers (level 2, see `MessageHeading`): the headings in it are below that.
+    heading({ tokens, depth }) {
+      return `<h${depth} aria-level="${Math.min(depth + 2, 6)}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+    },
     // Code reads left to right, also inside a Hebrew or Arabic sentence. An element with a `dir` of its
     // own is also skipped when the browser works out the direction of the text around it.
     codespan({ text }) {

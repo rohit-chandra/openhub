@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useFocusInside } from '../focus';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
 import { isBuiltin, parseSlash } from '../../../src/core/slashCommands';
@@ -142,14 +143,17 @@ function CopyConfirm({ name, onClose }: { name: string; onClose: () => void }) {
     window.addEventListener('keydown', esc, true);
     return () => window.removeEventListener('keydown', esc, true);
   }, []);
+  const root = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useFocusInside(root, '.primary');
   return (
     <div class="vault-dialog-back" onClick={onClose}>
-      <div class="vault-dialog" role="alertdialog" aria-label={`Copy ${name} to the clipboard?`} onClick={(e) => e.stopPropagation()}>
+      <div class="vault-dialog" ref={root} role="alertdialog" aria-label={`Copy ${name} to the clipboard?`} aria-describedby={id} onClick={(e) => e.stopPropagation()}>
         <div class="vault-dialog-title">
           <IconCopy size={14} />
           <span>Copy {name} to the clipboard?</span>
         </div>
-        <p>The clipboard is cleared again in 30 seconds. The value is never shown here or in the chat.</p>
+        <p id={id}>The clipboard is cleared again in 30 seconds. The value is never shown here or in the chat.</p>
         <p class="vault-dialog-warn">
           <IconWarn size={12} />
           <span>Pasting it into the chat would show it to the model. OpenHub will catch it and offer to mask it.</span>
@@ -161,7 +165,6 @@ function CopyConfirm({ name, onClose }: { name: string; onClose: () => void }) {
           <button
             type="button"
             class="btn primary"
-            autoFocus
             onClick={() => {
               send({ type: 'vaultAction', action: 'copy', name });
               onClose();

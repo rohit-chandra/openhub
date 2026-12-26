@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import {
@@ -506,7 +507,7 @@ export function AgentSetupSheet({ s, onClose }: { s: ViewState; onClose: () => v
               </label>
             ))}
           {other && (
-            <div class="as-note" role="status" data-note={e.id}>
+            <Spoken class="as-note" data-note={e.id}>
               <div>
                 Same job as <b>{other.name}</b> from {collectionLabel(other)}, which you already picked. {sameFolder(e, other) ? `Both install into the folder ${e.name}, so only one of the two can be installed.` : 'Both would load in every session and the agent may follow either.'}
               </div>
@@ -524,7 +525,7 @@ export function AgentSetupSheet({ s, onClose }: { s: ViewState; onClose: () => v
                   </button>
                 )}
               </div>
-            </div>
+            </Spoken>
           )}
         </div>
       </div>

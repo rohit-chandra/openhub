@@ -1,3 +1,4 @@
+import { Spoken } from './Say';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { modelListNote } from '../../../src/shared/modelList';
 import { isMode, isNew, shortList } from '../../../src/shared/modelOrder';
@@ -15,7 +16,7 @@ import { AgentRows, EffortSlider, EngineRows, moveFocus } from './Pickers';
 function ModelsNote({ s }: { s: ViewState }) {
   const note = modelListNote(s.modelList, s.engines.find((e) => e.engine === s.engine), ENGINE_LABELS[s.engine], s.loading);
   return (
-    <div class="empty-note models-note" role="status">
+    <Spoken class="empty-note models-note">
       <p>
         {note.busy && <span class="spinner" aria-hidden="true" />}
         {note.text}
@@ -25,7 +26,7 @@ function ModelsNote({ s }: { s: ViewState }) {
           Try again
         </button>
       )}
-    </div>
+    </Spoken>
   );
 }
 

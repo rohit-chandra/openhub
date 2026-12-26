@@ -1,3 +1,6 @@
+import { spokenText } from '../spoken';
+import { Menu } from './Menu';
+import { Say } from './Say';
 import { openPreview } from '../attach';
 import { extensionOf, fileTypeOf } from '../../../src/shared/fileTypes';
 import { FileIcon } from './FilePreview';
@@ -152,16 +155,18 @@ const STATE_WORD: Record<StepState, string> = { running: 'Running', done: 'Done'
  * One quiet line of the timeline: the action's icon, what it did in plain words, what it was
  * about, and how long it took. Clicking the line opens the step's details below it.
  */
-function Step({ kind, state, part, parts, extra, label, title, tip, mono, meta, children }: { kind: StepKind; state: StepState; part?: string; parts?: string; extra?: string; label?: ComponentChildren; title?: string; tip?: string; mono?: boolean; meta?: string; children: () => ComponentChildren }) {
+function Step({ kind, state, part, parts, extra, label, title, tip, mono, meta, said, children }: { /** What the line did, when its label leaves it to the group above. */ said?: string; kind: StepKind; state: StepState; part?: string; parts?: string; extra?: string; label?: ComponentChildren; title?: string; tip?: string; mono?: boolean; meta?: string; children: () => ComponentChildren }) {
   const [open, setOpen] = useState(false);
   const Icon = STEP_ICONS[kind];
+  // One sentence for a screen reader, instead of the pieces of the line run together. A verb says how it stands; a bare name needs the word.
+  const words = [[typeof label === 'string' ? label : said, title].filter(Boolean).join(' '), meta !== state && meta, state === 'failed' ? 'failed' : state === 'running' ? 'running' : ''].filter(Boolean).join(', ');
   return (
     <div class={`step k-${kind} ${state} ${open ? 'open' : ''} ${extra ?? ''}`} data-part={part} data-parts={parts}>
-      <span class="step-icon" role="img" aria-label={STATE_WORD[state]}>
+      <span class="step-icon" aria-hidden="true">
         <Icon size={13} />
       </span>
       <div class="step-main">
-        <button type="button" class="step-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <button type="button" class="step-head" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={words || STATE_WORD[state]}>
           {label && <span class="step-label">{label}</span>}
           {title && (
             <span class={`step-title ${mono ? 'mono' : ''}`} title={tip}>
@@ -288,7 +293,7 @@ function ToolStep({ part, live, inGroup }: { part: ToolPartT; live: boolean; inG
     );
   }
   return (
-    <Step kind={kind} state={state} part={part.id} extra={`tool ${part.parentCallId ? 'by-agent' : ''}`} label={inGroup && VERB_KINDS.has(kind) && target.text ? undefined : phrase} title={target.text} tip={target.full !== target.text ? target.full : undefined} mono={target.mono} meta={meta}>
+    <Step kind={kind} state={state} part={part.id} extra={`tool ${part.parentCallId ? 'by-agent' : ''}`} label={inGroup && VERB_KINDS.has(kind) && target.text ? undefined : phrase} said={phrase} title={target.text} tip={target.full !== target.text ? target.full : undefined} mono={target.mono} meta={meta}>
       {() => <ToolDetails part={part} kind={kind} running={state === 'running'} />}
     </Step>
   );
@@ -807,30 +812,30 @@ function RewindMenu({ message }: { message: ChatMessage }) {
         <IconRewind size={14} />
       </button>
       {can && (
-        <div class="menu rewind-menu align-right" role="menu" aria-label="Message actions">
+        <Menu class="rewind-menu align-right" label="Message actions" onClose={() => setOpen(false)}>
           <div class="menu-title">Message actions</div>
-          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.fork} onClick={pick(() => send({ type: 'forkFrom', messageId: message.id, rewind: false }))}>
+          <button type="button" role="menuitem" data-nav class="menu-item two-line" disabled={!can.fork} onClick={pick(() => send({ type: 'forkFrom', messageId: message.id, rewind: false }))}>
             <IconFork size={14} />
             <span class="menu-text">
               <span class="menu-label">Fork session from here</span>
               <span class="menu-sub">A new session from before this message. Files stay as they are.</span>
             </span>
           </button>
-          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.rewind} onClick={pick(() => send({ type: 'rewindCode', messageId: message.id }))}>
+          <button type="button" role="menuitem" data-nav class="menu-item two-line" disabled={!can.rewind} onClick={pick(() => send({ type: 'rewindCode', messageId: message.id }))}>
             <IconRewind size={14} />
             <span class="menu-text">
               <span class="menu-label">Rewind code to here</span>
               <span class="menu-sub">Files go back to before this message. The conversation stays.</span>
             </span>
           </button>
-          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.fork || !can.rewind} onClick={pick(() => send({ type: 'forkFrom', messageId: message.id, rewind: true }))}>
+          <button type="button" role="menuitem" data-nav class="menu-item two-line" disabled={!can.fork || !can.rewind} onClick={pick(() => send({ type: 'forkFrom', messageId: message.id, rewind: true }))}>
             <IconFork size={14} />
             <span class="menu-text">
               <span class="menu-label">Fork session and rewind code</span>
               <span class="menu-sub">A new session from before this message, with the files put back.</span>
             </span>
           </button>
-          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.fork} onClick={pick(() => send({ type: 'rewindSession', messageId: message.id }))}>
+          <button type="button" role="menuitem" data-nav class="menu-item two-line" disabled={!can.fork} onClick={pick(() => send({ type: 'rewindSession', messageId: message.id }))}>
             <IconClock size={14} />
             <span class="menu-text">
               <span class="menu-label">Rewind session to here</span>
@@ -839,7 +844,7 @@ function RewindMenu({ message }: { message: ChatMessage }) {
           </button>
           {can.why && <p class="menu-note">{can.why}</p>}
           {!can.why && !can.rewind && <p class="menu-note">This engine keeps no restore points for files, so only forking is offered.</p>}
-        </div>
+        </Menu>
       )}
     </span>
   );
@@ -860,6 +865,23 @@ function useSteered(messages: ChatMessage[], steered: string[]): Map<string, num
   return kept.current;
 }
 
+/**
+ * Makes a message a place to jump to: a heading that is only there for screen readers, which also names
+ * the message. Without text of its own, so search, copy and selection never meet it.
+ */
+function MessageHeading({ id, who, text }: { id: string; who: string; text: string }) {
+  return <div class="sr-only" id={headingId(id)} role="heading" aria-level={2} aria-label={text ? `${who}: ${text}` : who} />;
+}
+const headingId = (id: string): string => `oh-h-${id.replace(/[^\w-]/g, '_')}`;
+const HEADING_CHARS = 80;
+/** The start of a message, enough to know it by in a list of headings. */
+function headingText(parts: readonly Part[]): string {
+  const text = parts.find((p) => p.type === 'text' && p.text.trim());
+  if (text?.type !== 'text') return '';
+  const line = spokenText(text.text.slice(0, 400));
+  return line.length > HEADING_CHARS ? `${line.slice(0, HEADING_CHARS).replace(/\s+\S*$/, '')}…` : line;
+}
+
 /** A message of the user's; a steering message is labelled with when the agent read it. */
 function UserMessage({ message }: { message: ChatMessage }) {
   const steered = useContext(SteeredContext);
@@ -875,7 +897,8 @@ function UserMessage({ message }: { message: ChatMessage }) {
   const note = readNote(text);
   if (note) return <NoteLine id={message.id} note={note} />;
   return (
-    <div class={`msg user ${isSteer ? 'steered' : ''}`} data-message-id={message.id}>
+    <div class={`msg user ${isSteer ? 'steered' : ''}`} data-message-id={message.id} role="article" aria-labelledby={headingId(message.id)}>
+      <MessageHeading id={message.id} who="You" text={headingText([{ id: '', type: 'text', text }])} />
       {isSteer && (
         <div class="steer-label">
           <IconSteer size={11} /> {steeredLabel(steered.get(message.id))}
@@ -905,7 +928,8 @@ function SteeringPending({ steering }: { steering: SteerMessage[] }) {
   return (
     <>
       {steering.map((m) => (
-        <div key={m.id} class="msg user steered pending" aria-live="polite">
+        <div key={m.id} class="msg user steered pending">
+          <Say text="Your message reaches the agent after its current step." />
           <div class="steer-label">
             <span class="spinner small" /> Reaches the agent after its current step
           </div>
@@ -925,7 +949,8 @@ function SteeringPending({ steering }: { steering: SteerMessage[] }) {
 const Message = memo(function Message({ message, live, parts, foot, pictures }: { message: ChatMessage; live: boolean; parts?: Part[]; foot?: ChatMessage; pictures?: ToolImage[] }) {
   if (message.shell) {
     return (
-      <div class="msg assistant local shell-msg" data-message-id={message.id}>
+      <div class="msg assistant local shell-msg" data-message-id={message.id} role="article" aria-labelledby={headingId(message.id)}>
+        <MessageHeading id={message.id} who="Command" text={message.shell.command} />
         {message.shell.status !== 'running' && (
           <button type="button" class="icon-btn msg-close" title="Close" aria-label="Close this command" onClick={() => send({ type: 'dismissMessage', id: message.id })}>
             <IconClose size={12} />
@@ -945,7 +970,8 @@ const Message = memo(function Message({ message, live, parts, foot, pictures }: 
   const local = message.id.startsWith('local_');
   const lastId = shown[shown.length - 1]?.id;
   return (
-    <div class={`msg assistant ${local ? 'local' : ''}`} data-message-id={message.id}>
+    <div class={`msg assistant ${local ? 'local' : ''}`} data-message-id={message.id} role={local ? 'article' : undefined} aria-labelledby={local ? headingId(message.id) : undefined}>
+      {local && <MessageHeading id={message.id} who="OpenHub" text={headingText(message.parts)} />}
       {local && (
         <button type="button" class="icon-btn msg-close" title="Close" aria-label="Close this message" onClick={() => send({ type: 'dismissMessage', id: message.id })}>
           <IconClose size={12} />
@@ -954,7 +980,7 @@ const Message = memo(function Message({ message, live, parts, foot, pictures }: 
       <Parts parts={shown} live={live} lastId={lastId} />
       {pictures && <Pictures images={pictures} />}
       {empty && live && (
-        <div class="typing" aria-label="Working">
+        <div class="typing" role="img" aria-label="Working">
           <span />
           <span />
           <span />
@@ -1043,11 +1069,11 @@ function WorkLine({ replies, work, startOpen }: { replies: ChatMessage[]; work: 
   const ids = work.map((p) => p.id).join(' ');
   return (
     <div class={`step work-line step-group ${failed ? 'failed' : 'done'} ${open ? 'open' : ''}`} data-parts={ids}>
-      <span class="step-icon" role="img" aria-label={failed ? 'The reply failed' : 'Done'}>
+      <span class="step-icon" aria-hidden="true">
         {failed ? <IconWarn size={13} /> : <IconCheck size={13} />}
       </span>
       <div class="step-main">
-        <button type="button" class="step-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <button type="button" class="step-head" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={[time ? `Worked for ${time}` : 'Worked', summary, failed && 'the reply failed'].filter(Boolean).join(', ')}>
           <span class="step-label">{time ? `Worked for ${time}` : 'Worked'}</span>
           {summary && <span class="step-title">· {summary}</span>}
           <span class="step-chev" aria-hidden="true" />
@@ -1085,12 +1111,15 @@ const Turn = memo(function Turn({ replies, liveId }: { replies: ChatMessage[]; l
     return turn.agents.length > 1 ? { turn, live, calls: new Set(turn.agents.map((a) => a.callId)) } : undefined;
   }, [replies, live]);
   const last = replies[replies.length - 1];
+  // Its answer names it. While it is written the first words do not change, so this stays the same.
+  const heading = headingText(split?.fold ? split.answer : replies.flatMap((m) => m.parts));
   const ids = replies.length > 1 ? replies.map((m) => m.id).join(' ') : undefined;
   // One shape in every state, keyed by reply: when the turn ends and its work folds, the answer
   // keeps its elements, so the text being read does not blink.
   return (
     <TeamContext.Provider value={team}>
-      <div class={`turn ${live ? 'live' : ''} ${split?.fold ? 'folded' : ''}`} data-turn={ids}>
+      <div class={`turn ${live ? 'live' : ''} ${split?.fold ? 'folded' : ''}`} data-turn={ids} role="article" aria-labelledby={headingId(replies[0].id)}>
+        <MessageHeading id={replies[0].id} who="Reply" text={heading} />
         {split?.fold ? (
           <div class="steps" key="work">
             <WorkLine replies={replies} work={split.work} />
@@ -1421,7 +1450,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
   return (
     <div class="messages-wrap">
       <FindBar />
-      <div class="messages" ref={scroller} onScroll={() => (onScroll(), older.onScroll())} onClick={onClick}>
+      <div class="messages" ref={scroller} role="region" aria-label="Conversation" onScroll={() => (onScroll(), older.onScroll())} onClick={onClick}>
         <MarksContext.Provider value={placed.byMessage}>
         <CopiedContext.Provider value={copied}>
         <SteeredContext.Provider value={steeredMap}>
