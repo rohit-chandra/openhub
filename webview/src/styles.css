@@ -544,7 +544,6 @@ kbd {
 .md ul,
 .md ol,
 .md blockquote,
-.md table,
 .md .code {
   margin: 0 0 9px;
 }
@@ -598,18 +597,6 @@ kbd {
   padding: 1px 4px;
   border-radius: 3px;
   background: var(--oh-code-bg);
-}
-.md table {
-  border-collapse: collapse;
-  display: block;
-  overflow-x: auto;
-  max-width: 100%;
-}
-.md th,
-.md td {
-  border: 1px solid var(--oh-border);
-  padding: 3px 8px;
-  text-align: start;
 }
 .md hr {
   border: 0;
@@ -3238,7 +3225,7 @@ body.vscode-light .when-custom input {
   width: auto;
 }
 
-/* Its Copy menu hangs on the page, placed by `diagramMenu.ts`. */
+/* Its Copy menu hangs on the page, placed by `barMenu.ts`. */
 .menu.diagram-menu {
   position: fixed;
   bottom: auto;
@@ -3250,7 +3237,7 @@ body.vscode-light .when-custom input {
   margin: 0;
   padding-bottom: 6px;
 }
-.code.menu-open [data-action='copy'] {
+.code.menu-open [data-action='copy'][aria-expanded='true'] {
   background: var(--oh-hover);
   color: var(--vscode-foreground);
 }

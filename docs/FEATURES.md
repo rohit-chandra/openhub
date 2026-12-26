@@ -282,16 +282,44 @@ Your messages span the chat. A dated line marks where a session carries over to 
 <tr>
 <td width="50%" valign="top">
 
+#### Tables you can use
+<sub>Since v0.52 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
+
+A table or a `csv` block in a reply is a card in the engine's colour. A large one scrolls both ways under column names that stay, and a click on its head folds it to one line.
+
+<img src="images/features/table-large.png" alt="A table of 1,204 rows in a reply, scrolled to the side and down, with its column names still in view">
+
+**Copy table** pastes as cells into Excel or Google Sheets. **Download** gives a CSV or an Excel file with every row.
+
+<img src="images/features/table-download.png" alt="A table in a reply with Code, Expand, Copy table and Download, whose menu offers a CSV file and an Excel file">
+
+</td>
+<td width="50%" valign="top">
+
+#### See a CSV or SVG file in the chat
+<sub>Since v0.52 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
+
+Click an attached file, or the eye beside a changed one: a CSV opens as a table, an SVG as a picture, with **Copy** and **Download**. A click on the name opens it in the editor.
+
+<img src="images/features/table-file.png" alt="A card over the message box: refunds.csv as a table, with copy and download buttons">
+
+<img src="images/features/table-changed.png" alt="The list of changed files, with an eye button beside refunds.csv and flow.svg">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 #### Diagrams, drawn in the reply
 <sub>Since v0.16 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
 
-A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**. Nothing is fetched from the network.
+A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand**, **Download** and **Copy**. Nothing is fetched from the network.
 
-<img src="images/features/diagram.png" alt="A mermaid flowchart drawn in a reply, with Code, Expand and Copy">
+<img src="images/features/diagram.png" alt="A mermaid flowchart drawn in a reply, with Code, Expand, Download and Copy">
 
-**Copy** also gives you the diagram as a picture, sharp and on the chat's background, on the clipboard or as a PNG file.
+**Copy** also gives you the diagram as a picture, sharp and on the chat's background, on the clipboard, or as a PNG or SVG file.
 
-<img src="images/features/diagram-picture.png" alt="The menu under Copy of a diagram: Copy as picture, Save as picture…, Copy code">
+<img src="images/features/diagram-picture.png" alt="The menu under Copy of a diagram: Copy as picture, Copy code">
 
 </td>
 <td width="50%" valign="top">
@@ -381,7 +409,7 @@ In the reply the designs are one card with small pictures, never their code. The
 
 Ask to see how something works and the reply can hold a drawing that moves, with sliders, or a 3D model you can turn. It runs in a sealed frame without network, files or access to the chat, pauses when you scroll away, and saves as HTML.
 
-<img src="images/features/live-visual.png" alt="A hash ring drawn in a reply: keys coloured by server, a slider set to 7 servers, and Pause, Reset, Full size, Code, Copy code and Save as HTML">
+<img src="images/features/live-visual.png" alt="A hash ring drawn in a reply: keys coloured by server, a slider set to 7 servers, and Pause, Reset, Full size, Code, Copy code and Download">
 
 <img src="images/features/live-visual-3d.png" alt="A planetary gear in 3D in a reply, in the light theme: an orange sun, three green planets and a blue ring">
 
@@ -1896,7 +1924,7 @@ He hums when things go well, and three failures in a row put a small cloud over 
 <td width="50%" valign="top">
 
 #### A windy start screen
-<sub>Since v0.52 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+<sub>Since v0.53 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
 
 Leaves, clouds and lines of air go with one wind that gusts and turns. Agent Smith’s scarf streams in it and hangs down in a lull.
 
@@ -1906,7 +1934,7 @@ Leaves, clouds and lines of air go with one wind that gusts and turns. Agent Smi
 <td width="50%" valign="top">
 
 #### A weather for each engine
-<sub>Since v0.52 · <a href="GUIDE.md#the-weather-for-each-engine">In the guide</a></sub>
+<sub>Since v0.53 · <a href="GUIDE.md#the-weather-for-each-engine">In the guide</a></sub>
 
 Snow with one engine, northern lights with another, or another weather each day. Everything about Agent Smith and the start screen is under **Personalize** in the `/` menu.
 

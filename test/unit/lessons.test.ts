@@ -26,7 +26,7 @@ describe('noticing a correction', () => {
   it('takes only a lesson out of the model’s answer', () => {
     expect(parseLesson('Sure:\n```json\n{"lesson": " - Use pnpm,\\n never npm "}\n```')?.text).toBe('Use pnpm, never npm');
     for (const none of ['{"lesson": ""}', '{"lesson": 5}', 'none', '{broken']) expect(parseLesson(none)).toBeUndefined();
-    expect(cleanLesson('x'.repeat(500))).toHaveLength(200);
+    expect(cleanLesson('x'.repeat(500))).toHaveLength(300);
   });
 });
 

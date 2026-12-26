@@ -352,10 +352,27 @@ describe('lessons', () => {
 
   it('asks the low-cost model once, and an answer of none shows nothing', async () => {
     const c = await chat(learn(''));
-    await correct(c);
+    await c.send('Write it');
+    await c.settled(1);
+    await c.send('No, make this one shorter');
+    await c.settled(2);
     expect(c.asks.filter(asksLesson).map((a) => a.model)).toEqual(['gpt-6-luna']);
     expect(lessons(c).offer).toBeUndefined();
     expect(c.users(), 'the question is not in the chat').toHaveLength(2);
+  });
+  it('offers a rule the user states in so many words when the model hears none, but not after a no', async () => {
+    const c = await chat(learn(''));
+    await c.send('Write a commit message');
+    await c.settled(1);
+    await c.send('No, in this project commit messages are in English.');
+    await c.settled(2);
+    await c.host.until((s) => !!s.aids.lessons.offer, 5000, 'the offer');
+    expect(lessons(c).offer).toMatchObject({ text: 'In this project commit messages are in English.', from: 'said', when: expect.stringContaining('commit') });
+    expect(lessons(c).list).toEqual([]);
+    await act(c, { kind: 'lessonNo' });
+    await c.send('No, our commit messages are always English');
+    await c.settled(3);
+    expect(lessons(c).offer).toBeUndefined();
   });
   it('is off with its switch: nothing is asked and nothing is sent', async () => {
     const c = await chat(learn('Use pnpm'));
@@ -383,7 +400,14 @@ describe('lessons', () => {
     const key = `ghp_${'a1B2c3D4e5F6g7H8i9J0'.repeat(2).slice(0, 36)}`;
     const c = await chat(learn(`Use the token ${key}`));
     await correct(c);
-    expect(lessons(c).offer).toBeUndefined();
+    // The model's sentence is not from the message: what the user wrote may be offered, the key never.
+    expect(JSON.stringify(c.host.view)).not.toContain(key);
+    const own = await chat(learn(''));
+    await own.send('Sign in');
+    await own.settled(1);
+    await own.send(`No, in this project we always use the token ${key}`);
+    await own.settled(2);
+    expect(JSON.stringify(lessons(own))).not.toContain(key);
     await act(c, { kind: 'lessonAdd', text: `Sign in with ${key}`, all: false });
     expect(lessons(c)).toMatchObject({ list: [], error: expect.stringMatching(/holds a secret/) });
     expect(JSON.stringify([...c.host.state.data])).not.toContain(key);

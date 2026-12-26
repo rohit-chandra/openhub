@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.52.0 - 2026-12-26
+## v0.53.0 - 2026-12-26
 
 The start screen has the weather you pick, for all engines or a different one for each, and a windy one that Agent Smith's scarf really blows in.
 
@@ -22,6 +22,42 @@ The start screen has the weather you pick, for all engines or a different one fo
 - **Write the card** (Agent helpers) did nothing when no folder was open or the folder was not trusted. It now says so, with **Open folder** or **Trust folder**.
 - The switches for the winter look and **Suggest next step** showed their new state only after something else changed.
 - In the evening the sun rose into its place when the start screen opened. It sinks into it now.
+
+## v0.52.1 - 2026-12-26
+
+The memory learns whole rules, and offers fewer that are none. Found by its first measurement with a real model (`docs/BENCHMARK.md`).
+
+### Fixed
+
+- **A rule keeps its details.** "Every migration has a part under `-- up` and one under `-- down`" could be offered as "Never write a migration without a way back". When a name, path, value or example you typed is missing from the suggestion, OpenHub now offers your own words. A memory can have 300 characters instead of 200.
+- **No rule you never said.** A small model could give back the example from OpenHub's instructions ("Use pnpm, never npm"). The instructions hold no example rule any more, and a suggestion that shares no word with your message is dropped.
+- **Fewer offers for one-off remarks** such as "make this shorter": the model first has to say whether your message holds for this answer or for later chats.
+- **A rule you state plainly is offered**, also when a small model takes it for a remark about one answer: "in this project…", "our tests need…", "we never…", "always…". It is offered in your own words, and you decide. English only.
+- **Rules reach the chats they are for.** A memory also remembers what the request was about when you corrected it, so a rule learned while writing a TypeScript function goes along with the next one.
+- "Code", "file" and "make" in a message no longer count as a match with a memory.
+
+## v0.52.0 - 2026-12-26
+
+Tables and pictures in the chat: CSV and SVG are drawn, large tables scroll, and everything drawn can be copied and downloaded. A reply that fails says why in plain words.
+
+### Added
+
+- **CSV is a table, SVG is a picture.** A `csv`, `tsv` or `svg` block in a reply is drawn; **Code** shows its text. Attached `.csv`, `.tsv` and `.svg` files open the same way, and in the list of changed files an eye button shows one without leaving the chat.
+- **Copy table** puts the cells on the clipboard, ready to paste into Excel, Google Sheets or a document. **Download** saves the table as a CSV or an Excel file, with every row, also those a long table does not show. In the Excel file numbers are numbers, `00123` keeps its zeros, and text that looks like a formula stays text.
+- **Copy and Download on every drawing**: diagrams, SVG, charts, and pictures under a reply. As a picture (PNG) or an SVG file, and the numbers of a chart as an Excel file.
+- **A table is a card that folds** to one line with its row count and column names. Search opens it again and goes to the row.
+
+### Changed
+
+- **Tables are drawn in the engine's colour**: the column names and the line under them, with faint lines between the cells. A large table scrolls both ways inside its card, and its column names stay in view.
+- On charts and pictures **Download** takes the place of **Save**, and on live visuals of **Save as HTML**.
+- **A failed reply says why, in plain words**, when the model is not available to your account and when this computer does not trust the server's certificate, as behind a company proxy. It names the variable that engine reads: `NODE_EXTRA_CA_CERTS`, or `CODEX_CA_CERTIFICATE` for Codex. What the provider said stands behind it. Until now that was "fetch failed" with Direct BYOK, or "self signed certificate" with OpenCode 1.
+- **OpenCode's "Persistent" effort is explained** under the slider, and marked as one that can use your limits much faster.
+
+### Fixed
+
+- **Codex without a connection** showed "Working" for minutes. It now says that it is reconnecting, and after the second try what may be wrong.
+- An error of Claude Code was shown twice, as an answer and as an error.
 
 ## v0.51.1 - 2026-12-26
 

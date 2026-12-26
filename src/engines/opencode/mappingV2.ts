@@ -1,4 +1,5 @@
 import { toolImages } from '../../core/toolImages';
+import { plainFailure } from '../../shared/failure';
 import { clipOutput } from '../../shared/steps';
 import { totalTokens } from '../../shared/types';
 import type { AuthField, AuthMethod, ChatMessage, McpServerInfo, McpStatus, ModelRef, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
@@ -200,7 +201,7 @@ export function mapV2Message(sessionId: string, m: V2Message): ChatMessage | und
         usage,
         // One message per model call, so its tokens are the context after it.
         ...(usage && totalTokens(usage) > 0 ? { contextTokens: totalTokens(usage), calls: 1 } : {}),
-        error: m.error && !isAbort(m.error) ? (m.error.message ?? m.error.type ?? 'Error') : undefined,
+        error: m.error && !isAbort(m.error) ? plainFailure('opencode', m.error.message ?? m.error.type ?? 'Error') : undefined,
       };
     }
     case 'compaction': {
@@ -223,7 +224,7 @@ export function mapV2Message(sessionId: string, m: V2Message): ChatMessage | und
     case 'idle':
       // A turn that failed before the model answered (no credentials, no such model) leaves only this.
       if (m.outcome !== 'failed' || !m.error || isAbort(m.error)) return undefined;
-      return { id: m.id, sessionId, role: 'assistant', createdAt, completedAt: createdAt, parts: [], error: m.error.message ?? m.error.type ?? 'Error' };
+      return { id: m.id, sessionId, role: 'assistant', createdAt, completedAt: createdAt, parts: [], error: plainFailure('opencode', m.error.message ?? m.error.type ?? 'Error') };
     default:
       return undefined;
   }

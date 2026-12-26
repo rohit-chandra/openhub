@@ -907,7 +907,57 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'savePicture', data: new TextEncoder().encode('<svg onload=alert(1)>') });
     await controller.handleMessage({ type: 'savePicture', data: 'not bytes' as unknown as ArrayBuffer });
     expect(host.savedImages).toHaveLength(3);
-    expect(host.view!.notice!.text).toBe('This diagram could not be saved as a picture.');
+    expect(host.view!.notice!.text).toBe('This could not be saved as a picture.');
+  });
+
+  it('shows, copies and downloads the tables and drawings a reply made, whole and under a safe name', async () => {
+    const wide = Array.from({ length: 1500 }, (_, i) => `R-${i},"Kim, ${i}",${i}.50`);
+    const csv = `order,customer,total\n${wide.join('\n')}\n`;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+    mkdirSync(path.join(project.dir, 'reports'), { recursive: true });
+    writeFileSync(path.join(project.dir, 'reports', 'refunds.csv'), csv);
+    writeFileSync(path.join(project.dir, 'reports', 'flow.svg'), svg);
+    // A changed file is named by its place in the project.
+    const show = async (file: string) => {
+      await controller.handleMessage({ type: 'previewFile', key: file, sessionId: host.view!.sessionId, name: path.basename(file), path: file });
+      return host.posted.filter((m) => m.type === 'filePreview').at(-1)!.preview;
+    };
+    const table = await show('reports/refunds.csv');
+    expect([table.type, table.sheets![0].rows.length, table.sheets![0].total, table.sheets![0].rows[1]]).toEqual(['sheet', 1001, 1501, ['R-0', 'Kim, 0', '0.50']]);
+    expect((await show('reports/flow.svg')).image).toBe(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+    expect((await show('reports/gone.csv')).note).toBeTruthy();
+
+    const texts = host.saved.length;
+    const files = host.savedImages.length;
+    const from = { name: 'refunds.csv', path: 'reports/refunds.csv', sessionId: host.view!.sessionId, sheet: 0 };
+    // From a file: every row of it, also those the card does not show.
+    await controller.handleMessage({ type: 'saveTable', format: 'csv', file: from });
+    const saved = host.saved.at(-1)!;
+    expect(saved.name).toBe('refunds.csv');
+    expect(saved.content.startsWith('\uFEFForder,customer,total')).toBe(true);
+    expect(saved.content.trim().split(/\r?\n/)).toHaveLength(1501);
+    expect(saved.content).toContain('R-1499,"Kim, 1499",1499.50');
+    await controller.handleMessage({ type: 'saveTable', format: 'xlsx', file: from });
+    const book = host.savedImages.at(-1)!;
+    expect([book.name, Buffer.from(book.content).subarray(0, 2).toString()]).toEqual(['refunds.xlsx', 'PK']);
+    // From a reply: the cells it sends, under a name that stays a name.
+    await controller.handleMessage({ type: 'saveTable', format: 'csv', name: '../../etc/passwd', rows: [['a', 'b'], ['1', 'x;y']] });
+    expect(host.saved.at(-1)!.name).not.toMatch(/[\\/]/);
+    await controller.handleMessage({ type: 'saveDrawing', svg, name: 'Order flow' });
+    expect([host.saved.at(-1)!.name, host.saved.at(-1)!.content]).toEqual(['Order flow.svg', svg]);
+    // The file itself, byte for byte.
+    await controller.handleMessage({ type: 'saveCopy', file: { ...from, name: 'flow.svg', path: 'reports/flow.svg' } });
+    expect([host.savedImages.at(-1)!.name, Buffer.from(host.savedImages.at(-1)!.content).toString()]).toEqual(['flow.svg', svg]);
+    expect([host.saved.length - texts, host.savedImages.length - files]).toEqual([3, 2]);
+
+    // What is gone or is no drawing is said, not saved.
+    await controller.handleMessage({ type: 'saveTable', format: 'csv', file: { ...from, path: 'reports/gone.csv' } });
+    expect(host.view!.notice!.text).toMatch(/not there any more|Could not save the table/);
+    await controller.handleMessage({ type: 'saveCopy', file: { ...from, path: 'reports/gone.csv' } });
+    expect(host.view!.notice!.text).toBe('This file is not kept on this computer any more.');
+    await controller.handleMessage({ type: 'saveDrawing', svg: '<script>1</script>' });
+    await controller.handleMessage({ type: 'saveTable', format: 'csv', rows: 'no rows' as unknown as string[][] });
+    expect([host.saved.length - texts, host.savedImages.length - files]).toEqual([3, 2]);
   });
 
   it('/preview asks for a visual answer: the instructions go to the model, the chat shows the request', async () => {

@@ -21,6 +21,7 @@ import type { Mock } from '../helpers/backgroundRigs';
 import { MemoryStore, makeContext, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { EVERY_ENGINE } from '../helpers/everyEngine';
+import { removeFolder } from './removeFolder';
 import { FakeHost } from '../helpers/fakeHost';
 import { cachePluginPackage } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
@@ -56,7 +57,7 @@ const DIRECT = {
     const mcp = new McpManager({ log: ctx.log, cwd: ctx.cwd, readConfig: () => ({ files: { command: process.execPath, args: [path.resolve(__dirname, '../fixtures/mock-mcp.mjs')], env: { MOCK_MCP_ROOT: cwd, MOCK_MCP_RUN: '1', PATH: process.env.PATH ?? '' } } }), writeEnabled: async () => undefined });
     mcp.setBuiltin({ server: VAULT_SERVER, active: (t) => !!t && chat().offeredTools().includes(t), tools: AGENT_TOOLS, call: (caller, t, args, signal) => chat().vaultCall(caller, t as AgentTool, args, signal) });
     const engine = new DirectEngine(ctx, mcp);
-    return { engine, ctx, model: { providerId: 'mockoai', modelId: 'mock-small' }, shell: (command: string) => `[[tool!:files__bash ${JSON.stringify({ command })}]]`, close: async () => (await engine.dispose(), await mcp.dispose(), ctx.cleanup(), rmSync(cwd, { recursive: true, force: true })) };
+    return { engine, ctx, model: { providerId: 'mockoai', modelId: 'mock-small' }, shell: (command: string) => `[[tool!:files__bash ${JSON.stringify({ command })}]]`, close: async () => (await engine.dispose(), await mcp.dispose(), ctx.cleanup(), removeFolder(cwd)) };
   },
 };
 const ENGINES: (Omit<(typeof EVERY_ENGINE)[number], 'make'> & { make(mock: Mock, port: number, chat: () => ChatController): Promise<{ engine: Engine; ctx: TestContext; model: { providerId: string; modelId: string }; shell?: (command: string) => string; close(): Promise<void> }> })[] = [...EVERY_ENGINE.filter((e) => e.id !== 'direct'), DIRECT];

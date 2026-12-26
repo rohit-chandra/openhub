@@ -310,7 +310,9 @@ In 30 minutes, tomorrow at 9, or when this reply is done.
 </td>
 <td valign="top">
 
-**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**, also as a picture for a document or a ticket. Nothing is fetched from the network.
+**Diagrams in the reply.** A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand**, **Download** and **Copy**, also as a picture for a document or a ticket. Nothing is fetched from the network.
+
+**Tables you can use.** A table or a CSV in a reply scrolls inside its own card and folds to one line. **Copy table** pastes as cells into Excel or Google Sheets; **Download** gives a CSV or an Excel file.
 
 <img src="docs/images/readme/diagram.png" alt="A mermaid flowchart in a reply">
 
@@ -460,7 +462,8 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
-| **v0.52** | Pick the start screen's weather, one for all engines or one for each. New: a windy one, in which Agent Smith's scarf really blows. The sun follows your clock and the moon has its real phase. |
+| **v0.53** | Pick the start screen's weather, one for all engines or one for each. New: a windy one, in which Agent Smith's scarf really blows. The sun follows your clock and the moon has its real phase. |
+| **v0.52** | Tables and pictures: CSV and SVG are drawn in the chat, large tables scroll and fold, and tables, charts and drawings can be copied and downloaded, also as Excel files. |
 | **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
 | **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
 | **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
@@ -496,7 +499,7 @@ The learning loop takes its ideas from work on recursive self-improvement and ag
 | Talks: [recursive self-improvement](https://www.youtube.com/watch?v=Tx5XOjJhdQ8), [a self-improvement method with Claude](https://www.youtube.com/watch?v=UUg5oij7ptw), [Lydia Hallie on Claude Code](https://www.youtube.com/watch?v=vlfCjWuv4es) | What must never happen belongs in a hook, not in a prompt |
 | [awesome-rsi](https://github.com/Picrew/awesome-rsi) | The reading list that led to several of these |
 
-These are the authors' own results, not measurements of OpenHub. How often it saves you a correction has not been measured yet.
+These are the authors' own results, not measurements of OpenHub. OpenHub [measures it](docs/BENCHMARK.md) with real models: you correct the agent once, and a new chat gets another task that needs the rule. With `qwen2.5-coder:14b`, 75% of those chats kept the rule, against 3% without memory and 97% when the rule was typed again. With the smaller 7B model it was 61%, against 8% and 83%. Of 72 one-off remarks 2 were offered as a rule. These are 12 short tasks written by the project, with rules mostly stated in plain words, so your own numbers will differ.
 
 ## Licence
 

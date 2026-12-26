@@ -3,7 +3,9 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { FileChange, ReviewMark, SessionFileChange, TurnChanges } from '../../../src/shared/changes';
 import { splitPath, totals } from '../../../src/shared/changes';
 import type { ViewState } from '../../../src/shared/protocol';
-import { IconCheck, IconChevron, IconFile, IconPencil, IconRewind, IconTrash } from '../icons';
+import { isDrawingName, isTableName } from '../../../src/shared/csv';
+import { openPreview } from '../attach';
+import { IconCheck, IconChevron, IconEye, IconFile, IconPencil, IconRewind, IconTrash } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
 import { SmallCard } from './SmallCard';
@@ -87,7 +89,7 @@ function ConfirmUndo({ files, onYes, onNo }: { files: FileChange[]; onYes: () =>
 }
 
 /** A changed file in the card or the sheet: click opens the diff; Keep and Undo are always there. */
-function FileRow({ f, turnId, mark, open, sub }: { f: FileChange; turnId?: string; mark?: ReviewMark; open: boolean; sub?: string }) {
+function FileRow({ f, turnId, mark, open, sub, eye }: { /** In the chat, where the card of a file can open. */ eye?: boolean; f: FileChange; turnId?: string; mark?: ReviewMark; open: boolean; sub?: string }) {
   const { name } = splitPath(f.path);
   return (
     <li class={`row change-row ${open ? 'active' : ''} ${mark ? `decided ${mark}` : ''}`}>
@@ -100,6 +102,11 @@ function FileRow({ f, turnId, mark, open, sub }: { f: FileChange; turnId?: strin
       {f.binary ? <span class="change-dir">binary</span> : <Counts added={f.added} removed={f.removed} />}
       <Mark mark={mark} />
       <span class="row-actions change-row-actions">
+        {eye && f.status !== 'D' && (isTableName(name) || isDrawingName(name)) && (
+          <button type="button" class="icon-btn change-preview" data-file-chip title={`Show ${name} as a ${isTableName(name) ? 'table' : 'picture'}`} aria-label={`Show ${f.path}`} onClick={() => openPreview({ name, path: f.path })}>
+            <IconEye size={13} />
+          </button>
+        )}
         {mark !== 'kept' && (
           <button type="button" class="icon-btn change-keep" title={`Keep ${name}`} aria-label={`Keep ${f.path}`} onClick={() => send({ type: 'keepChanges', turnId, paths: [f.path] })}>
             <IconCheck size={13} />
@@ -214,7 +221,7 @@ export function TurnChangesCard({ replyId, userId }: { replyId: string; userId?:
         <>
           <ul class="list change-list">
             {turn.files.map((f) => (
-              <FileRow key={f.path} f={f} turnId={turn.turnId} mark={turn.review[f.path]} open={changes.reviewing?.turnId === turn.turnId && changes.reviewing.path === f.path} />
+              <FileRow key={f.path} eye f={f} turnId={turn.turnId} mark={turn.review[f.path]} open={changes.reviewing?.turnId === turn.turnId && changes.reviewing.path === f.path} />
             ))}
           </ul>
           {confirming ? (

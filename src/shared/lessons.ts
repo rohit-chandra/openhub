@@ -140,8 +140,9 @@ export type LessonsAction =
 
 /** At most this many go with every chat. */
 export const ALWAYS_SENT = 10;
-export const LESSON_CHARS = 200;
-export const WHEN_CHARS = 160;
+/** Enough for a rule with its example: one that is cut off cannot be followed. */
+export const LESSON_CHARS = 300;
+export const WHEN_CHARS = 240;
 const OLD_DAYS = 60;
 const DAY = 86_400_000;
 
@@ -180,6 +181,8 @@ const plain = (text: string): string => text.replace(/```[\s\S]*?(?:```|$)/g, ' 
 /** The commonest English words: without any of them the patterns above cannot tell. */
 const ENGLISH = /\b(?:the|a|an|is|are|it|this|that|to|of|and|in|for|with|you|i|we|my|on|use|please|not|no|add|fix|make|why|what|how)\b/i;
 
+export const looksEnglish = (t: string): boolean => ENGLISH.test(t);
+
 /** Whether a message is worth asking a model about; `answered`: the agent had said something before it. */
 export function maybeLesson(text: string, answered: boolean, signs: Signs = {}): boolean {
   const t = plain(text);
@@ -195,21 +198,30 @@ export const LESSON_SYSTEM = 'You decide whether a message teaches a coding agen
 
 const tail = (t: string, n: number): string => (t.length > n ? `…${t.slice(-n)}` : t);
 
-/** How a rule is described, the same whether it comes from a message or was written by hand. */
+/**
+ * How a rule is described, the same whether it comes from a message or was written by hand. No
+ * example is a rule: a small model gives an example back as if the user had said it.
+ */
 const FIELDS = [
-  '"when": up to 12 words that a request would hold when this matters, separated by commas, with the usual other words for the same thing ("adding a package, dependency, install, package.json"). In the language of the lesson, and in English too.',
-  '"always": true only when it matters for nearly every request, whatever it is about (how to write answers, which package manager). Otherwise false.',
-  '"never": the command it forbids, as it is typed ("npm", "git push"), or "" when it forbids none.',
+  '"when": up to 12 words, separated by commas, that a request would hold when this rule matters: the kind of work, the language or the kind of file, and other usual words for them. In the language of the rule, and in English too.',
+  '"always": true only when it matters for nearly every request, whatever it is about. Otherwise false.',
+  '"never": the command line program it forbids, as it is typed, or "" when it forbids none.',
   '"replaces": the number of the rule in <kept> that says the opposite, or 0.',
 ];
 const kept = (list: readonly string[]): string => (list.length ? `<kept>\n${list.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n</kept>` : '');
 
 export function lessonRequest(input: { message: string; before: string; kept: readonly string[] }): string {
   return [
-    'A user wrote the message below to a coding agent, after the answer above it. Does the message state a lasting rule or fact about how work is done in this project, or for this user, that a new agent would otherwise get wrong again?',
-    'It does not when it only corrects this one task or this one chat, asks a question, or repeats a rule from <kept>. Take only what the user stated; do not guess. When unsure, it does not.',
-    'Answer with only this JSON: {"lesson": "Use pnpm, never npm", "when": "adding a package, dependency, install", "always": true, "never": "npm", "replaces": 0}. The lesson is one plain instruction of at most 20 words, in the language of the message, without names, passwords or addresses of people. When there is none: {"lesson": ""}.',
-    FIELDS.join('\n'),
+    'A user wrote the message below to a coding agent, after the answer above it. Decide first how long it holds.',
+    '"this answer": the user wants this one result changed (its length, tone, wording, format, a value, a part left out or added), says what they meant, goes on with the task, or asks something. Most messages are of this kind.',
+    '"later chats": the message states a rule, a habit or a fact about how work is done in this project or for this user. A new agent with a different task, which has not seen this answer, would get it wrong without being told.',
+    'When unsure, or when a rule in <kept> says it already, it is "this answer". Take only what the user stated; do not guess.',
+    'Answer with only a JSON object with these fields, in this order:',
+    [
+      '"holds": "this answer" or "later chats".',
+      '"lesson": "" for "this answer". Otherwise the rule as one plain instruction of at most 40 words, in the language of the message, without names, passwords or addresses of people. Copy every name, command, path, value, format and example of the message exactly as it is typed there: without them the rule cannot be followed.',
+      ...FIELDS,
+    ].join('\n'),
     input.before.trim() ? `<answer>\n${tail(input.before.trim(), 1500)}\n</answer>` : '',
     `<message>\n${input.message.trim().slice(0, 3000)}\n</message>`,
     kept(input.kept),
@@ -222,7 +234,7 @@ export function lessonRequest(input: { message: string; before: string; kept: re
 export function describeRequest(texts: readonly string[]): string {
   return [
     'A user keeps the rules below for coding agents. Say for each when it matters.',
-    'Answer with only this JSON, with one entry for each rule in the same order: {"rules": [{"when": "adding a package, dependency, install", "always": true, "never": "npm", "replaces": 0}]}.',
+    'Answer with only a JSON object {"rules": […]}. The list has one object for each rule, in the same order, with these fields:',
     FIELDS.join('\n'),
     kept(texts),
   ].join('\n\n');
@@ -258,8 +270,15 @@ function described(o: Record<string, unknown>, text: string, count: number): Fou
 /** The lesson in a model's answer. `count`: how many kept rules it was shown. */
 export function parseLesson(answer: string, count = 0): FoundLesson | undefined {
   const o = objectIn(answer);
+  if (typeof o?.holds === 'string' && /this answer/i.test(o.holds)) return undefined;
   const text = typeof o?.lesson === 'string' ? cleanLesson(o.lesson) : '';
   return text ? described(o!, text, count) : undefined;
+}
+
+/** Whether a model answered, and found no lesson. Without an answer nothing is known. */
+export function foundNone(answer: string): boolean {
+  const o = objectIn(answer);
+  return !!o && ('lesson' in o || 'holds' in o) && !parseLesson(answer);
 }
 
 export function parseDescribed(answer: string, texts: readonly string[]): (FoundLesson | undefined)[] {

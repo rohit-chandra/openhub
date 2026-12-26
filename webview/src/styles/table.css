@@ -1,0 +1,250 @@
+/* Every table of the chat: the column names and the line under them in the accent, the other lines
+   faint. A large one scrolls both ways inside its own box, under names that stay. */
+.app {
+  --table-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --table-line: color-mix(in srgb, var(--oh-accent) 26%, var(--oh-border));
+}
+.table-scroll {
+  width: fit-content;
+  max-width: 100%;
+  max-height: min(50vh, 340px);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--table-line);
+  border-radius: 3px;
+}
+/* `separate`: with collapsed lines the names lose theirs as soon as the rows move under them. */
+.table-scroll > table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table-scroll :is(th, td) {
+  padding: 3px 8px;
+  border: solid var(--table-line);
+  border-width: 0 1px 1px 0;
+  text-align: start;
+  /* A column is as wide as its longest word: many columns scroll, they are not squeezed. */
+  overflow-wrap: break-word;
+}
+.table-scroll :is(th, td):last-child {
+  border-inline-end-width: 0;
+}
+.table-scroll tbody tr:last-child td {
+  border-bottom-width: 0;
+}
+.table-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--table-bg);
+  border-bottom-color: var(--oh-accent);
+  color: var(--oh-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.table-scroll .short {
+  white-space: nowrap;
+}
+.table-scroll.data {
+  font-variant-numeric: tabular-nums;
+}
+.table-scroll.data :is(th, td) {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.table-scroll :is(.num, [align='right']) {
+  text-align: end;
+}
+.table-scroll [align='center'] {
+  text-align: center;
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .app {
+  --table-line: var(--oh-border);
+}
+/* A card that folds to its head: how much there is, and what to do with it while it is pointed at. */
+.table-card {
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: min(100%, 210px);
+  max-width: 100%;
+  border: 1px solid var(--table-line);
+  border-radius: 4px;
+  background: var(--table-bg);
+  overflow: hidden;
+}
+.md-table {
+  margin: 0 0 10px;
+}
+.table-card.folded {
+  width: auto;
+}
+.table-card > .table-scroll {
+  width: auto;
+  border: none;
+  border-top: 1px solid var(--table-line);
+  border-radius: 0;
+}
+.table-card > .table-scroll > table {
+  min-width: 100%;
+}
+.table-card.folded > .table-scroll {
+  display: none;
+}
+.table-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--oh-muted);
+  font-size: 0.9em;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.table-toggle:hover {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+}
+.table-toggle:focus-visible {
+  outline-offset: -1px;
+}
+/* The chevron of the other cards. */
+.table-toggle::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: 0 3px;
+  border: solid currentColor;
+  border-width: 0 1.2px 1.2px 0;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 0.12s ease;
+}
+.folded .table-toggle::before {
+  transform: translateX(-1px) rotate(-45deg);
+}
+[dir='rtl'] .folded .table-toggle::before {
+  transform: translateX(1px) rotate(135deg);
+}
+.table-names {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folded .table-names {
+  display: inline;
+}
+.folded .table-count {
+  color: var(--vscode-foreground);
+}
+.table-head > .code-actions,
+.md .code[data-table].previewing > .code-bar {
+  position: absolute;
+  top: 1px;
+  bottom: auto;
+  inset-inline-end: 1px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0;
+  padding-inline-start: 18px;
+  border: none;
+  border-radius: 3px;
+  /* The row count runs out under them, it is not cut. */
+  background: linear-gradient(to right, transparent, var(--table-bg) 16px);
+  color: var(--oh-muted);
+  font-size: 0.85em;
+}
+.table-head > .code-actions {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.md-table:is(:hover, :focus-within, .menu-open) .code-actions {
+  opacity: 1;
+}
+.table-head > .code-actions button {
+  padding: 2px 7px;
+  border-radius: 3px;
+}
+.table-head > .code-actions button:hover {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+}
+.md .code[data-table].previewing {
+  width: fit-content;
+  min-width: min(100%, 330px);
+  max-width: 100%;
+}
+.md .code[data-table].table-folded {
+  width: auto;
+}
+.md .code[data-table].previewing > .preview-host {
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+.md .code[data-table].previewing .table-card {
+  width: auto;
+}
+.md .code[data-table].expanded .table-scroll {
+  max-height: 80vh;
+}
+.table-folded.previewing :is([data-action='preview'], [data-action='expand']) {
+  display: none;
+}
+/* What only one of the two views of a block has. */
+.code[data-table].previewing [data-action='copy'],
+.code[data-table]:not(.previewing) [data-action='copy-table'],
+.code[data-table]:not(.previewing) [data-action='download-table'],
+.code.diagram-failed [data-action='download'] {
+  display: none;
+}
+.menu-open :is([data-action='download-table'], [data-action='download'])[aria-expanded='true'] {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+}
+/* An icon button that shows a check for a moment. */
+.two-icons > .icon:last-child,
+.two-icons.done > .icon:first-child {
+  display: none;
+}
+.two-icons.done > .icon:last-child {
+  display: inline;
+  color: var(--oh-ok);
+}
+/* Copy and Download over a picture of a reply. */
+.picture-box {
+  position: relative;
+  display: inline-flex;
+}
+.picture-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--oh-border);
+  border-radius: 4px;
+  background: var(--table-bg);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.picture-box:is(:hover, :focus-within) > .picture-actions {
+  opacity: 1;
+}
+/* In a narrow side bar the row count needs the room more than Expand does. */
+@media (max-width: 340px) {
+  .code[data-table].previewing [data-action='expand'] {
+    display: none;
+  }
+}

@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1352,7 +1352,7 @@
         "opencodeHub.chat.htmlPreview": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Draw visual answers in the chat. A reply's `html-preview` code block (what `/preview <request>` asks the model for) is shown as a report, chart, diagram or mock-up instead of markup, and HTML and SVG code blocks get a **Preview** button. Previews take HTML, CSS, tables, inline SVG and `<details>` sections; scripts, forms, links and anything loaded from the network are removed."
+          "markdownDescription": "Draw visual answers in the chat. A reply's `html-preview` code block (what `/preview <request>` asks the model for) is shown as a report, chart, diagram or mock-up instead of markup, CSV and SVG code blocks are shown as a table and a picture, and HTML code blocks get a **Preview** button. Previews take HTML, CSS, tables, inline SVG and `<details>` sections; scripts, forms, links and anything loaded from the network are removed."
         },
         "opencodeHub.chat.liveVisuals": {
           "type": "boolean",
@@ -1741,6 +1741,7 @@
     "test:e2e": "vitest run --config vitest.e2e.config.mts",
     "test:ui": "node test/ui/run.mjs",
     "test:integration": "node test/integration/run.mjs",
+    "benchmark:memory": "node scripts/benchmark-memory.mjs",
     "build:voice": "node voice/scripts/build.mjs",
     "test:voice:e2e": "node voice/scripts/build.mjs && vitest run --config voice/vitest.e2e.config.mts",
     "package:voice": "node voice/scripts/package.mjs",

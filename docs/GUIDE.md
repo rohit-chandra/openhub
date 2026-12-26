@@ -241,6 +241,9 @@ This engine lists only the models that another installed extension provides. In 
 | *Engine not available* and a sad Agent Smith | The CLI for that engine was not found or did not start. The card on the start screen has the install command and **Install**, or the wrong path setting. Otherwise see Step 4, then click **Check again** or run **OpenHub: Restart Active Engine** |
 | *No model available* | Run `/providers` and connect a provider, then pick a model |
 | The chat says the workspace is not trusted | Run **Workspaces: Manage Workspace Trust** and trust the folder |
+| *This computer does not trust the certificate of the model's server* | Usual behind a company proxy that reads the traffic. Ask your IT department for its certificate file (`.pem`), set the environment variable `NODE_EXTRA_CA_CERTS` to its path (`CODEX_CA_CERTIFICATE` for Codex), then close every VS Code window and start it again |
+| *You cannot use this model here* | The name is wrong, or your account or key has no access to it. Pick another model; the provider's own words are behind the message |
+| *Codex: Reconnecting…* | Codex cannot reach its server and tries again until you press Stop. Check the connection, then the certificate as above |
 | Nothing happens after installing | Run **Developer: Reload Window** |
 | An engine is installed but shows as missing | Type `/doctor`. If the CLI is not found, set its path in settings (`opencodeHub.opencode.path`, `.claudeCode.path`, `.codex.path`) |
 | The first message takes seconds to start, later ones do not | The CLI and its MCP servers start with the first message. See [How soon a reply starts](#how-soon-a-reply-starts) |
@@ -319,7 +322,7 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 
 ### Effort
 
-Models that can think harder or lighter get an effort slider, in the model picker and in the `/` menu. Its stops are **Default**, which leaves the choice to the model, and then the levels that model has, lightest first: for example **Low**, **Med**, **High**, **XHigh** and **Max**. The line under the slider says what the chosen level trades. Higher levels give more thorough answers, take longer, and use up a plan's limits (or tokens) faster; a costly level tints the model's name in the message box. In a wide chat the level is also written next to the model's name.
+Models that can think harder or lighter get an effort slider, in the model picker and in the `/` menu. Its stops are **Default**, which leaves the choice to the model, and then the levels that model has, lightest first: for example **Low**, **Med**, **High**, **XHigh** and **Max**. The line under the slider says what the chosen level trades. Higher levels give more thorough answers, take longer, and use up a plan's limits (or tokens) faster; a costly level tints the model's name in the message box. **Persistent**, which OpenCode offers for some OpenAI models, keeps the agent working until the task is done and checked. In a wide chat the level is also written next to the model's name.
 
 ![The model picker with the effort slider: Default, Low, Med, High, XHigh, Max](images/readme/models.png)
 
@@ -527,7 +530,7 @@ What is kept:
 
 - **What the engine signs in with.** Claude Code: `ANTHROPIC_API_KEY` (and `ANTHROPIC_AUTH_TOKEN`) in API-key mode, `CLAUDE_CODE_OAUTH_TOKEN`, the `AWS_*` variables when `CLAUDE_CODE_USE_BEDROCK` is set, `GOOGLE_APPLICATION_CREDENTIALS` with `CLAUDE_CODE_USE_VERTEX`. Codex: `CODEX_API_KEY` / `OPENAI_API_KEY` in API-key mode. opencode: the provider variables it reads that are set (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`/`GOOGLE_*`, `OPENROUTER_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `AWS_*` for Bedrock, `AZURE_*`, …), each listed as "Kept: X (opencode uses it for <provider>)". `GITHUB_TOKEN` is not kept for opencode's GitHub Models provider: allow it if you use that provider.
 - **Variables the engine's own config names:** opencode's `{env:NAME}` in `opencode.json(c)` (project, `.opencode/`, global, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`); Codex's `env_key`, `env_vars` and `bearer_token_env_var` in `config.toml`; Claude Code's `${NAME}` in the project's `.mcp.json` and its `settings.json` files. An MCP server's own `env` in `opencodeHub.mcp.servers` is always passed as written.
-- **Never taken out:** `PATH`, `HOME`, `PWD`, proxies (`HTTP(S)_PROXY`, `NO_PROXY`), certificates (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`), `SSH_AUTH_SOCK`, `XAUTHORITY` and other sockets, `TOKENIZERS_PARALLELISM`.
+- **Never taken out:** `PATH`, `HOME`, `PWD`, proxies (`HTTP(S)_PROXY`, `NO_PROXY`), certificates (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `CODEX_CA_CERTIFICATE`, `REQUESTS_CA_BUNDLE`), `SSH_AUTH_SOCK`, `XAUTHORITY` and other sockets, `TOKENIZERS_PARALLELISM`.
 - **Anything you allowed for the project.**
 
 The first time an engine starts with variables removed, a small line at the top of the chat says "3 secrets kept from Claude Code". Click it for the list, with **Allow** next to each, and for what was kept. Allow adds the name to this project's list (kept in VS Code's workspace storage, not in settings, so it is never committed) and restarts the engine so the agent gets it (if a reply is running, from the next start). **Hide** in the list closes the line; `/` → Options → **Environment…** shows it again.
@@ -901,6 +904,7 @@ Tell one agent, and every engine knows it in later chats.
 - **The same failure was fixed the same way twice.** No model is asked for that.
 - **You add it** in **/ → Agent helpers → Memory**.
 - OpenHub knows the usual English words for a correction. In other languages it looks at what you write after you took a change back, stopped a reply, or had the same file changed twice in a row; at most two such requests to a model in one chat.
+- The suggestion is held against your message. If a name, path, value or example you typed is missing from it, you are offered your own words instead. If it shares no word with your message, it is dropped. If the model hears no rule but you state one plainly ("in this project…", "our tests need…", "always…", in English), your sentence is offered as it is, unless a rule about the same is kept already or you turned it down.
 - What an agent wants to keep by itself is only offered. A memory with a token or password in it is refused.
 - **An offer you do not answer waits** in the list, under *Waiting for you*, and counts for nothing until you press **Keep**. Once a week at most, a line reminds you.
 
@@ -910,6 +914,7 @@ Tell one agent, and every engine knows it in later chats.
 
 - **In every chat:** up to 10, once per chat. This is for what matters whatever you ask, such as which package manager to use.
 - **Only when it fits:** the rest. For each message OpenHub picks up to 5 whose words fit it, the names of the files, and the files changed last. This happens on your computer, without a model. Each goes once per chat, and all of them together take at most about 1,000 tokens in one chat, however many you have.
+- What it fits is made of the words the low-cost model names and of what your request was about when you corrected the answer. Rest the pointer on a memory to see them.
 - Which of the two a memory is, the low-cost model suggests when it is saved. Change it with the pencil: **Every chat** or **When it fits**.
 - This project's go before those for all projects. What you say in the chat goes before any memory. One the engine reads in the project's own `AGENTS.md` or `CLAUDE.md` is left out.
 - **The chip on your message** ("3 memories") shows what this chat was given. **Not in this chat** leaves one out; the agent is told that it no longer counts.
@@ -975,7 +980,13 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 | ![Searching the conversation with Ctrl+F: matches marked, "1 of 4", including one inside an open step](images/readme/search.png) | ![A mermaid flowchart drawn in a reply, with Code, Expand and Copy](images/readme/diagram.png) |
 
 - **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. The same goes for a finished turn's work line ("Worked for 3m 42s") and for a folded group of steps: the search stops on the line, and `Enter` opens it and goes on inside. In a very long chat it says *Searching…* for a moment while the older messages are read.
-- **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** opens a small menu: **Copy as picture**, **Save as picture…** (a PNG) and **Copy code**. The picture is the whole diagram at twice its size, on the chat's background, so it reads well in a document or a ticket; only a very large diagram is made smaller. Where the system does not let the chat copy pictures, the menu says so and **Save as picture…** is left. The drawing library ships with the extension and loads only when a reply has a diagram.
+- **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** offers **Copy as picture** and **Copy code**, **Download** a **PNG picture** or an **SVG file**. The picture is the whole diagram at twice its size, on the chat's background, so it reads well in a document or a ticket; only a very large diagram is made smaller. Where the system does not let the chat copy pictures, the menu says so and offers **Download as picture**. The drawing library ships with the extension and loads only when a reply has a diagram.
+- **Tables.** A table in a reply, and a `csv` or `tsv` code block, is a card. A large one scrolls both ways inside it, under column names that stay. A click on its head folds it to one line; `Ctrl+F` opens it again when a match is inside. Point at it for:
+  - **Copy table**: the cells, to paste into Excel, Google Sheets, Word or an e-mail. Where the system does not let the chat use the clipboard, VS Code copies them as text with tabs, which spreadsheets also take as cells.
+  - **Download**: a **CSV file** or an **Excel file**, saved where you say. A long table draws its first 1,000 rows and 100 columns; both the copy and the file have all of them. In the Excel file numbers and percentages are numbers, codes such as `00123` keep their zeros, and text that starts like a formula stays text.
+  - **Code** and **Expand**, on a `csv` block.
+- **SVG.** An `svg` code block is drawn as a picture, with **Code**, **Expand**, **Copy** and **Download** as on a diagram. Scripts, links and anything from the network are taken out first. `opencodeHub.chat.htmlPreview` off shows CSV and SVG blocks as code.
+- **Files.** Click an attached `.csv`, `.tsv` or `.svg` file, or the eye beside one in the list of changed files, to see it in a card with the same two buttons. A click on its name opens it in the editor.
 - **Math.** Replies draw LaTeX: `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` as blocks. A block has **LaTeX** (copy) at its top right, which copies the formula's source. Only clear math is drawn: dollar amounts stay text (`$5 and $10`, `$5-$10`, `US$5`), and nothing inside code spans or code blocks changes. A formula KaTeX cannot read shows as code, in red, with the reason on hover. The renderer (KaTeX, about 260 KB plus 250 KB of fonts) loads only when a reply has math. Formulas are model output: KaTeX runs with `trust` off (no `\href`, `\url`, `\includegraphics`), sizes and macro expansion are capped, and what it draws is sanitized again before it is shown.
 - **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
 
@@ -1226,7 +1237,7 @@ Only what you type in the form goes to that server, and nothing of it is saved. 
 `/preview <request>` asks the model to answer with a visual instead of prose: a report, a chart, a diagram, a comparison table, a mock-up. For example `/preview a bar chart of the ten largest files in src` or `/preview compare the three logging libraries we discussed`. The reply is drawn in the chat as part of the answer.
 
 - It works with every engine. The request is sent with a short instruction block appended; the chat shows your request with an **HTML preview** tag instead of that block.
-- A preview takes HTML, CSS, tables, inline SVG and `<details>` sections, and follows your colour theme. Hover it for **Source** (the markup), **Expand** and **Save HTML**, which exports a self-contained file.
+- A preview takes HTML, CSS, tables, inline SVG and `<details>` sections, and follows your colour theme. Hover it for **Source** (the markup), **Expand** and **Download**, which exports a self-contained file.
 - Scripts, forms, links and anything that would load from the network are removed, and a preview cannot draw outside its own box (see [Security and privacy](#security-and-privacy)).
 - Any ` ```html ` or ` ```svg ` code block in a reply gets a **Preview** button, and a model can produce a preview on its own by writing a ` ```html-preview ` block.
 - `opencodeHub.chat.htmlPreview` turns all of this off; the blocks are then shown as code.
@@ -1250,12 +1261,12 @@ Ask for a mock-up, a wireframe or a design ("mock up a settings screen", "show m
 
 Ask for something to look at ("show how a hash ring spreads keys", "chart these numbers", "show me a planetary gear in 3D") and the reply can hold a drawing that moves, or a chart. It works with every engine. OpenHub tells the model what the chat can draw only with such a message, so other messages cost nothing extra; the bubble shows only what you typed.
 
-![A live visual in a reply: keys on a ring coloured by server, a slider for the number of servers, and Pause, Reset, Full size, Code, Copy code and Save as HTML](images/features/live-visual.png)
+![A live visual in a reply: keys on a ring coloured by server, a slider for the number of servers, and Pause, Reset, Full size, Code, Copy code and Download](images/features/live-visual.png)
 
-- **A live visual** is an `openhub-visual` code block: HTML, CSS and JavaScript, with three.js built in. It starts once the block is complete and in view. At most two run at once; the others wait, and all of them stop while out of view. With *reduce motion* on it waits for **Run**. Under it are **Pause**, **Reset**, **Full size**, **Code**, **Copy code** and **Save as HTML**.
+- **A live visual** is an `openhub-visual` code block: HTML, CSS and JavaScript, with three.js built in. It starts once the block is complete and in view. At most two run at once; the others wait, and all of them stop while out of view. With *reduce motion* on it waits for **Run**. Under it are **Pause**, **Reset**, **Full size**, **Code**, **Copy code** and **Download** (an HTML file that runs by itself).
 - **It is sealed off.** It cannot use the network, your files, storage or the chat. A visual that keeps the chat busy for about a second is stopped, and code OpenHub cannot check is not run; a note says why. **Ask to fix it** puts a message in the box; nothing is sent until you send it.
-- **A chart** is an `openhub-chart` block of JSON that OpenHub draws itself, in your theme, as lines, bars or shares. Point at it for a box with every series' value at that place; click a name in the legend to hide or show that series; drag over a part to zoom in, **Reset zoom** to go back. **Lines**, **Bars** and **Numbers** show the same data another way, **Full size** opens it large, and **Save** writes it as an SVG picture. The arrow keys read its values. No code of the model runs for it.
-- **Pictures** that a tool or an engine returned (a screenshot, an image from an MCP server, an image Codex made) show under the answer. Click one for its full size, **Save** and **Attach to message**. They are kept on this computer for up to 60 days (300 MB at most). A picture shows only when one was really returned.
+- **A chart** is an `openhub-chart` block of JSON that OpenHub draws itself, in your theme, as lines, bars or shares. Point at it for a box with every series' value at that place; click a name in the legend to hide or show that series; drag over a part to zoom in, **Reset zoom** to go back. **Lines**, **Bars** and **Numbers** show the same data another way, and **Full size** opens it large. **Copy** puts it on the clipboard as a picture; **Download** saves a PNG, an SVG, or its numbers as an Excel file. The arrow keys read its values. No code of the model runs for it.
+- **Pictures** that a tool or an engine returned (a screenshot, an image from an MCP server, an image Codex made) show under the answer. Point at one for **Copy** and **Download**; click it for its full size and **Attach to message**. They are kept on this computer for up to 60 days (300 MB at most). A picture shows only when one was really returned.
 - `opencodeHub.chat.liveVisuals` turns live visuals off; the block is then shown as code. Charts stay on.
 
 ### The message box
@@ -1751,7 +1762,7 @@ When you send a message the snow on the box breaks and falls out of the view; wi
 
 From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and mittens, and has winter moves: he shakes the snow off, opens a present, throws a snowball, warms up with a cocoa, builds a snowman and dances with a candy cane. Double-click him for one. Outside that season he puts it all on while it snows on the [start screen](#living-start-screen).
 
-**Personalize → Winter outfit** in the `/` menu (shown in that season, and while the weather is snow), or `opencodeHub.winterLook`, switches it off. It does not switch off the snow: pick another weather for that. If you had switched the winter look off before v0.52.0, when it was also the switch for snow, your start screen begins with a clear sky.
+**Personalize → Winter outfit** in the `/` menu (shown in that season, and while the weather is snow), or `opencodeHub.winterLook`, switches it off. It does not switch off the snow: pick another weather for that. If you had switched the winter look off before v0.53.0, when it was also the switch for snow, your start screen begins with a clear sky.
 
 #### His moves
 

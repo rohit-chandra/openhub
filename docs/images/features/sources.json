@@ -915,5 +915,25 @@
     "screenshot": "wx-04-codex",
     "from": 0.27,
     "to": 1
+  },
+  "table-large": {
+    "screenshot": "tab-large-csv",
+    "from": 0,
+    "to": 0.8
+  },
+  "table-download": {
+    "screenshot": "tab-download",
+    "from": 0.14,
+    "to": 0.56
+  },
+  "table-file": {
+    "screenshot": "tab-card",
+    "from": 0.37,
+    "to": 1
+  },
+  "table-changed": {
+    "screenshot": "tab-changed",
+    "from": 0.28,
+    "to": 0.59
   }
 }

@@ -102,7 +102,7 @@ export function sceneOf(now: number): Scene {
 }
 
 /**
- * The weather to start with after the update to v0.52.0, for someone who had switched the winter look
+ * The weather to start with after the update to v0.53.0, for someone who had switched the winter look
  * off: until then that was how to have no snow. Undefined: nothing to keep.
  */
 export const keepsSnowAway = (winterLook: unknown, weather: unknown): WeatherPick | undefined => (winterLook === false && weather === undefined ? 'clear' : undefined);

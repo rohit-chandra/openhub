@@ -10,6 +10,8 @@ export interface TurnSink {
   text(delta: string): void;
   reasoning(delta: string): void;
   breakText(): void;
+  /** Take back the last text when it is this error. Optional so test sinks can leave it out. */
+  dropRepeated?(error: string): void;
   tool(callId: string, patch: ToolPatch): void;
   hasTool(callId: string): boolean;
   /** The sub-agent a tool call started, if it started one. Optional so test sinks can leave it out. */
@@ -297,6 +299,7 @@ export class ClaudeStreamTranslator {
     const resultText = typeof ev.result === 'string' ? ev.result : '';
     if (ev.is_error || (typeof ev.subtype === 'string' && ev.subtype !== 'success')) {
       this.error = resultText || describeSubtype(ev.subtype as string | undefined);
+      this.sink.dropRepeated?.(this.error);
     } else if (!this.sawText && resultText) {
       // Local commands (e.g. /cost) produce only a result, no assistant message.
       this.sink.text(resultText);

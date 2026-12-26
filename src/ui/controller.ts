@@ -9,7 +9,10 @@ import { NO_LOCAL_MODELS } from '../shared/localModels';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { AttachedFiles, attachedFolder, safeFileName } from '../core/attachedFiles';
-import { attachmentOf, previewOf, previewOfContent } from '../core/attachFile';
+import { attachmentOf, previewOf, previewOfContent, tableOf } from '../core/attachFile';
+import { writeXlsx } from '../core/xlsx';
+import { cellRows, toCsv } from '../shared/csv';
+import { fileNameOf } from '../shared/fileTypes';
 import { isImageMime } from '../core/attachments';
 import { droppedName, droppedPath, wslMountRoot } from '../core/dropPaths';
 import type { DropHost } from '../core/dropPaths';
@@ -74,7 +77,6 @@ import { backToBox, designPrompt } from '../shared/design';
 import type { DesignView } from '../shared/design';
 import { Designs } from './designs';
 import { providerBrand } from '../shared/providerColors';
-import { chartFileName } from '../shared/chartSvg';
 import { withNote, withoutNote } from '../shared/htmlPreview';
 import { BackgroundTasks } from './backgroundTasks';
 import { sniffImage, toolImages } from '../core/toolImages';
@@ -190,7 +192,7 @@ export interface ControllerHost {
   syncKeys(keys: string[]): void;
   insertIntoEditor(text: string): Promise<void>;
   saveText(defaultName: string, content: string): Promise<void>;
-  /** Save a picture where the user says. */
+  /** Save a picture or another file that is not text (Excel) where the user says. */
   saveImage(defaultName: string, content: Uint8Array): Promise<void>;
   /** Show a text in a new, unsaved editor tab. */
   openText(content: string): Promise<void>;
@@ -2860,10 +2862,30 @@ export class ChatController {
   private async previewFile(m: { key: string; id?: string; name: string; path?: string; sessionId?: string }): Promise<void> {
     const reader = shortModelName(this.currentModel()?.name ?? 'The model');
     const a = m.id ? this.state.attachments.find((x) => x.id === m.id) : undefined;
-    const file = a ? (a.range ? undefined : a.path) : (m.path ?? this.host.state.get<Record<string, string>>('sentFiles')?.[`${m.sessionId}\n${m.name}`]);
+    const file = this.fileOf(m, a);
     const name = String(m.name).split(/[\\/]/).filter(Boolean).pop() ?? '';
     const preview: FilePreview = await (file ? previewOf(file, name, reader) : Promise.resolve(a ? { ...previewOfContent(a), name } : { name, type: fileTypeOf(name), note: 'This file is not kept on this computer any more.' })).catch((err) => ({ name, type: fileTypeOf(name), note: `It could not be opened: ${errorMessage(err)}` }));
     this.host.post({ type: 'filePreview', key: m.key, preview });
+  }
+
+  /** Where a file is that a chip or a row names; undefined when only its content is known. */
+  private fileOf(m: { name: string; path?: string; sessionId?: string }, a: Attachment | undefined): string | undefined {
+    if (a) return a.range ? undefined : a.path;
+    // A changed file is named by its place in the folder the session works in.
+    if (m.path) return path.isAbsolute(m.path) ? m.path : path.join(this.workFolder(this.state.engine, this.state.sessionId) ?? '', m.path);
+    return this.host.state.get<Record<string, string>>('sentFiles')?.[`${m.sessionId}\n${m.name}`];
+  }
+
+  /** "Download" of a table: a CSV or an Excel file where the user says. */
+  private async saveTable(m: Extract<WebviewToHost, { type: 'saveTable' }>): Promise<void> {
+    const from = m.file;
+    const a = from?.id ? this.state.attachments.find((x) => x.id === from.id) : undefined;
+    const rows = from ? await tableOf(this.fileOf(from, a), String(from.name), a?.text, Number(from.sheet) || 0) : cellRows(m.rows);
+    if (!rows?.length) return this.notify('warn', 'This table is not there any more.');
+    const name = fileNameOf(from ? path.parse(path.basename(String(from.name))).name : m.name, 'table');
+    if (m.format === 'xlsx') await this.host.saveImage(`${name}.xlsx`, writeXlsx(rows));
+    // The mark at the start tells Excel that accents and other letters are UTF-8.
+    else await this.host.saveText(`${name}.csv`, `\uFEFF${toCsv(rows)}`);
   }
 
   /** The editor's active file changed (or its selection did). Shown as a one-click chip. */
@@ -5425,9 +5447,20 @@ export class ChatController {
       case 'saveHtml':
         if (typeof msg.html === 'string' && msg.html.length < 5_000_000) await this.guard('Could not save the preview', () => this.host.saveText('preview.html', msg.html));
         return;
-      case 'saveChart':
-        if (typeof msg.svg === 'string' && msg.svg.startsWith('<svg') && msg.svg.length < 5_000_000) await this.guard('Could not save the chart', () => this.host.saveText(`${chartFileName(msg.title)}.svg`, msg.svg));
+      case 'saveDrawing':
+        if (typeof msg.svg === 'string' && msg.svg.startsWith('<svg') && msg.svg.length < 5_000_000) await this.guard('Could not save the picture', () => this.host.saveText(`${fileNameOf(msg.name, 'picture')}.svg`, msg.svg));
         return;
+      case 'saveTable':
+        await this.guard('Could not save the table', () => this.saveTable(msg));
+        return;
+      case 'saveCopy': {
+        const a = msg.file?.id ? this.state.attachments.find((x) => x.id === msg.file.id) : undefined;
+        const file = this.fileOf(msg.file, a);
+        const content = file ? await fs.readFile(file).catch(() => undefined) : a?.dataUrl ? Buffer.from(a.dataUrl.split(',')[1] ?? '', 'base64') : undefined;
+        if (!content) return this.notify('warn', 'This file is not kept on this computer any more.');
+        await this.guard('Could not save the file', () => this.host.saveImage(path.basename(String(msg.file.name)), content));
+        return;
+      }
       case 'toolImage':
         if (typeof msg.id === 'string') this.host.post({ type: 'toolImage', id: msg.id, dataUrl: toolImages.dataUrl(msg.id) });
         return;
@@ -5439,8 +5472,8 @@ export class ChatController {
       }
       case 'savePicture': {
         const bytes = bytesOf(msg.data);
-        if (!bytes || bytes.length > MAX_PICTURE_BYTES || sniffImage(bytes) !== 'image/png') return this.notify('warn', 'This diagram could not be saved as a picture.');
-        await this.guard('Could not save the picture', () => this.host.saveImage('diagram.png', bytes));
+        if (!bytes || bytes.length > MAX_PICTURE_BYTES || sniffImage(bytes) !== 'image/png') return this.notify('warn', 'This could not be saved as a picture.');
+        await this.guard('Could not save the picture', () => this.host.saveImage(`${fileNameOf(msg.name, 'diagram')}.png`, bytes));
         return;
       }
       case 'livingStart':

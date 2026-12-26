@@ -12,8 +12,9 @@ import type { KeyValueStore } from '../core/usageLedger';
 import { noteText, readNote } from '../shared/agentNote';
 import { commandFailed } from '../shared/circles';
 import { withoutMixLine } from '../shared/effortMix';
-import { LESSON_SYSTEM, cleanLesson, describeRequest, fixLesson, isAlways, isOldLesson, lessonKey, lessonRequest, lessonsForAgent, maybeLesson, parseDescribed, parseLesson, plainFixes, saysIt, toldToRemember, withLessons } from '../shared/lessons';
+import { LESSON_SYSTEM, cleanLesson, describeRequest, fixLesson, foundNone, isAlways, isOldLesson, lessonKey, lessonRequest, lessonsForAgent, maybeLesson, parseDescribed, parseLesson, plainFixes, saysIt, toldToRemember, withLessons } from '../shared/lessons';
 import type { FoundLesson, Lesson, LessonOffer, LessonView, LessonsAction, LessonsState, RuleMet, Signs } from '../shared/lessons';
+import { sameMatter, statedRule, trueToMessage, whenWith } from '../shared/lessonCheck';
 import { NOTHING, fit, pickMemories, subject, versionOf } from '../shared/memoryPick';
 import type { Given } from '../shared/memoryPick';
 import { RIGHT_TIMES, STOPPED_RULE, breaks, commandOfRule, fineFor, stoppedText } from '../shared/ruleCheck';
@@ -325,11 +326,18 @@ export class Lessons {
         this.asked.set(key, (this.asked.get(key) ?? 0) + 1);
       }
       const list = this.c.view().list;
-      const found = await this.ask(text, answered ? textOf(answered) : '');
+      const learned = await this.ask(text, answered ? textOf(answered) : '');
+      if (!learned) break;
+      let found = learned === 'none' ? undefined : trueToMessage(learned, text);
+      // The model hears no rule, and the user states one: they are asked, also after "remember that".
+      const stated = found ? undefined : statedRule(text);
+      if (stated && ![...list.map((l) => l.text), ...this.declined()].some((t) => sameMatter(t, stated.text))) found = stated;
       if (!found) break;
+      const request = messages.slice(0, i).reverse().find((x) => x.role === 'user' && !x.id.startsWith('local_') && !x.shell && !readNote(textOf(x)));
+      if ((found.when || stated) && request) found.when = whenWith(found.when ?? '', withoutMixLine(textOf(request)));
       const old = found.replaces === undefined ? undefined : list[found.replaces];
       const o: LessonOffer = { engine, sessionId, text: found.text, from: 'said', ...(found.when ? { when: found.when } : {}), ...(found.always !== undefined ? { always: found.always } : {}), ...(found.never ? { never: found.never } : {}), ...(old ? { replaces: { id: old.id, text: old.text } } : {}) };
-      return toldToRemember(text) ? this.saveAtOnce(o) : this.offer(o);
+      return toldToRemember(text) && !stated ? this.saveAtOnce(o) : this.offer(o);
     }
     if (repeated) return this.offer({ engine, sessionId, ...repeated, from: 'fixed' });
     if (!this.c.open().busy) await this.describe();
@@ -358,9 +366,9 @@ export class Lessons {
     }
   }
 
-  private ask(message: string, before: string): Promise<FoundLesson | undefined> {
+  private ask(message: string, before: string): Promise<FoundLesson | 'none' | undefined> {
     const list = this.c.view().list.map((l) => l.text);
-    return this.question(lessonRequest({ message, before, kept: list }), (a) => parseLesson(a, list.length));
+    return this.question(lessonRequest({ message, before, kept: list }), (a) => parseLesson(a, list.length) ?? (foundNone(a) ? 'none' : undefined));
   }
 
   /** Say when the rules matter that nobody said it for: written by hand, or from before. In one request, after a reply. */

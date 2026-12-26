@@ -101,7 +101,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   // Large values (usage, drafts, messages for later, comparisons) are kept in files, not in VS Code's settings storage.
   // The one way to VS Code's global state (see `QueuedState`): nothing below may use `context.globalState` itself.
   const globalState = new QueuedState(context.globalState);
-  // Until v0.52.0 the winter look was also the switch for snow: who had it off gets a clear sky, once.
+  // Until v0.53.0 the winter look was also the switch for snow: who had it off gets a clear sky, once.
   if (!globalState.get('weather.moved')) {
     const set = (key: string): unknown => ((i) => i?.workspaceFolderValue ?? i?.workspaceValue ?? i?.globalValue)(cfg().inspect(key));
     const weather = keepsSnowAway(set('winterLook'), set('chat.weather'));
@@ -402,14 +402,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     saveText: async (name, content) => {
       const lower = name.toLowerCase();
-      const filters: Record<string, string[]> = lower.endsWith('.html') ? { HTML: ['html'] } : lower.endsWith('.csv') ? { CSV: ['csv'] } : { Markdown: ['md'] };
+      const filters: Record<string, string[]> = lower.endsWith('.html') ? { HTML: ['html'] } : lower.endsWith('.csv') ? { CSV: ['csv'] } : lower.endsWith('.svg') ? { SVG: ['svg'] } : { Markdown: ['md'] };
       const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters });
       if (!uri) return;
       await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
       await vscode.window.showTextDocument(uri);
     },
     saveImage: async (name, content) => {
-      const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters: { Pictures: [path.extname(name).slice(1)] } });
+      const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters: { [name.endsWith('.xlsx') ? 'Excel' : 'Pictures']: [path.extname(name).slice(1)] } });
       if (uri) await vscode.workspace.fs.writeFile(uri, content);
     },
     openText: async (content) => {
