@@ -30,6 +30,7 @@ import { CircleCard, NoteLine } from './AgentHelpers';
 import { LessonLine, MemoryChip } from './Lessons';
 import { SkillLine } from './SkillOffer';
 import { WeakCard } from './WeakChecks';
+import { DoneLine } from './WorkCheck';
 import { KeptLines, MaskedNotes, UncheckedLine } from './SecretCheck';
 import { SecondOpinionCard } from './SecondOpinion';
 import { BackupCard } from './Backup';
@@ -1440,6 +1441,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
             </div>
           )}
           <BackupCard />
+          <DoneLine />
           <CircleCard />
           <WeakCard />
           <LessonLine />

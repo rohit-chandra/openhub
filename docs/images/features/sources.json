@@ -175,6 +175,16 @@
     "from": 0.03,
     "to": 0.66
   },
+  "check-the-work": {
+    "screenshot": "dc-05-failed-400-dark",
+    "from": 0,
+    "to": 1
+  },
+  "check-the-work-choose": {
+    "screenshot": "dc-08-choose-400-dark",
+    "from": 0.06,
+    "to": 0.72
+  },
   "circles": {
     "screenshot": "hp-02-circle-dark-440",
     "from": 0.5,
