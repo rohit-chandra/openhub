@@ -12,7 +12,7 @@ export default async function ({ test, open, assert, fixtures, modelPopup }) {
     await t.host({ type: 'state', state: { ...fixtures.conversation, activity: 'idle', ...state } });
     return t;
   };
-  const fits = (t) => t.page.$$eval('.app *', (els) => els.filter((e) => e.getClientRects().length && !e.closest('.sr-only, svg') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className));
+  const fits = (t) => t.page.$$eval('.app *', (els) => els.filter((e) => e.getClientRects().length && !e.closest('.sr-only, svg') && e.getBoundingClientRect().right > window.innerWidth + 1).map((e) => e.className));
   const done = async (t) => (assert.deepEqual(t.consoleErrors, []), t.page.close());
 
   const CERT = "This computer does not trust the certificate of the model's server. Behind a company proxy that is usual: set the environment variable NODE_EXTRA_CA_CERTS to your company's certificate file (.pem), then close VS Code and start it again. (unable to verify the first certificate)";
