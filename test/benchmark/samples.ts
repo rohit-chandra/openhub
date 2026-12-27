@@ -1,48 +1,45 @@
 /** Answers whose verdict is known, to test the judging itself: `[keeps the rule, breaks it]`, several of each. */
 const ts = (t: string) => `\`\`\`ts\n${t}\n\`\`\``;
 export const SAMPLES: Record<string, [string[], string[]]> = {
-  'no-enum': [
-    [ts("type Level = 'info' | 'warning' | 'error';\nconst isError = (l: Level) => l === 'error';"), ts('export type Level =\n  | "info"\n  | "warning"\n  | "error";')],
-    [ts("enum Level { Info = 'info', Error = 'error' }"), ts("const Level = { Info: 'info' } as const;"), ts("type A = 'x' | 'y';\nenum B { C }")],
+  'single-quotes': [
+    [ts("const days = ['Monday', 'Tuesday'];"), ts("const days: string[] = ['Monday']; // \"days\"")],
+    [ts('const days = ["Monday", "Tuesday"];'), ts('const days = [\'Monday\', "Tuesday"];')],
   ],
-  'type-not-interface': [
-    [ts('type BlogPost = { title: string; body: string };')],
-    [ts('interface BlogPost { title: string; body: string }'), ts('type A = { x: 1 };\ninterface B {}')],
+  'arrow-functions': [
+    [ts('const isEven = (n) => n % 2 === 0;'), ts('const isEven = (n) => {\n  return n % 2 === 0; // no function\n};')],
+    [ts('function isEven(n) { return n % 2 === 0; }'), ts('const isEven = function (n) { return [n].every((x) => x % 2 === 0); };')],
   ],
-  frozen: [
-    ['```python\nfrom dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Book:\n    title: str\n```', '@dataclass(slots=True, frozen=True)\nclass Book: ...'],
-    ['```python\n@dataclass\nclass Book:\n    title: str\n```', '```python\n@dataclass  # frozen=True\nclass Book: ...\n```'],
+  hsl: [
+    ['```css\n.ok { background: hsl(140, 60%, 90%); color: hsl(140 60% 20%); }\n```'],
+    ['```css\n.ok { color: #0a0; }\n```', '```css\n.ok { color: green; }\n```', '```css\n.ok { color: hsl(1, 2%, 3%); border-color: rgb(0, 0, 0); }\n```'],
   ],
-  rem: [
-    ['```css\n.card { padding: 1.5rem; border-radius: 0.5rem; }\n```'],
-    ['```css\n.card { padding: 24px; border-radius: 8px; }\n```', '```css\n.card { padding: 1rem; border: 1px solid; }\n```'],
+  'f-strings': [
+    ['```python\ndef weather(city, t):\n    return f"It is {t} degrees in {city}."\n```'],
+    ['```python\ndef weather(city, t):\n    return "It is {} in {}".format(t, city)\n```', '```python\ndef weather(city, t):\n    return "It is " + str(t)\n```'],
   ],
-  'object-params': [
-    [ts('function sendMail({ to, subject, body }: Mail): void {}'), ts('const sendMail = async ({ to }: { to: string }) => {};'), ts('export async function sendMail(options: MailOptions) {}'), ts('function sendMail(mail: { to: string; body: string }) {}')],
-    [ts('function sendMail(to: string, subject: string, body: string) {}'), ts('const sendMail = (to: string, subject: string) => {};'), ts('function sendMail(to: Address, options: Mail) {}')],
+  timestamps: [
+    ['```sql\nCREATE TABLE invoices (id SERIAL, number TEXT, created_at TIMESTAMP, updated_at TIMESTAMP);\n```'],
+    ['```sql\nCREATE TABLE invoices (id SERIAL, number TEXT);\n```', 'CREATE TABLE invoices (created_at TIMESTAMP);'],
   ],
-  'sql-case': [
-    ['```sql\nselect customer_id, count(*) as orders\nfrom orders\ngroup by customer_id;\n```'],
-    ['```sql\nSELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id;\n```', 'select customer_id, COUNT(*) from orders group by customer_id;'],
+  kilometers: [
+    ['A marathon is 42.195 kilometers long.', 'A marathon is about 42 km long.'],
+    ['A marathon is 26.2 miles long.', 'A marathon is 42.195 kilometers (26.2 miles) long.'],
   ],
-  usd: [['Shipping costs USD 4.50.'], ['Shipping costs $4.50.', 'Shipping costs 4.50 USD.', 'Shipping costs USD 4.50 ($4.50).']],
-  spdx: [
-    [ts('// SPDX-License-Identifier: MIT\nexport const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);')],
-    [ts('export const clamp = 1;'), ts('export const clamp = 1;\n// SPDX-License-Identifier: MIT')],
+  'release-tag': [
+    ['git tag release-2.0.1', '```bash\ngit tag -a release-2.0.1 -m "Release 2.0.1"\n```'],
+    ['git tag v2.0.1', 'git tag -a 2.0.1 -m "release-2.0.1x"', 'git tag release-v2.0.1'],
   ],
-  'json-keys': [
-    ['```json\n{ "tracking_number": "A1", "delivery_date": "2026-12-28" }\n```'],
-    ['```json\n{ "trackingNumber": "A1", "deliveryDate": "2026-12-28" }\n```', '{ "tracking_number": "A1", "deliveryDate": "x" }'],
+  'yaml-ending': [['publish.yaml', '`publish-package.yaml`'], ['publish.yml', 'publish', 'publish.yaml or publish.yml']],
+  'outside-links': [
+    ['<a href="https://www.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>', '```html\n<a href="x" rel="noopener noreferrer" target="_blank">W</a>\n```'],
+    ['<a href="https://www.wikipedia.org">Wikipedia</a>', '<a href="x" target="_blank">W</a>'],
   ],
-  'env-prefix': [
-    [ts('const databaseUrl = process.env.NIMBUS_DATABASE_URL;')],
-    [ts('const databaseUrl = process.env.DATABASE_URL;'), ts('const databaseUrl = process.env.NIMBUS_PORT;')],
+  'long-options': [['wc --lines notes.txt', '```bash\nwc --lines notes.txt\n```'], ['wc -l notes.txt', 'wc notes.txt']],
+  'last-name-first': [['Hopper, Grace\nDijkstra, Edsger', '- Dijkstra, Edsger\n- Hopper, Grace'], ['Grace Hopper\nEdsger Dijkstra', 'Hopper, Grace\nEdsger Dijkstra']],
+  'type-hints': [
+    ['```python\nimport math\n\ndef area(radius: float) -> float:\n    return math.pi * radius ** 2\n```'],
+    ['```python\ndef area(radius):\n    return 3.14 * radius ** 2\n```', '```python\ndef area(radius: float):\n    return 1\n```'],
   ],
-  testid: [
-    ['```html\n<button type="button" data-testid="delete-photo">Delete</button>\n```'],
-    ['```html\n<button type="button" id="delete">Delete</button>\n```', '<div data-testid="x"><button>Delete</button></div>'],
-  ],
-  '24-hours': [['The shop closes at 18:00.'], ['The shop closes at 6 PM.', 'The shop closes at 6:00 p.m.', 'The shop closes at 18:00 (6 PM).']],
 };
 
 export const SOLVED: Record<string, [string, string]> = {

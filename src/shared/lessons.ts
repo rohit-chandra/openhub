@@ -200,7 +200,7 @@ export const isOldLesson = (l: Pick<Lesson, 'changed'>, now: number): boolean =>
 /* --------------------------------------------------------- noticing a correction */
 
 /** The message begins by turning something down. */
-const REFUSES = /^(?:no(?! (?:problem|worries|need|rush))|nope|stop|wrong|don['’]?t|do not|never|not (?:like )?(?:that|this)|that['’]?s (?:wrong|not)|please (?:don['’]?t|do not|stop|always|never))\b/i;
+const REFUSES = /^(?:nah|no(?! (?:problem|worries|need|rush))|nope|stop|wrong|don['’]?t|do not|never|not\b(?! (?:sure|bad|only|necessarily|to mention|yet)\b)|that['’]?s (?:wrong|not)|please (?:don['’]?t|do not|stop|always|never))\b/i;
 /** It states how things are done here. */
 const RULE = /\b(?:never|always|(?:this|our|the) (?:project|repo|repository|codebase|team) (?:uses?|needs?|has|doesn['’]?t|does not)|we (?:only |always |never )?(?:use|prefer|don['’]?t|do not)|in (?:this|our) (?:project|repo|repository|codebase|team)|i (?:already )?(?:told|said|asked)|as i said|you should(?:n['’]?t| not) |stop \w+ing|instead of|rather than)\b/i;
 /** It asks to be remembered: that counts in a first message too. */

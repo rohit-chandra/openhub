@@ -17,7 +17,8 @@ const turn = (...parts: ChatMessage['parts']): ChatMessage[] => [{ id: 'a', sess
 
 describe('noticing a correction', () => {
   it.each(['No, this project uses pnpm. Never npm, it breaks the lockfile.', "Don't add comments to the code", 'we use tabs here, please fix it', 'That’s wrong. Dates are stored in UTC', 'I told you to run codegen first', 'use fetch instead of axios'])('asks about: %s', (t) => expect(maybeLesson(t, true)).toBe(true));
-  it.each(['Now add a phone field', 'Thanks, looks good', 'No problem, go on', 'Why does the test fail?', '/compact never', ''])('leaves alone: %s', (t) => expect(maybeLesson(t, true)).toBe(false));
+  it.each(['Not quite. A table has an id column.', 'Not finished yet, functions have type hints', 'Not npm, pnpm'])('asks about: %s', (t) => expect(maybeLesson(t, true)).toBe(true));
+  it.each(['Not sure, what do you think?', 'Not bad!', 'Not yet', 'Now add a phone field', 'Thanks, looks good', 'No problem, go on', 'Why does the test fail?', '/compact never', ''])('leaves alone: %s', (t) => expect(maybeLesson(t, true)).toBe(false));
   it('needs an answer to correct, except where the user says it is for later', () => {
     expect(maybeLesson('Never use npm here', false)).toBe(false);
     expect(maybeLesson('From now on, write commit messages in English', false)).toBe(true);
