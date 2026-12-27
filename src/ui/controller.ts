@@ -868,6 +868,7 @@ export class ChatController {
         engine: (id) => this.engines.get(id),
         open,
         patch: (turnId, max, through) => this.changeTracker.turnPatch(turnId, max, (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths()), through),
+        rules: () => this.aids.lessons.reviewRules(),
         budgetGate: () => this.workflow.budgetGate(),
         recordUsage: (engine, sessionId, messageId, model, usage) => this.ledger.record({ engine, sessionId, messageId, model, usage, sessionTitle: this.titleOf(engine, sessionId) }),
         modelName: (engine, model) => (engine === this.state.engine ? findModel(this.state.providers, model)?.name : undefined) ?? model.modelId,

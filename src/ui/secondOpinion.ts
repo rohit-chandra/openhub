@@ -21,6 +21,8 @@ export interface SecondOpinionHost {
   /** The diff of a turn, without protected files. */
   patch(turnId: string, maxChars: number, through?: string[]): Promise<{ diff: string; cut: boolean; leftOut: number } | undefined>;
   opinions(): Opinion[];
+  /** The user's rules a review looks for. */
+  rules(): string[];
   show(opinions: Opinion[]): void;
   budgetGate(): Promise<boolean>;
   recordUsage(engine: EngineId, sessionId: string, messageId: string, model: ModelRef, usage: TokenUsage): void;
@@ -74,7 +76,7 @@ export class SecondOpinion {
     let asked = at;
     while (asked > 0 && (messages[asked].role !== 'user' || readNote(textOf(messages[asked])))) asked--;
     const replies = messages.slice(Math.max(at, from) + 1, end < 0 ? undefined : end).filter((m) => m.role === 'assistant' && !m.id.startsWith('local_'));
-    return { text: reviewRequest({ request: textOf(messages[asked]), answer: splitTurn(replies).answer.map((p) => (p.type === 'text' ? p.text : '')).join('\n'), diff: patch.diff, cut: patch.cut }), cut: patch.cut, leftOut: patch.leftOut };
+    return { text: reviewRequest({ request: textOf(messages[asked]), answer: splitTurn(replies).answer.map((p) => (p.type === 'text' ? p.text : '')).join('\n'), diff: patch.diff, cut: patch.cut, rules: this.c.rules() }), cut: patch.cut, leftOut: patch.leftOut };
   }
 
   /** The button is on screen: say what the review would send before anybody presses it. */

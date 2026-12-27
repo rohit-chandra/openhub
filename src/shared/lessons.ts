@@ -5,13 +5,27 @@
  * so, or when they asked for it ("remember that…"). Pure; no `vscode`, no Node.
  */
 import { LOOKING, commandFailed, sameCommand } from './circles';
+import type { CodeHit, CodeRule } from './codeCheck';
 import { commandOfRule } from './ruleCheck';
 import type { RunRule } from './ruleCheck';
 import { stepCommand, stepKind } from './steps';
 import type { ChatMessage, EngineId, ToolPart } from './types';
 
-/** `said`: the user corrected the agent. `fixed`: the same fix twice. `own`: written in the list. */
-export type LessonFrom = 'said' | 'fixed' | 'own';
+/** `said`: the user corrected the agent. `fixed`: the same fix twice. `own`: written in the list. `claude`: from Claude Code's own notes. */
+export type LessonFrom = 'said' | 'fixed' | 'own' | 'claude';
+
+/** What Claude Code says a note is about. */
+export type ClaudeNoteKind = 'feedback' | 'user' | 'project' | 'reference';
+
+/** One of Claude Code's notes on this project that is not in the memory. */
+export interface NoteView {
+  id: string;
+  kind: ClaudeNoteKind;
+  text: string;
+  at: number;
+  /** A kept rule that says the opposite. */
+  against?: string;
+}
 
 /** As it is kept. `scope`: `all`, or the project's id (see `LessonStore`). */
 export interface Lesson {
@@ -34,6 +48,10 @@ export interface Lesson {
   out?: number;
   /** A command the rule forbids: OpenHub notices it, or stops it. */
   run?: RunRule;
+  /** How the rule is held against code an agent writes. */
+  code?: CodeRule;
+  /** The file of Claude Code's note it came from. */
+  note?: string;
 }
 
 export const isAlways = (l: Pick<Lesson, 'always' | 'when'>): boolean => l.always ?? !l.when;
@@ -50,6 +68,7 @@ export interface LessonView {
   always: boolean;
   when?: string;
   run?: RunRule;
+  code?: CodeRule;
   /** Went with a message of the open chat. */
   here?: boolean;
   /** The user left it out of the open chat. */
@@ -73,17 +92,23 @@ export interface LessonOffer {
   replaces?: { id: string; text: string };
 }
 
-/** A rule about commands that the open chat's reply met. */
+/** A rule that the open chat's reply met: by a command, or by code it wrote. */
 export interface RuleMet {
   engine: EngineId;
   sessionId: string;
   id: string;
   text: string;
   command: string;
-  /** `broke`: the command ran. `ask`: it was right often enough to stop such commands. `stopped`: it did not run. */
-  kind: 'broke' | 'ask' | 'stopped';
-  /** How many commands of the reply. */
+  /**
+   * `broke`: the command ran, or the line is there. `ask`: it was right often enough to stop such
+   * commands. `stopped`: it did not run. `askFix`: the same question about code, whether it is
+   * always set right. `fixed`: it was, without a question.
+   */
+  kind: 'broke' | 'ask' | 'stopped' | 'askFix' | 'fixed';
+  /** How many commands of the reply, or lines. */
   times: number;
+  /** The new line that broke it, and the turn it is from; then `command` is empty. */
+  code?: CodeHit & { turnId: string };
 }
 
 export interface LessonsState {
@@ -103,6 +128,10 @@ export interface LessonsState {
   sync: boolean;
   /** What "Copy to AGENTS.md" would add; `exists`: the file is there. `done`: lessons were added. */
   share: { add: string[]; exists: boolean; done?: number } | undefined;
+  /** Claude Code's notes on this project: how many are not here, and the list once the user looks. `added`: just taken over. */
+  notes?: { count: number; list?: NoteView[]; added?: string[] };
+  /** The last reply changed files, and what it changed is not known: rules about code were not checked. */
+  unchecked?: boolean;
   /** Lessons of other projects are kept too (for "Remove all lessons"). */
   others: number;
   error?: string;
@@ -115,7 +144,8 @@ export type LessonsAction =
   | { kind: 'lessonNo' }
   | { kind: 'lessonUndo' }
   | { kind: 'lessonAdd'; text: string; all: boolean }
-  | { kind: 'lessonEdit'; id: string; text: string; all: boolean; always?: boolean }
+  /** `check`: how it is held against code; `words` and `files` as typed. */
+  | { kind: 'lessonEdit'; id: string; text: string; all: boolean; always?: boolean; check?: { by: CodeRule['by']; words: string; files: string } }
   | { kind: 'lessonKeep'; id: string }
   | { kind: 'lessonRemove'; id: string }
   | { kind: 'lessonRestore'; id: string }
@@ -124,12 +154,20 @@ export type LessonsAction =
   | { kind: 'lessonSkip'; id: string; on: boolean }
   /** A rule about commands: only warn, or stop them. */
   | { kind: 'lessonStop'; id: string; on: boolean }
+  /** A rule about code: only warn, or have it set right each time. */
+  | { kind: 'lessonAuto'; id: string; on: boolean }
   /** The line about a rule that was met: have it fixed, it was fine, allow it once, close it. */
   | { kind: 'ruleFix' }
   | { kind: 'ruleFine' }
   | { kind: 'ruleOnce' }
   | { kind: 'ruleClose' }
   | { kind: 'lessonsLooked' }
+  /** Claude Code's notes: show them, take some over, put them away, take that back. */
+  | { kind: 'notesLook' }
+  | { kind: 'notesAdd'; ids: string[] }
+  | { kind: 'notesClose' }
+  | { kind: 'notesHide' }
+  | { kind: 'notesUndo' }
   | { kind: 'lessonsExport' }
   | { kind: 'lessonsImport'; content: string }
   | { kind: 'lessonsClear' }

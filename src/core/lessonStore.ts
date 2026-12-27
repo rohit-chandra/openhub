@@ -3,6 +3,7 @@ import { LESSON_CHARS, WHEN_CHARS, cleanLesson, lessonKey } from '../shared/less
 import type { Lesson, LessonFrom } from '../shared/lessons';
 import { MemoryFile } from './memoryFile';
 import { findExecutable, runCapture } from './process';
+import { readCodeRule } from '../shared/codeCheck';
 import type { RunRule } from '../shared/ruleCheck';
 import type { KeyValueStore } from './usageLedger';
 
@@ -68,7 +69,7 @@ function read(raw: unknown): Lesson[] {
     if (!x || typeof x.id !== 'string' || typeof x.scope !== 'string' || typeof x.changed !== 'number') continue;
     const text = typeof x.text === 'string' ? cleanLesson(x.text) : '';
     if (!x.gone && !text) continue;
-    const from: LessonFrom = x.from === 'said' || x.from === 'fixed' ? x.from : 'own';
+    const from: LessonFrom = x.from === 'said' || x.from === 'fixed' || x.from === 'claude' ? x.from : 'own';
     const base = { id: x.id, scope: x.scope, from, at: typeof x.at === 'number' ? x.at : x.changed, changed: x.changed };
     if (x.gone) {
       out.push({ ...base, text: '', gone: true });
@@ -76,7 +77,8 @@ function read(raw: unknown): Lesson[] {
     }
     const when = typeof x.when === 'string' ? cleanLesson(x.when).slice(0, WHEN_CHARS) : '';
     const run = readRun(x.run);
-    out.push({ ...base, text, ...(when ? { when } : {}), ...(typeof x.always === 'boolean' ? { always: x.always } : {}), ...(x.wait === true ? { wait: true } : {}), ...(typeof x.out === 'number' ? { out: x.out } : {}), ...(run ? { run } : {}) });
+    const code = readCodeRule(x.code);
+    out.push({ ...base, text, ...(when ? { when } : {}), ...(typeof x.always === 'boolean' ? { always: x.always } : {}), ...(x.wait === true ? { wait: true } : {}), ...(typeof x.out === 'number' ? { out: x.out } : {}), ...(run ? { run } : {}), ...(code ? { code } : {}), ...(typeof x.note === 'string' && x.note ? { note: x.note.slice(0, 200) } : {}) });
   }
   return out;
 }
@@ -178,7 +180,15 @@ export class LessonStore {
     return this.all().filter((l) => !l.gone && l.scope !== scope && l.scope !== 'all').length;
   }
 
-  private async change(f: (list: Lesson[]) => Lesson[]): Promise<void> {
+  private last: Promise<void> = Promise.resolve();
+  /** One after the other: each reads the whole list and writes it back, so two at once would lose one of them. */
+  private change(f: (list: Lesson[]) => Lesson[]): Promise<void> {
+    const mine = this.last.then(() => this.write(f));
+    this.last = mine.catch(() => undefined);
+    return mine;
+  }
+
+  private async write(f: (list: Lesson[]) => Lesson[]): Promise<void> {
     const was = this.all();
     const next = mergeLessons(read(f(was)), []);
     if (this.file && this.fileWorks) {
