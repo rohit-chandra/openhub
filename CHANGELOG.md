@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.54.2 - 2026-12-27
+
+### Fixed
+
+- **OpenCode 2: your own reply is not taken for another program's.** On a busy computer the chat could say for a moment that the session is being used in a terminal, and hold your next message back, while the reply was its own.
+
 ## v0.54.0 - 2026-12-26
 
 Your rules are held against the code agents write, not only against their commands, and every engine can follow what you once told Claude Code.
