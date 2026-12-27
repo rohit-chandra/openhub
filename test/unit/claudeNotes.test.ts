@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { claudeNotes, claudeReadsNotes, noteFolders, readClaudeNote } from '../../src/core/claudeNotes';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 const note = (type: string, body: string, more = '') => `---\nname: n\ndescription: "the short form"\n${more}type: ${type}\n---\n\n${body}\n`;
 
@@ -33,7 +34,7 @@ describe('where the notes are', () => {
     env = { HOME: home, USERPROFILE: home, PATH: process.env.PATH };
     mkdirSync(project());
   });
-  afterEach(() => rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  afterEach(() => removeDir(home));
 
   it('finds them, in order, and passes over what is no note', async () => {
     const [dir] = await noteFolders(project(), env);
