@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Engine } from '../../src/core/engine';
@@ -14,6 +14,7 @@ import { countingProxy } from './proxy';
 import type { Call } from './proxy';
 import { works } from './score';
 import { ONE_OFF, OTHERS, RULES, UNRELATED } from './tasks';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 /**
  * Runs the memory benchmark through OpenHub's own chat: the real `ChatController`, memory and Direct
@@ -89,7 +90,7 @@ async function openhub(url: string, model: string, memory: boolean) {
       await engine.dispose();
       await mcp.dispose();
       ctx.cleanup();
-      rmSync(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      removeDir(cwd);
     },
   };
 }

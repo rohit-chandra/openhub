@@ -20,6 +20,8 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, b
 
   async function show({ theme = 'dark', width = 760, height = 620, iso = SNOW, over, before, fall = 12 } = {}) {
     const t = await open(theme, width, height, '', BEFORE);
+    // No stroll of his own in the middle of a test: walking through the snow is drawn, and it moves him.
+    await t.page.evaluate(() => (document.getElementById('root').dataset.roamIdleMs = '3600000'));
     await before?.(t);
     await clock(t, iso);
     await t.host({ type: 'state', state: start(over) });
@@ -80,8 +82,9 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow, b
       await t.page.waitForFunction(() => !document.querySelector('canvas.oki').dataset.move, { timeout: 5000 });
       await sleep(1500);
       const { steps } = await state(t);
-      await sleep(2000);
-      assert.ok((await state(t)).steps - steps < 14, `${(await state(t)).steps - steps} pictures in two seconds`);
+      await sleep(4000);
+      const drawn = (await state(t)).steps - steps;
+      assert.ok(drawn >= 4 && drawn <= 11, `${drawn} pictures in four seconds, about 8 expected`);
       await watch(t);
       const { man } = now.play, x = now.origin.x + man.x;
       await t.page.mouse.click(x, now.origin.y - 6);

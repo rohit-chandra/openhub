@@ -198,7 +198,8 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
       const engine = new OpencodeEngine(ctx);
       expect((await engine.start()).state).toBe('ready');
       // OpenCode 1 downloads its own plugin package first; OpenHub then starts it again by itself.
-      const until = Date.now() + 120_000;
+      // More than two minutes on a busy Windows machine.
+      const until = Date.now() + 300_000;
       while ((side.check.coverageOf('opencode')?.level !== 'checked' || engine.status().state !== 'ready') && Date.now() < until) await sleep(500);
       expect(side.check.coverageOf('opencode'), 'the check is attached to opencode').toMatchObject({ level: 'checked' });
       const v2 = label === 'OpenCode 2';

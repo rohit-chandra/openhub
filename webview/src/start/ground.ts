@@ -415,7 +415,10 @@ export class GroundLayer {
     const him = this.link.him?.();
     if (!him) return;
     const to = this.goal(him);
-    if (him.mode === 'fall' || him.mode === 'carried') {
+    // At rest and off by less than half a pixel, as when it snows on: there at once. The spring would take
+    // several pictures for it, after every flake, and never quite arrive.
+    const there = him.mode === 'stand' && Math.abs(to - this.lift) < 0.5 && Math.abs(this.rise) < 2;
+    if (there || him.mode === 'fall' || him.mode === 'carried') {
       this.lift = to;
       this.rise = 0;
     } else for (let i = 0; i < 3; i++) {

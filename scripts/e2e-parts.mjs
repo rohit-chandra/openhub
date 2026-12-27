@@ -6,8 +6,8 @@
 //   node scripts/e2e-parts.mjs refresh <run id> [<run id> ...]
 //       Measures again: reads the logs of finished, green CI runs with `gh` and writes
 //       test/e2e/timings.json (the median of the runs, in seconds, per system).
-//   node scripts/e2e-parts.mjs show 4 win32
-//       Prints which files the 4 parts get on Windows, and how long each part should take.
+//   node scripts/e2e-parts.mjs show 3 win32
+//       Prints which files the 3 parts get on Windows, and how long each part should take.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -45,6 +45,15 @@ export function split(files, count, seconds) {
     least.seconds += took;
   }
   return parts;
+}
+
+/**
+ * The longest first; one without a time counts as a long one, as in `split`.
+ * @template T @param {T[]} files @param {(f: T) => string} fileOf @returns {T[]}
+ */
+export function longestFirst(files, fileOf, platform = process.platform, timings = readTimings()) {
+  const order = split(files.map(fileOf), 1, timings[platform] ?? timings.linux)[0].files;
+  return [...files].sort((a, b) => order.indexOf(fileOf(a)) - order.indexOf(fileOf(b)));
 }
 
 /** The files of part `index` (from 1) of `count` on this system. */
