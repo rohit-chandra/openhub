@@ -54,10 +54,19 @@ describe('what the user sends: passwords without a shape of their own', () => {
   });
 
   it('is quick on text made to be slow', () => {
-    for (const t of ['a'.repeat(3e5), 'mysql '.repeat(5e4), ' --pass'.repeat(4e4), 'a:1:'.repeat(7e4), 'user: a / '.repeat(3e4), 'a,b\n'.repeat(7e4), 'password|a\n'.repeat(2e4), `seed: ${'abc '.repeat(7e4)}`, 'QUJD'.repeat(7e4), '"password" { '.repeat(2e4)]) {
-      const from = performance.now();
-      deep(t);
-      expect(performance.now() - from, t.slice(0, 12)).toBeLessThan(process.env.CI ? 8000 : 3000);
+    // Not a number of seconds: GitHub's Macs take from 1 to 6 times as long for the same. A pattern
+    // that goes over the text again for each of its parts takes 16 times as long for four times the text.
+    const quickest = (t: string) =>
+      Math.min(...[1, 2].map(() => {
+        const from = performance.now();
+        deep(t);
+        return performance.now() - from;
+      }));
+    const slow: [string, number][] = [['a', 3e5], ['mysql ', 5e4], [' --pass', 4e4], ['a:1:', 7e4], ['user: a / ', 3e4], ['a,b\n', 7e4], ['password|a\n', 2e4], ['abc ', 7e4], ['QUJD', 7e4], ['"password" { ', 2e4]];
+    for (const [part, times] of slow) {
+      const text = (n: number) => (part === 'abc ' ? 'seed: ' : '') + part.repeat(n);
+      const [short, long] = [quickest(text(times / 4)), quickest(text(times))];
+      expect(long, `${part}: ${short.toFixed(0)} ms, and ${long.toFixed(0)} ms for four times the text`).toBeLessThan(9 * short + 100);
     }
-  }, 60_000);
+  }, 180_000);
 });
