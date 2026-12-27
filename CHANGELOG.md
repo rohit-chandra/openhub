@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.54.4 - 2026-12-27
+
+### Fixed
+
+- **New settings work right after an update.** When OpenHub was updated while VS Code was open and you clicked *Restart Extensions*, a setting that came with the update could not be changed: picking a weather or the meme lines ended in "is not a registered configuration". Your choice now counts at once, and goes into your settings the next time the window loads.
+
 ## v0.54.3 - 2026-12-27
 
 ### Fixed

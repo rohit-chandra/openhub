@@ -12,6 +12,7 @@ import { keepsSnowAway } from './shared/startScene';
 import type { TestItemInfo } from './shared/testRuns';
 import { LEGACY_EXTENSION_ID, migrateLegacyStorage } from './core/legacyStorage';
 import { FileState, dropDeletedFolders } from './core/fileState';
+import { HeldSettings } from './core/heldSettings';
 import { QueuedState } from './core/queuedState';
 import { UsageLedger, folderScopedState } from './core/usageLedger';
 import { ClaudeCodeEngine } from './engines/cli/claudeCode';
@@ -73,12 +74,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   const cfg = () => vscode.workspace.getConfiguration(SECTION);
   const cwd = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-  const updateConfig = async (key: string, value: unknown) => {
-    const inspected = cfg().inspect(key);
-    const target = inspected?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-    await cfg().update(key, value, target);
-  };
-
   // The extension's ID changed in v0.20.0; bring the old local sessions along once.
   try {
     if (await migrateLegacyStorage(context.globalStorageUri.fsPath)) log.info(`Copied local sessions from ${LEGACY_EXTENSION_ID}.`);
@@ -101,6 +96,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   // Large values (usage, drafts, messages for later, comparisons) are kept in files, not in VS Code's settings storage.
   // The one way to VS Code's global state (see `QueuedState`): nothing below may use `context.globalState` itself.
   const globalState = new QueuedState(context.globalState);
+  // Settings go through `config` and `updateConfig`: a window that was open during an update may not know the new ones (see `HeldSettings`).
+  const held = new HeldSettings(
+    globalState,
+    {
+      inspect: (key) => cfg().inspect(key),
+      write: async (key, value) => {
+        const inspected = cfg().inspect(key);
+        const target = inspected?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+        await cfg().update(key, value, target);
+      },
+    },
+    log,
+  );
+  const config = <T>(key: string, fallback: T): T => held.get(key, fallback, () => cfg().get(key, fallback) as T);
+  /** What a changed setting brings about; set below, once everything that listens is there. */
+  const listening: { changed?: (affects: (section: string) => boolean) => void } = {};
+  const updateConfig = async (key: string, value: unknown): Promise<void> => {
+    if (await held.write(key, value)) listening.changed?.((section) => `${SECTION}.${key}` === section || `${SECTION}.${key}`.startsWith(`${section}.`));
+  };
+  void held.settle().catch((err) => log.warn(`Could not write the settings that were kept: ${String(err)}`));
   // Until v0.53.0 the winter look was also the switch for snow: who had it off gets a clear sky, once.
   if (!globalState.get('weather.moved')) {
     const set = (key: string): unknown => ((i) => i?.workspaceFolderValue ?? i?.workspaceValue ?? i?.globalValue)(cfg().inspect(key));
@@ -117,7 +132,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     .then((gone) => gone.length && log.info(`Removed what was kept for ${gone.length} deleted project folder(s).`))
     .catch((err) => log.warn(`Tidying up the stored state failed: ${String(err)}`));
   const projectState = folderScopedState(largeState, context.workspaceState, cwd);
-  const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd, storageDir: context.globalStorageUri.fsPath, pushCheck: { script: path.join(context.extensionUri.fsPath, 'dist', 'prePush.js') } });
+  const safety = new Safety({ log, config, state: projectState, cwd, storageDir: context.globalStorageUri.fsPath, pushCheck: { script: path.join(context.extensionUri.fsPath, 'dist', 'prePush.js') } });
 
   const ref: { controller?: ChatController } = {};
   // The check of what agents read (files, command output, MCP tools): see `src/core/outputCheck.ts`.
@@ -132,9 +147,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     storageDir: context.globalStorageUri.fsPath,
     distDir,
     key: () => placeholderKey,
-    enabled: () => cfg().get<boolean>('secrets.checkOutput', true) !== false,
+    enabled: () => config<boolean>('secrets.checkOutput', true) !== false,
     whenUnchecked: () => {
-      const v = cfg().get<string>('secrets.whenUnchecked', 'ask');
+      const v = config<string>('secrets.whenUnchecked', 'ask');
       return v === 'stop' || v === 'continue' ? v : 'ask';
     },
     options: () => ref.controller?.checkOptions() ?? {},
@@ -153,7 +168,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     outputs,
     log,
     cwd,
-    config: (key, fallback) => cfg().get(key, fallback),
+    config,
     secrets: {
       get: async (k) => context.secrets.get(k),
       set: async (k, v) => context.secrets.store(k, v),
@@ -183,16 +198,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     cwd,
     cleanEnv: (env, explicit) => safety.env('direct', env, { explicit, quiet: true }),
     projectOff: () => readProjectOff(projectState, 'direct').mcp,
-    readConfig: () => cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {},
+    readConfig: () => config<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {},
     secrets: engineContext.secrets,
     writeEnabled: async (name, enabled) => {
-      const servers = { ...(cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
+      const servers = { ...(config<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
       if (!servers[name]) return;
       servers[name] = { ...servers[name], enabled };
       await updateConfig('mcp.servers', servers);
     },
     writeReadOnly: async (name, on) => {
-      const servers = { ...(cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
+      const servers = { ...(config<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
       if (!servers[name]) return;
       servers[name] = { ...servers[name], readOnlyWithoutAsking: on };
       await updateConfig('mcp.servers', servers);
@@ -638,7 +653,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
   statusBar.command = 'opencodeHub.showUsage';
   const renderStatus = () => {
-    if (!cfg().get('usage.statusBar', true)) return statusBar.hide();
+    if (!config('usage.statusBar', true)) return statusBar.hide();
     const s = controller.viewState;
     const u = s.sessionId ? ledger.sessionUsage(s.engine, s.sessionId)?.usage : undefined;
     const total = ledger.summary(0).total;
@@ -819,7 +834,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       { scheme: 'file' },
       {
         provideCodeActions: (doc, _range, ctx) => {
-          if (!cfg().get('editor.quickFix', true) || !vscode.workspace.isTrusted) return [];
+          if (!config('editor.quickFix', true) || !vscode.workspace.isTrusted) return [];
           return ctx.diagnostics
             .filter((d) => d.severity <= vscode.DiagnosticSeverity.Warning)
             .slice(0, 3)
@@ -841,28 +856,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     else controller.askForFiles();
   });
 
+  listening.changed = (affects) => {
+    if (affects('git.addAICoAuthor')) controller.onGitConfigChanged();
+    if (!affects(SECTION)) return;
+    if (affects(`${SECTION}.git`)) controller.onGitConfigChanged();
+    renderStatus();
+    if (affects(`${SECTION}.mcp`)) void mcp.sync();
+    if (affects(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();
+    if (affects(`${SECTION}.fileLinks`)) controller.onFileLinksConfigChanged();
+    if (affects(`${SECTION}.secrets`)) controller.onSecretsConfigChanged();
+    const providers = affects(`${SECTION}.providers`);
+    if (providers || affects(`${SECTION}.avatar`) || affects(`${SECTION}.chat`) || affects(`${SECTION}.winterLook`) || affects(`${SECTION}.suggestNext`) || affects(`${SECTION}.approvals`) || affects(`${SECTION}.keepAwake`) || affects(`${SECTION}.changes`)) controller.onConfigChanged(providers);
+    if (affects(`${SECTION}.budget`)) controller.workflow.configChanged();
+    if (affects(`${SECTION}.promptCaching.keepOn`) || affects(`${SECTION}.providers`)) controller.onCachingConfigChanged();
+    if (affects(`${SECTION}.backup`)) controller.tools.backup.publish();
+    if (affects(`${SECTION}.dictation`)) void controller.dictation.configChanged();
+    if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => affects(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
+    if (affects(`${SECTION}.claudeCode.auth`) || affects(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
+    if (affects(`${SECTION}.claudeCode.models`) || affects(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
+  };
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, view, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewPanelSerializer(ChatViewProvider.panelType, view),
-    vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('git.addAICoAuthor')) controller.onGitConfigChanged();
-      if (!e.affectsConfiguration(SECTION)) return;
-      if (e.affectsConfiguration(`${SECTION}.git`)) controller.onGitConfigChanged();
-      renderStatus();
-      if (e.affectsConfiguration(`${SECTION}.mcp`)) void mcp.sync();
-      if (e.affectsConfiguration(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();
-      if (e.affectsConfiguration(`${SECTION}.fileLinks`)) controller.onFileLinksConfigChanged();
-      if (e.affectsConfiguration(`${SECTION}.secrets`)) controller.onSecretsConfigChanged();
-      const providers = e.affectsConfiguration(`${SECTION}.providers`);
-      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.winterLook`) || e.affectsConfiguration(`${SECTION}.suggestNext`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`) || e.affectsConfiguration(`${SECTION}.changes`)) controller.onConfigChanged(providers);
-      if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
-      if (e.affectsConfiguration(`${SECTION}.promptCaching.keepOn`) || e.affectsConfiguration(`${SECTION}.providers`)) controller.onCachingConfigChanged();
-      if (e.affectsConfiguration(`${SECTION}.backup`)) controller.tools.backup.publish();
-      if (e.affectsConfiguration(`${SECTION}.dictation`)) void controller.dictation.configChanged();
-      if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
-      if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
-      if (e.affectsConfiguration(`${SECTION}.claudeCode.models`) || e.affectsConfiguration(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
-    }),
+    vscode.workspace.onDidChangeConfiguration((e) => listening.changed?.((section) => e.affectsConfiguration(section))),
     // The editor watches the folder already; this only counts its events (see `BulkChanges`).
     ...watchFiles((file) => controller.fileTouched(file), () => controller.filesChanged()),
     vscode.workspace.onDidGrantWorkspaceTrust(() => void controller.onTrustChanged()),
