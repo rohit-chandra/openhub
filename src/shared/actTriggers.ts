@@ -77,11 +77,15 @@ const CONFLICT = /^CONFLICT \(|Automatic merge failed|fix conflicts and then/m;
 const RESOLVES = /(^|[\s;&|(])git(\s+-\S+(\s+[^-\s]\S*)?)*\s+(commit|(merge|rebase|cherry-pick|revert)\s+--continue)(\s|$)/;
 const REFUSED = /\[rejected\]|error: failed to push|fatal:/i;
 
+/** A command that writes a whole file into the shell can be very long; what it is stands at its start. */
+const COMMAND_CHARS = 4000;
+const commandOf = (p: ToolPart): string | undefined => toolCommand(p)?.slice(0, COMMAND_CHARS);
+
 type Outcome = 'tests' | 'build' | 'conflict';
 /** What went wrong in a call that has ended, or came right. */
 function outcome(p: ToolPart): { of: Outcome; ok: boolean } | undefined {
   if (p.status !== 'completed' && p.status !== 'error') return undefined;
-  const cmd = toolCommand(p);
+  const cmd = commandOf(p);
   if (!cmd) return undefined;
   const bad = p.status === 'error' || !!p.error;
   if (testRunner(cmd)) return { of: 'tests', ok: !bad && !failedCount(p.output ?? '') };
@@ -111,7 +115,7 @@ function wasBroken(messages: readonly ChatMessage[], callId: string, of: Outcome
 /** The act a call that has just ended calls for. */
 export function toolAct(p: ToolPart, messages: readonly ChatMessage[]): ActName | undefined {
   if (p.status !== 'completed' || p.error) return undefined;
-  const cmd = toolCommand(p);
+  const cmd = commandOf(p);
   if (!cmd) return MERGE_TOOL.test(p.tool) ? 'rocket' : undefined;
   const c = ` ${cmd.trim()} `;
   if (RELEASE.test(c) && !REFUSED.test(p.output ?? '')) return 'rocket';

@@ -162,6 +162,19 @@ describe('while he works, thinks and waits', () => {
     expect(screenFor(status('writing', SCREEN_AFTER_MS), undefined, NOW)).toBe('scrReply');
     expect(screenFor(status('thinking', 99_999), undefined, NOW)).toBeUndefined();
   });
+  it('knows a long command by its start, and is quick on one made to be slow', () => {
+    expect(toolAct(sh('r', `npm publish ${'x '.repeat(40_000)}`), [])).toBe('rocket');
+    // The time does not grow with the command, whatever the computer: at most a few times a short one's.
+    for (const part of ['gradle ', 'mvn x ', 'git push x ', './gradlew ']) {
+      const took = (n: number) => {
+        const from = performance.now();
+        for (let i = 0; i < 5; i++) toolAct(sh('r', part.repeat(n)), []);
+        return performance.now() - from;
+      };
+      took(500);
+      expect(took(16_000), part).toBeLessThan(8 * took(1000) + 50);
+    }
+  }, 60_000);
   it('picks from a list, never the same twice, and nothing on a head with a hat', () => {
     for (const list of [IDLES, ARRIVALS, THINKS])
       for (const last of list)
