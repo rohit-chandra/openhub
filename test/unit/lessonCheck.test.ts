@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exactParts, ownWords, sameMatter, statedRule, trueToMessage, whenWith } from '../../src/shared/lessonCheck';
-import { LESSON_CHARS, describeRequest, foundNone, lessonRequest, parseLesson } from '../../src/shared/lessons';
+import { LESSON_CHARS, describeRequest, foundNone, lessonRequest, maybeLesson, parseLesson } from '../../src/shared/lessons';
 import type { Lesson } from '../../src/shared/lessons';
 import { pickMemories } from '../../src/shared/memoryPick';
 
@@ -54,6 +56,9 @@ describe('a lesson is held against the message', () => {
     ['Never push on Fridays', 'Never push on Fridays'],
     ['Stop words are removed first', 'Stop words are removed first'],
     ['No default exports here', 'No default exports here'],
+    ['Not complete. A table has an id.', 'A table has an id.'],
+    ['Wrong order. Last name first.', 'Last name first.'],
+    ['Not npm. Use pnpm.', 'Not npm. Use pnpm.'],
   ])('own words: %s', (from, to) => expect(ownWords(from)).toBe(to));
   it('takes nothing from a model that says it holds for this answer only', () => {
     expect(parseLesson('{"holds": "this answer", "lesson": "Use total, not acc"}')).toBeUndefined();
@@ -70,7 +75,7 @@ describe('a rule the user states in so many words', () => {
     ['No, every function in this project has a docstring.', 'Every function in this project has a docstring.'],
     ['Not like that. In our code the names of booleans start with is.', 'In our code the names of booleans start with is.'],
     ["We don't change arrays in place.", "We don't change arrays in place."],
-    ['Wrong start. Our bash scripts always begin with set -euo pipefail.', 'Wrong start. Our bash scripts always begin with set -euo pipefail.'],
+    ['Wrong start. Our bash scripts always begin with set -euo pipefail.', 'Our bash scripts always begin with set -euo pipefail.'],
     ['Nope, all text goes through the translation file', 'All text goes through the translation file'],
     ['Please always start test names with "should"', 'Always start test names with "should"'],
     ['I always want the types written out', 'I always want the types written out'],
@@ -81,6 +86,29 @@ describe('a rule the user states in so many words', () => {
     'Do we always do it like this?', 'Not our logo, the partner’s', 'No, all of them',
     'Always answer this time in French', '```\nwe always use tabs\n```',
   ])('is no rule: %s', (m) => expect(statedRule(m)).toBeUndefined());
+  it.each([
+    ['No, sizes in rem, not px.', 'Sizes in rem, not px.'],
+    ['Not like this. A function with more than one parameter takes one object.', 'A function with more than one parameter takes one object.'],
+    ['Not complete. Test files end in .test.ts', 'Test files end in .test.ts'],
+    ['Wrong place. Icons are kept in media/icons.', 'Icons are kept in media/icons.'],
+    ['Not quite. The name of a branch starts with the ticket number.', 'The name of a branch starts with the ticket number.'],
+    ['No, API keys come from the vault', 'API keys come from the vault'],
+    ['That’s not right. An endpoint returns JSON, not text.', 'An endpoint returns JSON, not text.'],
+  ])('also without such words: %s', (from, to) => expect(statedRule(from)?.text).toBe(to));
+  it.each([
+    'No, the sizes are given in px here', 'Not red, blue.', 'No, a bracket is missing', 'Wrong, two tests have failed', 'No, it has the wrong name', 'These functions are written twice',
+    'No, a list is too long', 'Not enough detail', 'No, something with cats', 'Buttons are broken now', 'No, they need more time', 'Not the first, the last', 'Wrong file, open the other one',
+  ])('is about this answer: %s', (m) => expect(statedRule(m)).toBeUndefined());
+  it('hears about half of the rules on lists that others wrote, and hardly a remark about one answer', () => {
+    const lists = JSON.parse(readFileSync(path.resolve('test/fixtures/corrections.json'), 'utf8')) as Record<'practice' | 'unseen', { rules: string[]; oneoffs: string[] }>;
+    const heard = (l: string[]) => l.filter((m) => maybeLesson(m, true) && statedRule(m)).length;
+    // `practice` was used while the patterns were written, `unseen` was not: only its numbers say something. Do not tune to it.
+    expect(heard(lists.unseen.rules), 'of 80').toBeGreaterThanOrEqual(37);
+    expect(heard(lists.unseen.oneoffs), 'of 80').toBeLessThanOrEqual(1);
+    expect(heard(lists.practice.rules), 'of 60').toBeGreaterThanOrEqual(46);
+    expect(heard(lists.practice.oneoffs), 'of 60').toBeLessThanOrEqual(1);
+    for (const l of [lists.unseen.rules, lists.practice.rules]) expect(l.filter((m) => !maybeLesson(m, true)), 'a model is asked about each').toEqual([]);
+  });
   it('knows the command it forbids, and leaves long messages alone', () => {
     expect(statedRule('No, never run npm in this repo')).toEqual({ text: 'Never run npm in this repo', never: 'npm' });
     expect(statedRule(`We always use tabs. ${'And so on. '.repeat(40)}`)).toBeUndefined();

@@ -53,11 +53,14 @@ for (const rig of RIGS) {
     }, 60_000);
 
     it('a server does not hold the chat: it goes behind it, messages are answered, and it stops from its card', async () => {
+      // A second try in CI starts in a chat of its own: the first one's server may still run in the other.
+      if (host.view!.messages.length) await chat.handleMessage({ type: 'newSession' });
       const port = await freePort();
       // Codex's model says itself how long it waits for a command (at most 30 s); the others are moved by OpenHub.
       await say(`start it ${r.shell(node('serve.js', port), { waitMs: 1500 })}`);
       const free = await host.until((v) => v.activity === 'idle' && v.background.tasks.length === 1, 60_000, 'the chat to be free with the server running');
-      expect(await up(port)).toBe(true);
+      // On a busy computer the chat is free before the server listens.
+      await until(() => up(port), 20_000, 'the server');
       expect(free.background.replyEndedAt, 'the turn is over, not waiting').toBeUndefined();
       expect(free.background.tasks[0]).toMatchObject({ kind: 'command', canStop: true, command: expect.stringContaining('serve.js') });
       expect(free.attention.some((i) => i.kind === 'waiting'), 'nothing waits').toBe(false);
