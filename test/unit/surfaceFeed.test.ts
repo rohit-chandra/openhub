@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,6 +11,7 @@ import { SurfaceFeed } from '../../src/ui/surfaceFeed';
 import { MemoryStore, makeContext } from '../helpers/context';
 import { FakeHost } from '../helpers/fakeHost';
 import { SlowEngine } from '../helpers/slowEngine';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 const undo: (() => void)[] = [];
 afterEach(() => undo.splice(0).reverse().forEach((f) => f()));
@@ -76,7 +77,7 @@ describe('patches without what the view has already', () => {
 describe('a running ! command', () => {
   it('sends its card, not the whole conversation, and the view shows the same', async () => {
     const cwd = mkdtempSync(path.join(os.tmpdir(), 'ochub-shell-'));
-    undo.push(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+    undo.push(() => removeDir(cwd));
     const ctx = makeContext({ cwd, settings: { defaultEngine: 'direct', 'sessions.autoName': false, suggestNext: false } });
     undo.push(() => ctx.cleanup());
     const host = new FakeHost(ctx);

@@ -16,6 +16,7 @@ import { FakeHost } from '../helpers/fakeHost';
 import { makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
 // @ts-expect-error plain JS fixture
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 /**
  * Approvals with the real CLIs, through the chat: Codex asks before a step leaves its sandbox, its own
@@ -150,7 +151,7 @@ describe.skipIf(!codexBin)('Codex asks in the chat before it leaves its sandbox 
   });
   afterAll(async () => {
     await chat?.close();
-    if (beyond) rmSync(beyond, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    if (beyond) removeDir(beyond);
   });
 
   it('a command waits for the answer, with the reason; Allow once runs it outside, once', async () => {

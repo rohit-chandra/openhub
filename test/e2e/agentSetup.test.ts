@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,6 +21,7 @@ import { makeOpencodeV2Project } from '../helpers/opencodeProject';
 import { makeTarGz } from '../helpers/tarball';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 /**
  * Agent setup end to end: a skill from a local archive (the tests make no requests) is installed
@@ -75,7 +76,7 @@ describe.skipIf(!opencode && !claude && !codex)('agent setup with the real CLIs'
   });
 
   afterAll(() => {
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    removeDir(root);
   });
 
   const run = (bin: string, args: string[], cwd = project) => runCapture(bin, args, { cwd, env, timeoutMs: 90_000 });
@@ -240,7 +241,7 @@ describe('installed skills in Direct BYOK (loaded by OpenHub)', () => {
       await mcp.dispose();
       await mock.close();
       ctx.cleanup();
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      removeDir(root);
     }
   }, 60_000);
 });

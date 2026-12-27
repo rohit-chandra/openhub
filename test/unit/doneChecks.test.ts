@@ -12,6 +12,7 @@ import { DoneChecks } from '../../src/ui/doneChecks';
 import type { DoneChecksHost } from '../../src/ui/doneChecks';
 import { NoticeMemory } from '../../src/ui/noticeMemory';
 import { MemoryStore } from '../helpers/context';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 const test = { command: 'npm test', kind: 'Test' as const };
 const lint = { command: 'npm run lint', kind: 'Lint' as const };
@@ -94,7 +95,7 @@ describe('DoneChecks', () => {
   afterEach(async () => {
     for (const d of made) d.dispose();
     made = [];
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    removeDir(dir);
   });
   const until = async (what: () => boolean, label: string) => {
     for (let i = 0; i < 400; i++) {

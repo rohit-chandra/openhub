@@ -1,8 +1,9 @@
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pluginFolders } from '../../src/engines/opencode/checkPlugin';
+import { removeDir } from './removeDir.mjs';
 
 /** By its real name: the temporary folder has a second one on a Mac (`/var`) and on Windows (`RUNNER~1`), and under that one opencode takes its files for files outside the project. */
 const tempFolder = (name: string): string => realpathSync.native(mkdtempSync(path.join(os.tmpdir(), name)));
@@ -68,7 +69,7 @@ export function makeOpencodeProject(mockPort: number): { dir: string; env: NodeJ
     cleanup: () => {
       try {
         // The server may still be flushing files while it shuts down.
-        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        removeDir(root);
       } catch {
         /* best effort: it is a temp directory */
       }
@@ -131,7 +132,7 @@ export function makeOpencodeV2Project(mockPort: number): { dir: string; env: Nod
     env,
     cleanup: () => {
       try {
-        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        removeDir(root);
       } catch {
         /* best effort: it is a temp directory */
       }
@@ -156,7 +157,7 @@ let pluginPackage: string | undefined;
 
 /** Projects made from now on start without the package again. */
 export function dropPluginPackage(): void {
-  if (pluginPackage) rmSync(pluginPackage, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  if (pluginPackage) removeDir(pluginPackage);
   pluginPackage = undefined;
 }
 
@@ -183,6 +184,6 @@ export function cachePluginPackage(opencodeBin: string, installed = false): void
       cpSync(dir, pluginPackage, { recursive: true });
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    removeDir(dir);
   }
 }
