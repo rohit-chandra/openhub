@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Agent Smith's animations with things of their own</title>
+<link rel="icon" href="data:," />
+<style>
+  body { margin: 0; background: #181818; }
+  body.light { background: #f8f8f8; }
+  .box { position: relative; width: 640px; height: 150px; }
+  canvas { position: absolute; top: 0; height: 150px; width: 150px; }
+</style>
+<script>
+  // A clock the page steps (window.__advance), as in moves.html.
+  let fakeNow = 1000;
+  const cbs = [];
+  performance.now = () => fakeNow;
+  window.requestAnimationFrame = (cb) => (cbs.push(cb), cbs.length);
+  window.cancelAnimationFrame = () => {};
+  document.hasFocus = () => true;
+  window.__advance = (ms) => {
+    fakeNow += ms;
+    const run = cbs.splice(0);
+    for (const cb of run) cb(fakeNow);
+  };
+</script>
+<script src="/dist/avatar.js"></script>
+</head>
+<body>
+<div class="box"></div>
+<script>
+  // One Agent Smith, 150 px high, whose canvas widens as the message box's does. ?renderer=2d: the fallback. ?light: the light theme.
+  const q = new URLSearchParams(location.search);
+  const light = q.has('light');
+  document.body.classList.toggle('light', light);
+  // ?size=40: as small as the test likes: fewer pixels, the same animation.
+  const H = Number(q.get('size')) || 150, MIDDLE = 360;
+  document.head.append(Object.assign(document.createElement('style'), { textContent: `canvas { width: ${H}px; height: ${H}px; }` }));
+  /** A fresh one, with these helpers beside him already. */
+  window.__fresh = (o = {}) => {
+    window.__h?.dispose();
+    cbs.length = 0;
+    const c = document.createElement('canvas');
+    document.querySelector('.box').replaceChildren(c);
+    if (q.get('renderer') === '2d') c.getContext('2d');
+    const place = (aspect, left) => {
+      c.style.width = `${aspect * H}px`;
+      c.style.left = `${MIDDLE - left * H}px`;
+    };
+    place(1, 0.5);
+    const h = (window.__h = window.OkiAvatar.mount(c, { style: 'buddy', mood: 'idle', light, onReach: place }));
+    h.setAccent(o.accent ?? '#D97757');
+    if (o.winter) h.setWinter(true);
+    h.setRoom?.(...(o.room ?? [2.4, 1.8]));
+    if (o.work) h.setWork(o.work);
+    h.setMood(o.mood ?? 'idle');
+    if (o.crew) h.setCrew(o.crew);
+    window.__c = c;
+  };
+  /** Lets the page lay out and the size observers run: they need real time. */
+  window.__settle = () => new Promise((r) => setTimeout(r, 0));
+</script>
+</body>
+</html>

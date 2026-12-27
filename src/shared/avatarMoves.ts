@@ -4,12 +4,12 @@
  * avatar bundle (`webview/src/avatar/moves.ts`) draws the moves.
  *
  * A move is a short one-shot overlay on the current mood; afterwards he is back in that mood. Two
- * things are states instead and are not moves: the afterimages and aura levels while sub-agents
- * run (`agentShow`), and singing while the user dictates (`Singing`).
+ * things are states instead and are not moves: the helpers and aura levels while sub-agents
+ * run (`crewFor` in `actTriggers.ts`, `auraFor`), and singing while the user dictates (`Singing`).
  */
 import { toolCommand } from './guard';
 import type { ViewState } from './protocol';
-import { MOVE_SECONDS } from './moveNames';
+import { ACT_NAMES, MOVE_SECONDS } from './moveNames';
 import type { MoveName } from './moveNames';
 import { failedCount, testRunner } from './testRuns';
 import type { ChatMessage, ModelInfo, ProviderInfo, ToolPart } from './types';
@@ -23,8 +23,11 @@ const DANCES = new Set<MoveName>(['victory', 'bigDance', 'openGift', 'caneDance'
 export const isDance = (m: MoveName): boolean => DANCES.has(m);
 /** His play in the snow on the start screen. */
 const PLAY = new Set<MoveName>(['snowAngel', 'tossLeft', 'tossRight', 'packLeft', 'packRight']);
+/** What still says something with the setting on Subtle; the other moves with things of their own are play. */
+const TELLS = new Set<MoveName>(['compact', 'background', 'offline', 'usageOut', 'refuse', 'bug', 'fire', 'merge', 'queued', 'install', 'memory', 'rocket', 'sign']);
+const ACTS = new Set<MoveName>(ACT_NAMES);
 
-/** `opencodeHub.avatar.moves`: all of them; no dances, snow play, aura levels or afterimages; none. */
+/** `opencodeHub.avatar.moves`: all of them; no dances, play, helpers or aura levels; none. */
 export type MovesSetting = 'all' | 'subtle' | 'off';
 export const MOVES_SETTINGS: readonly MovesSetting[] = ['all', 'subtle', 'off'];
 export function movesSetting(v: unknown): MovesSetting {
@@ -37,14 +40,14 @@ export const MOVES_LABELS: Record<MovesSetting, string> = { all: 'All', subtle: 
 /** Whether the setting lets this move play. */
 export function moveAllowed(move: MoveName, setting: MovesSetting | undefined): boolean {
   const s = movesSetting(setting);
-  return s === 'all' || (s === 'subtle' && !isDance(move) && !PLAY.has(move));
+  return s === 'all' || (s === 'subtle' && !isDance(move) && !PLAY.has(move) && (!ACTS.has(move) || TELLS.has(move)));
 }
 
-/** Copies beside him (one per running sub-agent, at most 4) and the aura level (1 at 3+ agents, 2 at 6+). */
-export function agentShow(running: number, setting: MovesSetting | undefined): { clones: number; aura: 0 | 1 | 2 } {
-  if (movesSetting(setting) !== 'all') return { clones: 0, aura: 0 };
+/** The aura level for this many running sub-agents: 1 at 3 or more, 2 at 6 or more. */
+export function auraFor(running: number, setting: MovesSetting | undefined): 0 | 1 | 2 {
+  if (movesSetting(setting) !== 'all') return 0;
   const n = Math.max(0, Math.floor(running) || 0);
-  return { clones: Math.min(4, n), aura: n >= 6 ? 2 : n >= 3 ? 1 : 0 };
+  return n >= 6 ? 2 : n >= 3 ? 1 : 0;
 }
 
 /** A turn that ran longer than this and ended well gets the big dance. */
@@ -190,6 +193,18 @@ export function moveFor(prev: MoveState | undefined, next: MoveState, now = Date
   return PRIORITY.find((m) => found.has(m));
 }
 
+/** A move to play, with its options (see `PlayOptions` in the avatar, and `ActCall`). */
+export interface Call {
+  move: MoveName;
+  /** A colour sweep: the accent it goes to. */
+  to?: string;
+  from?: number;
+  until?: number;
+  who?: string;
+  looks?: number[];
+  color?: string;
+}
+
 /** What keeps a move from playing now. */
 export interface MoveContext {
   setting: MovesSetting | undefined;
@@ -214,22 +229,23 @@ export const QUEUE_KEEP_MS = 10_000;
 export class Manners {
   private lastStart = -Infinity;
   private playingUntil = -Infinity;
-  private queued: { move: MoveName; to?: string; at: number } | undefined;
+  private queued: { call: Call; at: number } | undefined;
   private dancedIn: string | undefined;
 
   /** Offers a move; returns it when it should play now. Otherwise it is queued or dropped. */
-  offer(move: MoveName, now: number, ctx: MoveContext, opts: { to?: string; user?: boolean } = {}): { move: MoveName; to?: string } | undefined {
+  offer(what: MoveName | Call, now: number, ctx: MoveContext, opts: { to?: string; user?: boolean } = {}): Call | undefined {
+    const call: Call = typeof what === 'string' ? { move: what, ...(opts.to === undefined ? {} : { to: opts.to }) } : what, { move } = call;
     if (ctx.reduced || !moveAllowed(move, ctx.setting)) return undefined;
     if (opts.user) {
       if (ctx.busy || now < this.playingUntil) return undefined;
-      return this.start(move, now, ctx, opts.to);
+      return this.start(call, now, ctx);
     }
     if (isDance(move) && this.dancedIn === ctx.turn) return undefined;
     if (ctx.busy || now < this.lastStart + MOVE_GAP_MS || now < this.playingUntil) {
-      this.queued = { move, to: opts.to, at: now };
+      this.queued = { call, at: now };
       return undefined;
     }
-    return this.start(move, now, ctx, opts.to);
+    return this.start(call, now, ctx);
   }
 
   /**
@@ -239,7 +255,7 @@ export class Manners {
   now(move: MoveName, now: number, ctx: MoveContext, quiet = MOVE_GAP_MS): boolean {
     if (ctx.reduced || ctx.busy || this.queued || !moveAllowed(move, ctx.setting) || (isDance(move) && this.dancedIn === ctx.turn)) return false;
     if (now < this.lastStart + quiet || now < this.playingUntil) return false;
-    this.start(move, now, ctx, undefined);
+    this.start({ move }, now, ctx);
     return true;
   }
   /** The move that plays was ended early. */
@@ -248,20 +264,21 @@ export class Manners {
   }
   /** What a waiting move was for is over. */
   drop(move: MoveName): void {
-    if (this.queued?.move === move) this.queued = undefined;
+    if (this.queued?.call.move === move) this.queued = undefined;
   }
 
   /** The queued move, when it may play now. */
-  poll(now: number, ctx: MoveContext): { move: MoveName; to?: string } | undefined {
+  poll(now: number, ctx: MoveContext): Call | undefined {
     const q = this.queued;
     if (!q) return undefined;
-    if (now - q.at > QUEUE_KEEP_MS || ctx.reduced || !moveAllowed(q.move, ctx.setting) || (isDance(q.move) && this.dancedIn === ctx.turn)) {
+    const { move } = q.call;
+    if (now - q.at > QUEUE_KEEP_MS || ctx.reduced || !moveAllowed(move, ctx.setting) || (isDance(move) && this.dancedIn === ctx.turn)) {
       this.queued = undefined;
       return undefined;
     }
     if (ctx.busy || now < this.lastStart + MOVE_GAP_MS || now < this.playingUntil) return undefined;
     this.queued = undefined;
-    return this.start(q.move, now, ctx, q.to);
+    return this.start(q.call, now, ctx);
   }
 
   /** When to poll again for the queued move; undefined when nothing waits. */
@@ -271,14 +288,14 @@ export class Manners {
   }
 
   get pending(): MoveName | undefined {
-    return this.queued?.move;
+    return this.queued?.call.move;
   }
 
-  private start(move: MoveName, now: number, ctx: MoveContext, to: string | undefined): { move: MoveName; to?: string } {
+  private start(call: Call, now: number, ctx: MoveContext): Call {
     this.lastStart = now;
-    this.playingUntil = now + MOVE_SECONDS[move] * 1000;
-    if (isDance(move)) this.dancedIn = ctx.turn;
-    return to === undefined ? { move } : { move, to };
+    this.playingUntil = now + ((call.until ?? MOVE_SECONDS[call.move]) - (call.from ?? 0)) * 1000;
+    if (isDance(call.move)) this.dancedIn = ctx.turn;
+    return call;
   }
 }
 

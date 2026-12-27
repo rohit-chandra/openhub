@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LONG_TURN_MS, MOVE_GAP_MS, MOVE_NAMES, MOVE_SECONDS, Manners, QUEUE_KEEP_MS, SING_HOLD_MS, Singing, agentShow, moveAllowed, moveFor, movesSetting, nextMovesSetting, toolMove, turnKey } from '../../src/shared/avatarMoves';
+import { LONG_TURN_MS, MOVE_GAP_MS, MOVE_NAMES, MOVE_SECONDS, Manners, QUEUE_KEEP_MS, SING_HOLD_MS, Singing, auraFor, moveAllowed, moveFor, movesSetting, nextMovesSetting, toolMove, turnKey } from '../../src/shared/avatarMoves';
 import type { MoveContext, MoveState } from '../../src/shared/avatarMoves';
 import { GUARD_DEFAULT } from '../../src/shared/guard';
 import { NO_SECRETS } from '../../src/shared/vault';
@@ -137,11 +137,11 @@ describe('the setting', () => {
     expect(moveAllowed('commit', 'off')).toBe(false);
     for (const m of ['juggle', 'snowAngel', 'packLeft', 'tossRight'] as const) expect(moveAllowed(m, 'subtle')).toBe(false);
     for (const m of ['cry', 'hum', 'proud', 'sigh', 'bored'] as const) expect([moveAllowed(m, 'subtle'), moveAllowed(m, 'off')]).toEqual([true, false]);
-    expect(agentShow(7, 'all')).toEqual({ clones: 4, aura: 2 });
-    expect(agentShow(3, 'all')).toEqual({ clones: 3, aura: 1 });
-    expect(agentShow(2, undefined)).toEqual({ clones: 2, aura: 0 });
-    expect(agentShow(7, 'subtle')).toEqual({ clones: 0, aura: 0 });
-    expect(agentShow(7, 'off')).toEqual({ clones: 0, aura: 0 });
+    expect([2, 3, 5, 6, 9].map((n) => auraFor(n, 'all'))).toEqual([0, 1, 1, 2, 2]);
+    expect([auraFor(7, 'subtle'), auraFor(7, 'off')]).toEqual([0, 0]);
+    // What says something stays with Subtle; play, helpers' mail and arrivals do not.
+    for (const m of ['compact', 'offline', 'bug', 'rocket', 'sign'] as const) expect([moveAllowed(m, 'subtle'), moveAllowed(m, 'off')]).toEqual([true, false]);
+    for (const m of ['plane', 'butterfly', 'climb', 'duck', 'scrTerminal', 'kite'] as const) expect([moveAllowed(m, 'all'), moveAllowed(m, 'subtle')]).toEqual([true, false]);
   });
 });
 

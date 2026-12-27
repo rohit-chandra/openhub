@@ -426,10 +426,18 @@ He stands on the message box and acts out how the work is going: he thinks while
 He strolls along the box when nothing happens and falls asleep after two minutes; then he stops drawing and uses no CPU. Drop him and he floats back down under his antenna.
 
 <p align="center">
-  <img src="docs/images/features/avatar-moves.png" alt="Agent Smith's sixteen moves: power-up, afterimages, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing" width="88%">
+  <img src="docs/images/features/avatar-moves.png" alt="Agent Smith's sixteen moves: power-up, helpers, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing" width="88%">
 </p>
 
-A power-up when a big job starts, a copy of himself for each running sub-agent, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate. One at a time and never while you type; **Personalize → Moves** in the `/` menu makes them subtle or turns them off.
+A power-up when a big job starts, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate.
+
+<p align="center">
+  <img src="docs/images/features/avatar-helpers.png" alt="Three small helpers in blue, violet and green type beside Agent Smith on the message box; he throws one of them a paper plane" width="60%">
+</p>
+
+Each running sub-agent is a small helper beside him, in the colour it has in the agents' picture. When he writes to one, a paper plane flies over. Small screens show what kind of step takes long, and in a quiet chat he reads, chases a butterfly or waters a plant. [All of them](docs/GUIDE.md#his-moves).
+
+One at a time and never while you type; **Personalize → Moves** in the `/` menu makes them subtle or turns them off.
 
 </details>
 
@@ -462,11 +470,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.55** | Agent Smith has company: a small helper for each sub-agent, and a paper plane when he writes to one. 61 new animations in all: for long steps and thoughts, for a test that passes again, a release or a used-up plan, for quiet hours, and eight ways to turn up. |
 | **v0.54** | Your rules are held against the code agents write: "No any in TypeScript" is looked for in new lines, and set right with a click or by itself. What you told Claude Code can go to every engine. |
 | **v0.53** | Pick the start screen's weather, one for all engines or one for each. New: a windy one, in which Agent Smith's scarf really blows. The sun follows your clock and the moon has its real phase. |
 | **v0.52** | Tables and pictures: CSV and SVG are drawn in the chat, large tables scroll and fold, and tables, charts and drawings can be copied and downloaded, also as Excel files. |
 | **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
-| **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

@@ -3,6 +3,7 @@ import type { MovesSetting } from '../../../src/shared/avatarMoves';
 import type { AvatarStyle } from '../../../src/shared/protocol';
 import type { AvatarHandle } from '../avatar/index';
 import type { Mood, WorkKind } from '../avatar/face';
+import type { TurnStatus } from '../../../src/shared/turnStatus';
 import type { Hold } from '../../../src/shared/startScene';
 import { useCompanionMoves } from '../companionMoves';
 import { hush } from '../start/bubble';
@@ -64,6 +65,8 @@ const LINE = '.notice-line, .notice-rows, .att-line-row';
 const ASKS = ':scope > .ask-lines';
 /** How deep he stands behind a line: his eyes look over it. */
 const BEHIND_PX = 10;
+/** The least his helpers leave for the line that says what is running. */
+const LINE_PX = 130;
 /** What he stands on: the upper card while there is one, else the message box. */
 const standsOn = (app: Element | null | undefined): Element | null | undefined => app?.querySelector(CARDS) ?? app?.querySelector('.input-box');
 
@@ -75,7 +78,7 @@ const standsOn = (app: Element | null | undefined): Element | null | undefined =
  * Nothing runs while he stands: one timer waits for the next stroll, and an animation frame
  * loop exists only while he walks or falls. Moving him is a transform, never layout.
  */
-export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter, hold, snowing, windy }: { /** The wind blows on the start screen now. */ windy?: boolean; /** What he holds on the start screen. */ hold?: Hold; /** Snow falls on the start screen now. */ snowing?: boolean; /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
+export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves, winter, hold, snowing, windy }: { /** What the open turn is doing. */ status?: TurnStatus; /** The wind blows on the start screen now. */ windy?: boolean; /** What he holds on the start screen. */ hold?: Hold; /** Snow falls on the start screen now. */ snowing?: boolean; /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
   const layer = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<RoamHandle | undefined>(undefined);
@@ -90,18 +93,36 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
   const latest = useRef({ hold, gaze, hidden, winter });
   latest.current = { hold, gaze, hidden, winter };
   // His moves: what calls for one, the manners, copies and aura for sub-agents, singing (companionMoves.ts).
-  const act = useCompanionMoves(handle, { style, moves, winter: !!winter, snowing: !!snowing, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' || at.current.mode === 'hop' });
+  const act = useCompanionMoves(handle, { style, moves, winter: !!winter, snowing: !!snowing, hidden: !!hidden, mood, status, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' || at.current.mode === 'hop', free: () => at.current.mode === 'stand' && !edge()?.still });
   /**
-   * A move that draws beside him needs a wider canvas: it grows evenly on both sides, so he stays
-   * where he is, and the hit area and his place on the edge stay those of the 60 px square.
+   * A move that draws beside him, or helpers, need a wider canvas: it grows on the sides that need
+   * it, so he stays where he is, and the hit area and his place on the edge stay those of the 60 px square.
    */
-  const widen = (aspect: number) => {
+  const widen = (aspect: number, left: number) => {
     const canvas = el.current?.querySelector('canvas');
     if (!canvas) return;
     const w = Math.round(SIZE * Math.max(1, aspect));
     canvas.style.width = w > SIZE ? `${w}px` : '';
-    canvas.style.marginLeft = w > SIZE ? `${(SIZE - w) / 2}px` : '';
+    canvas.style.marginLeft = w > SIZE ? `${Math.round((SIZE / 2 - left * SIZE) * 10) / 10}px` : '';
     if (el.current) el.current.dataset.reach = String(aspect);
+    makeRoom();
+  };
+  /**
+   * The line that says what is running shares the edge with his helpers: while they stand there it
+   * keeps to the wider part they leave free, and gets shorter rather than run behind them.
+   */
+  const makeRoom = () => {
+    const app = layer.current?.parentElement;
+    const canvas = el.current?.querySelector('canvas');
+    if (!app || !canvas) return;
+    const wide = Number(canvas.dataset.crew ?? 0) > 0 && !!canvas.style.width;
+    const width = layer.current!.clientWidth;
+    const from = at.current.x + (parseFloat(canvas.style.marginLeft) || 0);
+    const to = from + (parseFloat(canvas.style.width) || SIZE);
+    const before = from >= width - to;
+    app.toggleAttribute('data-helpers', wide);
+    app.style.setProperty('--line-start', wide && !before ? `${Math.round(to)}px` : '0px');
+    app.style.setProperty('--line-end', wide && before ? `${Math.round(width - from)}px` : '0px');
   };
 
   /**
@@ -127,6 +148,13 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
     if (!node) return;
     node.style.transform = `translate3d(${at.current.x.toFixed(1)}px, ${at.current.y.toFixed(1)}px, 0)`;
     node.dataset.state = at.current.mode;
+    // How much room there is for helpers on either side, with enough left for the line that says what is running.
+    const width = layer.current?.clientWidth ?? 0;
+    if (at.current.mode === 'stand' && width) {
+      const left = at.current.x + SIZE / 2, right = width - left, line = Math.max(LINE_PX, width * 0.45), half = SIZE / 2;
+      handle.current?.setRoom?.((right - half >= line ? left : left - line) / SIZE, (left - half >= line ? right : right - line) / SIZE);
+      makeRoom();
+    }
     if (at.current.mode !== 'stand') hush();
     link.moved?.();
   };
@@ -320,7 +348,8 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
       handle.current?.setGaze?.(-dir * 0.9, -0.95);
       back = [setTimeout(() => free() && handle.current?.setGaze?.(dir * 0.9, -0.9), ms * 0.5), setTimeout(() => !latest.current.gaze && handle.current?.clearGaze?.(), ms + 700)];
     };
-    link.wave = () => act.play('wave');
+    // Not on top of the way he has just turned up.
+    link.wave = () => void (act.arrived() || act.play('wave'));
     link.becalm = setCalm;
     // The ball in his hand is part of the winter outfit: without it he plays something else.
     link.act = (move) => at.current.mode === 'stand' && (latest.current.winter || (move !== 'tossLeft' && move !== 'tossRight')) && act.now(move);
@@ -442,6 +471,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
             handle.current = h;
             // The bundle knows where his feet are; stand him on them.
             if (h) stand();
+            if (h) act.arrive();
             if (h) act.sync();
           }}
           onReach={widen}

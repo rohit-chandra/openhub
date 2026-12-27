@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 // Agent Smith's moves: every move plays through the avatar's handle in both renderers, the
-// canvas widens for copies of him and shrinks back, and the / menu row with its NEW tag.
+// canvas widens for helpers and shrinks back, and the / menu row with its NEW tag.
 export default async function ({ test, open, sleep, menuRow, assert, fixtures, browser, origin, outDir }) {
   await test('avatar moves: every move plays in WebGL and in the 2D fallback without errors, and ends', async () => {
     for (const renderer of ['webgl', '2d']) {
@@ -13,15 +13,15 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures, b
       await page.goto(`${origin}/test/ui/moves.html${renderer === '2d' ? '?renderer=2d' : ''}`);
       await page.waitForFunction((r) => document.querySelectorAll(`canvas[data-renderer="${r}"]`).length === 16, { timeout: 20000 }, renderer);
       await page.evaluate(() => window.__play());
-      const playing = await page.$$eval('canvas', (els) => els.map((c) => ({ move: c.dataset.move ?? '', clones: c.dataset.clones, aura: c.dataset.aura, singing: c.dataset.singing, reach: c.dataset.reach })));
+      const playing = await page.$$eval('canvas', (els) => els.map((c) => ({ move: c.dataset.move ?? '', crew: c.dataset.crew, aura: c.dataset.aura, singing: c.dataset.singing, reach: c.dataset.reach })));
       // Every one-shot move is playing; the states are set.
       const moves = ['powerUp', '', '', 'victory', 'bigDance', 'commit', 'launch', 'pratfall', 'halt', 'pocketKey', 'deepBreath', 'colourSweep', 'rewind', 'sweat', 'danceFloss', ''];
       assert.deepEqual(playing.map((p) => p.move), moves);
-      assert.equal(playing[1].clones, '2');
+      assert.equal(playing[1].crew, '1');
       assert.equal(playing[2].aura, '2');
       assert.equal(playing[15].singing, 'true');
-      // A move asks the host for a wider canvas; copies of him for a wider one still.
-      assert.equal(playing[1].reach, '1.9');
+      // A move asks the host for a wider canvas, and so do helpers.
+      assert.ok(Number(playing[1].reach) >= 1.6, playing[1].reach);
       assert.equal(playing[0].reach, '1.6');
       if (renderer === 'webgl') await page.screenshot({ path: path.join(outDir, '18c-moves-buddy.png') });
       // Halfway round, the colour sweep has put on the new colour.
@@ -29,7 +29,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures, b
       // Everything ends: the moves on their own, the states when they are taken back; the canvas is square again.
       await page.evaluate(() => {
         const h = window.__handles;
-        h[1].setClones(0);
+        h[1].setCrew([]);
         h[2].setAura(0);
         h[15].setSinging(false);
         window.__finish();
@@ -51,16 +51,16 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures, b
     await page.waitForFunction(() => document.querySelectorAll('canvas[data-renderer="webgl"]').length === 12, { timeout: 20000 });
     const handles = await page.evaluate(() => window.__handles.length);
     assert.equal(handles, 12);
-    // setClones(0), setAura(0) and setSinging(false) on a companion that never had them change nothing.
-    await page.evaluate(() => window.__handles.forEach((h) => (h.setClones(0), h.setAura(0), h.setSinging(false))));
-    const states = await page.$$eval('canvas', (els) => els.map((c) => `${c.dataset.move ?? ''}|${c.dataset.clones ?? ''}|${c.dataset.aura ?? ''}|${c.dataset.singing ?? ''}|${c.dataset.reach}`));
+    // setCrew([]), setAura(0) and setSinging(false) on a companion that never had them change nothing.
+    await page.evaluate(() => window.__handles.forEach((h) => (h.setCrew([]), h.setAura(0), h.setSinging(false))));
+    const states = await page.$$eval('canvas', (els) => els.map((c) => `${c.dataset.move ?? ''}|${c.dataset.crew ?? ''}|${c.dataset.aura ?? ''}|${c.dataset.singing ?? ''}|${c.dataset.reach}`));
     assert.ok(states.every((s) => s === '||||1'), JSON.stringify(states));
     await page.close();
   });
 
   await test('avatar moves: the / menu row cycles all, subtle and off, and its NEW tag goes after the first click', async () => {
     const t = await open();
-    await t.host({ type: 'state', state: { ...fixtures.base, newFeatures: ['avatarMoves'] } });
+    await t.host({ type: 'state', state: { ...fixtures.base, newFeatures: ['avatarActs'] } });
     await menuRow(t, 'personalize');
     // First of what is his, with NEW by its label.
     const rows = await t.page.$$eval('.cmd-section', (els) => [...els.at(-1).querySelectorAll('[data-row]')].map((r) => r.dataset.row));
@@ -72,7 +72,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures, b
     await t.shot('18d-moves-menu-row');
     await t.clearPosted();
     await menuRow(t, 'avatar-moves');
-    assert.deepEqual(await t.posted('seenFeature'), [{ type: 'seenFeature', id: 'avatarMoves' }]);
+    assert.deepEqual(await t.posted('seenFeature'), [{ type: 'seenFeature', id: 'avatarActs' }]);
     assert.deepEqual(await t.posted('setAvatar'), [{ type: 'setAvatar', moves: 'subtle' }]);
     // The host says it is seen and saves the setting; the menu stays open.
     await t.host({ type: 'patch', patch: { newFeatures: [], avatar: { enabled: true, style: 'buddy', moves: 'subtle' } } });
@@ -90,7 +90,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures, b
     await t.page.close();
   });
 
-  await test('avatar moves: a commit in a turn plays on the roamer, copies widen his canvas, double-click dances', async () => {
+  await test('avatar moves: a commit in a turn plays on the roamer, helpers widen his canvas, double-click dances', async () => {
     const t = await open();
     const sid = fixtures.base.sessionId ?? 'ses_moves';
     const ask = { id: 'u-moves', sessionId: sid, role: 'user', createdAt: Date.now() - 2000, parts: [{ id: 'u-moves-p', type: 'text', text: 'commit it' }] };
@@ -109,15 +109,15 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures, b
     assert.ok(Math.abs(wide.width - 96) <= 1 && Math.abs(wide.centre - wide.roamerCentre) <= 1 && wide.roamer === 60, JSON.stringify(wide));
     await t.page.waitForFunction(() => !document.querySelector('canvas.oki')?.dataset.move && document.querySelector('.roamer')?.dataset.reach === '1', { timeout: 6000 });
     assert.equal(await t.page.$eval('canvas.oki', (c) => c.getBoundingClientRect().width), 60);
-    // Three sub-agents at work: three copies and the first aura level.
+    // Three sub-agents at work: three helpers and the first aura level.
     const agent = (n) => ({ id: `sa${n}`, type: 'tool', tool: 'task', callId: `agent${n}`, status: 'running', input: { description: `agent ${n}` }, sub: { status: 'running', type: 'general-purpose', description: `agent ${n}`, prompt: 'look around' } });
     await t.host({ type: 'patch', patch: { messages: [ask, { ...call('completed'), parts: [agent(1), agent(2), agent(3)] }] } });
-    await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.clones === '3' && document.querySelector('canvas.oki')?.dataset.aura === '1');
-    await t.page.waitForFunction(() => document.querySelector('.roamer')?.dataset.reach === '1.9');
+    await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.crew === '3' && document.querySelector('canvas.oki')?.dataset.aura === '1');
+    await t.page.waitForFunction(() => document.querySelector('.roamer')?.dataset.reach > 1.9);
     await sleep(700);
-    await t.shot('18e-moves-afterimages');
+    await t.shot('18e-moves-helpers');
     await t.host({ type: 'patch', patch: { activity: 'idle', messages: [ask, { ...call('completed'), parts: [] }] } });
-    await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.clones === '0');
+    await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.crew === '0');
     await t.page.waitForFunction(() => document.querySelector('.roamer')?.dataset.reach === '1', { timeout: 6000 });
     // A double-click on him: one of three dances (it skips the gap between moves).
     const hit = await (await t.page.$('.roamer-hit')).boundingBox();

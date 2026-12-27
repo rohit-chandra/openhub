@@ -370,7 +370,7 @@ async function measure(scenario) {
     await page.evaluate(() => {
       const moves = ['powerUp', 'victory', 'bigDance', 'commit', 'launch', 'pratfall', 'halt', 'pocketKey', 'deepBreath', 'colourSweep', 'rewind', 'sweat', 'danceRobot', 'danceTwist', 'danceFloss'];
       let i = 0;
-      window.__avatar.setClones(3);
+      window.__avatar.setCrew([0, 1, 2].map((i) => ({ id: `a${i}`, look: i, state: 'running' })));
       window.__avatar.setAura(1);
       window.setInterval(() => window.__avatar.play(moves[i++ % moves.length], { to: '#D97757' }), 1600);
     });

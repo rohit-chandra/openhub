@@ -23,8 +23,10 @@ const REMARK_EVERY_MS = 5 * 60_000;
 /** At most this often he does something by himself: he plays in the snow, or shows how he feels. */
 const PLAY_EVERY_MS = 45_000;
 /** What he does by himself in each mood. His trick is a dance: once for each time the screen opens. */
-const HABITS: Record<Feeling, readonly MoveName[]> = { calm: ['bored', 'juggle', 'hum'], happy: ['hum', 'hum', 'juggle'], proud: ['proud', 'hum'], down: ['sigh'], grumpy: [], bored: ['bored', 'bored', 'juggle'], sleepy: [] };
-const OWN_MOVES: readonly MoveName[] = ['juggle', 'hum', 'proud', 'sigh', 'bored'];
+const HABITS: Record<Feeling, readonly MoveName[]> = { calm: ['bored', 'juggle', 'hum', 'book', 'sit', 'butterfly', 'sprout', 'ball', 'peek', 'sweep'], happy: ['hum', 'hum', 'juggle', 'butterfly', 'gum', 'balance'], proud: ['proud', 'hum'], down: ['sigh'], grumpy: [], bored: ['bored', 'bored', 'juggle', 'yawn', 'stretch', 'turnRound'], sleepy: [] };
+/** What goes with the sky: a kite in the wind, and the stars of a clear night. */
+const skyMove = (s: StartNow | undefined): MoveName | undefined => (s?.scene.weather === 'wind' ? 'kite' : s?.scene.weather === 'clear' && s.greeting.night ? 'telescope' : undefined);
+const OWN_MOVES: readonly MoveName[] = [...new Set([...Object.values(HABITS).flat(), 'kite', 'telescope'] as const)];
 /** One of these, so that not every time has its words. */
 const sometimes = (share: number): boolean => Math.random() < share;
 
@@ -240,7 +242,8 @@ export function StartScene({ start, covered, focused, talks, memes }: { start: S
       if (c || !f || r || document.hidden || store.state.activity !== 'idle' || document.querySelector(OPEN) || document.querySelector<HTMLTextAreaElement>('.input-box textarea')?.value) return;
       const feeling = feelings.feeling, own = HABITS[feeling];
       if (feeling !== 'grumpy' && sometimes(0.6) && handle.current?.amuse()) return;
-      const move = own[Math.floor(Math.random() * own.length)];
+      const sky = feeling === 'grumpy' ? undefined : skyMove(latest.current.start);
+      const move = sky && sometimes(0.45) ? sky : own[Math.floor(Math.random() * own.length)];
       if (move && link.act?.(move) && move === 'juggle' && sometimes(0.4)) setTimeout(() => void say('trick'), 5200);
     };
     wait();

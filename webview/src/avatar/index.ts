@@ -1,8 +1,6 @@
 import {
   AmbientLight,
   BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
   CanvasTexture,
   CircleGeometry,
   Color,
@@ -22,8 +20,14 @@ import {
 } from 'three';
 import { MOOD_COLORS, blinkAt, drawFace } from './face';
 import type { Mood, Reaction, WorkKind } from './face';
-import { CAMERA, FOOT, WALK, footStep, layout, profile, walkSpeed } from './motion';
-import { MOVE_SECONDS, SPLIT_SECONDS, STOP_SECONDS, cloudAt, ease, fadeOut, freshExtra, holdPose, juggledBall, jugglingK, keep, movePose, resetExtra, singPose, splitPose } from './moves';
+import { CAMERA, FOOT, WALK, footStep, layout, walkSpeed } from './motion';
+import { blobGeometry } from './blob';
+import { ACTS, ActRun, actOf } from './acts';
+import { Crew, reachOf } from './acts/crew';
+import type { CrewAgent } from './acts/crew';
+import { lookOf } from './acts/kit';
+import type { Rig } from './acts/kit';
+import { MOVE_SECONDS, SPLIT_SECONDS, STOP_SECONDS, cloudAt, ease, fadeOut, freshExtra, holdPose, juggledBall, jugglingK, keep, mirror, movePose, resetExtra, singPose, splitPose } from './moves';
 import { CALM_MOVES } from '../../../src/shared/moveNames';
 import type { MoveName, Pose } from './moves';
 import { Particles } from './particles';
@@ -76,15 +80,17 @@ export interface AvatarHandle {
    * A colour sweep takes `to`, the accent it changes to halfway round (undefined: his own teal);
    * `setAccent` with that colour meanwhile waits for it. Nothing plays with reduced motion.
    */
-  play(move: MoveName, opts?: { to?: string }): void;
+  play(move: MoveName, opts?: PlayOptions): void;
   /** Ends the move that plays (or only that one); he eases back from where he is. */
   stop?(moves?: readonly MoveName[]): void;
   /** Grumpy: he turns his back until this is taken back. A move that plays turns him round for its time. */
   setTurned?(on: boolean): void;
   /** Sub-agents at work: 0 none, 1 (3+ agents) a glow and a ring on the floor, 2 (6+) a second ring, orbs and rising sparks. */
   setAura(level: number): void;
-  /** Copies of him beside him, one per running sub-agent (0 to 4). Each new one splits off with a pop; each that goes zips back into him. */
-  setClones(n: number): void;
+  /** The sub-agents of the turn: a small helper beside him for each one at work, as many as there is room for (at most 4). */
+  setCrew(agents: readonly CrewAgent[]): void;
+  /** How much room there is left and right of his middle, in canvas heights. */
+  setRoom?(left: number, right: number): void;
   /** Singing into a mic while the user dictates and speaks; `level` (0..1) is the voice, and the mic glows with it. */
   setSinging(on: boolean, level?: number): void;
   /** The winter outfit: hat, scarf and mittens, and what the winter moves show around him. */
@@ -93,8 +99,27 @@ export interface AvatarHandle {
   setHold?(hold: Hold | undefined): void;
   /** A windy start screen (`src/shared/wind.ts`): his scarf streams, his hat blows over, he leans into it. Undefined: he takes the long scarf off. */
   setWind?(wind: Wind | undefined): void;
+  /** For the tests: where every shape is now. */
+  probe?(): Record<number, [number, number, number, string]>;
+  /** For the tests: what the last frame cost. */
+  stats?(): { calls: number; triangles: number; geometries: number; textures: number };
   dispose(): void;
   readonly renderer: 'webgl' | '2d';
+}
+
+export interface PlayOptions {
+  /** A colour sweep: the accent it changes to halfway round. */
+  to?: string;
+  /** Only a part of the move, in seconds: from here… */
+  from?: number;
+  /** …to here, where what it added shrinks away. */
+  until?: number;
+  /** For whom it is: the id of a sub-agent. */
+  who?: string;
+  /** The looks of the helpers an animation brings along. */
+  looks?: readonly number[];
+  /** The other session's colour, for letters. */
+  color?: string;
 }
 
 interface Options {
@@ -103,10 +128,11 @@ interface Options {
   light: boolean;
   /**
    * How wide the canvas should be, in canvas heights, so that what a move draws beside him is not
-   * cut: 1 normally, more while copies of him stand beside him or a move reaches sideways. The
-   * host widens the canvas evenly on both sides (he stays in its middle), and shrinks it back.
+   * cut: 1 normally, more while helpers stand beside him or a move reaches sideways. `left` of it
+   * is on the left of his middle, the rest on the right; the host widens the canvas so that he
+   * stays where he is, and shrinks it back. Without this the canvas shows as much as it is wide.
    */
-  onReach?: (aspect: number) => void;
+  onReach?: (aspect: number, left: number) => void;
 }
 
 /** How long the moves' parts (props, copies, their particles) stay made after the last move. */
@@ -114,16 +140,11 @@ const PROPS_IDLE_MS = 30_000;
 
 /** His pace in snow, of his usual one (the host moves him by the same). */
 const WADE = 0.7;
-/** Canvas widths (in heights) a move needs: a move or the aura levels, and the copies of him. */
+/** Canvas width (in heights) a move or the aura levels need. */
 const REACH_MOVE = 1.6;
-const REACH_CLONES = 1.9;
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-const smooth = (lo: number, hi: number, x: number): number => {
-  const t = clamp((x - lo) / (hi - lo), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 /** The companion's own colours, used when no provider colour is set. */
 /** Up to this many CSS pixels wide he counts as tiny and is drawn at a higher pixel ratio. */
@@ -208,15 +229,21 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     /** Where a colour sweep goes: the accent it applies halfway round (undefined: his own teal). */
     sweep: undefined as { accent: string | undefined } | undefined,
     aura: 0,
-    clones: 0,
-    /** When the latest copy split off. */
+    /** The sub-agents of the turn, as last told. */
+    agents: [] as readonly CrewAgent[],
+    /** When the latest helper came. */
     splitAt: -1e9,
+    /** The part of the move that plays, and who takes part. */
+    part: {} as PlayOptions,
+    /** Goes up with every move that starts. */
+    plays: 0,
     sing: false,
     level: 0,
     /** He has turned his back. */
     turned: false,
-    /** The width the host was last asked for (see `Options.onReach`). */
+    /** The width the host was last asked for, and how much of it is left of him (see `Options.onReach`). */
     reach: 1,
+    left: 0.5,
   };
   const onPointer = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
@@ -311,11 +338,13 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     nudge();
   };
   /* The moves. Their state lives here; each renderer draws it its own way. */
-  const play = (move: MoveName, opts?: { to?: string }): boolean => {
+  const play = (move: MoveName, opts: PlayOptions = {}): boolean => {
     if (s.reduced || !(move in MOVE_SECONDS)) return false;
     s.move = move;
-    s.moveAt = performance.now();
-    s.sweep = move === 'colourSweep' && opts && 'to' in opts ? { accent: opts.to } : undefined;
+    s.moveAt = performance.now() - (opts.from ?? 0) * 1000;
+    s.part = opts;
+    s.plays++;
+    s.sweep = move === 'colourSweep' && 'to' in opts ? { accent: opts.to } : undefined;
     canvas.dataset.move = move;
     s.wake();
     return true;
@@ -324,7 +353,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
   const moveTime = (now: number): number => {
     if (!s.move) return -1;
     const u = (now - s.moveAt) / 1000;
-    if (u <= MOVE_SECONDS[s.move]) return u;
+    if (u <= (s.part.until ?? MOVE_SECONDS[s.move])) return u;
     // A sweep that was cut short still leaves him in the new colour.
     s.move = undefined;
     s.sweep = undefined;
@@ -352,12 +381,13 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     canvas.dataset.aura = String(next);
     s.wake();
   };
-  const setClones = (n: number): void => {
-    const next = s.reduced ? 0 : clamp(Math.round(n) || 0, 0, 4);
-    if (next === s.clones) return;
-    if (next > s.clones) s.splitAt = performance.now();
-    s.clones = next;
-    canvas.dataset.clones = String(next);
+  const setCrew = (agents: readonly CrewAgent[]): void => {
+    const next = s.reduced ? [] : agents, was = s.agents;
+    if (next.length === was.length && next.every((a, i) => a.id === was[i].id && a.state === was[i].state && a.look === was[i].look)) return;
+    const running = next.filter((a) => a.state === 'running');
+    if (running.some((a) => !was.some((w) => w.id === a.id))) s.splitAt = performance.now();
+    s.agents = next;
+    canvas.dataset.crew = String(running.length);
     s.wake();
   };
   const setSinging = (on: boolean, level = 0.5): void => {
@@ -369,11 +399,12 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     s.wake();
   };
   /** Tells the host how wide he needs the canvas, when that changes. */
-  const reach = (aspect: number): void => {
-    if (aspect === s.reach) return;
+  const reach = (aspect: number, left = aspect / 2): void => {
+    if (aspect === s.reach && left === s.left) return;
     s.reach = aspect;
+    s.left = left;
     canvas.dataset.reach = String(aspect);
-    options.onReach?.(aspect);
+    options.onReach?.(aspect, left);
   };
 
   setWalk(0);
@@ -381,7 +412,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
   canvas.dataset.falling = 'false';
   canvas.dataset.gaze = 'pointer';
   canvas.dataset.reach = '1';
-  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, setCovered, play, moveTime, stopMove, setTurned, setAura, setClones, setSinging, reach };
+  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, setCovered, play, moveTime, stopMove, setTurned, setAura, setCrew, setSinging, reach };
 }
 
 type Shared = ReturnType<typeof sharedState>['s'];
@@ -425,65 +456,6 @@ function runLoop(canvas: HTMLCanvasElement, s: Shared, step: (now: number) => bo
 
 /* ------------------------------------------------------------------ geometry */
 
-/**
- * A patch of the body surface. With the full angular range it is the body itself (with a
- * colour gradient and a pale belly baked into vertex colours); with a narrow range and a
- * little inflation it is the decal that carries the face.
- */
-function blobGeometry(phi0: number, phiLen: number, t0: number, tLen: number, segU: number, segV: number, inflate: number, colors?: { top: Color; bottom: Color; belly: Color }): BufferGeometry {
-  const pos = new Float32Array((segU + 1) * (segV + 1) * 3);
-  const uv = new Float32Array((segU + 1) * (segV + 1) * 2);
-  const col = colors ? new Float32Array((segU + 1) * (segV + 1) * 3) : undefined;
-  const tmp = new Color();
-  let n = 0;
-  for (let j = 0; j <= segV; j++) {
-    const [r, y] = profile(t0 + (tLen * j) / segV);
-    for (let i = 0; i <= segU; i++, n++) {
-      const phi = phi0 + (phiLen * i) / segU;
-      pos[n * 3] = r * Math.sin(phi) * inflate;
-      pos[n * 3 + 1] = y * inflate;
-      pos[n * 3 + 2] = r * Math.cos(phi) * inflate;
-      uv[n * 2] = i / segU;
-      uv[n * 2 + 1] = j / segV;
-      if (col && colors) {
-        tmp.copy(colors.bottom).lerp(colors.top, smooth(-0.9, 0.9, y));
-        // A pale oval on the lower front.
-        const a = Math.atan2(Math.sin(phi), Math.cos(phi));
-        const d = Math.hypot(a / 0.82, (y + 0.5) / 0.46);
-        tmp.lerp(colors.belly, (1 - smooth(0.55, 1, d)) * 0.9);
-        col[n * 3] = tmp.r;
-        col[n * 3 + 1] = tmp.g;
-        col[n * 3 + 2] = tmp.b;
-      }
-    }
-  }
-  const index: number[] = [];
-  for (let j = 0; j < segV; j++) {
-    for (let i = 0; i < segU; i++) {
-      const a = j * (segU + 1) + i;
-      const b = a + 1;
-      const c = a + segU + 1;
-      const d = c + 1;
-      index.push(a, b, d, a, d, c);
-    }
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new BufferAttribute(uv, 2));
-  if (col) geo.setAttribute('color', new BufferAttribute(col, 3));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  if (phiLen === Math.PI * 2) {
-    // All the way round: both edges of the seam get one normal, or it shows as a line on his back.
-    const nor = geo.getAttribute('normal');
-    for (let j = 0; j <= segV; j++) {
-      const a = j * (segU + 1), b = a + segU, sum = [nor.getX(a) + nor.getX(b), nor.getY(a) + nor.getY(b), nor.getZ(a) + nor.getZ(b)], l = Math.hypot(...sum) || 1;
-      for (const i of [a, b]) nor.setXYZ(i, sum[0] / l, sum[1] / l, sum[2] / l);
-    }
-  }
-  return geo;
-}
-
 /* --------------------------------------------------------------------- WebGL */
 
 function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
@@ -496,9 +468,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(CAMERA.fov, 1, 0.1, 50);
-  camera.position.set(0, CAMERA.y, CAMERA.z);
-  camera.lookAt(0, CAMERA.lookY, 0);
-
+  
   const sky = new HemisphereLight(0xffffff, OWN.ground, options.light ? 1.5 : 1.3);
   scene.add(sky);
   scene.add(new AmbientLight(0xffffff, 0.35));
@@ -676,6 +646,21 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   applyStyle();
 
   let frames = 0;
+  /** 0: his usual lens; 1: a long one from far away, so helpers at the edge of a wide canvas keep their shape. */
+  let long = 0;
+  const frameCamera = (w: number, h: number) => {
+    const far = 1 + long * 2.6;
+    camera.fov = (Math.atan(Math.tan((CAMERA.fov * Math.PI) / 360) / far) * 360) / Math.PI;
+    camera.position.set(0, CAMERA.lookY + (CAMERA.y - CAMERA.lookY) * far, CAMERA.z * far);
+    camera.lookAt(0, CAMERA.lookY, 0);
+    // Off centre while there is more to see on one side. A host that cannot widen shows him in the middle.
+    const left = options.onReach ? s.left / s.reach : 0.5, half = Math.max(left, 1 - left), full = half * 2 * w;
+    camera.aspect = full / h;
+    camera.near = 0.1 + long * 4;
+    // His feet stay on the same line whatever the lens.
+    const d = CAMERA.z * far - FOOT.z, y = 0.5 - (FOOT.sole - CAMERA.lookY - ((CAMERA.y - CAMERA.lookY) * FOOT.z) / CAMERA.z) / (2 * d * Math.tan((camera.fov * Math.PI) / 360));
+    camera.setViewOffset(full, h, (half - left) * w, long ? (y - layout.footline) * h : 0, w, h);
+  };
   const resize = () => {
     const w = canvas.clientWidth || 160;
     const h = canvas.clientHeight || 160;
@@ -687,8 +672,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     const side = Math.min(w, h);
     renderer.setPixelRatio(side <= TINY ? clamp(dpr, 2, 3) : Math.min(dpr, side > 120 ? 2 : 1.5));
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    frameCamera(w, h);
     // Setting the size clears the canvas: draw at once so a resize never shows an empty frame.
     if (frames) renderer.render(scene, camera);
     shared.nudge();
@@ -744,12 +728,51 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let turnK = 0;
   let singK = 0;
   let singFrom = 0;
+  /** The animation that plays with things of its own, which play of a move it is, and one that is on its way out. */
+  let run: ActRun | undefined;
+  let runOf = 0;
+  let leaving: ActRun | undefined;
+  const rig = (): Rig => ({ scene, buddy, torso, squish, handL, handR, antenna, bulb, bench, particles: particles.bank, impulse, light: options.light });
+  const crew = new Crew(rig);
+  let told: readonly CrewAgent[] = [];
+  /** Starts the animation of the move that plays, and lets go of one that was ended. */
+  const followMove = (mu: number): void => {
+    if (run && (mu < 0 || runOf !== s.plays)) {
+      // To its end it has put everything away itself.
+      if (mu < 0 && ended(run)) run.dispose();
+      else {
+        leaving?.dispose();
+        leaving = run;
+        if (mu < 0) restAt = performance.now();
+      }
+      run = undefined;
+    }
+    const act = mu >= 0 ? actOf(s.move) : undefined;
+    if (!act || run) return;
+    runOf = s.plays;
+    if (act.crew === 'own') crew.dropEnded();
+    if (act.crew) crew.pickSide();
+    const { minis, target } = act.crew === 'with' ? crew.minis(s.part.who) : { minis: [], target: undefined };
+    // For someone who is not there any more it brings that one along.
+    const theirs = minis.length > 0 && (target !== undefined || !s.part.who);
+    run = new ActRun(act, rig(), s.accent ?? OWN.top, { side: crew.side, looks: (s.part.looks ?? [0, 1, 3]).slice(0, Math.max(1, crew.places)), target, color: s.part.color, ...(theirs ? { crew: minis } : {}) }, s.part.from);
+  };
+  const ended = (r: ActRun): boolean => s.part.until === undefined && !cutShort && r.act.id === lastMove;
+  const lent = (r: ActRun): boolean => r.usesCrew;
+  let lastMove: string | undefined;
+  let cutShort = false;
 
   const step = (now: number): boolean => {
     const held = s.carried || s.falling;
     // The move playing, if any (it ends here when its time is up), in seconds since it started.
     const mu = shared.moveTime(now);
-    const acting = !!s.move || s.sing || singK > 0 || s.aura > 0 || s.clones > 0 || !!props?.showing;
+    if (s.move) {
+      lastMove = s.move;
+      cutShort = false;
+    }
+    followMove(mu);
+    if (told !== s.agents && !held) crew.set((told = s.agents));
+    const acting = !!s.move || !!leaving || s.sing || singK > 0 || s.aura > 0 || crew.size > 0 || !!props?.showing;
     if (acting) propsBusyAt = now;
     else if (props && now - propsBusyAt > PROPS_IDLE_MS) {
       // Nothing of the moves for a while: give their parts back, the next move makes them again.
@@ -757,7 +780,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       props = undefined;
     }
     // A slow move is smooth at the calm rate, and he turns no faster than he looks round.
-    const calm = !!s.move && CALM_MOVES.has(s.move) && !s.sing && !s.aura && !s.clones && singK === 0;
+    const calm = !!s.move && CALM_MOVES.has(s.move) && !s.sing && !s.aura && !crew.size && singK === 0;
     const blowing = (windy === 'blows' || windK > 0 || (!windy && !!scarf)) && document.hasFocus();
     const lively = blowing || (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02 || (acting && !calm);
     // 60 fps only while something lively happens; calm states and unfocused windows need far less.
@@ -936,6 +959,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         if (singK > 0) singPose(t - singFrom, ease(singK), pose, ex);
         if (splitU < SPLIT_SECONDS) splitPose(splitU, pose);
         if (mu >= 0 && s.move) movePose(s.move, mu, pose, ex);
+        if (run && mu >= 0) {
+          const flip = !!run.act.crew && crew.side > 0;
+          if (flip) mirror(pose, ex);
+          run.act.pose(mu, pose, ex);
+          if (flip) mirror(pose, ex);
+        }
         ({ yaw: tYaw, pitch: tPitch, roll: tRoll, squash, lift, earDroop, ant: antTarget, lx, ly, lz, rx, ry, rz, rRotZ } = pose);
       }
       if (mu >= 0) keep(ex, rest);
@@ -1058,10 +1087,10 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       bench.visible = benchK > 0.02;
       bench.scale.setScalar(benchK * 1.15);
       shadow.position.x = buddy.position.x;
-      if (props || s.aura || s.clones || s.sing || mu >= 0) {
+      if (props || s.aura || s.sing || (mu >= 0 && !run)) {
         const accent = s.accent ?? OWN.top;
         const sweepTo = s.sweep ? { color: s.sweep.accent ?? OWN.top, accent: s.sweep.accent } : undefined;
-        moveProps().update({ t, dt, move: s.move, mu, accent, sweep: sweepTo, aura: s.aura, clones: held ? 0 : s.clones, sing: still ? 0 : ease(singK), level: s.level });
+        moveProps().update({ t, dt, move: s.move, mu, accent, sweep: sweepTo, aura: s.aura, sing: still ? 0 : ease(singK), level: s.level });
       }
       day?.update(t, t - holdFrom, ease(holdK));
       if (day && !hold && holdK === 0) {
@@ -1080,6 +1109,13 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         scarf = undefined;
       }
       outfit?.update({ dt, wind: wind * Math.cos(buddy.rotation.y), t, move: s.move, mu: posing ? mu : -1, sway: antA, lift: hop, accent: s.accent ?? OWN.top, glow: moodColor, glowK: mood === 'idle' || mood === 'sleepy' ? 0 : 0.55 });
+      const color = s.accent ?? OWN.top;
+      crew.update(dt, color, run?.act.crew === 'with' && !!run && lent(run));
+      if (mu >= 0) run?.frame(mu, dt, color);
+      if (leaving && !leaving.leave(dt, color)) {
+        leaving.dispose();
+        leaving = undefined;
+      }
       shadow.scale.x = 1 - hop * 0.5;
       shadow.scale.y = 0.5 * (1 - hop * 0.5);
       shadowMat.opacity = shadowOpacity * (1 - airK) * ex.shade; // no ground under him in the air
@@ -1113,8 +1149,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
       /* ----- face: redraw only when something on it changes ----- */
       const blink = still ? 1 : blinkAt(t);
-      const gazeX = clamp(lookX(s) - yaw * 0.5, -1, 1);
-      const gazeY = lookY(s);
+      const gazeX = ex.gx ?? clamp(lookX(s) - yaw * 0.5, -1, 1);
+      const gazeY = ex.gy ?? lookY(s);
       // Wide eyes while he is carried, stars in them on the way down.
       const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : (ex.face ?? (s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood));
       const animated = look !== 'idle' && look !== 'listening' && look !== 'happy';
@@ -1201,7 +1237,25 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
     particles.update(dt);
     // The canvas the host gives him: wider while copies stand beside him or a move reaches sideways.
-    shared.reach(s.style !== 'buddy' ? 1 : s.clones > 0 || !!props?.ghostsOut ? REACH_CLONES : acting || scarf ? REACH_MOVE : 1);
+    const on = (run ?? leaving)?.act, wide = on?.view, own = acting || scarf ? REACH_MOVE / 2 : 0.5;
+    const cast = Math.max(crew.reach, on?.crew ? reachOf(on.id === 'highFive' ? 1 : (run ?? leaving)!.people) : 0);
+    const toLeft = Math.max(wide?.[0] ?? own, crew.side < 0 ? cast : 0), toRight = Math.max(wide?.[1] ?? own, crew.side > 0 ? cast : 0);
+    if (s.style !== 'buddy') shared.reach(1);
+    else shared.reach(Math.round((toLeft + toRight) * 100) / 100, toLeft);
+    const want = cast > 0 || (wide?.[1] ?? 0) > 0.7 ? 1 : 0;
+    if (Math.abs(long - want) > 0.001) {
+      long = lerp(long, want, 1 - Math.pow(0.002, dt));
+      if (Math.abs(long - want) <= 0.001) long = want;
+      frameCamera(canvas.clientWidth || 160, canvas.clientHeight || 160);
+    }
+    if (on?.clip || crew.size > 0) {
+      // What comes from behind the message box is cut at its edge: a rectangle for the GPU, nothing to compute.
+      const h = canvas.clientHeight || 160, foot = Math.round(h * layout.footline);
+      renderer.setScissorTest(false);
+      renderer.clear();
+      renderer.setScissor(0, h - foot, canvas.clientWidth || 160, foot);
+      renderer.setScissorTest(true);
+    } else renderer.setScissorTest(false);
     renderer.render(scene, camera);
     canvas.dataset.frames = String(++frames);
     // Asleep and settled: nothing moves until something wakes him, so stop drawing.
@@ -1239,16 +1293,29 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     },
     play(move, opts) {
       if (s.style !== 'buddy' || !shared.play(move, opts)) return;
-      moveProps().restart();
+      if (!actOf(move)) moveProps().restart();
     },
     stop(moves) {
       if (!s.move || (moves && !moves.includes(s.move))) return;
       restAt = performance.now();
       endMove();
     },
+    probe() {
+      const out: Record<number, [number, number, number, string]> = {};
+      scene.traverseVisible((o) => {
+        if (!(o as Mesh).isMesh) return;
+        const m = o.matrixWorld.elements;
+        if (Math.hypot(m[0], m[1], m[2]) > 0.06) out[o.id] = [m[12], m[13], m[14], (o as Mesh).geometry.type];
+      });
+      return out;
+    },
+    stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
     setTurned: shared.setTurned,
     setAura: shared.setAura,
-    setClones: shared.setClones,
+    setCrew: shared.setCrew,
+    setRoom(left, right) {
+      crew.room = [left, right];
+    },
     setSinging: shared.setSinging,
     setHold(next) {
       if (next === hold) return;
@@ -1264,7 +1331,6 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     },
     setWinter(on) {
       if (on === !!outfit) return;
-      // The copies of him are made from what he wears now: they are made again.
       props?.dispose();
       props = undefined;
       outfit?.dispose();
@@ -1297,6 +1363,9 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     },
     dispose() {
       cleanup();
+      run?.dispose();
+      leaving?.dispose();
+      crew.dispose();
       stopLoop();
       ro.disconnect();
       body.geometry.dispose();
@@ -1312,6 +1381,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
   /** A move ends early (he is picked up); a colour sweep's new colour is put on at once. */
   function endMove(): void {
+    cutShort = true;
     const sweep = shared.stopMove();
     if (sweep) applyAccent(sweep.accent, true);
   }
@@ -1390,11 +1460,13 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let land = 0;
   let frames = 0;
   // The moves, drawn simply: his pose from the same maths (where he is, tilt, squash, a turn as a
-  // narrowing), copies beside him, a glow on the floor for the aura, a mic while he sings. The
+  // narrowing), plain helpers beside him, a glow on the floor for the aura, a mic while he sings. The
   // other props (graph, packet, shield, key, rings, stars, particles) are not drawn here.
   const pose: Pose = { yaw: 0, pitch: 0, roll: 0, squash: 0, lift: 0, earDroop: 0, ant: 0, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, rRotZ: 0 };
   const ex = freshExtra();
-  const ghosts = [0, 0, 0, 0];
+  /** Helpers beside him, one per running sub-agent: how far each is up. */
+  const helpers = [0, 0, 0, 0];
+  const looks = [0, 0, 0, 0];
   let auraK = 0;
   let singK = 0;
   let singFrom = 0;
@@ -1406,7 +1478,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   ro.observe(canvas);
   const step = (now: number): boolean => {
     if (!g || !fg) return true;
-    const acting = !!s.move || s.sing || singK > 0 || s.aura > 0 || auraK > 0.01 || ghosts.some((v) => v > 0.01);
+    const acting = !!s.move || s.sing || singK > 0 || s.aura > 0 || auraK > 0.01 || helpers.some((v) => v > 0.01);
     if (now - last < (moving(s) || acting || (turnK > 0 && turnK < 1) ? 30 : 50)) return false;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -1435,7 +1507,10 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     if (!s.reduced && !held) {
       if (singK > 0) singPose(t - singFrom, ease(singK), pose, ex);
       if (splitU < SPLIT_SECONDS) splitPose(splitU, pose);
-      if (mu >= 0 && s.move) movePose(s.move, mu, pose, ex);
+      if (mu >= 0 && s.move) {
+        movePose(s.move, mu, pose, ex);
+        actOf(s.move)?.pose(mu, pose, ex);
+      }
     }
     const playing = mu >= 0 && !s.reduced && !held ? s.move : undefined;
     turnK = clamp(turnK + ((s.turned && mood === 'idle' && !held && !s.walk && mu < 0 ? 1 : -1) * dt) / 0.6, 0, 1);
@@ -1447,13 +1522,17 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     }
     movePrev = mu;
     auraK = lerp(auraK, s.aura / 2, k);
-    for (let i = 0; i < ghosts.length; i++) ghosts[i] = clamp(ghosts[i] + (i < s.clones && !held ? dt * 4.2 : -dt * 5), 0, 1);
-    shared.reach(s.style !== 'buddy' ? 1 : s.clones > 0 || ghosts.some((v) => v > 0.01) ? REACH_CLONES : acting ? REACH_MOVE : 1);
+    const running = s.agents.filter((a) => a.state === 'running');
+    running.slice(0, 4).forEach((a, i) => (looks[i] = a.look));
+    for (let i = 0; i < helpers.length; i++) helpers[i] = clamp(helpers[i] + (i < running.length ? dt * 2.5 : -dt * 3), 0, 1);
+    const out = helpers.reduce((n, v, i) => (v > 0.01 ? i + 1 : n), 0), own = acting ? REACH_MOVE / 2 : 0.5, toLeft = Math.max(own, reachOf(out));
+    if (s.style !== 'buddy') shared.reach(1);
+    else shared.reach(Math.round((toLeft + own) * 100) / 100, toLeft);
     const hopping = (mood === 'happy' || mood === 'excited') && since < 1.6;
     // A bob while walking, a float on the way down.
     const bob = Math.abs(Math.sin(t * WALK.rate)) * r * 0.06 * walkK + Math.sin(t * 2.5) * r * 0.05 * fallK;
     const cy = h * 0.56 - (hopping ? Math.abs(Math.sin(since * 6.4)) * r * 0.3 : 0) + Math.sin(t * 2) * r * 0.02 - bob;
-    const cx = w / 2 + s.walk * r * 0.06 * walkK;
+    const cx = (options.onReach ? (w * s.left) / s.reach : w / 2) + s.walk * r * 0.06 * walkK;
     g.clearRect(0, 0, w, h);
     canvas.dataset.frames = String(++frames);
     const rest = s.mood === 'sleepy' && !held && s.moodShown > ASLEEP_AFTER && walkK < 0.01 && carryK < 0.01 && fallK < 0.01 && land < 0.01;
@@ -1479,16 +1558,29 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       g.fill();
       g.globalAlpha = 1;
     }
-    // Copies of him, one per running sub-agent, smaller and see-through, beside him.
-    ghosts.forEach((v, i) => {
-      if (v <= 0.01) return;
-      const e = ease(v);
-      g.globalAlpha = 0.35;
-      g.fillStyle = c.top;
+    // What is behind the message box is not drawn.
+    const foot = Math.round(h * 0.89);
+    const behind = actOf(s.move)?.clip || out > 0;
+    if (behind) {
+      g.save();
       g.beginPath();
-      g.ellipse(cx + [-1.95, 1.95, -3.05, 3.05][i] * r * 0.9 * e, cy + r * 0.1 * e, r * 1.08 * (1 - 0.26 * e), r * 0.97 * (1 - 0.26 * e), 0, 0, Math.PI * 2);
+      g.rect(0, 0, w, foot);
+      g.clip();
+    }
+    // Helpers, one per running sub-agent, in their own colours.
+    helpers.forEach((v, i) => {
+      if (v <= 0.01) return;
+      const q = r * 0.5, x = cx - (2.2 + i * 1.4) * (h / 4.126), y = foot - q * (0.95 - 2.2 * (1 - ease(v)));
+      g.fillStyle = lookOf(looks[i]).color;
+      g.beginPath();
+      g.ellipse(x, y, q * 1.05, q * 0.95, 0, 0, Math.PI * 2);
       g.fill();
-      g.globalAlpha = 1;
+      g.fillStyle = '#172033';
+      for (const e of [-1, 1]) {
+        g.beginPath();
+        g.ellipse(x + e * q * 0.36, y - q * 0.15, q * 0.14, q * 0.22, 0, 0, Math.PI * 2);
+        g.fill();
+      }
     });
     g.save();
     // A tilt that sways while he is carried, a waddle while walking, a rock while floating.
@@ -1519,7 +1611,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     g.ellipse(0, r * (1 - stretch) * 0.97, r * 1.08 * (1 + land * 0.08), r * (mood === 'sad' ? 0.9 : 0.97) * stretch, 0, 0, Math.PI * 2);
     g.fill();
     const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : (ex.face ?? mood);
-    drawFace(fg, face.width, face.height, { mood: look, t, gazeX: s.walk || lookX(s), gazeY: lookY(s), energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
+    drawFace(fg, face.width, face.height, { mood: look, t, gazeX: ex.gx ?? (s.walk || lookX(s)), gazeY: ex.gy ?? lookY(s), energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
     // With his back to you there is no face.
     if (turnK < 0.5) g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + lookX(s) * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
     if (winter) drawWinter(g, r, Math.sin(t * 1.7) * 0.05);
@@ -1562,6 +1654,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       g.globalAlpha = 1;
     }
     g.restore();
+    if (behind) g.restore();
     return rest && !acting;
   };
   const stopLoop = runLoop(canvas, s, step);
@@ -1614,7 +1707,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     },
     setTurned: shared.setTurned,
     setAura: shared.setAura,
-    setClones: shared.setClones,
+    setCrew: shared.setCrew,
     setSinging: shared.setSinging,
     setWinter(on) {
       if (on === winter) return;
@@ -1646,7 +1739,9 @@ declare global {
       layout: { footline: number; bodyWidth: number };
       /** How far he should travel per second while walking so the feet do not slide, in body widths per second. */
       walkSpeed: number;
+      /** For the gallery and the tests. */
+      acts: typeof ACTS;
     };
   }
 }
-window.OkiAvatar = { mount, layout, walkSpeed };
+window.OkiAvatar = { mount, layout, walkSpeed, acts: ACTS };

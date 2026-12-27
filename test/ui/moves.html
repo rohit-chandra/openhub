@@ -38,7 +38,7 @@
   // [label, mood, work, accent, key moment (s), what to do at 0 s]
   const cells = [
     ['power-up', 'working', 'build', CLAUDE, 0.5, (h) => h.play('powerUp')],
-    ['afterimages', 'working', 'build', CLAUDE, 1.4, (h) => h.setClones(2)],
+    ['helpers', 'working', 'build', CLAUDE, 1.4, (h) => h.setCrew([{ id: 'a', look: 0, state: 'running' }])],
     ['aura levels', 'working', 'build', CLAUDE, 1.6, (h) => h.setAura(2)],
     ['victory shuffle', 'idle', '', CLAUDE, 1.62, (h) => h.play('victory')],
     ['big dance', 'idle', '', CLAUDE, 0.9, (h) => h.play('bigDance')],

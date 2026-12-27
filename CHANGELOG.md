@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.55.0 - 2026-12-27
+
+Agent Smith has company, and 61 new animations.
+
+### Added
+
+- **A small helper for each sub-agent** stands beside him on the message box, in the colour and with the hat, glasses or headphones of its card. It pops up when the agent starts, types along, hops into him when the agent is done and faints when it failed. They take the place of the see-through copies of him.
+- **Paper planes.** When the agent writes to a sub-agent, he folds a plane and throws it to that helper, or they talk in a call. Several at once get a plane each, a report comes back as one, and a page goes from hand to hand when the last of three or more is done. Claude Code, Codex and opencode report such messages; GitHub Copilot and Direct BYOK have no sub-agents.
+- **While he works:** a small screen shows what kind of step takes long (terminal, changes, reading, web, the reply), and a long thought gets a rubber duck, a tangle of string or a balloon that pops.
+- **When something happens:** tests or a build that work again, a conflict resolved, a release, packages installed, a command in the background, a message in the queue, a lesson saved, no connection, a used-up plan with an alarm clock, a request the provider refused, a second opinion that comes as a letter.
+- **In a quiet chat** he reads, listens to music, waters a plant, chases a butterfly and more, until he dozes off. On the start screen he flies a kite in the wind and looks at the stars on a clear night. When the chat opens he turns up in one of eight ways.
+
+### Changed
+
+- **Personalize → Moves → Subtle** has no helpers, small screens or things he does by himself; it keeps the new animations that tell you something.
+- The line that says what is running gets shorter beside the helpers, so they never cover it.
+
 ## v0.54.3 - 2026-12-27
 
 ### Fixed
