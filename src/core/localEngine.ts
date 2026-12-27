@@ -308,7 +308,7 @@ export abstract class LocalEngine implements Engine {
    */
   protected async load(sessionId: string): Promise<StoredSession | undefined> {
     const kept = await this.store.get(sessionId);
-    if (kept) return this.cliRefKey && !this.running.has(sessionId) && !this.cliWriting(sessionId) ? this.catchUp(kept) : kept;
+    if (kept) return this.cliRefKey && !this.running.has(sessionId) && !this.settling.has(sessionId) && !this.cliWriting(sessionId) ? this.catchUp(kept) : kept;
     if (!this.cliRefKey || !sessionId.startsWith(CLI_PREFIX)) return undefined;
     let adopting = this.adopting.get(sessionId);
     if (!adopting) {
@@ -391,6 +391,12 @@ export abstract class LocalEngine implements Engine {
   protected cliAdvanced(_sessionId: string): void {
     /* nothing to do by default */
   }
+
+  /**
+   * Sessions whose turn is over while `markCliRead` has not run yet: read in between, the CLI's file
+   * would give our own message and its reply a second time, as if they came from a terminal.
+   */
+  private readonly settling = new Map<string, AbortController>();
 
   /** After a turn of ours: what the CLI wrote for it is already on screen, so it is not read back. */
   protected async markCliRead(session: StoredSession): Promise<void> {
@@ -661,6 +667,7 @@ export abstract class LocalEngine implements Engine {
     const writer = new AssistantWriter(assistantMessage, this.emit);
     // Run detached: callers get control back as soon as the turn has started.
     let refused = false;
+    const settled = () => void (this.settling.get(sessionId) === controller && this.settling.delete(sessionId));
     const turn = (async () => {
       try {
         await run({ session, input, user, assistant: writer, signal: controller.signal, model: input.model });
@@ -677,6 +684,7 @@ export abstract class LocalEngine implements Engine {
       // Messages handed over too late for this turn go back to the chat, which sends them next.
       const unread = this.inbox.get(sessionId) ?? [];
       this.inbox.delete(sessionId);
+      this.settling.set(sessionId, controller);
       this.running.delete(sessionId);
       this.cancelPermissions(sessionId);
       const last = writer.message;
@@ -717,6 +725,7 @@ export abstract class LocalEngine implements Engine {
       }
       session.info = { ...session.info, updatedAt: last.completedAt };
       await this.markCliRead(session).catch(() => undefined);
+      settled();
       this.store.endTurn(sessionId);
       await save();
       this.store.unpin(sessionId);
@@ -728,7 +737,7 @@ export abstract class LocalEngine implements Engine {
       this.emit({ type: 'session.updated', session: session.info });
       if (unread.length) this.emit({ type: 'steer.returned', sessionId, ids: unread.map((m) => m.id) });
       this.emit({ type: 'session.status', sessionId, activity: 'idle' });
-    })();
+    })().finally(settled);
     this.turns.add(turn);
     void turn.finally(() => this.turns.delete(turn));
     return turn;

@@ -264,13 +264,14 @@ describe('two copies', () => {
     expect(state.get<unknown[]>('lessons.v1')).toHaveLength(601);
     expect(warned).toHaveLength(1);
   });
+  // 450 writes to the disk, one after another: 11 to 14 s on GitHub's Windows machines, once over 20.
   it('stays short after many changes, and is only the user’s to read', async () => {
     const a = await open();
     for (let i = 0; i < 450; i++) await a.store.put(les('1', `Text ${i}`, { changed: now + i }));
     await open(a.state);
     expect(readFileSync(file(), 'utf8').trim().split('\n')).toHaveLength(1);
     if (process.platform !== 'win32') expect(statSync(file()).mode & 0o077).toBe(0);
-  });
+  }, 90_000);
   it('keeps seven days and four weeks of copies', () => {
     const day = 86_400_000;
     const names = Array.from({ length: 60 }, (_, i) => `${new Date(now - i * day).toISOString().slice(0, 10)}.jsonl`);

@@ -188,8 +188,13 @@ export default async function ({ test, open, sleep, assert, fixtures, slashMenu,
       assert.ok(far.most < 14, `the fastest leaf moves ${far.most.toFixed(1)} px in a frame`);
       assert.ok(far.lines < 9, `a line of air has no gap: ${far.lines.toFixed(1)} px`);
       assert.ok(far.loops > 0, 'some of them loop round');
-      // The picture in a gust: it is the gallery's.
-      await t.page.waitForFunction(() => Math.abs(document.querySelector('.start-back').__start.state.windy.wind) > 0.62, { timeout: 60_000 });
+      // The picture in a gust: it is the gallery's. The next one can be minutes away, so the wind's clock runs ahead to it.
+      await t.page.evaluate(() => {
+        const now = performance.now.bind(performance);
+        window.__ahead = 0;
+        performance.now = () => now() + window.__ahead;
+      });
+      await t.page.waitForFunction(() => Math.abs(document.querySelector('.start-back').__start.state.windy.wind) > 0.62 || void (window.__ahead += 250), { timeout: 30_000 });
       await sleep(900);
       await t.shot(`wx-07-windy-${theme}`);
       if (theme === 'dark') await narrow(t, 440, 'wx-07-windy-440');
