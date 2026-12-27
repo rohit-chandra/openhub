@@ -50,6 +50,8 @@ import { MENU_USE_KEY, countUse, menuUse } from '../shared/menuUse';
 import { SEEN_FEATURES_KEY, isNewFeature, unseenFeatures } from '../shared/newFeatures';
 import { GitAttribution } from './gitAttribution';
 import { movesSetting } from '../shared/avatarMoves';
+import { PROJECT_OUTFIT_KEY, outfitFor, outfitName } from '../shared/outfits';
+import type { OutfitName } from '../shared/outfits';
 import type { MovesSetting } from '../shared/avatarMoves';
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
@@ -4423,7 +4425,7 @@ export class ChatController {
     await this.host.updateConfig('chat.zoom', zoom);
   }
 
-  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean; memes?: boolean }): Promise<void> {
+  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting; remarks?: boolean; memes?: boolean; outfit?: OutfitName | 'none'; outfitEach?: boolean }): Promise<void> {
     const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves), remarks: typeof patch.remarks === 'boolean' ? patch.remarks : undefined, memes: typeof patch.memes === 'boolean' ? patch.memes : undefined };
     const avatar = { ...this.state.avatar, ...Object.fromEntries(Object.entries(clean).filter(([, v]) => v !== undefined)) };
     this.set({ avatar });
@@ -4432,6 +4434,20 @@ export class ChatController {
     if (clean.moves !== undefined) await this.host.updateConfig('avatar.moves', avatar.moves);
     if (clean.remarks !== undefined) await this.host.updateConfig('avatar.remarks', avatar.remarks);
     if (clean.memes !== undefined) await this.host.updateConfig('avatar.memes', avatar.memes);
+    if (typeof patch.outfitEach === 'boolean') {
+      // What he wears stays on him: with a pick for each project it is this one's, else everyone's.
+      const worn = this.state.avatar.outfit ?? 'none';
+      if (patch.outfitEach) await this.host.state.update(PROJECT_OUTFIT_KEY, worn);
+      this.set({ avatar: { ...this.state.avatar, outfitEach: patch.outfitEach } });
+      await this.host.updateConfig('avatar.outfitPerProject', patch.outfitEach);
+      if (!patch.outfitEach) await this.host.updateConfig('avatar.outfit', worn);
+    }
+    if (patch.outfit !== undefined) {
+      const outfit = outfitName(patch.outfit);
+      this.set({ avatar: { ...this.state.avatar, outfit } });
+      if (this.state.avatar.outfitEach) await this.host.state.update(PROJECT_OUTFIT_KEY, outfit ?? 'none');
+      else await this.host.updateConfig('avatar.outfit', outfit ?? 'none');
+    }
   }
 
   /** The start screen's weather. Read in the constructor too, so from the host alone. */
@@ -4446,7 +4462,8 @@ export class ChatController {
 
   /** The companion's settings: on or off, its style, and which of Agent Smith's moves he plays. */
   private avatarSetting(): ViewState['avatar'] {
-    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false, memes: this.host.config<boolean>('avatar.memes', false) === true };
+    const each = this.host.config<boolean>('avatar.outfitPerProject', false) === true;
+    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')), remarks: this.host.config<boolean>('avatar.remarks', true) !== false, memes: this.host.config<boolean>('avatar.memes', false) === true, outfit: outfitFor(this.host.config<string>('avatar.outfit', 'none'), each, this.host.state.get(PROJECT_OUTFIT_KEY)), outfitEach: each, project: path.basename(this.host.cwd() ?? '') || undefined };
   }
 
   /** Tells the companion about something the rest of the state does not show (a rewind or fork, a compaction). */

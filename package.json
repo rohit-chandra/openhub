@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.55.0",
+  "version": "0.56.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1204,6 +1204,27 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Adds meme lines to Agent Smith's remarks (while `#opencodeHub.avatar.remarks#` is on). There are still at most six remarks a day, all of them part of the extension."
+        },
+        "opencodeHub.avatar.outfit": {
+          "type": "string",
+          "enum": [
+            "none",
+            "wizard",
+            "chef",
+            "builder",
+            "pirate",
+            "astronaut",
+            "cowboy",
+            "royal",
+            "graduate"
+          ],
+          "default": "none",
+          "markdownDescription": "What Agent Smith wears. An outfit goes before his winter clothes. With `#opencodeHub.avatar.outfitPerProject#` on, this is for projects without an outfit of their own."
+        },
+        "opencodeHub.avatar.outfitPerProject": {
+          "type": "boolean",
+          "default": false,
+          "description": "An outfit you pick in the / menu is for the open project only, so you can tell your windows apart. VS Code keeps it, not the project's files."
         },
         "opencodeHub.avatar.moves": {
           "type": "string",

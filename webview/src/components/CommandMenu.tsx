@@ -19,12 +19,13 @@ import { MOVES_LABELS, movesSetting, nextMovesSetting } from '../../../src/share
 import { mostUsed } from '../../../src/shared/menuUse';
 import type { NewFeature } from '../../../src/shared/newFeatures';
 import { NewTag, seenFeature } from './NewTag';
+import { OUTFITS, OUTFIT_LABELS } from '../../../src/shared/outfits';
 import { WEATHERS, WEATHER_LABELS, weatherFor } from '../../../src/shared/startScene';
 import type { WeatherPick } from '../../../src/shared/startScene';
 import type { PanelName } from './Panels';
 import { AgentRows, EffortSlider, EngineRows, stepEffort } from './Pickers';
 
-type View = 'personalize' | 'weather' | 'root' | 'engine' | 'agent' | 'commands' | 'awake';
+type View = 'outfit' | 'personalize' | 'weather' | 'root' | 'engine' | 'agent' | 'commands' | 'awake';
 
 interface Row {
   id: string;
@@ -122,6 +123,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const cost = sessionCost(s);
   // As it was when the menu opened: a row that is used does not make the list jump.
   const [use] = useState(s.menuUse);
+  const outfit = s.avatar.outfit;
   const w = s.weather;
   const weatherNow = w.random ? 'Random' : WEATHER_LABELS[weatherFor(w, s.engine)];
   const sections: { title: string; rows: (Row | 'effort' | 'fileLinks')[] }[] = [
@@ -257,9 +259,10 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
             title: 'Agent Smith',
             rows: [
               { id: 'avatar-moves', label: 'Moves', tag: 'avatarActs', hint: 'Helpers, planes, dances', title: 'All: a small helper for each sub-agent, paper planes between them, screens while he works, dances and the rest. Subtle: short and quiet ones only, no helpers. Off: his moods only. Double-click him for a dance.', value: MOVES_LABELS[movesSetting(s.avatar.moves)], keep: true, run: () => (seenFeature('avatarActs', s.newFeatures), send({ type: 'setAvatar', moves: nextMovesSetting(s.avatar.moves) })) },
+              { id: 'outfit', label: 'Outfit', tag: 'outfit', hint: 'Hat and clothes', title: 'What Agent Smith wears: one outfit everywhere, or one for each project, so you can tell your windows apart.', value: outfit ? OUTFIT_LABELS[outfit] : 'None', more: true, keep: true, run: () => (seenFeature('outfit', s.newFeatures), setQuery(''), setView('outfit')) },
               { id: 'avatar-remarks', label: 'Remarks', hint: 'A few a day', title: 'A short line now and then on the start screen, at most six a day. They are part of OpenHub: no model writes them.', on: s.avatar.remarks !== false, keep: true, run: () => send({ type: 'setAvatar', remarks: s.avatar.remarks === false }) },
               ...(s.avatar.remarks !== false ? [{ id: 'avatar-memes', label: 'Meme lines', hint: 'Among his remarks', title: 'Adds lines for people who are online too much to his remarks. Still at most six remarks a day.', on: s.avatar.memes === true, keep: true, run: () => send({ type: 'setAvatar', memes: s.avatar.memes !== true }) }] : []),
-              ...(inWinter() || (s.livingStart && !w.random && weatherFor(w, s.engine) === 'snow') ? [{ id: 'winter', label: 'Winter outfit', hint: 'Hat and scarf', title: 'Agent Smith in a hat, a scarf and mittens, with winter moves: until February 28, 2027, and whenever it snows on the start screen.', on: s.winterLook, keep: true, run: () => send({ type: 'winterLook', on: !s.winterLook }) }] : []),
+              ...(!outfit && (inWinter() || (s.livingStart && !w.random && weatherFor(w, s.engine) === 'snow')) ? [{ id: 'winter', label: 'Winter outfit', hint: 'Hat and scarf', title: 'Agent Smith in a hat, a scarf and mittens, with winter moves: until February 28, 2027, and whenever it snows on the start screen.', on: s.winterLook, keep: true, run: () => send({ type: 'winterLook', on: !s.winterLook }) }] : []),
               { id: 'avatar-style', label: 'Style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) },
             ] as Row[],
           },
@@ -327,7 +330,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     }
     if (e.key === 'ArrowLeft' && view !== 'root' && !query) {
       e.preventDefault();
-      return setView(view === 'weather' ? 'personalize' : 'root');
+      return setView(view === 'weather' || view === 'outfit' ? 'personalize' : 'root');
     }
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
@@ -429,6 +432,18 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
               );
             })}
             <section class="cmd-section weather-random">{row({ id: 'weather-random', label: 'Random', hint: 'A new one each day', title: 'Two days a week with a thunderstorm, two with northern lights after dark, snow only in winter. What you picked is kept.', on: w.random, keep: true, run: () => send({ type: 'weather', random: !w.random }) })}</section>
+          </div>
+        )}
+        {view === 'outfit' && (
+          <div class="cmd-sub" role="group" aria-label="Outfit">
+            {back('Outfit', 'personalize')}
+            {([undefined, ...OUTFITS] as const).map((o) => (
+              <button type="button" role="menuitemradio" aria-checked={outfit === o} tabIndex={-1} class="cmd-row" key={o ?? 'none'} data-row={`outfit-${o ?? 'none'}`} onClick={() => send({ type: 'setAvatar', outfit: o ?? 'none' })}>
+                <span class="cmd-label">{o ? OUTFIT_LABELS[o] : 'None'}</span>
+                <span class="cmd-value">{outfit === o && <span class="radio-mark" aria-hidden="true" />}</span>
+              </button>
+            ))}
+            <section class="cmd-section weather-random">{row({ id: 'outfit-each', label: 'One for each project', hint: s.avatar.outfitEach && s.avatar.project ? `Now: ${s.avatar.project}` : undefined, title: 'What you pick is for this project only. Projects without a pick wear the one for all. Kept by VS Code, not in the project.', on: s.avatar.outfitEach === true, keep: true, run: () => send({ type: 'setAvatar', outfitEach: !s.avatar.outfitEach }) })}</section>
           </div>
         )}
         {view === 'awake' && (

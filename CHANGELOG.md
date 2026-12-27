@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.56.0 - 2026-12-27
+
+### Added
+
+- **The juice bar.** When your plan's limit is reached and the engine says when it starts over, Agent Smith waits for that with two helpers and a drink. A board beside them says how long it still takes ("1h 12m"), also after you closed the line about it, and they raise their glasses when you can go on. Once a minute everyone sips; in between nothing is drawn. No board without a reset time. It takes the place of the alarm clock wherever that time is known.
+- **Outfits for Agent Smith:** wizard, chef, builder, pirate, astronaut, cowboy, royal and graduate, under **Personalize → Outfit** in the `/` menu. With **One for each project** every project has its own, so you can tell your windows apart. An outfit goes before his winter clothes; helpers keep their own hats.
+
+### Fixed
+
+- He no longer puts a nightcap on over his winter hat.
+
 ## v0.55.0 - 2026-12-27
 
 Agent Smith has company, and 61 new animations.

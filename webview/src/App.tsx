@@ -265,8 +265,8 @@ export function App() {
   const winterDays = useWinter(s.winterLook);
   const start = useStart(s.livingStart && empty && !s.peek, s.weather, s.engine);
   const snowing = !!start && !start.still && start.scene.weather === 'snow';
-  /** Snow asks for the hat at any time of the year: his snowballs are made with the mittens. */
-  const winter = winterDays || (s.winterLook && snowing);
+  /** Snow asks for the hat at any time of the year: his snowballs are made with the mittens. An outfit he was given goes before it. */
+  const winter = !s.avatar.outfit && (winterDays || (s.winterLook && snowing));
   const agents = useAgents(s);
   const trayAgents = useTrayAgents(agents);
   // The message box shows how many there are and how many still run, not what each is doing.
@@ -479,7 +479,7 @@ export function App() {
         {drag.dragging && <div class="drop-hint">{drag.count > 1 ? `Let go to attach ${drag.count} files` : 'Let go to attach'}</div>}
       </div>
 
-      {s.avatar.enabled && <Roamer status={info.status} mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} hold={start?.still ? undefined : start?.greeting.hold} snowing={snowing} windy={!start?.still && start?.scene.weather === 'wind'} />}
+      {s.avatar.enabled && <Roamer status={info.status} mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} outfit={s.avatar.outfit} hold={start?.still ? undefined : start?.greeting.hold} snowing={snowing} windy={!start?.still && start?.scene.weather === 'wind'} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       <Slice.VaultAsks s={s} />
       {panel === 'none' && !detail && <Slice.AttentionLine s={s} onShowAll={showSessions} />}

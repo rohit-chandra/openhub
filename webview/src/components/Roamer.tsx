@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MovesSetting } from '../../../src/shared/avatarMoves';
+import { barFor } from '../../../src/shared/juiceBar';
+import type { Bar } from '../../../src/shared/juiceBar';
+import type { OutfitName } from '../../../src/shared/outfits';
 import type { AvatarStyle } from '../../../src/shared/protocol';
 import type { AvatarHandle } from '../avatar/index';
 import type { Mood, WorkKind } from '../avatar/face';
@@ -67,6 +70,19 @@ const ASKS = ':scope > .ask-lines';
 const BEHIND_PX = 10;
 /** The least his helpers leave for the line that says what is running. */
 const LINE_PX = 130;
+/** Between the words of a line and the board of the juice bar. */
+const WORDS_GAP = 3;
+/** Where the words and buttons in here end, on screen; not the boxes round them, which may be as wide as the chat. */
+function wordsEnd(el: Element): number {
+  let end = 0;
+  const range = document.createRange(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    range.selectNodeContents(walk.currentNode);
+    end = Math.max(end, range.getBoundingClientRect().right);
+  }
+  for (const b of el.querySelectorAll('button')) end = Math.max(end, b.getBoundingClientRect().right);
+  return end;
+}
 /** What he stands on: the upper card while there is one, else the message box. */
 const standsOn = (app: Element | null | undefined): Element | null | undefined => app?.querySelector(CARDS) ?? app?.querySelector('.input-box');
 
@@ -78,7 +94,7 @@ const standsOn = (app: Element | null | undefined): Element | null | undefined =
  * Nothing runs while he stands: one timer waits for the next stroll, and an animation frame
  * loop exists only while he walks or falls. Moving him is a transform, never layout.
  */
-export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves, winter, hold, snowing, windy }: { /** What the open turn is doing. */ status?: TurnStatus; /** The wind blows on the start screen now. */ windy?: boolean; /** What he holds on the start screen. */ hold?: Hold; /** Snow falls on the start screen now. */ snowing?: boolean; /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
+export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves, winter, outfit, hold, snowing, windy }: { /** What he wears. */ outfit?: OutfitName;  /** What the open turn is doing. */ status?: TurnStatus; /** The wind blows on the start screen now. */ windy?: boolean; /** What he holds on the start screen. */ hold?: Hold; /** Snow falls on the start screen now. */ snowing?: boolean; /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
   const layer = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<RoamHandle | undefined>(undefined);
@@ -92,8 +108,11 @@ export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves,
   const press = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | undefined>(undefined);
   const latest = useRef({ hold, gaze, hidden, winter });
   latest.current = { hold, gaze, hidden, winter };
+  /** At the juice bar he stands on the message box itself, beside the line that says he waits, where there is room for both. */
+  const onBox = useRef(false);
+  const atBar = useRef(false);
   // His moves: what calls for one, the manners, copies and aura for sub-agents, singing (companionMoves.ts).
-  const act = useCompanionMoves(handle, { style, moves, winter: !!winter, snowing: !!snowing, hidden: !!hidden, mood, status, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' || at.current.mode === 'hop', free: () => at.current.mode === 'stand' && !edge()?.still });
+  const act = useCompanionMoves(handle, { style, moves, winter: !!winter, dressed: !!winter || !!outfit, snowing: !!snowing, hidden: !!hidden, mood, bar: () => barPlace(), stands: () => at.current.mode === 'stand', moving: () => el.current?.querySelector('canvas')?.dataset.move, status, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' || at.current.mode === 'hop', free: () => at.current.mode === 'stand' && !edge()?.still });
   /**
    * A move that draws beside him, or helpers, need a wider canvas: it grows on the sides that need
    * it, so he stays where he is, and the hit area and his place on the edge stay those of the 60 px square.
@@ -132,14 +151,15 @@ export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves,
    */
   const edge = () => {
     const frame = layer.current?.getBoundingClientRect();
-    const on = standsOn(layer.current?.parentElement);
+    const on = onBox.current ? layer.current?.parentElement?.querySelector('.input-box') : standsOn(layer.current?.parentElement);
     const box = on?.getBoundingClientRect();
     if (!frame || !box) return undefined;
     const asked = !!layer.current?.parentElement?.querySelector(ASKS);
     const start = box.left - frame.left;
     const max = Math.max(start, box.right - frame.left - SIZE - RIGHT_GAP);
     const left = asked ? max : start;
-    const still = !!on?.matches(LINE);
+    // The counter stands on a line, not behind it.
+    const still = !!on?.matches(LINE) && !atBar.current;
     const ground = box.top + (still ? BEHIND_PX : 0) - frame.top - (info().layout?.footline ?? FOOTLINE) * SIZE;
     return { min: left, max, still, ground, width: frame.width, height: frame.height };
   };
@@ -157,6 +177,31 @@ export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves,
     }
     if (at.current.mode !== 'stand') hush();
     link.moved?.();
+  };
+  /** What of the juice bar there is room for where he stands, and on what. Only his own height moves, not his place along the edge. */
+  const barPlace = (): Bar => {
+    const app = layer.current?.parentElement, frame = layer.current?.getBoundingClientRect(), x = at.current.x + SIZE / 2;
+    if (!app || !frame) return barFor(0.5, 0.5);
+    const right = (frame.width - x) / SIZE;
+    // Where the words over the message box end: he may stand beside them if the board still fits.
+    let words = 0;
+    for (const c of app.querySelectorAll(CARDS)) words = Math.max(words, wordsEnd(c) - frame.left);
+    const beside = barFor((x - words - WORDS_GAP) / SIZE, right), low = beside.board !== 0 && x - words > SIZE * 0.8;
+    if (low !== onBox.current || !atBar.current) {
+      onBox.current = low;
+      layer.current?.classList.toggle('beside', low);
+      atBar.current = true;
+      settle();
+    }
+    return low ? beside : barFor(x / SIZE, right);
+  };
+  /** To another height in one short glide. */
+  const settle = () => {
+    const node = el.current;
+    if (!node) return;
+    node.style.transition = reducedMotion() ? '' : 'transform 0.25s ease-in-out';
+    stand();
+    setTimeout(() => (node.style.transition = ''), 300);
   };
   /** Put him on the edge at his spot (unless he is in someone's hand or in the air). */
   const stand = () => {
@@ -437,6 +482,13 @@ export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves,
     look();
     return () => (ro.disconnect(), seen.disconnect(), inLine.disconnect());
   }, []);
+  // From the bar he goes back to where he stood.
+  useEffect(() => {
+    if (act.atBar || !atBar.current) return;
+    atBar.current = onBox.current = false;
+    layer.current?.classList.remove('beside');
+    settle();
+  }, [act.atBar]);
   // Strolls only while nothing is going on: not while the user types, a reply runs or he sleeps.
   useEffect(() => {
     // Nor while he keeps his eyes on something: he stands and waits with the turn.
@@ -460,9 +512,11 @@ export function Roamer({ status, mood, work, style, accent, hidden, gaze, moves,
           gaze={gaze}
           covered={hidden}
           winter={winter}
+          outfit={outfit}
           hold={hold}
           wind={windy ? (calm ? 'still' : 'blows') : undefined}
-          mood={mood}
+          // At the bar he neither droops nor dozes off.
+          mood={act.atBar && (mood === 'sad' || mood === 'sleepy') ? 'idle' : mood}
           work={work}
           style={style}
           poke={poke}

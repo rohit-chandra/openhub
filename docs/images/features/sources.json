@@ -950,5 +950,15 @@
     "screenshot": "mem-17-notes-pick-dark-440",
     "from": 0.17,
     "to": 0.53
+  },
+  "juice-bar": {
+    "screenshot": "jb-01-bar",
+    "from": 0.62,
+    "to": 1
+  },
+  "outfit-menu": {
+    "screenshot": "of-01-menu",
+    "from": 0.24,
+    "to": 1
   }
 }

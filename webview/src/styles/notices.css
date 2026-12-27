@@ -23,6 +23,10 @@
   margin-bottom: 0;
   background: var(--vscode-sideBar-background, var(--vscode-editor-background));
 }
+/* At the juice bar he stands beside the words, on the message box: there is nothing to look over. */
+.roamer-layer.beside {
+  z-index: 7;
+}
 .app.with-avatar > :is(.notice-line, .att-line-row) {
   padding-bottom: 5px;
 }

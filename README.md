@@ -435,7 +435,7 @@ A power-up when a big job starts, a shuffle when tests pass and a pratfall when 
   <img src="docs/images/features/avatar-helpers.png" alt="Three small helpers in blue, violet and green type beside Agent Smith on the message box; he throws one of them a paper plane" width="60%">
 </p>
 
-Each running sub-agent is a small helper beside him, in the colour it has in the agents' picture. When he writes to one, a paper plane flies over. Small screens show what kind of step takes long, and in a quiet chat he reads, chases a butterfly or waters a plant. [All of them](docs/GUIDE.md#his-moves).
+Each running sub-agent is a small helper beside him, in the colour it has in the agents' picture. When he writes to one, a paper plane flies over. Small screens show what kind of step takes long, and in a quiet chat he reads, chases a butterfly or waters a plant. [All of them](docs/GUIDE.md#his-moves). When your plan runs out he waits at a juice bar with a board that counts down, and he has eight [outfits](docs/GUIDE.md#outfits).
 
 One at a time and never while you type; **Personalize → Moves** in the `/` menu makes them subtle or turns them off.
 
@@ -470,11 +470,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.56** | Out of usage? Agent Smith waits at a juice bar, and a board says how long it takes. And he has eight outfits: give each project its own, and you see which window you are in. |
 | **v0.55** | Agent Smith has company: a small helper for each sub-agent, and a paper plane when he writes to one. 61 new animations in all: for long steps and thoughts, for a test that passes again, a release or a used-up plan, for quiet hours, and eight ways to turn up. |
 | **v0.54** | Your rules are held against the code agents write: "No any in TypeScript" is looked for in new lines, and set right with a click or by itself. What you told Claude Code can go to every engine. |
 | **v0.53** | Pick the start screen's weather, one for all engines or one for each. New: a windy one, in which Agent Smith's scarf really blows. The sun follows your clock and the moon has its real phase. |
 | **v0.52** | Tables and pictures: CSV and SVG are drawn in the chat, large tables scroll and fold, and tables, charts and drawings can be copied and downloaded, also as Excel files. |
-| **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

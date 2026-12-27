@@ -1793,6 +1793,17 @@ From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and
 
 **Personalize → Winter outfit** in the `/` menu (shown in that season, and while the weather is snow), or `opencodeHub.winterLook`, switches it off. It does not switch off the snow: pick another weather for that. If you had switched the winter look off before v0.53.0, when it was also the switch for snow, your start screen begins with a clear sky.
 
+#### Outfits
+
+**Personalize → Outfit** in the `/` menu: wizard, chef, builder, pirate, astronaut, cowboy, royal or graduate.
+
+![Agent Smith in his eight outfits](images/features/avatar-outfits.png)
+
+- **One for each project.** With this switch on, what you pick is for the open project only, so you see which window you are typing in. A project without a pick wears the one for all (`opencodeHub.avatar.outfit`). VS Code keeps the picks on this computer; nothing is written into the project.
+- An outfit goes before his [winter clothes](#winter-look), and with one on he has no winter moves.
+- Helpers keep their own hats: they are how you find them in the picture of the agents.
+- The dots style wears nothing.
+
 #### His moves
 
 On top of his moods Agent Smith has short moves for the moments worth noticing. Each plays once, for one to three seconds, and then he is back to what he was doing.
@@ -1838,7 +1849,7 @@ Whether he writes to an agent comes from the engine: Claude Code (`SendMessage`)
 
 #### While he works, and when something happens
 
-![All 59 animations with things of their own, each at its key moment](images/features/avatar-acts.png)
+![All 60 animations with things of their own, each at its key moment](images/features/avatar-acts.png)
 
 | When | Agent Smith |
 |---|---|
@@ -1855,8 +1866,23 @@ Whether he writes to an agent comes from the engine: Claude Code (`SendMessage`)
 | A lesson is saved | **A card** into his box of cards |
 | The conversation is compacted | **Pressed flat**: a stack of pages becomes one, or the deep breath |
 | The connection drops and the engine tries again | **No signal** over his antenna, and full bars when it is back |
-| Your plan's limit is reached | **Asleep beside an alarm clock**. It rings when the limit starts over, if the chat is open then. Or a nightcap and a candle |
+| Your plan's limit is reached | He waits at the [juice bar](#the-juice-bar). When the engine gives no reset time: **asleep beside an alarm clock**, or a nightcap and a cocoa |
 | The provider refuses a request | **Arms crossed**, a shake of the head |
+
+#### The juice bar
+
+When a reply ends because your plan's limit is reached, and the engine says when it starts over, Agent Smith waits for that at a small bar.
+
+![Agent Smith and two helpers with drinks at a bar on the message box, beside the line "Waiting until", and a board that says 1h 12m](images/features/juice-bar.png)
+
+- **The board** says how long it still takes, rounded up to the minute. It stays when you close the line about the limit.
+- **When there is usage again** they raise their glasses and the board says "Back!", if the chat is open then. It is only a picture: a message that waits is sent by [Wait](#backup-model), not by him.
+- **It is over** as soon as anything goes on in the chat, and in another chat you see that chat's own state.
+- **Every engine** whose message has the time ("resets 9pm", "try again in 3 hours"). Without a time there is no bar.
+- **It costs next to nothing.** Once a minute everyone sips for a few seconds; in between nothing is drawn.
+- He stands beside the words of the line, never on them. In a narrow chat a helper or the board stays away.
+
+**Subtle** keeps the bar, **Off** and *reduce motion* do not.
 
 #### When nothing happens, and when he comes
 
@@ -2003,6 +2029,8 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.chat.weatherRandom` | `false` | Another weather each day instead of the ones you picked |
 | `opencodeHub.avatar.remarks` | `true` | Agent Smith says a short line now and then on the start screen, at most six a day |
 | `opencodeHub.avatar.memes` | `false` | Adds meme lines to his remarks. Still at most six remarks a day in all |
+| `opencodeHub.avatar.outfit` | `none` | What Agent Smith wears: `none`, `wizard`, `chef`, `builder`, `pirate`, `astronaut`, `cowboy`, `royal` or `graduate`. See [Outfits](#outfits) |
+| `opencodeHub.avatar.outfitPerProject` | `false` | An outfit you pick is for the open project only |
 | `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, play, aura or helpers) or `off`. See [His moves](#his-moves) |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
