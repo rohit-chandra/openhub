@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -15,6 +15,7 @@ import { MemoryStore } from '../helpers/context';
 import { EVERY_ENGINE } from '../helpers/everyEngine';
 import { FakeHost } from '../helpers/fakeHost';
 import { testCertificate } from '../helpers/testCertificate';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 /**
  * What the chat says when a reply fails for a reason the user can do something about, with each
@@ -26,7 +27,7 @@ const tls = testCertificate();
 const caDir = mkdtempSync(path.join(os.tmpdir(), 'ochub-ca-'));
 const caFile = path.join(caDir, 'ca.pem');
 writeFileSync(caFile, tls.ca);
-afterAll(() => rmSync(caDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+afterAll(() => removeDir(caDir));
 type Way = 'model' | 'access' | 'certificate';
 const closers: (() => Promise<unknown> | void)[] = [];
 afterEach(async () => {

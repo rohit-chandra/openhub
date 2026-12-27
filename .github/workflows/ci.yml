@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel]
+        os: [windows-latest] # macOS: the job "mac" below
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -89,22 +89,20 @@ jobs:
     if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ${{ matrix.os }}
     # Windows, macOS and Linux are all supported platforms, so all three must pass.
-    # The files run one after another, so each system shares them between machines, by the times in
-    # test/e2e/timings.json (scripts/e2e-parts.mjs). More parts for the slower systems; a unit test
-    # checks that no part is missing here. GitHub runs at most 5 macOS jobs at once: these 3 and 2 others.
+    # Each machine runs two files at once (vitest.e2e.config.mts), and each system shares the files
+    # between machines, by the times in test/e2e/timings.json (scripts/e2e-parts.mjs). A unit test
+    # checks that no part is missing here. Few macOS jobs on purpose: they are the ones that wait for a machine.
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-latest, part: 1/2 }
           - { os: ubuntu-latest, part: 2/2 }
-          - { os: windows-latest, part: 1/4 }
-          - { os: windows-latest, part: 2/4 }
-          - { os: windows-latest, part: 3/4 }
-          - { os: windows-latest, part: 4/4 }
-          - { os: macos-15-intel, part: 1/3 }
-          - { os: macos-15-intel, part: 2/3 }
-          - { os: macos-15-intel, part: 3/3 }
+          - { os: windows-latest, part: 1/3 }
+          - { os: windows-latest, part: 2/3 }
+          - { os: windows-latest, part: 3/3 }
+          - { os: macos-15-intel, part: 1/2 }
+          - { os: macos-15-intel, part: 2/2 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -139,8 +137,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: 1/2, number: 1 }
-          - { part: 2/2, number: 2 }
+          - { part: 1/3, number: 1 }
+          - { part: 2/3, number: 2 }
+          - { part: 3/3, number: 3 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -165,7 +164,7 @@ jobs:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ${{ matrix.os }}
-    # Linux is the gate. Windows and macOS are informational until they have a track record.
+    # Linux is the gate. Windows and macOS (in the job "mac") are informational until they have a track record.
     continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -174,8 +173,6 @@ jobs:
         # Oldest supported version (engines.vscode) and the current release.
         vscode: ['1.98.2', 'stable']
         include:
-          - os: macos-15-intel
-            vscode: stable
           - os: windows-latest
             vscode: stable
     steps:
@@ -197,6 +194,29 @@ jobs:
         run: npm run test:integration
         env:
           VSCODE_VERSION: ${{ matrix.vscode }}
+
+  mac:
+    # Two short suites on one machine, because a macOS machine can take long to get.
+    name: Unit tests, and inside VS Code (macos-15-intel)
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/install-clis.mjs opencode-ai=opencode
+      - run: npm run build
+      # Informational, as on Windows: the job stays green, and the step says what failed.
+      - name: Inside VS Code
+        continue-on-error: true
+        run: npm run test:integration
+        env:
+          VSCODE_VERSION: stable
 
   voice:
     # OpenHub Voice (voice/): the real engine process and sherpa-onnx with the light Moonshine model
@@ -274,7 +294,7 @@ jobs:
 
   package:
     name: Package .vsix
-    needs: [tested, check, unit-cross-platform, e2e, ui, integration, voice]
+    needs: [tested, check, unit-cross-platform, e2e, ui, integration, mac, voice]
     # Also when the tests were skipped, which only `tested` can cause; never after a failed one.
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest

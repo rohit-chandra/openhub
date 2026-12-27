@@ -256,8 +256,8 @@ for (const [label, bin, make] of [
     });
 
     it('starts the server with the tool, and the agent reads a page with the saved secret without seeing it', async () => {
-      const mcp = await engine.listMcp();
-      expect(mcp.find((m) => m.name === 'openhub_vault')).toMatchObject({ status: 'connected' });
+      // OpenCode 2 is ready before its MCP servers are: it connects them meanwhile, on a busy computer for some seconds.
+      await expect.poll(async () => (await engine.listMcp()).find((m) => m.name === 'openhub_vault')?.status, { timeout: 30_000, interval: 200 }).toBe('connected');
       const session = await engine.createSession();
       const part = await useTool(engine, session.id, 'openhub_vault_openhub_request', { providerId: 'mock', modelId: 'mock-small' }, async (e, sid, id) => e.replyPermission?.(sid, id, 'once'));
       checkSeen(mock, side, part, textUnder(path.join(project.dir, '..')));

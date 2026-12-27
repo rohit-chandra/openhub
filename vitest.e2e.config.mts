@@ -1,7 +1,8 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import { BaseSequencer, type Reporter, type TestCase, type TestSpecification } from 'vitest/node';
 // @ts-expect-error plain ESM script without types
-import { partOf } from './scripts/e2e-parts.mjs';
+import { longestFirst, partOf } from './scripts/e2e-parts.mjs';
 
 /** `--shard=1/4` shares the files by how long each takes; vitest itself would share them by number. */
 class ByTime extends BaseSequencer {
@@ -9,6 +10,10 @@ class ByTime extends BaseSequencer {
     const { index, count } = this.ctx.config.shard!;
     const mine = new Set<string>(partOf(files.map((f) => f.moduleId), index, count));
     return files.filter((f) => mine.has(f.moduleId));
+  }
+  /** The longest first, so that no long one is left to run by itself at the end. */
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    return longestFirst(files, (f: TestSpecification) => f.moduleId);
   }
 }
 
@@ -24,14 +29,18 @@ class FirstTries implements Reporter {
   }
 }
 
-// End-to-end tests start real processes (opencode, claude, codex, mock servers), so they run serially.
+// End-to-end tests start real processes (opencode, claude, codex, mock servers) and mostly wait for
+// them: a file alone keeps less than one core busy. So two files run at once where there are cores for
+// it, as on GitHub's machines. Every test has its own folders and ports. E2E_FILES=1 runs one at a time.
+const FILES_AT_ONCE = Number(process.env.E2E_FILES) || (availableParallelism() >= 3 ? 2 : 1);
+
 export default defineConfig({
   test: {
     include: ['test/e2e/**/*.test.ts'],
     environment: 'node',
     testTimeout: 120_000,
     hookTimeout: 120_000,
-    fileParallelism: false,
+    maxWorkers: FILES_AT_ONCE,
     sequence: { sequencer: ByTime },
     pool: 'forks',
     // GitHub's Windows and macOS runners are slow and uneven, and these tests time real CLIs:

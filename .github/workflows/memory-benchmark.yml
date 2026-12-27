@@ -2,53 +2,31 @@ name: Memory benchmark
 
 # Does the memory save the user from saying a correction again? With a real, free model on GitHub's
 # own machines (docs/BENCHMARK.md). Apart from CI: nothing waits for it, and no release needs it.
+#
+# Only by hand: Actions → Memory benchmark → Run workflow, on the branch to measure. It takes 24 jobs
+# of up to 40 minutes, and GitHub gives this account about 20 machines at once, so while it started by
+# itself with a pull request, CI of every other one waited for it.
 on:
   workflow_dispatch:
     inputs:
       model:
         description: Models of the Ollama library that fit into 16 GB of memory, as a JSON list
         default: '["qwen2.5-coder:7b", "qwen2.5-coder:14b"]'
-  # When the benchmark itself changes, its numbers are made again.
-  pull_request:
-    paths: ['test/benchmark/**', '.github/workflows/memory-benchmark.yml']
 
 permissions:
   contents: read
 
+# One at a time, whatever the branch. The next one waits.
 concurrency:
-  group: memory-benchmark-${{ github.ref }}
-  cancel-in-progress: true
+  group: memory-benchmark
+  cancel-in-progress: false
 
 env:
   NODE_VERSION: '22'
 
 jobs:
-  changed:
-    name: Is there something to measure?
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      run: ${{ steps.look.outputs.run }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      # A push to a pull request that leaves the memory and the benchmark alone gives the same numbers.
-      - id: look
-        env:
-          BEFORE: ${{ github.event.action == 'synchronize' && github.event.before || '' }}
-          AFTER: ${{ github.event.pull_request.head.sha }}
-        run: |
-          run=true
-          if [ -n "$BEFORE" ] && files=$(git diff --name-only "$BEFORE" "$AFTER"); then
-            grep -qE '^(src/shared/(lessons|lessonCheck|memoryPick|ruleCheck)\.ts|src/ui/lessons\.ts|src/core/(lessonStore|memoryFile)\.ts|src/engines/direct/|test/benchmark/|\.github/workflows/memory-benchmark\.yml)' <<< "$files" || run=false
-          fi
-          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
-
   round:
     name: ${{ matrix.model }}, ${{ matrix.code }}, round ${{ matrix.round }}, part ${{ matrix.part }}
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:

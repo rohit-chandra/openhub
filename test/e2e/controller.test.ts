@@ -1676,7 +1676,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await host.until((s) => s.sessionId === original && s.messages.length === count, 20_000, 'the original session');
     const title = host.view!.sessions.find((x) => x.id === original)!.title;
     writeFileSync(file, 'by hand\n');
-    const spent = ledger.summary().total;
+    const spent = ledger.sessionUsage('opencode', original)!.usage;
+    expect(spent.input).toBeGreaterThanOrEqual(400); // four model calls of 100
     host.posted.length = 0;
     await controller.handleMessage({ type: 'rewindSession', messageId: host.view!.messages.find((m) => m.role === 'user' && texts(m.parts).join('').startsWith('fm two'))!.id });
     const rewound = host.view!.sessionId!;
@@ -1688,7 +1689,9 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.posted.find((m) => m.type === 'insertText')).toMatchObject({ text: write('fm two', 'v2\n') });
     expect(host.view!.notice!.text).toMatch(/Session rewound/);
     // opencode copies the kept replies with their token counts: they were counted once, in the original.
-    expect(ledger.summary().total).toEqual(spent);
+    // Not the total of everything: OpenHub's own small calls (the project card) are added to it meanwhile.
+    expect(host.view!.messages.some((m) => m.role === 'assistant' && m.usage)).toBe(true);
+    expect(ledger.sessionUsage('opencode', rewound)).toBeUndefined();
   });
 
   it('bookmarks a reply, keeps the bookmark with the session, and lists it with /bookmarks', async () => {

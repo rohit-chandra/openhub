@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error plain ESM script without types
-import { split, partOf, readTimings, timesInLog } from '../../scripts/e2e-parts.mjs';
+import { longestFirst, split, partOf, readTimings, timesInLog } from '../../scripts/e2e-parts.mjs';
 
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8').replace(/\r\n/g, '\n');
 const e2eFiles = readdirSync('test/e2e').filter((f) => f.endsWith('.test.ts'));
@@ -34,7 +34,7 @@ describe('the end-to-end tests in parts', () => {
   });
 
   it('gives each part about the same work', () => {
-    for (const [system, count] of [['linux', 2], ['darwin', 3], ['win32', 4]] as const) {
+    for (const [system, count] of [['linux', 2], ['darwin', 2], ['win32', 3]] as const) {
       const took = split(e2eFiles, count, readTimings()[system]).map((p: { seconds: number }) => p.seconds);
       expect(Math.max(...took) - Math.min(...took), system).toBeLessThan(60);
     }
@@ -49,6 +49,13 @@ describe('the end-to-end tests in parts', () => {
     expect(plain.flat().sort()).toEqual(names);
   });
 
+  it('starts the longest files first, so that none is left to run alone at the end', () => {
+    const times = { darwin: { 'a.test.ts': 1, 'b.test.ts': 9, 'c.test.ts': 5 } };
+    expect(longestFirst(['/x/a.test.ts', '/x/c.test.ts', '/x/b.test.ts'], (f: string) => f, 'darwin', times)).toEqual(['/x/b.test.ts', '/x/c.test.ts', '/x/a.test.ts']);
+    // Every file is kept, whatever has no time yet.
+    expect(longestFirst(e2eFiles, (f: string) => f, 'win32').sort()).toEqual([...e2eFiles].sort());
+  });
+
   it('reads the times from a CI log', () => {
     const log = '2026-12-25T05:12:48Z  \x1b[32m✓\x1b[39m test/e2e/cli.test.ts \x1b[2m(\x1b[22m46 tests\x1b[2m)\x1b[22m\x1b[33m 117463\x1b[2mms\x1b[22m\x1b[39m\n ✓ test/e2e/elsewhere.test.ts (16 tests | 7 skipped) 60813ms\n ↓ test/e2e/startScreen.test.ts (5 tests | 5 skipped)\n     ✓ a test, not a file 500ms';
     expect(timesInLog(log)).toEqual({ 'cli.test.ts': 117.463, 'elsewhere.test.ts': 60.813, 'startScreen.test.ts': 0 });
@@ -56,12 +63,31 @@ describe('the end-to-end tests in parts', () => {
 });
 
 describe('ci.yml', () => {
-  const testJobs = ['check', 'unit-cross-platform', 'e2e', 'ui', 'integration', 'voice', 'local-models'];
+  const testJobs = ['check', 'unit-cross-platform', 'e2e', 'ui', 'integration', 'mac', 'voice', 'local-models'];
 
   it('has every part of the UI tests', () => {
     const list = partsIn('ui')['ubuntu-latest'];
     expect(list).toEqual(allOf(list));
     expect(job('ui')).toContain('UI_PART: ${{ matrix.part }}');
+  });
+
+  it('tests macOS on few machines, and a failed unit test there stops the release', () => {
+    const macs = partsIn('e2e')['macos-15-intel'].length + 1;
+    expect(ci.replace(/^\s*#.*$/gm, '').match(/(?:os|runs-on): macos/g)).toHaveLength(macs);
+    expect(macs).toBeLessThanOrEqual(3);
+    // Only the step inside VS Code may fail without stopping anything.
+    expect(job('mac')).toMatch(/- run: npm test\n/);
+    expect(job('mac').match(/continue-on-error/g)).toHaveLength(1);
+    expect(job('mac')).toMatch(/- name: Inside VS Code\n {8}continue-on-error: true/);
+  });
+
+  it('leaves the machines to the tests: the memory benchmark starts by hand only, and once at a time', () => {
+    const text = readFileSync('.github/workflows/memory-benchmark.yml', 'utf8').replace(/\r/g, '');
+    const on = /^on:\n((?: .*\n|#.*\n|\n)+)/m.exec(text)![1];
+    expect([...on.matchAll(/^ {2}([\w-]+):/gm)].map((m) => m[1])).toEqual(['workflow_dispatch']);
+    expect(text).toContain('concurrency:\n  group: memory-benchmark\n  cancel-in-progress: false\n');
+    // Nothing is left that waits for the old look at what a push changed.
+    expect(text).not.toMatch(/needs\.changed|needs: changed|github\.event\./);
   });
 
   it('tests a branch once, through its pull request', () => {
