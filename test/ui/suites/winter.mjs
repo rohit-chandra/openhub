@@ -1,30 +1,32 @@
-// The winter look: snow days, Agent Smith's outfit and moves, one switch, and only on its days.
+// The winter look: Agent Smith's outfit and moves, with one switch, on its days and while it snows.
 // The scenes themselves are in startScene.mjs. Screenshots are prefixed `win-`.
 import { narrow } from '../narrow.mjs';
 
-export default async function ({ test, open, sleep, assert, fixtures }) {
+export default async function ({ test, open, sleep, assert, fixtures, menuRow }) {
   const day = (t, iso) => t.page.evaluate((ms) => ((from) => (Date.now = () => ms + performance.now() - from))(performance.now()), new Date(iso).getTime());
   const start = (over = {}) => ({ ...fixtures.base, winterLook: true, messages: [], sessionId: undefined, avatar: { enabled: true, style: 'buddy', moves: 'all' }, ...over });
-  const canvas = (t, fn) => t.page.$eval('canvas.oki', fn);
   const dressed = (t) => t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.winter === 'true', { timeout: 20_000 });
 
-  await test('winter: the switch turns snow days and the outfit off together, and outside its days neither is there', async () => {
-    const t = await open('light', 700, 560);
+  await test('winter: the switch is for his outfit alone, and it comes with snow at any time of the year', async () => {
+    const t = await open('light', 700, 620);
     await day(t, '2026-12-25T12:00:00');
     await t.host({ type: 'state', state: start({ livingStart: true }) });
     await t.page.waitForSelector('.sky.snow');
     await dressed(t);
-    await t.page.click('.slash-btn');
-    await t.page.waitForSelector('.cmd-menu [data-row="winter"]');
-    await t.page.$eval('.cmd-menu [data-row="winter"]', (el) => el.click());
+    await menuRow(t, 'personalize');
+    await menuRow(t, 'winter');
     assert.deepEqual((await t.posted('winterLook')).at(-1), { type: 'winterLook', on: false });
     await t.host({ type: 'patch', patch: { winterLook: false } });
-    await t.page.waitForFunction(() => !document.querySelector('.sky.snow') && document.querySelector('canvas.oki').dataset.winter === 'false');
-    await day(t, '2027-03-01T00:30:00');
+    await t.page.waitForFunction(() => document.querySelector('canvas.oki').dataset.winter === 'false');
+    assert.ok(await t.page.$('.sky.snow'), 'it snows on');
+    // In July: with snow he is dressed for it, without it he is not, and the switch is there only when it does something.
+    await day(t, '2027-07-01T12:00:00');
     await t.host({ type: 'patch', patch: { winterLook: true } });
-    await sleep(300);
-    assert.equal(await canvas(t, (c) => c.dataset.winter), 'false');
-    assert.equal(await t.page.$('.cmd-menu [data-row="winter"]'), null, 'no switch for something that does not show');
+    await dressed(t);
+    assert.ok(await t.page.$('.cmd-menu [data-row="winter"]'));
+    await t.host({ type: 'patch', patch: { weather: { all: 'clear', engines: {}, random: false } } });
+    await t.page.waitForFunction(() => document.querySelector('canvas.oki').dataset.winter === 'false' && !document.querySelector('.cmd-menu [data-row="winter"]'));
+    assert.deepEqual(t.consoleErrors, []);
     await t.page.close();
   });
 

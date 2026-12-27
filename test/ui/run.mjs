@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Webview UI tests: load the real webview bundle in headless Chrome with a mocked VS Code
 // API, drive it like a user would, assert on what it renders and posts, and save screenshots.
+import { moveClock, shift } from './clock.mjs'; // first: the sample data below takes the time when it is loaded
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import http from 'node:http';
@@ -48,8 +49,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The page the running test opened last, for the notes on a failure. */
 let lastOpened;
 
-async function open(theme = 'dark', width = 400, height = 760, query = '') {
+/** `from`: the page starts with this clock (an ISO time). A test that then sets a later day has jumped ahead, whatever day it runs on. */
+async function open(theme = 'dark', width = 400, height = 760, query = '', from) {
   const page = await browser.newPage();
+  const ahead = from ? new Date(from).getTime() - Date.now() + shift : shift;
+  if (ahead) await page.evaluateOnNewDocument(moveClock, ahead);
   await page.setViewport({ width, height, deviceScaleFactor: 2 });
   // UI_SLOW=6: a processor that many times slower, to find what only fails on a busy machine.
   if (process.env.UI_SLOW) await page.emulateCPUThrottling(Number(process.env.UI_SLOW));
@@ -1405,7 +1409,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Options', 'git-attribution protected secretCheck environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
-    ['Companion', 'avatar avatar-moves avatar-remarks avatar-memes living-start avatar-style'],
+    ['Companion', 'avatar personalize'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);
   assert.deepEqual(await rowText('attach'), ['Attach file', 'From your computer', '']);
@@ -1434,7 +1438,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'export');
   for (let i = 0; i < 7; i++) await t.page.keyboard.press('ArrowUp');
-  assert.equal(await cursor(), 'avatar-style', 'the cursor wraps around');
+  assert.equal(await cursor(), 'personalize', 'the cursor wraps around');
   assert.ok(await t.page.$eval('.cmd-menu .cursor', (el) => { const r = el.getBoundingClientRect(); const l = document.querySelector('.cmd-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom + 1; }), 'the cursor is scrolled into view');
   for (let i = 0; i < 4; i++) await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'attach');
@@ -1839,8 +1843,8 @@ await test('companion: dots style, poke, listening, and the Agent Smith switch i
   await sleep(600);
   await t.shot('12-dots-dark');
   await t.clearPosted();
-  // "Companion style" in the menu changes the style; the host confirms it. The menu stays open.
-  await slashMenu(t);
+  // Personalize → Style changes the style; the host confirms it. The menu stays open.
+  await menuRow(t, 'personalize');
   assert.equal(await t.text('.cmd-menu [data-row="avatar-style"] .cmd-value-text'), 'Dots');
   await menuRow(t, 'avatar-style');
   assert.deepEqual(await t.posted('setAvatar'), [{ type: 'setAvatar', style: 'buddy' }]);

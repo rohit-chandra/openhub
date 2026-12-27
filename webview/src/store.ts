@@ -1,4 +1,5 @@
 import { NO_LOCAL_MODELS } from '../../src/shared/localModels';
+import { DEFAULT_WEATHER } from '../../src/shared/startScene';
 import type { HostToWebview, ViewState, WebviewToHost } from '../../src/shared/protocol';
 import { applyPatch } from '../../src/shared/patch';
 import { applyMessageEvent, joinDeltas } from '../../src/shared/reducer';
@@ -69,6 +70,7 @@ const EMPTY: ViewState = {
   livingStart: false,
   windowFocused: true,
   winterLook: true,
+  weather: DEFAULT_WEATHER,
   suggestNext: false,
   spellWords: [],
   activeFile: undefined,

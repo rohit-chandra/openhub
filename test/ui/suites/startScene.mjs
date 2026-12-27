@@ -3,18 +3,24 @@
 import { narrow } from '../narrow.mjs';
 
 /** Days with these scenes, from src/shared/startScene.ts (its unit test holds the rules). */
-const DAY = { snow: '2027-01-01', rain: '2026-12-29', storm: '2026-12-27', aurora: '2026-12-26', clear: '2026-12-30' };
+const DAY = { snow: '2027-01-01', rain: '2026-12-29', storm: '2026-12-27', aurora: '2026-12-26', clear: '2026-12-30', wind: '2027-01-04' };
 
-export default async function ({ test, open, sleep, assert, fixtures }) {
+/** The page starts here, before every day above: he sleeps after the jump, on whatever day the tests run. */
+const BEFORE = '2026-12-01T12:00:00';
+
+/** Random: the scene of the day. What the user picks is in weather.mjs. */
+const BY_DAY = { all: 'snow', engines: {}, random: true };
+
+export default async function ({ test, open, sleep, assert, fixtures, menuRow }) {
   const day = (t, iso) => t.page.evaluate((ms) => ((from) => (Date.now = () => ms + performance.now() - from))(performance.now()), new Date(iso).getTime());
-  const start = (over = {}) => ({ ...fixtures.base, livingStart: true, winterLook: true, windowFocused: true, messages: [], sessionId: undefined, activity: 'idle', avatar: { enabled: true, style: 'buddy', moves: 'all', remarks: true }, ...over });
-  const chat = () => ({ ...fixtures.conversation, livingStart: true, winterLook: true, windowFocused: true, activity: 'idle', avatar: { enabled: true, style: 'buddy', moves: 'all', remarks: true } });
+  const start = (over = {}) => ({ ...fixtures.base, livingStart: true, weather: BY_DAY, winterLook: true, windowFocused: true, messages: [], sessionId: undefined, activity: 'idle', avatar: { enabled: true, style: 'buddy', moves: 'all', remarks: true }, ...over });
+  const chat = () => ({ ...fixtures.conversation, livingStart: true, weather: BY_DAY, winterLook: true, windowFocused: true, activity: 'idle', avatar: { enabled: true, style: 'buddy', moves: 'all', remarks: true } });
   /** The page's own hooks (`__start` in webview/src/start/index.ts). */
   const scene = (t) => t.page.evaluate(() => document.querySelector('.start-back').__start.state);
   const call = (t, name, arg) => t.page.evaluate(([n, a]) => document.querySelector('.start-back').__start[n](a), [name, arg]);
   const h1 = (t) => t.page.$eval('h1', (e) => e.textContent);
   async function show(name, { theme = 'dark', width = 760, height = 620, hour = 14, over, before } = {}) {
-    const t = await open(theme, width, height);
+    const t = await open(theme, width, height, '', BEFORE);
     await before?.(t);
     await day(t, `${DAY[name]}T${String(hour).padStart(2, '0')}:10:00`);
     await t.host({ type: 'state', state: start(over) });
@@ -30,7 +36,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
   const mid = (t, sel) => t.page.$eval(sel, (el) => ((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))(el.getBoundingClientRect()));
 
   await test('start: every scene draws, greets, and stays under the words and out of the way of screen readers', async () => {
-    for (const [name, hour, words, has] of [['clear', 9, 'Good morning', '.sun'], ['clear', 23, 'Hello, night owl', '.moon-slot canvas'], ['aurora', 21, 'Northern lights tonight', '.aurora canvas'], ['snow', 14, 'Snow day!', '.weather'], ['rain', 14, 'Rainy day', '.cloud'], ['storm', 22, 'Stormy night', '.cloud.lit']]) {
+    for (const [name, hour, words, has] of [['clear', 9, 'Good morning', '.sun'], ['clear', 23, 'Hello, night owl', '.moon-slot canvas'], ['aurora', 21, 'Northern lights tonight', '.aurora canvas'], ['snow', 14, 'Snow day!', '.weather'], ['rain', 14, 'Rainy day', '.cloud'], ['wind', 14, 'Windy day', '.cloud.blown'], ['storm', 22, 'Stormy night', '.cloud.lit']]) {
       const t = await show(name, { hour });
       assert.equal(await h1(t), words);
       await t.page.waitForSelector(has);
@@ -104,7 +110,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     assert.deepEqual(await t.page.evaluate(() => [document.querySelectorAll('.start-back, .start-front, .sky, .says').length, !!window.OpenHubStart, document.querySelector('canvas.oki')?.dataset.hold ?? '']), [0, false, '']);
     await t.host({ type: 'patch', patch: { livingStart: true } });
     await t.page.waitForSelector('.sky.snow');
-    await t.page.click('.slash-btn');
+    await menuRow(t, 'personalize');
     await t.page.waitForSelector('.cmd-menu [data-row="living-start"]');
     assert.equal(await t.text('.cmd-menu [data-row="living-start"] .new-tag'), 'NEW');
     await t.page.$eval('.cmd-menu [data-row="living-start"]', (el) => el.click());
@@ -539,7 +545,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     await t.shot('start-06-remark');
     await t.page.waitForFunction(() => !document.querySelector('.says'), { timeout: 9000 });
     // The gallery's picture: another line, in a side bar.
-    const g = await open('dark', 440, 560);
+    const g = await open('dark', 440, 560, '', BEFORE);
     await day(g, `${DAY.clear}T23:10:00`);
     await g.host({ type: 'state', state: start() });
     await g.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'sleepy');
@@ -618,7 +624,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
   });
 
   await test('start: words on the see-through message box stay readable in both themes', async () => {
-    for (const [name, theme, hour] of [['snow', 'light', 14], ['clear', 'light', 16], ['rain', 'light', 14], ['aurora', 'light', 21], ['clear', 'dark', 16], ['rain', 'dark', 14], ['aurora', 'dark', 21]]) {
+    for (const [name, theme, hour] of [['wind', 'light', 14], ['wind', 'dark', 14], ['snow', 'light', 14], ['clear', 'light', 16], ['rain', 'light', 14], ['aurora', 'light', 21], ['clear', 'dark', 16], ['rain', 'dark', 14], ['aurora', 'dark', 21]]) {
       const t = await show(name, { theme, hour });
       await sleep(1500);
       const ink = await t.page.evaluate(() => {

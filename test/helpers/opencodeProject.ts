@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { pluginFolders } from '../../src/engines/opencode/checkPlugin';
 
 /** By its real name: the temporary folder has a second one on a Mac (`/var`) and on Windows (`RUNNER~1`), and under that one opencode takes its files for files outside the project. */
 const tempFolder = (name: string): string => realpathSync.native(mkdtempSync(path.join(os.tmpdir(), name)));
@@ -60,6 +61,7 @@ export function makeOpencodeProject(mockPort: number): { dir: string; env: NodeJ
   // Keep provider credentials of the host machine out of the test server.
   for (const k of Object.keys(env)) if (/^(AWS_|ANTHROPIC_|OPENAI_|GITHUB_TOKEN|GH_TOKEN|GOOGLE_|GEMINI_|OPENROUTER_)/.test(k)) delete env[k];
   offline(env);
+  if (pluginPackage) for (const folder of pluginFolders(env, dir)) cpSync(pluginPackage, folder, { recursive: true });
   return {
     dir,
     env,
@@ -149,12 +151,25 @@ function offline(env: NodeJS.ProcessEnv): void {
   env.NO_PROXY = env.no_proxy = 'localhost,127.0.0.1,::1';
 }
 
+/** An installed copy of opencode's plugin package, for `makeOpencodeProject`. */
+let pluginPackage: string | undefined;
+
+/** Projects made from now on start without the package again. */
+export function dropPluginPackage(): void {
+  if (pluginPackage) rmSync(pluginPackage, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  pluginPackage = undefined;
+}
+
 /**
  * OpenCode 1 downloads its plugin package before it loads any plugin, OpenHub's too, and the tests
  * keep it off the internet. So npm fetches that package once here: opencode then finds it in npm's
  * cache, as on a computer that has used it before.
+ *
+ * Even from the cache opencode needs about a minute for it without a network, two on GitHub's Windows
+ * machines. With `installed`, projects made after this have the package in place, as after opencode's
+ * first start; `outputCheck.test.ts` tests the first start itself.
  */
-export function cachePluginPackage(opencodeBin: string): void {
+export function cachePluginPackage(opencodeBin: string, installed = false): void {
   const shell = process.platform === 'win32';
   const quoted = shell ? `"${opencodeBin}"` : opencodeBin;
   const version = execFileSync(quoted, ['--version'], { shell, encoding: 'utf8', timeout: 60_000 }).trim().replace(/^v/, '');
@@ -163,6 +178,10 @@ export function cachePluginPackage(opencodeBin: string): void {
   try {
     writeFileSync(path.join(dir, 'package.json'), '{"private":true}');
     execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', `@opencode-ai/plugin@${version}`], { cwd: dir, shell, stdio: 'pipe', timeout: 180_000 });
+    if (installed) {
+      pluginPackage = tempFolder('ochub-plugin-ready-');
+      cpSync(dir, pluginPackage, { recursive: true });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }

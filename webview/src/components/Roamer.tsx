@@ -75,19 +75,20 @@ const standsOn = (app: Element | null | undefined): Element | null | undefined =
  * Nothing runs while he stands: one timer waits for the next stroll, and an animation frame
  * loop exists only while he walks or falls. Moving him is a transform, never layout.
  */
-export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter, hold, snowing }: { /** What he holds on the start screen. */ hold?: Hold; /** Snow falls on the start screen now. */ snowing?: boolean; /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
+export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter, hold, snowing, windy }: { /** The wind blows on the start screen now. */ windy?: boolean; /** What he holds on the start screen. */ hold?: Hold; /** Snow falls on the start screen now. */ snowing?: boolean; /** Hat, scarf and winter moves. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
   const layer = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<RoamHandle | undefined>(undefined);
   const [poke, setPoke] = useState(0);
+  const [calm, setCalm] = useState(!!link.calm);
   // Where he is: `spot` is his place along the edge (0 left, 1 right); `x`/`y` are the canvas's corner in the layer.
   const at = useRef({ spot: savedSpot(), x: 0, y: 0, mode: 'stand' as Him['mode'] });
   const raf = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const idle = useRef(false);
   const press = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | undefined>(undefined);
-  const latest = useRef({ hold, gaze, hidden });
-  latest.current = { hold, gaze, hidden };
+  const latest = useRef({ hold, gaze, hidden, winter });
+  latest.current = { hold, gaze, hidden, winter };
   // His moves: what calls for one, the manners, copies and aura for sub-agents, singing (companionMoves.ts).
   const act = useCompanionMoves(handle, { style, moves, winter: !!winter, snowing: !!snowing, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' || at.current.mode === 'hop' });
   /**
@@ -320,12 +321,14 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
       back = [setTimeout(() => free() && handle.current?.setGaze?.(dir * 0.9, -0.9), ms * 0.5), setTimeout(() => !latest.current.gaze && handle.current?.clearGaze?.(), ms + 700)];
     };
     link.wave = () => act.play('wave');
-    link.act = (move) => at.current.mode === 'stand' && act.now(move);
+    link.becalm = setCalm;
+    // The ball in his hand is part of the winter outfit: without it he plays something else.
+    link.act = (move) => at.current.mode === 'stand' && (latest.current.winter || (move !== 'tossLeft' && move !== 'tossRight')) && act.now(move);
     link.stop = act.stop;
     link.hop = hop;
     return () => {
       back.forEach(clearTimeout);
-      link.him = link.glance = link.wave = link.act = link.stop = link.hop = undefined;
+      link.him = link.glance = link.wave = link.becalm = link.act = link.stop = link.hop = undefined;
     };
   }, []);
 
@@ -429,6 +432,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze, moves, winter,
           covered={hidden}
           winter={winter}
           hold={hold}
+          wind={windy ? (calm ? 'still' : 'blows') : undefined}
           mood={mood}
           work={work}
           style={style}

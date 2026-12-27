@@ -77,6 +77,7 @@ export class AgentTools {
   /** Why the browser tool is not offered here; undefined when it is. */
   get appWhy(): string | undefined {
     if (!this.looked) return undefined;
+    if (!this.c.cwd()) return 'Open a folder with a web app to use it.';
     return !this.web ? 'No web app found in this project.' : !this.chrome ? 'Needs Chrome, Edge or Chromium on this computer.' : undefined;
   }
 

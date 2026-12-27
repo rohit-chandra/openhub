@@ -67,6 +67,7 @@ export const base = {
   livingStart: false,
   windowFocused: true,
   winterLook: false,
+  weather: { all: 'snow', engines: {}, random: false },
   suggestNext: false,
   spellWords: [],
   activeFile: undefined,

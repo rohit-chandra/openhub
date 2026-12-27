@@ -12,6 +12,7 @@ export const LINES = {
   again: ['Oh, you again. Good.', 'Back already? I’d just sat down.', 'New session, clean slate.', 'I knew you’d be back.'],
   snow: ['Snow on the message box. Not my ticket.', 'I’m not shovelling that.', 'Click the snow. Go on.'],
   rain: ['Good day to stay in and refactor.', 'I brought an umbrella. Where’s yours?', 'Rain. At least it isn’t in production.'],
+  wind: ['Hold on to your hat. I am.', 'My scarf has its own event loop.', 'Good day for moving fast.'],
   storm: ['Count the seconds. Divide by three.', 'Good time to push to a remote.'],
   strike: ['That one was close.', 'I felt that in my antenna.'],
   aurora: ['Look up. No, higher.', 'Best light show with zero dependencies.'],

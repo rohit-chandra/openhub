@@ -956,7 +956,7 @@ Switch it off with **Change OpenHub by asking** in **/ → Agent helpers**.
 
 #### The project card
 
-**The project card** says how to test, build and run the project, and what lives where. **Write the card** reads the commands from your own files (`package.json`, `Makefile`, `pyproject.toml` and others) and asks a low-cost model once to name the main folders from the file list and the README. **Check by running** shows the test, build and lint commands and runs them after you agree. The card is kept on this computer, for this project, in at most 300 words. A script or folder that is gone is marked and left out of what is sent.
+**The project card** says how to test, build and run the project, and what lives where. It needs an open, trusted folder; without one the button there is **Open folder** or **Trust folder**. **Write the card** reads the commands from your own files (`package.json`, `Makefile`, `pyproject.toml` and others) and asks a low-cost model once to name the main folders from the file list and the README. **Check by running** shows the test, build and lint commands and runs them after you agree. The card is kept on this computer, for this project, in at most 300 words. A script or folder that is gone is marked and left out of what is sent.
 
 ### Fork and rewind
 
@@ -1309,7 +1309,7 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 | **Options** | [Protected files](#protected-files), Environment… (the [clean environment](#engines-start-without-your-secrets) card), and "Codex sandbox: full access" when it is |
 | **View** | Usage and cost (what this session has cost so far), **Open file links**: Here, To the side or Preview |
 | **Support** | Doctor, Feedback |
-| **Companion** | The Agent Smith switch, his moves and the companion's style |
+| **Companion** | The Agent Smith switch, and **Personalize**: the start screen and its [weather](#the-weather-for-each-engine), his moves, remarks, meme lines, winter outfit and style |
 
 OpenHub counts how often you use each row, on this computer and for all your windows: a number per row and nothing else.
 
@@ -1729,33 +1729,40 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 - **Carry him.** Press him with the mouse and drag: you can take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the message box below. He stays where you put him along the box.
 - **Click him** to poke him. **Double-click him** for the robot, the twist, the floss or his trick with three balls, picked at random.
 - **Pat him too much**, five clicks within seven seconds, and he turns his back for twenty seconds.
-- **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
+- **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Personalize → Style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
 - He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden, while a panel covers him and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
 
 #### Living start screen
 
-The empty start screen greets you by the time of day and shows one scene for the whole day (a day runs from 5 AM to 5 AM):
+The empty start screen greets you by the time of day, under the weather you pick. It snows until you pick something else:
 
-- **Clear**: the sun where it stands by the clock, or the moon in its real phase with stars and a shooting star now and then.
-- **Rain**, sometimes gentle and sometimes harder, with a film of water on the message box. **Two days of every week** bring a thunderstorm.
-- **Northern lights** on **two nights of every week**, without the moon.
-- **Snow** on some days of the [winter season](#winter-look). The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes that follows the round corners of the box, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
+- **Snow**, at any time of the year. The message box starts bare; the snow gathers on it as it falls, a full drift in about ten minutes that follows the round corners of the box, and Agent Smith rises with it. Click it to clear that spot, or hold the button and draw along it: the snow breaks off under the pointer and falls out of the view, behind the message box. He leaves footprints, and a hollow where you drop him.
+- **Northern lights**, by day too, with stars and a shooting star now and then, without the moon.
+- **Windy**: clouds, tumbling leaves and thin lines of air that wave, loop and curl up. The wind gusts, dies down and turns, to the left or the right at random, and Agent Smith is in the same wind: the long ends of his scarf stream with a gust and hang down in a lull, his hat blows over, and he leans into it.
+- **Rain**, sometimes gentle and sometimes harder, with a film of water on the message box, and **Thunderstorm**, the same with lightning now and then.
+- **Clear sky**: the sun follows your computer's clock. It rises at 5:30 AM on the left, stands at the top at noon and sets at 6:30 PM on the right, all year, so that it goes with the greeting; the real times depend on where you are, which OpenHub does not ask. In every other weather the sky is covered.
+
+At night the moon stands in its real phase for the date of your computer (worked out by OpenHub, to about an hour), with stars and a shooting star now and then, when the sky is clear or windy.
+
+##### The weather for each engine
+
+`/` → **Personalize → Weather** has a row for **All engines** and one for each engine. An engine says **Same** until you give it a weather of its own, for example snow with Claude Code and northern lights with Codex; switch the engine, and the sky changes with it. **Random**, off at first, draws another weather each day (a day runs from 5 AM to 5 AM): two days of every week with a thunderstorm, two with northern lights after dark, snow only in the [winter season](#winter-look) and always at Christmas. Your picks are greyed out meanwhile and come back when you switch it off. You can also ask any agent: "make it windy in Codex".
 
 **He plays in the snow.** Once enough of it lies there, and at most every 45 seconds, Agent Smith makes a snow angel, builds a snowman from the snow he stands in, or throws a snowball that lands in the drift again. Break the snow under his snowman or his angel, drop him on them, or send a message, and they fall with it, behind the message box. While there is text in the message box he does not start.
 
 **He has moods.** Replies that end well cheer him up and failures get him down, and both fade by half in ten minutes. On the start screen it shows now and then: he hums, stands with his hands on his hips, or sighs; after a minute and a half of nothing he is bored. He learns only that a reply ended, that a tool worked or failed, and that you clicked him, and it is forgotten when the chat is reloaded.
 
-Which day gets what is drawn at random for each week, from the calendar alone: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
+All of it comes from the clock and the calendar of your computer: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella in the rain, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
 
-When you send a message the snow on the box breaks and falls out of the view; within about a second everything is gone and nothing of it runs. On a slow computer it draws fewer flakes and drops, step by step, and at last holds still. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
+When you send a message the snow on the box breaks and falls out of the view; within about a second everything is gone and nothing of it runs. On a slow computer it draws fewer flakes, drops and leaves, step by step, and at last holds still. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
 
-**Living start screen** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Agent Smith’s remarks** (`opencodeHub.avatar.remarks`) keeps him quiet. **Meme lines** below it (`opencodeHub.avatar.memes`), off at first, adds a pack for people who are online too much; the six a day count for all lines together.
+**Living start screen** under **Personalize** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Remarks** (`opencodeHub.avatar.remarks`) keeps him quiet. **Meme lines** below it (`opencodeHub.avatar.memes`), off at first, adds a pack for people who are online too much; the six a day count for all lines together.
 
 #### Winter look
 
-From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and mittens, and has winter moves: he shakes the snow off, opens a present, throws a snowball, warms up with a cocoa, builds a snowman and dances with a candy cane. Double-click him for one. Some days of the [living start screen](#living-start-screen) have snow in that season, Christmas always.
+From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and mittens, and has winter moves: he shakes the snow off, opens a present, throws a snowball, warms up with a cocoa, builds a snowman and dances with a candy cane. Double-click him for one. Outside that season he puts it all on while it snows on the [start screen](#living-start-screen).
 
-**Winter look** in the `/` menu (shown only in that season), or `opencodeHub.winterLook`, switches both off.
+**Personalize → Winter outfit** in the `/` menu (shown in that season, and while the weather is snow), or `opencodeHub.winterLook`, switches it off. It does not switch off the snow: pick another weather for that. If you had switched the winter look off before v0.53.0, when it was also the switch for snow, your start screen begins with a clear sky.
 
 #### His moves
 
@@ -1785,7 +1792,7 @@ On top of his moods Agent Smith has short moves for the moments worth noticing. 
 
 They have manners: one move at a time, at least 8 seconds between two (a newer one waits its turn, and is dropped if it waits more than 10 seconds), at most one dance per turn, and none while you type, while the chat is hidden behind a panel, while he sleeps or while you carry him. A double-click dance skips the 8 seconds. With *reduce motion* he plays none of them.
 
-**Agent Smith moves** in the `/` menu, right under the Agent Smith switch, cycles through **All**, **Subtle** (the short moves only: no dances, no play in the snow, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
+**Personalize → Moves** in the `/` menu cycles through **All**, **Subtle** (the short moves only: no dances, no play in the snow, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
 
 What he reacts to comes from what the engine reports. Tests, builds, commits and pushes are read from the commands an agent runs, so they work with every engine that reports its commands (opencode, Claude Code, Codex; Direct BYOK and Copilot run no commands of their own). A compaction counts when you run `/compact`, and when the engine compacts by itself where it says so (Claude Code, OpenCode 2).
 
@@ -1913,8 +1920,11 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from a low-cost model of the same engine (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.suggestNext` | `false` | After a turn that did work and left something undone, show one **Next step** under the answer (one small extra request). See [Next step](#next-step) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
-| `opencodeHub.winterLook` | `true` | Snow days on the start screen and Agent Smith's winter clothes, from December 15, 2026 to February 28, 2027 (see [Winter look](#winter-look)) |
-| `opencodeHub.chat.livingStart` | `true` | The start screen shows the time of day and a scene of the day. See [Living start screen](#living-start-screen) |
+| `opencodeHub.winterLook` | `true` | Agent Smith's winter clothes and moves, from December 15, 2026 to February 28, 2027 and while it snows on the start screen (see [Winter look](#winter-look)) |
+| `opencodeHub.chat.livingStart` | `true` | The start screen shows the time of day and the weather you picked. See [Living start screen](#living-start-screen) |
+| `opencodeHub.chat.weather` | `snow` | The start screen's weather for every engine without one of its own: `snow`, `northern-lights`, `windy`, `rain`, `thunderstorm` or `clear` |
+| `opencodeHub.chat.engineWeather.opencode`, `.claudeCode`, `.codex`, `.copilot`, `.direct` | `same` | The weather while that engine is the one in use; `same` follows `opencodeHub.chat.weather`. See [The weather for each engine](#the-weather-for-each-engine) |
+| `opencodeHub.chat.weatherRandom` | `false` | Another weather each day instead of the ones you picked |
 | `opencodeHub.avatar.remarks` | `true` | Agent Smith says a short line now and then on the start screen, at most six a day |
 | `opencodeHub.avatar.memes` | `false` | Adds meme lines to his remarks. Still at most six remarks a day in all |
 | `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, snow play, aura or copies of him) or `off`. See [His moves](#his-moves) |

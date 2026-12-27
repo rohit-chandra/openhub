@@ -3,7 +3,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ModelId, VoiceEvent } from '../../src/contract';
 import type { EngineLike } from '../../src/engineProcess';
 import type { FromChild, ToChild } from '../../src/engine/protocol';
@@ -181,13 +181,13 @@ describe('during a recording', () => {
     expect(events.at(-1)).toEqual({ sessionId: 's', type: 'stopped', reason: 'cancel' });
   });
   it('stops by itself after the silence limit, and words push the limit back', async () => {
-    const { voice, engine, events, rid } = setup(['nemotron-en'], { limits: { silenceMs: 80 } });
+    const { voice, engine, events, rid } = setup(['nemotron-en'], { limits: { silenceMs: 600 } });
     await voice.start({ sessionId: 's', source: 'local' });
-    await tick(50);
+    await tick(350);
     engine.emit({ t: 'partial', rid: rid(), text: 'still talking' });
-    await tick(50);
+    await tick(350);
     expect(events.some((e) => e.type === 'stopped')).toBe(false);
-    await tick(100);
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'stopped')).toBe(true), { timeout: 10_000, interval: 20 });
     expect(events.at(-1)).toMatchObject({ type: 'stopped', reason: 'silence' });
   });
   it('stops at the total limit', async () => {

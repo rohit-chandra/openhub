@@ -5,20 +5,21 @@ import path from 'node:path';
 
 const SNOW = '2027-01-01T14:10:00'; // a day with snow (src/shared/startScene.ts)
 const CLEAR = '2026-12-30T14:10:00';
+const BEFORE = '2026-12-01T12:00:00'; // the page starts here, so that he sleeps after the jump to a day above, whatever today is
 
-export default async function ({ test, open, sleep, assert, fixtures, slashMenu, browser, origin, outDir }) {
+export default async function ({ test, open, sleep, assert, fixtures, menuRow, browser, origin, outDir }) {
   /** The page's clock: from this moment on, or so much later. */
   const clock = (t, iso) => t.page.evaluate((ms) => ((from) => (Date.now = () => ms + performance.now() - from))(performance.now()), new Date(iso).getTime());
   const later = (t, s) => t.page.evaluate((ms) => ((was) => (Date.now = () => was() + ms))(Date.now), s * 1000);
   const avatar = (over = {}) => ({ enabled: true, style: 'buddy', moves: 'all', remarks: false, ...over });
-  const start = (over = {}) => ({ ...fixtures.base, mcp: [], livingStart: true, winterLook: true, windowFocused: true, messages: [], sessionId: undefined, activity: 'idle', avatar: avatar(), ...over });
+  const start = (over = {}) => ({ ...fixtures.base, mcp: [], livingStart: true, weather: { all: 'snow', engines: {}, random: false }, winterLook: true, windowFocused: true, messages: [], sessionId: undefined, activity: 'idle', avatar: avatar(), ...over });
   const state = (t) => t.page.evaluate(() => document.querySelector('.start-back').__start.state);
   const oki = (t, key) => t.page.$eval('canvas.oki', (c, k) => c.dataset[k] ?? '', key);
   const mid = (t, sel) => t.page.$eval(sel, (el) => ((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))(el.getBoundingClientRect()));
   const area = (s) => s.heights.reduce((n, h) => n + h * 2, 0);
 
   async function show({ theme = 'dark', width = 760, height = 620, iso = SNOW, over, before, fall = 12 } = {}) {
-    const t = await open(theme, width, height);
+    const t = await open(theme, width, height, '', BEFORE);
     await before?.(t);
     await clock(t, iso);
     await t.host({ type: 'state', state: start(over) });
@@ -335,7 +336,7 @@ export default async function ({ test, open, sleep, assert, fixtures, slashMenu,
   await test('play: the meme lines have one switch, off at first, beside his remarks, and go with them', async () => {
     const t = await open('dark', 400, 760);
     await t.host({ type: 'state', state: { ...fixtures.base, avatar: avatar({ remarks: true }) } });
-    await slashMenu(t);
+    await menuRow(t, 'personalize');
     const row = '.cmd-menu [data-row="avatar-memes"]';
     await t.page.waitForSelector(row);
     assert.equal(await t.page.$eval(`${row}`, (e) => (e.querySelector('[role="switch"]') ?? e).getAttribute('aria-checked')), 'false');
