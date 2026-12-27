@@ -119,6 +119,8 @@ function plan(body, messages, toolNames) {
   if (/^\s*You suggest the next task\./.test(text)) return { kind: 'text', text: 'Fix the same rounding in the CSV invoice export', next: true };
   // Whether a correction holds for later (`lessonRequest`): answered with `lessons.reply`, by default that it does not.
   if (/^\s*You decide whether a message teaches a coding agent/.test(text)) return { kind: 'text', text: '{"lesson": ""}', lesson: true };
+  // How rules can be held against code (`checkRequest`): answered with `lessons.checks`, by default that none is about code.
+  if (/^\s*You say how a rule for a coding agent can be checked/.test(text)) return { kind: 'text', text: '{}', checks: true };
   // Whether a skill fits (`fitsRequest`), and a draft of one (`draftRequest`): answered with `skills`.
   if (/^\s*You decide whether a ready-made skill fits/.test(text)) return { kind: 'text', text: '{"fits": false}', skill: 'fits' };
   if (/^\s*You write short instructions for a coding agent/.test(text)) return { kind: 'text', text: '{"name": "release-version", "when": "Use when the user asks to release a new version.", "steps": ["Raise the version.", "Add a section to the changelog.", "Push the branch."]}', skill: 'draft' };
@@ -181,7 +183,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   /** "Suggested next" requests: what they are answered with (`reply`, default a fixed task) and each one received. */
   const nextTasks = { reply: undefined, requests: [] };
   /** Lesson questions: the same. */
-  const lessons = { reply: undefined, requests: [] };
+  const lessons = { reply: undefined, requests: [], checks: undefined, checked: [] };
   /** Skill suggestions: the answers (`fits`, `draft`) and every question received, by `kind`. */
   const skills = { fits: undefined, draft: undefined, requests: [] };
   /** Questions of Codex's reviewer: `reply` (`{ outcome: 'deny', rationale }`, or a function of the question's text) and each one received. */
@@ -203,6 +205,12 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     if (pl.lesson) {
       lessons.requests.push({ text: lastUserText(messages), model: body.model });
       if (typeof lessons.reply === 'string') pl.text = lessons.reply;
+      return false;
+    }
+    if (pl.checks) {
+      lessons.checked.push({ text: lastUserText(messages), model: body.model });
+      const n = (/<rules>\n([\s\S]*)\n<\/rules>/.exec(lastUserText(messages))?.[1] ?? '').split('\n').length;
+      pl.text = typeof lessons.checks === 'string' ? lessons.checks : JSON.stringify({ rules: Array.from({ length: n }, () => ({ about: 'other', words: [], files: [] })) });
       return false;
     }
     if (pl.skill) {

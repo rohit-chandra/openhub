@@ -31,8 +31,8 @@ export interface InstalledSkill {
 /** Codex reads at most this much of a project's AGENTS.md files (`project_doc_max_bytes`). */
 const CODEX_DOC_CHARS = 32 * 1024;
 
-const homeOf = (env: NodeJS.ProcessEnv): string => env.HOME || env.USERPROFILE || os.homedir();
-const claudeDir = (env: NodeJS.ProcessEnv): string => env.CLAUDE_CONFIG_DIR || path.join(homeOf(env), '.claude');
+export const homeOf = (env: NodeJS.ProcessEnv): string => env.HOME || env.USERPROFILE || os.homedir();
+export const claudeDir = (env: NodeJS.ProcessEnv): string => env.CLAUDE_CONFIG_DIR || path.join(homeOf(env), '.claude');
 const codexDir = (env: NodeJS.ProcessEnv): string => env.CODEX_HOME || path.join(homeOf(env), '.codex');
 const opencodeDir = (env: NodeJS.ProcessEnv): string => path.join(env.XDG_CONFIG_HOME || path.join(homeOf(env), '.config'), 'opencode');
 const read = (file: string): Promise<string | undefined> => fs.readFile(file, 'utf8').then((t) => (t.trim() ? t : undefined), () => undefined);

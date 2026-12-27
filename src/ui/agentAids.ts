@@ -222,6 +222,7 @@ export class AgentAids {
       masked: (t) => c.masked(t),
       confirm: (m, a) => c.confirm(m, a),
       memoryDir: c.memoryDir,
+      patch: (turnId, max, through) => this.patchOnce(turnId, max, through),
       changed: () => c.turns().slice(-2).reverse().map((t) => t.files.map((x) => x.path)),
       tell: (t) => c.tell(t),
       followUp: (t) => c.followUp(t),
@@ -264,10 +265,18 @@ export class AgentAids {
       enabled: () => this.on('weakened'),
       view: () => c.view().weak,
       show: (weak) => c.set({ weak }),
-      patch: (turnId, max, through) => c.patch(turnId, max, through),
+      patch: (turnId, max, through) => this.patchOnce(turnId, max, through),
       followUp: (t) => c.followUp(t),
       notify: (t) => c.notify(t),
     });
+  }
+
+  private lastPatch: { key: string; at: number; patch: ReturnType<AidsHost['patch']> } | undefined;
+  /** The diff of a reply, read once for the two that look at it when it ends. */
+  private patchOnce(turnId: string, max: number, through: string[]): ReturnType<AidsHost['patch']> {
+    const key = JSON.stringify([turnId, max, through]);
+    if (this.lastPatch?.key !== key || Date.now() - this.lastPatch.at > 5_000) this.lastPatch = { key, at: Date.now(), patch: this.c.patch(turnId, max, through) };
+    return this.lastPatch.patch;
   }
 
   /** The low-cost model of the open chat for a question of OpenHub's own; undefined when there is none, or the budget is used up. */
@@ -347,7 +356,7 @@ export class AgentAids {
       case 'weakSkip':
         return this.weak.skip();
       case 'cardOpen':
-        void this.lessons.refresh(true).catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
+        void this.lessons.look().catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
         void this.skills.refresh().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
         void this.done.refresh().catch((err) => this.c.log.warn(`Checks after a change: ${errorMessage(err)}`));
         return this.cards.open();
@@ -520,7 +529,7 @@ export class AgentAids {
     this.done.turnEnded(engine, sessionId, changed?.untracked ? editedIn(messages.slice(start + 1)) : (changed?.files.map((f) => f.path) ?? []));
     // A rule to remember goes before a skill to install: one offer a day.
     const offers = this.lessons
-      .turnEnded(engine, sessionId, messages, start)
+      .turnEnded(engine, sessionId, messages, start, { stopped: false, changes: changed && (changed.untracked ? 'unknown' : changed.files.length ? 'files' : undefined), more: mix?.phase === 'build' && !!changed?.files.length })
       .catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`))
       .then(() => (this.c.view().lessons.offer || this.disposed ? undefined : this.skills.turnEnded(engine, sessionId, messages, start)))
       .catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));

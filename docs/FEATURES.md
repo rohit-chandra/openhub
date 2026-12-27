@@ -647,6 +647,12 @@ A reply switched off a test, a lint rule or a type check to get a pass: OpenHub 
 
 <img src="images/features/memory-rule.png" alt="Broke your rule: Use pnpm, never npm, with Fix it, opened to show the command, It was fine and Change rule">
 
+Since v0.54 this holds for code too: "No any in TypeScript" is looked for in the lines a reply added. After three times the agent can set it right by itself.
+
+<img src="images/features/memory-code.png" alt="Broke your rule: No any in TypeScript, with Fix it, opened to show the line, Show change, It was fine and Change rule">
+
+<img src="images/features/memory-check.png" alt="A rule being edited: checked in new code, the words and files, and how often it would have warned in the last 20 commits">
+
 </td>
 <td width="50%" valign="top">
 
@@ -657,6 +663,20 @@ A reply switched off a test, a lint rule or a type check to get a pass: OpenHub 
 
 <img src="images/features/ask-openhub.png" alt="Turn on Auto mode? with Turn on, and under it: Agents then run commands without asking you, Keep asking">
 
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Claude Code's notes for every engine
+<sub>Since v0.54 · <a href="GUIDE.md#memory">In the guide</a></sub>
+
+What you once told Claude Code, it keeps in notes of its own. Tick the ones Codex, opencode and the others should follow too. Its files are only read.
+
+<img src="images/features/memory-notes.png" alt="Claude Code's notes on this project: one ticked, one not ticked because it says the opposite of a rule, and Add 1">
+
+</td>
+<td width="50%" valign="top">
 </td>
 </tr>
 <tr>

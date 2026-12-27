@@ -40,7 +40,7 @@
 <td align="center" valign="top" width="20%"><h3>1</h3><b>Notice</b><br><sub>You correct an agent, undo a change, or ask for the same thing a third time</sub></td>
 <td align="center" valign="top" width="20%"><h3>2</h3><b>Suggest</b><br><sub>One line offers a rule or a skill. You say yes, change it, or say no</sub></td>
 <td align="center" valign="top" width="20%"><h3>3</h3><b>Use</b><br><sub>Every engine gets it, and each message only what fits it</sub></td>
-<td align="center" valign="top" width="20%"><h3>4</h3><b>Check</b><br><sub>What agents run is compared with your rules, and slips are set right</sub></td>
+<td align="center" valign="top" width="20%"><h3>4</h3><b>Check</b><br><sub>What agents run and the code they write are compared with your rules, and slips are set right</sub></td>
 <td align="center" valign="top" width="20%"><h3>5</h3><b>Tighten</b><br><sub>A rule that proved right three times can stop the mistake before it happens</sub></td>
 </tr>
 </table>
@@ -50,7 +50,7 @@
 | **You are the judge** | An agent can suggest, never approve. What it read in a web page or a file does not become a memory unless you say so |
 | **One memory, five engines** | Taught in Claude Code, known in Codex, opencode, Copilot and your own API key |
 | **Small, however much it knows** | At most about 1,000 tokens in one chat. Choosing among 1,000 memories takes about 10 ms on your computer, without a model |
-| **Rules, not hopes** | A rule about a command is checked in code, in front of the engine, not only written into a prompt |
+| **Rules, not hopes** | A rule about a command is checked in front of the engine, and one about code in every new line, not only written into a prompt |
 | **Hard to lose, easy to erase** | Two copies with checksums and daily backups. Restore what you removed, or erase it from every copy |
 
 **What it does not do:** it does not train a model and does not rewrite its own code. It improves what surrounds the model: memory, rules, checks and skills. Nothing counts without your yes. There is no OpenHub server: your rules go only to the engine you are chatting with, and now and then its low-cost model gets one small question.
@@ -462,11 +462,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.54** | Your rules are held against the code agents write: "No any in TypeScript" is looked for in new lines, and set right with a click or by itself. What you told Claude Code can go to every engine. |
 | **v0.53** | Pick the start screen's weather, one for all engines or one for each. New: a windy one, in which Agent Smith's scarf really blows. The sun follows your clock and the moon has its real phase. |
 | **v0.52** | Tables and pictures: CSV and SVG are drawn in the chat, large tables scroll and fold, and tables, charts and drawings can be copied and downloaded, also as Excel files. |
 | **v0.51** | Approvals in two slim lines, and Codex asks in the chat. Done means checked: your tests and lint run after a change, a failure goes to the agent once. A diagram as a picture, screen readers, and Agent Smith plays in the snow. |
 | **v0.50** | Memory for every engine: a few rules go with every chat, the others where they fit. A rule like "never npm" is held. Tell any agent to change a setting, remember or forget something. |
-| **v0.49** | Sign in to an MCP server from the chat, with every engine, and see what a server that does not work needs. Claude Code's servers start again on Windows. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 
@@ -489,7 +489,7 @@ The learning loop takes its ideas from work on recursive self-improvement and ag
 | Source | What OpenHub took from it |
 |---|---|
 | [When AI builds itself](https://www.anthropic.com/institute/recursive-self-improvement), Anthropic | People choose the goals and judge the results. So every change needs your yes |
-| [TellOnce: Correcting Coding Agents Once, Improving Their Future Actions](https://arxiv.org/abs/2606.13174) | In its test, agents kept 55% of preferences written into the prompt, and 70% when they were turned into checks. So a rule about commands is checked |
+| [TellOnce: Correcting Coding Agents Once, Improving Their Future Actions](https://arxiv.org/abs/2606.13174) | In its test, agents kept 55% of preferences written into the prompt, and 70% when they were turned into checks. So a rule about commands or code is checked |
 | [Agentic Context Engineering (ACE)](https://arxiv.org/abs/2510.04618) | A memory rewritten as a whole can collapse. So entries are separate and change one at a time |
 | [From Untrusted Input to Trusted Memory](https://arxiv.org/abs/2606.04329) | One poisoned entry steers later sessions. So only you can put something in |
 | [SkillsBench](https://arxiv.org/abs/2602.12670) | Small, curated skills help most. So you read and edit a skill before it is saved |

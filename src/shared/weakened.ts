@@ -27,13 +27,13 @@ export interface WeakView {
   asked?: { note: string; checks: WeakCheck[]; done?: boolean };
 }
 
-interface Line {
+export interface Line {
   sign: '+' | '-' | ' ';
   text: string;
   /** In the new file (for `-`: where it was). */
   n: number;
 }
-interface FileDiff {
+export interface FileDiff {
   path: string;
   status: 'A' | 'M' | 'D';
   hunks: Line[][];
@@ -85,7 +85,7 @@ export function readDiff(diff: string): FileDiff[] {
   return out.filter((x) => x.path);
 }
 
-const TEST_FILE = /(?:^|\/)(?:tests?|specs?|__tests__|e2e|cypress)\/|[._-](?:test|spec|cy)\.\w+$|(?:^|\/)test_[^/]+\.py$|[^/]*(?:Tests?|Spec)\.(?:java|kt|cs|swift|scala|php)$|_(?:test|spec)\.\w+$/;
+export const TEST_FILE = /(?:^|\/)(?:tests?|specs?|__tests__|e2e|cypress)\/|[._-](?:test|spec|cy)\.\w+$|(?:^|\/)test_[^/]+\.py$|[^/]*(?:Tests?|Spec)\.(?:java|kt|cs|swift|scala|php)$|_(?:test|spec)\.\w+$/;
 const NOT_CODE = /\.(?:md|mdx|txt|rst|adoc|snap|lock|svg|csv|html)$|(?:^|\/)(?:node_modules|dist|build|vendor|fixtures|__snapshots__)\//i;
 
 /** `it('adds', …)`, `test.skip("adds"`, `xit(…`: what it is and its title. */

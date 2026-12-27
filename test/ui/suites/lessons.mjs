@@ -95,8 +95,8 @@ export default async function ({ test, open, assert, fixtures }) {
       await t.clearPosted();
       await press(t, '[data-lesson-id="l4"]', 'Edit: Explain changes in plain words');
       await t.page.waitForSelector('.lesson-editor');
-      assert.equal(await t.page.$eval('.lesson-where [aria-checked="true"]', (e) => e.textContent), 'All projects');
-      await press(t, '.lesson-where', 'This project');
+      assert.equal(await t.page.$eval('[aria-label="Where it counts"] [aria-checked="true"]', (e) => e.textContent), 'All projects');
+      await press(t, '[aria-label="Where it counts"]', 'This project');
       assert.ok(await fits(t));
       await t.shot(`ls-05-editor-${theme}-${width}`);
       await press(t, '.lesson-editor', 'Save');

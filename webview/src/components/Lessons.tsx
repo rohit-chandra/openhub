@@ -2,8 +2,10 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AidsAction } from '../../../src/shared/aids';
 import { valueText } from '../../../src/shared/appSettings';
+import { TOO_MANY, joinWords, triedText } from '../../../src/shared/codeCheck';
+import type { CodeRule } from '../../../src/shared/codeCheck';
 import { ALWAYS_SENT, LESSON_CHARS, lessonsForAgent } from '../../../src/shared/lessons';
-import type { LessonFrom, LessonOffer, LessonView, LessonsState, RuleMet } from '../../../src/shared/lessons';
+import type { LessonFrom, LessonOffer, LessonView, LessonsState, NoteView, RuleMet } from '../../../src/shared/lessons';
 import type { ViewState } from '../../../src/shared/protocol';
 import { roughTokens } from '../../../src/shared/shell';
 import { shortDate } from '../format';
@@ -62,7 +64,7 @@ const aboutHere = <T extends { engine: string; sessionId: string }>(x: T | undef
 export function LessonLine() {
   const pick = () => {
     const { lessons: l, app } = store.state.aids;
-    return { offer: aboutHere(l.offer), saved: aboutHere(l.saved), met: aboutHere(l.met), error: l.error, nudge: l.nudge ? l.waiting.length : 0, restored: l.restored, done: aboutHere(app.done), place: aboutHere(app.place), ask: app.ask };
+    return { offer: aboutHere(l.offer), saved: aboutHere(l.saved), met: aboutHere(l.met), error: l.error, nudge: l.nudge ? l.waiting.length : 0, restored: l.restored, checked: l.list.find((x) => x.id === l.saved?.id)?.code?.by === 'code', done: aboutHere(app.done), place: aboutHere(app.place), ask: app.ask };
   };
   const [v, setV] = useState(pick);
   useEffect(
@@ -108,7 +110,7 @@ export function LessonLine() {
         <SmallLine
           label="Memory saved"
           icon={<IconCheck size={12} />}
-          text={saved.asked ? `Saved, because you asked: ${saved.asked}` : saved.all ? 'Saved for all projects, on every engine' : 'Saved for this project, on every engine'}
+          text={saved.asked ? `Saved, because you asked: ${saved.asked}` : `Saved for ${saved.all ? 'all projects' : 'this project'}, on every engine${v.checked ? '. New code is checked for it' : ''}`}
           data={{ 'data-lesson': 'saved' }}
           links={[
             { label: 'Undo', on: () => act({ kind: 'lessonUndo' }) },
@@ -131,7 +133,7 @@ export function LessonLine() {
   );
 }
 
-/** A rule about commands: broken, broken often enough to stop such commands, or held. */
+/** A rule: broken by a command or by a new line of code, right often enough to stop such commands, or held. */
 function RuleLine({ met }: { met: RuleMet }) {
   const never = store.state.aids.lessons.list.find((l) => l.id === met.id)?.run?.never ?? met.command;
   const more = met.times > 1 ? `${met.times} times` : undefined;
@@ -149,6 +151,36 @@ function RuleLine({ met }: { met: RuleMet }) {
       />
     );
   }
+  if (met.kind === 'fixed') {
+    const code = met.code;
+    return (
+      <SmallLine
+        label="Fixed for your rule"
+        icon={<IconCheck size={12} />}
+        text={`Fixed for your rule: ${met.text}`}
+        data={{ 'data-rule': 'fixed' }}
+        links={[
+          code && { label: 'Show change', title: 'Opens the change as a diff', on: () => send({ type: 'reviewChanges', turnId: code.turnId, path: code.file }) },
+          { label: 'Only warn', title: 'You are told, and nothing is fixed until you click', on: () => act({ kind: 'lessonAuto', id: met.id, on: false }) },
+        ]}
+      />
+    );
+  }
+  if (met.kind === 'askFix') {
+    return (
+      <SmallCard
+        notice="offer"
+        id={`rule-auto-${met.id}`}
+        label="Always have it fixed"
+        data={{ 'data-rule': 'askFix' }}
+        title={`Right ${met.times} times. Always have it fixed?`}
+        primary={{ label: 'Always', title: 'The agent sets such a line right without a question, once per reply', on: () => act({ kind: 'lessonAuto', id: met.id, on: true }) }}
+        note={met.text}
+        links={[{ label: 'Keep asking me', on: () => act({ kind: 'lessonAuto', id: met.id, on: false }) }]}
+        close={{ title: 'Keep asking me', on: () => act({ kind: 'ruleClose' }) }}
+      />
+    );
+  }
   if (met.kind === 'ask') {
     return (
       <SmallCard
@@ -161,6 +193,29 @@ function RuleLine({ met }: { met: RuleMet }) {
         note={met.text}
         links={[{ label: 'Keep warning', on: () => act({ kind: 'lessonStop', id: met.id, on: false }) }]}
         close={{ title: 'Keep warning', on: () => act({ kind: 'ruleClose' }) }}
+      />
+    );
+  }
+  if (met.code) {
+    const { file, line, text, turnId } = met.code;
+    return (
+      <SmallCard
+        notice="warn"
+        id={`rule-${met.id}`}
+        label="Rule broken"
+        tone="warn"
+        meta={met.times > 1 ? `${met.times} lines` : undefined}
+        data={{ 'data-rule': 'code' }}
+        title={<span title={met.text}>{`Broke your rule: ${met.text}`}</span>}
+        primary={{ label: 'Fix it', soft: true, title: 'Asks the agent to set it right and to keep to the rule', on: () => act({ kind: 'ruleFix' }) }}
+        code={text}
+        note={`${file}, line ${line}`}
+        links={[
+          { label: 'Show change', title: 'Opens the change as a diff', on: () => send({ type: 'reviewChanges', turnId, path: file }) },
+          { label: 'It was fine', title: 'This line does not count as breaking the rule any more', on: () => act({ kind: 'ruleFine' }) },
+          { label: 'Change rule', on: () => (act({ kind: 'ruleClose' }), act({ kind: 'cardOpen' })) },
+        ]}
+        close={{ on: () => act({ kind: 'ruleClose' }) }}
       />
     );
   }
@@ -247,7 +302,7 @@ function Offer({ offer, error }: { offer: LessonOffer; error: string | undefined
 
 /* ----------------------------------------------------------------- the list */
 
-const FROM: Record<LessonFrom, string> = { said: 'you said so', fixed: 'fixed the same failure twice', own: 'added by you' };
+const FROM: Record<LessonFrom, string> = { said: 'you said so', fixed: 'fixed the same failure twice', own: 'added by you', claude: "from Claude Code's notes" };
 
 function Choice({ label, on, names, onChange }: { label: string; on: boolean; names: [string, string]; onChange: (on: boolean) => void }) {
   return (
@@ -261,18 +316,61 @@ function Choice({ label, on, names, onChange }: { label: string; on: boolean; na
   );
 }
 
-function Editor({ text, all, always, onSave, onCancel }: { text: string; all: boolean; always?: boolean; onSave: (text: string, all: boolean, always?: boolean) => void; onCancel: () => void }) {
+interface Check {
+  by: CodeRule['by'];
+  words: string;
+  files: string;
+}
+const BY: [CodeRule['by'], string][] = [
+  ['off', 'Not checked'],
+  ['code', 'In new code'],
+  ['review', 'By the review'],
+];
+
+/** How a rule is held against code: which words a new line must not have, or the automatic review. */
+function CheckFields({ c, was, set }: { c: Check; was: CodeRule | undefined; set: (c: Check) => void }) {
+  return (
+    <div class="check-edit">
+      <span class="lesson-where" role="radiogroup" aria-label="How it is checked">
+        {BY.map(([by, name]) => (
+          <button type="button" role="radio" key={by} aria-checked={c.by === by} class={c.by === by ? 'on' : ''} onClick={() => set({ ...c, by })}>
+            {name}
+          </button>
+        ))}
+      </span>
+      {c.by === 'code' && (
+        <>
+          <label class="skill-field">
+            Warn when a new line has
+            <input class="card-edit" value={c.words} placeholder="console.log(, debugger" onInput={(e) => set({ ...c, words: e.currentTarget.value })} />
+          </label>
+          <label class="skill-field">
+            In these files
+            <input class="card-edit" value={c.files} placeholder="All code, or *.ts, src/api/**" onInput={(e) => set({ ...c, files: e.currentTarget.value })} />
+          </label>
+          <span class="tool-sub">{was?.tried ? `${triedText(was.tried)}.` : 'It is tried on your last commits when you save.'} Comments, text in quotes and tests do not count.</span>
+        </>
+      )}
+      {c.by === 'review' && <span class="tool-sub">The automatic review of larger changes looks for it.</span>}
+    </div>
+  );
+}
+
+function Editor({ text, all, always, check, onSave, onCancel }: { text: string; all: boolean; always?: boolean; check?: { was: CodeRule | undefined }; onSave: (text: string, all: boolean, always?: boolean, check?: Check) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState(text);
   const [where, setWhere] = useState(all);
   const [every, setEvery] = useState(always);
+  const [first] = useState<Check>({ by: check?.was?.by ?? 'off', words: joinWords(check?.was?.words ?? []), files: (check?.was?.files ?? []).join(', ') });
+  const [held, setHeld] = useState(first);
   const save = () => {
     if (!draft.trim()) return;
-    onSave(draft, where, every === always ? undefined : every);
+    onSave(draft, where, every === always ? undefined : every, held === first ? undefined : held);
     onCancel();
   };
   return (
     <div class="lesson-editor">
       <LessonText value={draft} onInput={setDraft} onSave={save} onCancel={onCancel} />
+      {check && <CheckFields c={held} was={check.was} set={setHeld} />}
       <div class="tool-actions">
         <Choice label="Where it counts" on={where} names={['This project', 'All projects']} onChange={setWhere} />
         {every !== undefined && <Choice label="When it is sent" on={every} names={['When it fits', 'Every chat']} onChange={setEvery} />}
@@ -291,7 +389,7 @@ const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${
 
 function Row({ l }: { l: LessonView }) {
   const [edit, setEdit] = useState(false);
-  if (edit) return <Editor text={l.text} all={l.all} always={l.always} onSave={(text, all, always) => act({ kind: 'lessonEdit', id: l.id, text, all, ...(always === undefined ? {} : { always }) })} onCancel={() => setEdit(false)} />;
+  if (edit) return <Editor text={l.text} all={l.all} always={l.always} check={l.run ? undefined : { was: l.code }} onSave={(text, all, always, check) => act({ kind: 'lessonEdit', id: l.id, text, all, ...(always === undefined ? {} : { always }), ...(check ? { check } : {}) })} onCancel={() => setEdit(false)} />;
   const { run } = l;
   return (
     <div class="lesson" data-lesson-id={l.id}>
@@ -309,6 +407,7 @@ function Row({ l }: { l: LessonView }) {
             </button>
           </span>
         )}
+        {l.code && <CodeLine id={l.id} code={l.code} />}
         {l.against && (
           <span class="tool-sub warn">
             Says the opposite of: {l.against.text}{' '}
@@ -338,6 +437,58 @@ function Row({ l }: { l: LessonView }) {
       <button type="button" class="icon-btn" aria-label={`Remove: ${l.text}`} title="Remove. You can restore it below." onClick={() => act({ kind: 'lessonRemove', id: l.id })}>
         <IconTrash size={13} />
       </button>
+    </div>
+  );
+}
+
+/** Under a rule: how it is held against code, when it is. */
+function CodeLine({ id, code }: { id: string; code: CodeRule }) {
+  const { by, met, tried, own, auto } = code;
+  if (by === 'review') return <span class="tool-sub">Checked when a larger change is reviewed</span>;
+  if (by === 'code') return <span class="tool-sub" title={tried && triedText(tried)}>New code is checked{auto ? ' and fixed' : ''}{met ? `, broken ${times(met)}` : ''} ·{' '}<button type="button" class="small-link" title={auto ? 'You are told, and nothing is fixed until you click' : 'The agent sets such a line right without a question, once per reply'} onClick={() => act({ kind: 'lessonAuto', id, on: !auto })}>{auto ? 'Only warn' : 'Always fix'}</button></span>;
+  // Looked at, and it would warn all the time: say why nothing is checked.
+  return !own && tried && tried.hits > TOO_MANY ? <span class="tool-sub">Not checked: it would have warned in {tried.hits} of your last {tried.of} commits</span> : null;
+}
+
+const ABOUT: Record<NoteView['kind'], string> = { feedback: 'What you told Claude', user: 'About you', project: 'About the project', reference: 'Where to find something' };
+
+/** Claude Code's notes on this project: one line, then a list to tick. */
+function Notes({ notes }: { notes: NonNullable<LessonsState['notes']> }) {
+  const { count, list, added } = notes;
+  const main = (list ?? []).filter((n) => n.kind === 'feedback');
+  const rest = (list ?? []).filter((n) => n.kind !== 'feedback');
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const on = (n: NoteView) => picked[n.id] ?? (n.kind === 'feedback' && !n.against);
+  if (added) return <SmallLine label="Notes added" icon={<IconCheck size={12} />} text={`Added ${added.length}, for every engine`} links={[{ label: 'Undo', on: () => act({ kind: 'notesUndo' }) }]} />;
+  if (!list) return <SmallLine label="Claude Code's notes" text={`Claude Code has ${count === 1 ? '1 note' : `${count} notes`} on this project`} main={{ label: 'Look', title: 'Choose which ones every engine should follow', on: () => act({ kind: 'notesLook' }) }} close={{ title: 'Do not show these again', on: () => act({ kind: 'notesHide' }) }} />;
+  const ids = list.filter(on).map((n) => n.id);
+  const row = (n: NoteView) => (
+    <li key={n.id} data-note={n.id}>
+      <label>
+        <span>
+          {n.text}
+          <span class={`tool-sub ${n.against ? 'warn' : ''}`}>{n.against ? `Says the opposite of: ${n.against}` : `${ABOUT[n.kind]}, ${shortDate(n.at)}`}</span>
+        </span>
+        <input type="checkbox" checked={on(n)} onChange={(e) => setPicked({ ...picked, [n.id]: e.currentTarget.checked })} />
+      </label>
+    </li>
+  );
+  return (
+    <div class="tool-card" data-memory="notes">
+      <strong>Claude Code's notes on this project</strong>
+      {main.length > 0 && <ul class="opinion-list">{main.map(row)}</ul>}
+      <Fold title="About you and the project" n={rest.length}>
+        <ul class="opinion-list">{rest.map(row)}</ul>
+      </Fold>
+      <div class="tool-actions">
+        <button type="button" class="btn small primary" disabled={!ids.length} onClick={() => act({ kind: 'notesAdd', ids })}>
+          {ids.length ? `Add ${ids.length}` : 'Add'}
+        </button>
+        <button type="button" class="btn small quiet" onClick={() => act({ kind: 'notesClose' })}>
+          Cancel
+        </button>
+        <span class="tool-sub">Claude's own files stay as they are</span>
+      </div>
     </div>
   );
 }
@@ -408,11 +559,13 @@ export function LessonsList({ s }: { s: ViewState }) {
     <section class="project-card lessons" aria-label="Memory">
       <div class="helper-row" data-helper="lessons">
         <div>
-          Memory <NewTag id="memory" />
+          Memory <NewTag id="memory" /> <NewTag id="codeRules" />
           <span class="tool-sub">Your rules and choices, for every agent on every engine</span>
         </div>
         <Switch on={on} label="Memory" onClick={() => act({ kind: 'switch', name: 'lessons', on: !on })} />
       </div>
+      {on && l.notes && <Notes notes={l.notes} />}
+      {l.unchecked && <div class="tool-sub warn">Your rules about code were not checked in the last reply: what it changed is not known.</div>}
       {l.waiting.length > 0 && (
         <div class="tool-card" data-memory="waiting">
           <strong>Waiting for you</strong>

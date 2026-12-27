@@ -52,11 +52,13 @@ export const REVIEW_SYSTEM = 'You are a careful code reviewer. You only read: yo
 
 const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n)}\n… (cut)` : t);
 
-export function reviewRequest(input: { request: string; answer: string; diff: string; cut: boolean }): string {
+export function reviewRequest(input: { request: string; answer: string; diff: string; cut: boolean; rules?: readonly string[] }): string {
   return [
     'Another agent was given the request below and made the changes in the diff. Review its work like a picky colleague who has not seen it before. Do not use tools and do not change anything: judge only from what is here.',
     'Look for bugs, cases the request asked for that are missing, broken error handling, and tests that would pass although the code is wrong. Leave out style, praise and anything you are not fairly sure about.',
+    input.rules?.length ? 'The user also has the rules below. Report each place in the diff that breaks one: begin its "title" with "Breaks your rule:" and the rule, and say in "why" what is wrong there. A rule the diff has nothing to do with is not broken.' : '',
     `Answer with only a JSON array, worst first, at most ${MAX_FINDINGS} items: [{"title": "what is wrong, under 12 words", "why": "one sentence", "file": "path as in the diff", "line": 48}]. Leave out "file" and "line" when they do not apply; "line" is the line in the new file. If there is nothing to fix, answer [].`,
+    input.rules?.length ? `<rules>\n${input.rules.map((r) => `- ${r}`).join('\n')}\n</rules>` : '',
     `<request>\n${clip(input.request.trim(), REQUEST_CHARS)}\n</request>`,
     input.answer.trim() ? `<agent_answer>\n${clip(input.answer.trim(), ANSWER_CHARS)}\n</agent_answer>` : '',
     `<diff${input.cut ? ' note="only the first part of a larger change"' : ''}>\n${input.diff}\n</diff>`,

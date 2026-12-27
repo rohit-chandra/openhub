@@ -935,5 +935,20 @@
     "screenshot": "tab-changed",
     "from": 0.28,
     "to": 0.59
+  },
+  "memory-code": {
+    "screenshot": "mem-14-code-dark-440",
+    "from": 0.72,
+    "to": 1
+  },
+  "memory-check": {
+    "screenshot": "mem-15-check-dark-440",
+    "from": 0.235,
+    "to": 0.73
+  },
+  "memory-notes": {
+    "screenshot": "mem-17-notes-pick-dark-440",
+    "from": 0.17,
+    "to": 0.53
   }
 }
