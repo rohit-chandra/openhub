@@ -35,6 +35,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Beside his helpers there is less room: the detail gives way first, then the words, never the time. */
+.app[data-helpers] .status-line > .status-text:not(:last-child) {
+  flex-shrink: 1;
+  max-width: none;
+}
+.app[data-helpers] .status-line > .status-detail {
+  flex-shrink: 1000;
+}
 /* A command that is quiet: a second line says since when, under the words and not under the icon. */
 .status-line.with-note {
   display: grid;

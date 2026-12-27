@@ -18,7 +18,9 @@ export type ParticleKind =
   | 'streak'
   | 'note'
   | 'key'
-  | 'rewind';
+  | 'rewind'
+  | 'cross'
+  | 'bang';
 
 type Draw = (g: CanvasRenderingContext2D, s: number) => void;
 
@@ -90,6 +92,24 @@ const DRAW: Record<ParticleKind, Draw> = {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('?', s / 2, s * 0.54);
+  },
+  cross: (g, s) => {
+    g.strokeStyle = '#fff';
+    g.lineWidth = s * 0.2;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(s * 0.24, s * 0.24);
+    g.lineTo(s * 0.76, s * 0.76);
+    g.moveTo(s * 0.76, s * 0.24);
+    g.lineTo(s * 0.24, s * 0.76);
+    g.stroke();
+  },
+  bang: (g, s) => {
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.roundRect(s * 0.42, s * 0.12, s * 0.16, s * 0.5, s * 0.08);
+    g.arc(s * 0.5, s * 0.8, s * 0.1, 0, Math.PI * 2);
+    g.fill();
   },
   code: glyph('</>'),
   term: glyph('>_'),

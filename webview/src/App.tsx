@@ -479,7 +479,7 @@ export function App() {
         {drag.dragging && <div class="drop-hint">{drag.count > 1 ? `Let go to attach ${drag.count} files` : 'Let go to attach'}</div>}
       </div>
 
-      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} hold={start?.still ? undefined : start?.greeting.hold} snowing={snowing} windy={!start?.still && start?.scene.weather === 'wind'} />}
+      {s.avatar.enabled && <Roamer status={info.status} mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} winter={winter} hold={start?.still ? undefined : start?.greeting.hold} snowing={snowing} windy={!start?.still && start?.scene.weather === 'wind'} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       <Slice.VaultAsks s={s} />
       {panel === 'none' && !detail && <Slice.AttentionLine s={s} onShowAll={showSessions} />}

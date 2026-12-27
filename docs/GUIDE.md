@@ -1797,12 +1797,12 @@ From December 15, 2026 to February 28, 2027 Agent Smith wears a hat, a scarf and
 
 On top of his moods Agent Smith has short moves for the moments worth noticing. Each plays once, for one to three seconds, and then he is back to what he was doing.
 
-![Agent Smith's sixteen moves: power-up, afterimages, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing](images/features/avatar-moves.png)
+![Agent Smith's sixteen moves: power-up, helpers, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing](images/features/avatar-moves.png)
 
 | When | Agent Smith |
 |---|---|
 | A big job starts: goal mode starts, an approved plan starts running, or a turn starts at the model's highest effort | **Power-up**: crouches and charges with crackles, then bursts up with a ring on the floor, shades on |
-| Sub-agents are running | **Afterimages**: a see-through copy of him beside him for each running agent (up to four), typing along. Each zips back into him when its agent reports |
+| Sub-agents are running | **Helpers**: a small one beside him for each agent. See [Helpers and paper planes](#helpers-and-paper-planes) |
 | 3 or more agents run at once | **Aura**: a glow and a ring on the floor around him. At 6 or more a second ring, orbs that circle him and rising sparks |
 | Tests pass | **Victory shuffle**: side steps, an arm pump, a spin and a tick |
 | A turn longer than five minutes ends well, or a goal is reached | **Big dance**: a moonwalk, two spins and confetti |
@@ -1819,11 +1819,58 @@ On top of his moods Agent Smith has short moves for the moments worth noticing. 
 | You double-click him | **Random dance**: the robot, the twist or the floss, or he juggles three balls |
 | You dictate and speak | **Singing**: a mic at his mouth that glows with your voice, and notes. He sings only while you speak (with a short hold between words) and is back to listening in the pauses and when the recording stops |
 
-They have manners: one move at a time, at least 8 seconds between two (a newer one waits its turn, and is dropped if it waits more than 10 seconds), at most one dance per turn, and none while you type, while the chat is hidden behind a panel, while he sleeps or while you carry him. A double-click dance skips the 8 seconds. With *reduce motion* he plays none of them.
+#### Helpers and paper planes
 
-**Personalize → Moves** in the `/` menu cycles through **All**, **Subtle** (the short moves only: no dances, no play in the snow, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
+Each sub-agent of the turn is a small helper beside him, in the colour and with the hat, glasses or headphones it has in [the picture of the agents](#sub-agents). Up to four stand there, fewer where the chat is narrow, on the side with more room; the line that says what is running gets shorter rather than run behind them. A helper pops up when its agent starts. When the agent is done it raises a tick and hops into him, when it fails it faints, and when it is stopped it goes at once.
 
-What he reacts to comes from what the engine reports. Tests, builds, commits and pushes are read from the commands an agent runs, so they work with every engine that reports its commands (opencode, Claude Code, Codex; Direct BYOK and Copilot run no commands of their own). A compaction counts when you run `/compact`, and when the engine compacts by itself where it says so (Claude Code, OpenCode 2).
+![Three small helpers type beside Agent Smith on the message box, and he throws one of them a paper plane](images/features/avatar-helpers.png)
+
+| When | What you see |
+|---|---|
+| He writes to an agent | **Paper plane**: he folds one and throws it to that helper, who catches it, reads and nods. Now and then **a call** instead: each has the other in a small round picture |
+| He writes to several, or to all | **A plane for each** |
+| He writes to a session elsewhere, or asks for a [second opinion](#second-opinion) | **A letter** that leaves, in the colour of the model that is asked. Its answer comes back as a letter |
+| An agent reports while others still work | **A plane comes back** to him |
+| The last of three or more reports | **Relay**: a page goes from hand to hand to him |
+| An agent that worked for two minutes or more is done | **High five** |
+
+Whether he writes to an agent comes from the engine: Claude Code (`SendMessage`), Codex (messages to an agent that runs) and opencode (a task that goes on in an agent's session) report it. **GitHub Copilot and Direct BYOK have no sub-agents**, so there are no helpers and no planes with them.
+
+#### While he works, and when something happens
+
+![All 59 animations with things of their own, each at its key moment](images/features/avatar-acts.png)
+
+| When | Agent Smith |
+|---|---|
+| A step takes longer than 2.5 seconds | **A small screen** beside him shows what kind it is: a terminal, a change with red and green lines, a page he reads, the web, or the reply as it is written. For a command of 20 seconds or more, **a big keyboard**. Once for each step, at most one in 12 seconds |
+| The model thinks for more than 25 seconds | **Lost in thought**, one of five: a rubber duck to talk to, a tangle of string, an idea like a balloon that pops, his head on the desk, or slow turns |
+| Tests pass that failed before | **Bug caught** in a net |
+| A build works that was broken | **Fire out** |
+| A merge conflict is resolved | **Two ends knotted** into one |
+| A pull request is merged, a release or a package published | **Rocket** |
+| Packages are installed | **Boxes** onto a shelf |
+| A command goes to the background | **A small screen of its own** that he leaves alone while he whistles; a tick when it is done |
+| Your message waits in the queue | **A note behind his ear**, taken out when its turn comes |
+| The agent needs your approval or asks you something | He holds up **a sign**, then waves as before |
+| A lesson is saved | **A card** into his box of cards |
+| The conversation is compacted | **Pressed flat**: a stack of pages becomes one, or the deep breath |
+| The connection drops and the engine tries again | **No signal** over his antenna, and full bars when it is back |
+| Your plan's limit is reached | **Asleep beside an alarm clock**. It rings when the limit starts over, if the chat is open then. Or a nightcap and a candle |
+| The provider refuses a request | **Arms crossed**, a shake of the head |
+
+#### When nothing happens, and when he comes
+
+In a quiet chat he does something by himself about every 40 seconds until he dozes off after two minutes: he watches a butterfly, reads, listens to music, waters a plant, plays with a ball, blows bubble gum, sits down, catches a leaf, peeks over the box, sweeps, yawns, stretches, sneezes, balances, scratches his ear or looks round. On the start screen he flies a kite when it is windy and looks through a telescope on a clear night. Start to type and he puts it away.
+
+When the chat opens he turns up in one of eight ways, never the same twice in a row: he pops up and waves, climbs over the edge, springs out, comes in a parcel or by lift, is built from parts, grows from a sprout, or is switched on like a screen.
+
+#### How often, and how to turn it down
+
+His moves have manners: one at a time, at least 8 seconds between two (a newer one waits its turn, and is dropped if it waits more than 10 seconds), at most one dance per turn, and none while you type, while the chat is hidden behind a panel, while he sleeps or while you carry him. A double-click dance skips the 8 seconds. With *reduce motion* he plays none of them.
+
+**Personalize → Moves** in the `/` menu cycles through **All**, **Subtle** (the short moves, and of the new ones only those that tell you something, such as the rocket or the alarm clock: no dances, play, aura, helpers, small screens or things he does by himself) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, plain helpers in their colours, the floor glow and the mic, but not the things around him.
+
+What he reacts to comes from what the engine reports. Tests, builds, installs, merges, commits and pushes are read from the commands an agent runs, so they work with every engine that reports its commands (opencode, Claude Code, Codex; Direct BYOK and Copilot run no commands of their own). A compaction counts when you run `/compact`, and when the engine compacts by itself where it says so (Claude Code, OpenCode 2).
 
 The character is an original design made for this project. Its name is a nod to the film *The Matrix*; the project is not affiliated with it.
 
@@ -1956,7 +2003,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.chat.weatherRandom` | `false` | Another weather each day instead of the ones you picked |
 | `opencodeHub.avatar.remarks` | `true` | Agent Smith says a short line now and then on the start screen, at most six a day |
 | `opencodeHub.avatar.memes` | `false` | Adds meme lines to his remarks. Still at most six remarks a day in all |
-| `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, snow play, aura or copies of him) or `off`. See [His moves](#his-moves) |
+| `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, play, aura or helpers) or `off`. See [His moves](#his-moves) |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |

@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.54.4",
+  "version": "0.55.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1213,8 +1213,8 @@
             "off"
           ],
           "enumDescriptions": [
-            "Agent Smith plays short moves for what happens: a power-up when a big job starts, a shuffle when tests pass, a pratfall when they fail, a copy of himself for each running sub-agent, singing while you dictate, play in the snow on the start screen, and more.",
-            "The short moves only: no dances, no snow play, no aura and no copies of himself.",
+            "Agent Smith plays short moves for what happens: a power-up when a big job starts, a shuffle when tests pass, a pratfall when they fail, a small helper for each running sub-agent and a paper plane for a message to one, small screens while he works, things of his own in a quiet chat, singing while you dictate, play in the snow on the start screen, and more.",
+            "The short and quiet moves only: no dances, no snow play, no aura, no helpers, and nothing out of the blue in a quiet chat.",
             "No moves; only his moods."
           ],
           "default": "all",

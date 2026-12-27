@@ -207,7 +207,7 @@ export class CodexStreamTranslator {
         sub: { status: completed && !started ? 'error' : 'running', prompt: item.prompt ?? undefined, sessionId: receivers[0] },
       });
     } else {
-      this.sink.tool(item.id, { tool, title: receivers.length ? `${receivers.length} agent${receivers.length === 1 ? '' : 's'}` : undefined, status: !completed ? 'running' : failed ? 'error' : 'completed', output: completed && !failed ? '' : undefined, error: completed && failed ? 'The call failed.' : undefined });
+      this.sink.tool(item.id, { tool, ...(tool === 'send_input' && receivers.length ? { input: { to: receivers } } : {}), title: receivers.length ? `${receivers.length} agent${receivers.length === 1 ? '' : 's'}` : undefined, status: !completed ? 'running' : failed ? 'error' : 'completed', output: completed && !failed ? '' : undefined, error: completed && failed ? 'The call failed.' : undefined });
     }
     for (const [thread, state] of Object.entries(item.agents_states ?? {})) {
       const callId = this.agentCalls.get(thread);

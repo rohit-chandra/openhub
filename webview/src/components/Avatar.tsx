@@ -30,7 +30,7 @@ function loadAvatarBundle(): Promise<void> {
  * `onHandle`: told when the character is there to be moved about (and with `undefined` when it is gone).
  * `onReach`: told how wide (in canvas heights) a move needs the canvas to be (see `Options.onReach` in the avatar).
  */
-export function Avatar({ mood, work, style, poke, accent, gaze, covered, winter, hold, wind, onHandle, onReach }: { /** A windy start screen: the wind blows, or everything holds still for now. */ wind?: Wind; /** What he holds on the start screen. */ hold?: Hold; /** Hat, scarf and mittens. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; poke: number; accent?: string; /** Where he keeps looking instead of following the pointer; undefined lets him follow it again. */ gaze?: { x: number; y: number }; /** A panel lies over him: he does not draw. */ covered?: boolean; onHandle?: (handle: AvatarHandle | undefined) => void; onReach?: (aspect: number) => void }) {
+export function Avatar({ mood, work, style, poke, accent, gaze, covered, winter, hold, wind, onHandle, onReach }: { /** A windy start screen: the wind blows, or everything holds still for now. */ wind?: Wind; /** What he holds on the start screen. */ hold?: Hold; /** Hat, scarf and mittens. */ winter?: boolean; mood: Mood; work: WorkKind; style: AvatarStyle; poke: number; accent?: string; /** Where he keeps looking instead of following the pointer; undefined lets him follow it again. */ gaze?: { x: number; y: number }; /** A panel lies over him: he does not draw. */ covered?: boolean; onHandle?: (handle: AvatarHandle | undefined) => void; onReach?: (aspect: number, left: number) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const handle = useRef<AvatarHandle | undefined>(undefined);
   // The bundle loads asynchronously; keep the latest props so the avatar starts in the right state.
@@ -46,7 +46,7 @@ export function Avatar({ mood, work, style, poke, accent, gaze, covered, winter,
         .then(() => {
           if (cancelled || !canvas.current || !window.OkiAvatar) return;
           const light = document.body.classList.contains('vscode-light') || document.body.classList.contains('vscode-high-contrast-light');
-          handle.current = window.OkiAvatar.mount(canvas.current, { style: latest.current.style, mood: latest.current.mood, light, onReach: (a) => onReach?.(a) });
+          handle.current = window.OkiAvatar.mount(canvas.current, { style: latest.current.style, mood: latest.current.mood, light, onReach: (a, left) => onReach?.(a, left) });
           handle.current.setWork(latest.current.work);
           handle.current.setAccent(latest.current.accent);
           // Optional: an older avatar bundle has no held gaze and simply follows the pointer.

@@ -12,7 +12,7 @@ import type { Ball } from '../start/man';
 export { MOVE_SECONDS };
 
 /** The faces a move puts on (a few of the moods' faces, see face.ts); named here so this file needs no DOM types. */
-export type MoveFace = 'thinking' | 'excited' | 'happy' | 'sad' | 'waiting' | 'sleepy' | 'speaking';
+export type MoveFace = 'thinking' | 'excited' | 'happy' | 'sad' | 'waiting' | 'sleepy' | 'speaking' | 'idle' | 'working' | 'listening';
 export type { MoveName };
 
 /** The pose targets of the current frame; a move adds to them or replaces them. */
@@ -45,6 +45,9 @@ export interface Extra {
   /** 0 takes his shadow off the floor. */
   shade: number;
   face?: MoveFace;
+  /** Where he looks, -1..1 each; without it he follows the pointer. */
+  gx?: number;
+  gy?: number;
   /** Offsets added to each foot: [left, right]. */
   feet: [{ x: number; y: number; z: number; rx: number }, { x: number; y: number; z: number; rx: number }];
 }
@@ -70,7 +73,7 @@ export function freshExtra(): Extra {
 export function resetExtra(e: Extra): void {
   e.x = e.y = e.spin = e.tiltX = e.tiltZ = 0;
   e.bench = e.shade = 1;
-  e.face = undefined;
+  e.face = e.gx = e.gy = undefined;
   for (const f of e.feet) f.x = f.y = f.z = f.rx = 0;
 }
 
@@ -90,7 +93,7 @@ export const easeOutBack = (x: number): number => {
 };
 
 /** Hands to a place, blended by k. */
-function hands(p: Pose, k: number, l: [number, number, number], r: [number, number, number]): void {
+export function hands(p: Pose, k: number, l: [number, number, number], r: [number, number, number]): void {
   p.lx = mix(p.lx, l[0], k);
   p.ly = mix(p.ly, l[1], k);
   p.lz = mix(p.lz, l[2], k);
@@ -100,7 +103,7 @@ function hands(p: Pose, k: number, l: [number, number, number], r: [number, numb
 }
 
 /** Left for right, in place: a move to the left is the one to the right, seen in a mirror. */
-function mirror(p: Pose, e: Extra): void {
+export function mirror(p: Pose, e: Extra): void {
   [p.lx, p.rx] = [-p.rx, -p.lx];
   [p.ly, p.ry] = [p.ry, p.ly];
   [p.lz, p.rz] = [p.rz, p.lz];
@@ -109,6 +112,7 @@ function mirror(p: Pose, e: Extra): void {
   e.x = -e.x;
   e.spin = -e.spin;
   e.tiltZ = -e.tiltZ;
+  if (e.gx !== undefined) e.gx = -e.gx;
   const [a, b] = e.feet;
   for (const k of ['x', 'y', 'z', 'rx'] as const) [a[k], b[k]] = k === 'x' ? [-b[k], -a[k]] : [b[k], a[k]];
 }
@@ -750,7 +754,7 @@ export function holdPose(hold: Hold, u: number, k: number, p: Pose, e: Extra): v
 /** A sip every eight seconds. */
 export const sipAt = (u: number): number => env(u % 8, 3, 3.4, 4.2, 4.6);
 
-/** The small pop as a copy of him splits off (an afterimage for a new sub-agent). @param u seconds since the split */
+/** The small pop as a helper comes up beside him (a new sub-agent). @param u seconds since */
 export function splitPose(u: number, p: Pose): void {
   const pop = env(u, 0, 0.08, 0.15, 0.45);
   p.squash += 0.06 * pop;

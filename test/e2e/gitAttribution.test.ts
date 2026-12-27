@@ -16,7 +16,7 @@ import { ChatController } from '../../src/ui/controller';
 import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { FakeHost } from '../helpers/fakeHost';
-import { makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
+import { cachePluginPackage, dropPluginPackage, makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
 
@@ -79,6 +79,8 @@ describe.skipIf(!opencodeBin)('no AI co-author with opencode 1 (real server)', (
   const marker = `[[tool:bash ${JSON.stringify({ command: COMMIT, description: 'commit' })}]]`;
 
   beforeAll(async () => {
+    // As after its first start: installing its own plugin package takes from 10 seconds to 2 minutes.
+    cachePluginPackage(opencodeBin!, true);
     mock = createMockLlm();
     project = makeOpencodeProject(await mock.listen());
     ctx = makeContext({ cwd: project.dir, env: cliEnv(project.env), settings: { 'opencode.path': opencodeBin }, safety: true });
@@ -89,6 +91,7 @@ describe.skipIf(!opencodeBin)('no AI co-author with opencode 1 (real server)', (
     await engine?.dispose();
     await mock?.close();
     project?.cleanup();
+    dropPluginPackage();
     ctx?.cleanup();
   });
 

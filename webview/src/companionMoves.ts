@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { Manners, RANDOM_DANCES, Singing, agentShow, moveFor, movesSetting, turnKey } from '../../src/shared/avatarMoves';
-import type { MoveContext, MoveName, MovesSetting } from '../../src/shared/avatarMoves';
+import { Manners, RANDOM_DANCES, Singing, auraFor, moveFor, movesSetting, turnKey, turnTools } from '../../src/shared/avatarMoves';
+import type { Call, MoveContext, MoveName, MovesSetting } from '../../src/shared/avatarMoves';
+import { ARRIVALS, IDLES, LONG_THINK_MS, THINKS, actFor, better, crewFor, pickOf, screenFor, vary } from '../../src/shared/actTriggers';
+import type { ActName } from '../../src/shared/moveNames';
+import { stoppedBy } from '../../src/shared/limits';
+import type { TurnStatus } from '../../src/shared/turnStatus';
 import { GRUMPY_MS, feltIn } from '../../src/shared/feelings';
 import type { AvatarStyle } from '../../src/shared/protocol';
 import type { ViewState } from '../../src/shared/protocol';
@@ -11,11 +15,12 @@ import type { AvatarHandle } from './avatar/index';
 import type { Mood } from './avatar/face';
 import { feelings } from './feelings';
 import { link } from './start/link';
-import { store } from './store';
+import { OPEN } from './start/bubble';
+import { store, vscode } from './store';
 import { voiceLevel } from './voiceLevel';
 
 /** What the moves can ask of the avatar. Optional: an older avatar bundle has no moves. */
-type MovesHandle = Partial<Pick<AvatarHandle, 'play' | 'stop' | 'setTurned' | 'setAura' | 'setClones' | 'setSinging'>>;
+type MovesHandle = Partial<Pick<AvatarHandle, 'play' | 'stop' | 'setTurned' | 'setAura' | 'setCrew' | 'setSinging'>>;
 
 const reducedMotion = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 /** On the winter start screen: the first time snow settles on his hat, and about how often after that. */
@@ -24,6 +29,13 @@ const SNOW_EVERY_MS = 60_000;
 const pick = <T,>(of: readonly T[]): T => of[Math.floor(Math.random() * of.length)];
 /** What he does by himself needs this long without any other move before it. */
 const QUIET_MS = 20_000;
+/** Between two small screens beside him while he works, and between two of the things he gets lost in. */
+const SCREEN_QUIET_MS = 12_000;
+const THINK_EVERY_MS = 45_000;
+/** In a quiet chat he does something by himself about this often (`data-idle-act-ms` on the test page). He dozes off after two minutes. */
+const IDLE_EVERY_MS = 40_000;
+/** A timer cannot wait longer than this. */
+const MAX_WAIT_MS = 2 ** 31 - 1;
 /** The user typed this recently: no move now. */
 const TYPING_MS = 1600;
 
@@ -32,17 +44,18 @@ const accentOf = (s: ViewState): string | undefined => (s.providerColors ? provi
 
 /**
  * Plays Agent Smith's moves on the roamer's avatar: it watches the view state for what calls for
- * a move (`moveFor`), keeps the manners (`Manners`), shows the running sub-agents as copies and
- * aura levels, and sings while the user dictates and speaks. All decisions are the pure code in
- * `src/shared/avatarMoves.ts`; this only feeds it and hands the result to the avatar.
+ * a move (`moveFor`), keeps the manners (`Manners`), shows the running sub-agents as helpers
+ * beside him and as aura levels, fills long waits (`actTriggers.ts`), and sings while the user dictates and speaks. All decisions are the pure code in
+ * `src/shared/avatarMoves.ts` and `actTriggers.ts`; this only feeds it and hands the result to the avatar.
  *
  * @param handle the avatar, once its bundle has loaded
  * @returns `dance` for a double-click on him, and `sync` to call when the avatar handle arrives
  */
-export function useCompanionMoves(handle: { current: MovesHandle | undefined }, opts: { style: AvatarStyle; /** The winter look is on: the winter moves too. */ winter: boolean; /** Snow falls on the start screen now. */ snowing: boolean; moves: MovesSetting | undefined; hidden: boolean; mood: Mood; held: () => boolean }): { dance: () => void; sync: () => void; /** One of his short moves, with the usual manners. */ play: (move: MoveName) => void; /** A move of his own accord: now or not at all. */ now: (move: MoveName) => boolean; /** Ends one of these moves. */ stop: (moves: readonly MoveName[]) => void; /** A click on him. @returns false when he sulks and does not care for it */ pat: () => boolean } {
+export function useCompanionMoves(handle: { current: MovesHandle | undefined }, opts: { style: AvatarStyle; /** The winter look is on: the winter moves too. */ winter: boolean; /** Snow falls on the start screen now. */ snowing: boolean; moves: MovesSetting | undefined; hidden: boolean; mood: Mood; held: () => boolean; /** What the open turn is doing. */ status?: TurnStatus; /** He stands and nothing is in his way. */ free: () => boolean }): { /** He has just come: one of the ways to turn up. */ arrive: () => void; /** He came a moment ago. */ arrived: () => boolean; dance: () => void; sync: () => void; /** One of his short moves, with the usual manners. */ play: (move: MoveName) => void; /** A move of his own accord: now or not at all. */ now: (move: MoveName) => boolean; /** Ends one of these moves. */ stop: (moves: readonly MoveName[]) => void; /** A click on him. @returns false when he sulks and does not care for it */ pat: () => boolean } {
   const latest = useRef(opts);
   latest.current = opts;
-  const api = useRef({ dance: () => undefined as void, sync: () => undefined as void, play: (_: MoveName) => undefined as void, now: (_: MoveName) => false as boolean, stop: (_: readonly MoveName[]) => undefined as void, pat: () => true as boolean });
+  const cameAt = useRef(-Infinity);
+  const api = useRef({ arrive: () => undefined as void, dance: () => undefined as void, sync: () => undefined as void, play: (_: MoveName) => undefined as void, now: (_: MoveName) => false as boolean, stop: (_: readonly MoveName[]) => undefined as void, pat: () => true as boolean });
 
   useEffect(() => {
     const manners = new Manners();
@@ -55,8 +68,11 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
       const o = latest.current;
       return { setting: o.moves, turn: turnKey(store.state), reduced: reducedMotion(), busy: Date.now() - store.typingAt < TYPING_MS || o.hidden || o.mood === 'sleepy' || o.held() || document.hidden };
     };
-    const play = (m: { move: MoveName; to?: string } | undefined) => {
-      if (m) handle.current?.play?.(m.move, m.move === 'colourSweep' ? { to: m.to } : undefined);
+    const play = (m: Call | undefined) => {
+      if (m) {
+        const { move, ...how } = m;
+        handle.current?.play?.(move, move === 'colourSweep' ? { to: m.to } : how);
+      }
       schedule();
     };
     /** A move that waits in the queue is tried again when it may play. */
@@ -65,13 +81,12 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
       const wait = manners.nextPoll(Date.now());
       if (wait !== undefined) timer = setTimeout(() => play(manners.poll(Date.now(), ctx())), wait);
     };
-    /** The states (not moves): copies and aura for running sub-agents, and singing. */
+    /** The states (not moves): helpers and aura for running sub-agents, and singing. */
     const sync = () => {
       const s = store.state;
       const o = latest.current;
-      const show = agentShow(o.held() ? 0 : agentsRunning(s.messages), o.moves);
-      handle.current?.setClones?.(show.clones);
-      handle.current?.setAura?.(show.aura);
+      handle.current?.setCrew?.(crewFor(s, o.moves));
+      handle.current?.setAura?.(o.held() ? 0 : auraFor(agentsRunning(s.messages), o.moves));
       const recording = !!s.dictation?.recording && movesSetting(o.moves) !== 'off';
       if (recording && !raf) raf = requestAnimationFrame(singFrame);
       if (!recording && !raf) handle.current?.setSinging?.(false);
@@ -97,10 +112,51 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
       if (felt.includes('worked')) manners.drop('cry');
       if (next.activity !== 'idle') turnBack();
       const move = cloud ? 'cry' : latest.current.winter ? ((everyday && winterMove(everyday)) ?? noSnow(winterMoveFor(prev, next), next)) : everyday;
+      const call = better(move, actFor(prev, next));
+      const over = prev.activity !== 'idle' && next.activity === 'idle';
+      if (over || next.activity !== 'idle' || prev.sessionId !== next.sessionId) awaitReset(over ? next : undefined);
       prev = next;
       sync();
-      if (move) play(manners.offer(move, Date.now(), ctx(), { to: move === 'colourSweep' ? accentOf(next) : undefined }));
+      if (call) play(manners.offer({ ...vary(call, Math.random()), ...(call.move === 'colourSweep' ? { to: accentOf(next) } : {}) }, Date.now(), ctx()));
     });
+    /** The plan's limit was reached: when it starts over, his clock rings. */
+    let reset: ReturnType<typeof setTimeout> | undefined;
+    const awaitReset = (s: ViewState | undefined) => {
+      clearTimeout(reset);
+      const at = s && stoppedBy(s.messages.at(-1)?.error)?.resetAt, wait = at ? at - Date.now() : 0;
+      if (wait > 0 && wait < MAX_WAIT_MS) reset = setTimeout(() => play(manners.offer('usageOut', Date.now(), ctx())), wait);
+    };
+
+    // While he works a small screen shows what kind of step it is, once for each; a long think is one to get lost in.
+    let shown: string | undefined, thoughtAt = Date.now(), lastThink: ActName | undefined;
+    const work = setInterval(() => {
+      const o = latest.current, now = Date.now();
+      if (store.state.activity === 'idle' || !o.status || document.hidden) return;
+      const running = turnTools(store.state.messages).filter((p) => p.status === 'running' && !p.parentCallId).at(-1);
+      const act = screenFor(o.status, running?.tool, now), key = `${o.status.key}|${act}`;
+      if (act && key !== shown && manners.now(act, now, ctx(), SCREEN_QUIET_MS)) {
+        shown = key;
+        return play({ move: act });
+      }
+      if (o.status.kind !== 'thinking' || now - o.status.since < LONG_THINK_MS || now - thoughtAt < THINK_EVERY_MS) return;
+      const think = pickOf(THINKS, lastThink, o.winter, Math.random());
+      if (!manners.now(think, now, ctx(), SCREEN_QUIET_MS)) return;
+      thoughtAt = now;
+      lastThink = think;
+      play({ move: think });
+    }, 1000);
+
+    api.current.arrive = () => {
+      const o = latest.current, root = document.getElementById('root')?.dataset, c = ctx();
+      if (o.style !== 'buddy' || root?.arrive === 'off' || c.busy) return;
+      const state = (vscode.getState() as { arrival?: string } | undefined) ?? {};
+      const asked = ARRIVALS.find((a) => a === root?.arrive), act = asked ?? pickOf(ARRIVALS, state.arrival, o.winter, Math.random());
+      const call = manners.offer(act, Date.now(), c);
+      if (!call) return;
+      cameAt.current = Date.now();
+      vscode.setState({ ...state, arrival: act });
+      play(call);
+    };
     api.current.sync = () => {
       sync();
       play(manners.poll(Date.now(), ctx()));
@@ -147,6 +203,8 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
       off();
       clearTimeout(timer);
       clearTimeout(snowTimer);
+      clearTimeout(reset);
+      clearInterval(work);
       clearTimeout(sulking);
       cancelAnimationFrame(raf);
     };
@@ -155,5 +213,30 @@ export function useCompanionMoves(handle: { current: MovesHandle | undefined }, 
   // The setting, the panel or his state changed: the states follow, and a waiting move may play.
   useEffect(() => api.current.sync(), [opts.moves, opts.hidden, opts.mood]);
 
-  return { dance: () => api.current.dance(), sync: () => api.current.sync(), play: (move) => api.current.play(move), now: (move) => api.current.now(move), stop: (moves) => api.current.stop(moves), pat: () => api.current.pat() };
+  // In a quiet chat he does something by himself now and then. The start screen has habits of its own (`StartScene.tsx`).
+  const lastIdle = useRef<ActName | undefined>(undefined);
+  useEffect(() => {
+    if (opts.mood !== 'idle' || opts.hidden) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const every = Number(document.getElementById('root')?.dataset.idleActMs) || IDLE_EVERY_MS;
+    const wait = () => {
+      timer = setTimeout(() => {
+        const s = store.state, o = latest.current;
+        const quiet = s.messages.length > 0 && s.activity === 'idle' && s.windowFocused && !document.querySelector(OPEN) && !document.querySelector<HTMLTextAreaElement>('.input-box textarea')?.value;
+        if (quiet && o.free()) {
+          const act = pickOf(IDLES, lastIdle.current, o.winter, Math.random());
+          if (api.current.now(act)) lastIdle.current = act;
+        }
+        wait();
+      }, every * (1 + Math.random() * 0.4));
+    };
+    wait();
+    return () => {
+      clearTimeout(timer);
+      // Someone writes, or a turn begins: whatever he does for fun is over.
+      api.current.stop(IDLES);
+    };
+  }, [opts.mood, opts.hidden]);
+
+  return { arrive: () => api.current.arrive(), arrived: () => Date.now() - cameAt.current < 12_000, dance: () => api.current.dance(), sync: () => api.current.sync(), play: (move) => api.current.play(move), now: (move) => api.current.now(move), stop: (moves) => api.current.stop(moves), pat: () => api.current.pat() };
 }

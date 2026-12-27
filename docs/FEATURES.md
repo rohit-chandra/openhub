@@ -1853,12 +1853,34 @@ The companion thinks while the model thinks, puts on his shades and types at a l
 <tr>
 <td width="50%" valign="top">
 
+#### Helpers and paper planes
+<sub>Since v0.55 · <a href="GUIDE.md#helpers-and-paper-planes">In the guide</a></sub>
+
+Each running sub-agent is a small helper beside Agent Smith, in the colour it has in the agents' picture. When he writes to one, he folds a paper plane and throws it over; when several report, a page goes from hand to hand. Messages show with Claude Code, Codex and opencode; Copilot and Direct BYOK have no sub-agents.
+
+<img src="images/features/avatar-helpers.png" alt="Three small helpers type beside Agent Smith on the message box, and he throws one of them a paper plane">
+
+</td>
+<td width="50%" valign="top">
+
+#### 61 animations with things of their own
+<sub>Since v0.55 · <a href="GUIDE.md#his-moves">In the guide</a></sub>
+
+Small screens for a step that takes long, a rubber duck for a long thought, a net for a bug that is fixed, a rocket for a release, an alarm clock when the plan's limit is reached, a book or a butterfly in a quiet chat, and eight ways to turn up. One at a time, never while you type, and nothing is drawn while nothing moves.
+
+<img src="images/features/avatar-acts.png" alt="Agent Smith's animations with things of their own, each at its key moment">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 #### Agent Smith's moves
 <sub>Since v0.33 · <a href="GUIDE.md#his-moves">In the guide</a></sub>
 
-Short moves for the moments worth noticing: a power-up when a big job starts, a see-through copy of him for each running sub-agent and an aura on the floor when many run, a victory shuffle when tests pass and a pratfall when they fail, a commit graph, a packet thrown for a push or a pull request, a shield when the command guard stops something, a key pocketed when a secret is saved, a deep breath when the conversation is compacted, a colour sweep when you switch models, a rewind spin, a sweat drop at a budget warning, and a dance when you double-click him. While you dictate he sings into a mic that glows with your voice. **Agent Smith moves** in the `/` menu cycles **All**, **Subtle** (no dances, aura or copies) and **Off**.
+Short moves for the moments worth noticing: a power-up when a big job starts, an aura on the floor when many agents run, a victory shuffle when tests pass and a pratfall when they fail, a commit graph, a packet thrown for a push or a pull request, a shield when the command guard stops something, a key pocketed when a secret is saved, a deep breath when the conversation is compacted, a colour sweep when you switch models, a rewind spin, a sweat drop at a budget warning, and a dance when you double-click him. While you dictate he sings into a mic that glows with your voice. **Agent Smith moves** in the `/` menu cycles **All**, **Subtle** (no dances, aura or helpers) and **Off**.
 
-<img src="images/features/avatar-moves.png" alt="Agent Smith's sixteen moves, each caught at its key moment">
+<img src="images/features/avatar-moves.png" alt="Agent Smith's first sixteen moves, each caught at its key moment">
 
 <img src="images/features/avatar-moves-menu.png" alt="The Personalize page of the / menu: Agent Smith's moves with a NEW tag and the value All, his remarks and his style">
 

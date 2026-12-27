@@ -1,6 +1,6 @@
 /**
- * What Agent Smith's moves add around him: the power-up's aura and shockwave, the copies of him
- * for running sub-agents, the aura levels on the floor, the commit graph, the packet he throws,
+ * What Agent Smith's moves add around him: the power-up's aura and shockwave,
+ * the aura levels on the floor, the commit graph, the packet he throws,
  * the shield, the key, the breathing rings, the mic he sings into, stars, sweat, notes and sparks.
  *
  * Every part is made the first time a move needs it, so a companion that never plays a move costs
@@ -46,8 +46,6 @@ export interface PropFrame {
   sweep: { color: string; accent: string | undefined } | undefined;
   /** 0, 1 (3+ agents) or 2 (6+ agents). */
   aura: number;
-  /** Copies beside him, 0 to 4. */
-  clones: number;
   /** 0..1: how far he is into singing. */
   sing: number;
   /** 0..1: the voice level while he sings. */
@@ -61,9 +59,6 @@ export const PUFFS = [[-0.42, 0, 0, 0.2], [-0.14, 0.1, 0.05, 0.27], [0.2, 0.08, 
 export const CLOUD_Y = 1.72;
 const CONFETTI = ['#ff9ad5', '#ffd166', '#7df29a', '#6cc8ff', '#a394ff', '#ffffff'];
 const WHITE = new Color('#ffffff');
-/** Where the copies stand, left and right of him, in the order they come out. */
-const GHOST_X = [-1.95, 1.95, -3.05, 3.05];
-const MAX_GHOSTS = GHOST_X.length;
 /** The second particle pool: only the moves draw from it. */
 const FX_POOL = 48;
 
@@ -72,21 +67,11 @@ const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 /** A pop that overshoots and settles, starting at `at` and taking `len` seconds. */
 const popAt = (u: number, at: number, len: number, max: number): number => clamp(easeOutBack((u - at) / len), 0, max);
 
-/** Marks a part as a prop: a copy of him (an afterimage) never shows it. */
+/** Marks a part as a prop, not one of his own. */
 const prop = <T extends Object3D>(o: T): T => {
   o.userData.prop = true;
   return o;
 };
-
-/** Copies pose and visibility from him to an afterimage, node by node (the copy was cloned from him, so the trees match). */
-function syncPose(from: Object3D, to: Object3D): void {
-  to.position.copy(from.position);
-  to.rotation.copy(from.rotation);
-  to.scale.copy(from.scale);
-  to.visible = from.visible && !from.userData.prop;
-  if (!to.visible) return;
-  for (let i = 0; i < from.children.length && i < to.children.length; i++) syncPose(from.children[i], to.children[i]);
-}
 
 const additive = (color: string) => new MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
 
@@ -126,7 +111,6 @@ export class MoveProps {
   private _cloud?: { g: Group; mat: MeshStandardMaterial };
   private readonly at = { x: 0, y: 0 };
   private _stars?: { ring: Group; sprites: Sprite[] };
-  private readonly ghosts: { g: Group; mat: MeshBasicMaterial; v: number }[] = [];
 
   constructor(private readonly rig: Rig) {}
 
@@ -137,12 +121,7 @@ export class MoveProps {
 
   /** Whether anything of the moves is still on screen. */
   get showing(): boolean {
-    return this.active > 0 || this.flareK > 0.01 || this.levelK > 0.01 || this.level2K > 0.01 || this.ghosts.some((g) => g.v > 0.01) || this.t - this.shock.at < 0.55;
-  }
-
-  /** Whether a copy of him is out (or on its way back). */
-  get ghostsOut(): boolean {
-    return this.ghosts.some((g) => g.v > 0.01);
+    return this.active > 0 || this.flareK > 0.01 || this.levelK > 0.01 || this.level2K > 0.01 || this.t - this.shock.at < 0.55;
   }
 
   /** A new move starts: its one-off moments count from here. */
@@ -365,21 +344,6 @@ export class MoveProps {
     return (this._stars = { ring, sprites });
   }
 
-  /** The i-th afterimage: a copy of him in one flat colour, made the first time it is needed. */
-  private ghost(i: number) {
-    while (this.ghosts.length <= i) {
-      const g = this.rig.buddy.clone(true);
-      const mat = this.track(new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
-      g.traverse((o) => {
-        if ((o as Mesh).isMesh) (o as Mesh).material = mat;
-      });
-      g.visible = false;
-      this.attach(this.rig.scene, g);
-      this.ghosts.push({ g, mat, v: 0 });
-    }
-    return this.ghosts[i];
-  }
-
   private startShock(x: number, y: number, from: number, to: number, color: string): void {
     void this.shockRing; // made now, so the ring is there to draw
     Object.assign(this.shock, { at: this.t, x, y, from, to });
@@ -409,7 +373,6 @@ export class MoveProps {
     this.commit(name, mu, bx, crossed);
     this.singing(f.sing, f.level, accent);
     this.shockwave();
-    this.afterimages(f.clones, dt, accent, bx);
     this.launch(name, mu, accent, crossed, between);
     this.halt(name, mu, bx, crossed, between);
     this.pocketKey(name, mu, crossed, between);
@@ -557,38 +520,6 @@ export class MoveProps {
     mesh.scale.setScalar(lerp(s.from, s.to, 1 - Math.pow(1 - k, 2)));
     mat.color.copy(s.color);
     mat.opacity = 1 - k;
-  }
-
-  /** One copy per running sub-agent: zips out to its place, types along with him, zips back as its agent reports. */
-  private afterimages(clones: number, dt: number, accent: string, bx: number): void {
-    const count = Math.min(MAX_GHOSTS, Math.max(clones, this.ghosts.length));
-    for (let i = 0; i < count; i++) {
-      const gh = this.ghost(i);
-      const target = i < clones ? 1 : 0;
-      const before = gh.v;
-      gh.v = clamp(gh.v + (target > gh.v ? dt * 4.2 : target < gh.v ? -dt * 5 : 0), 0, 1);
-      gh.g.visible = gh.v > 0.01;
-      if (!gh.g.visible) {
-        // Back in him: a small flash and a wobble.
-        if (before > 0.01) {
-          this.burst('spark', bx, 0.3, 1, 6, accent, 1.2);
-          this.rig.impulse(1.4);
-        }
-        continue;
-      }
-      syncPose(this.rig.buddy, gh.g);
-      const e = ease(gh.v);
-      gh.g.position.x = bx + GHOST_X[i] * e;
-      gh.g.position.z = -0.9 * e;
-      gh.g.scale.setScalar(lerp(1, 0.74, e));
-      const travelling = gh.v < 0.99;
-      gh.mat.color.set(accent).lerp(WHITE, 0.25);
-      gh.mat.opacity = travelling ? 0.5 : 0.3 + 0.05 * Math.sin(this.t * 9 + i);
-      if (travelling && this.due(STREAK_KEYS[i], 0.025)) {
-        const dir = Math.sign(GHOST_X[i]) * (target ? 1 : -1);
-        this.fx.emit('streak', { x: gh.g.position.x - dir * 0.6, y: rand(-0.6, 0.9), z: -0.2, vx: -dir * 1.5, ttl: 0.25, size: rand(0.6, 1.0), color: accent, glow: true, rot: 0 });
-      }
-    }
   }
 
   /** The packet rides in his hand, then flies off to the top right with a trail. */
@@ -824,4 +755,3 @@ export class MoveProps {
 }
 
 const ORB_KEYS = ['orb0', 'orb1', 'orb2'];
-const STREAK_KEYS = ['streak0', 'streak1', 'streak2', 'streak3'];
