@@ -81,6 +81,15 @@ describe('ci.yml', () => {
     expect(job('mac')).toMatch(/- name: Inside VS Code\n {8}continue-on-error: true/);
   });
 
+  it('leaves the machines to the tests: the memory benchmark starts by hand only, and once at a time', () => {
+    const text = readFileSync('.github/workflows/memory-benchmark.yml', 'utf8').replace(/\r/g, '');
+    const on = /^on:\n((?: .*\n|#.*\n|\n)+)/m.exec(text)![1];
+    expect([...on.matchAll(/^ {2}([\w-]+):/gm)].map((m) => m[1])).toEqual(['workflow_dispatch']);
+    expect(text).toContain('concurrency:\n  group: memory-benchmark\n  cancel-in-progress: false\n');
+    // Nothing is left that waits for the old look at what a push changed.
+    expect(text).not.toMatch(/needs\.changed|needs: changed|github\.event\./);
+  });
+
   it('tests a branch once, through its pull request', () => {
     expect(ci).toMatch(/\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/);
   });
