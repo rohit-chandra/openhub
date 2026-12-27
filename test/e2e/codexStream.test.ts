@@ -165,8 +165,8 @@ describe.skipIf(!codexBin)('Codex replies as they are written (real `codex app-s
     const rec = record(engine);
     await engine.sendPrompt(session.id, { text: 'run [[tool:exec_command {"cmd":"sleep 7311"}]]', attachments: [], model: MODEL });
     await until('the command', () => rec.messages(session.id).some((m) => m.parts.some((p) => p.type === 'tool')));
-    await sleep(300);
-    expect(await left('7311')).toBe(1);
+    // The call is shown before the shell has started it.
+    await expect.poll(() => left('7311'), { timeout: 20_000, interval: 100 }).toBe(1);
     await engine.abort(session.id);
     await rec.waitIdle(session.id, 10_000);
     expect(await left('7311')).toBe(0);
@@ -178,7 +178,7 @@ describe.skipIf(!codexBin)('Codex replies as they are written (real `codex app-s
     expect(message.error).toBeUndefined();
     expect(message.parts.find((p) => p.type === 'tool')).toMatchObject({ status: 'completed' });
     await sleep(500);
-    expect(await left('7312')).toBe(1);
+    await expect.poll(() => left('7312'), { timeout: 20_000, interval: 100 }).toBe(1);
     const [task] = engine.background(session.id).tasks;
     expect(await engine.stopBackgroundTask(session.id, task.id)).toBe(true);
     for (let i = 0; i < 50 && (await left('7312')) > 0; i++) await sleep(100);
