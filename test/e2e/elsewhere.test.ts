@@ -421,6 +421,31 @@ describe.skipIf(!opencode2Bin)('an OpenCode 2 session that another server works 
     expect(seen).toEqual([]);
   }, 120_000);
 
+  it('does not take a reply of its own that starts while it looks for somebody else\'s', async () => {
+    type Client = { get<T>(path: string, ...rest: unknown[]): Promise<T> };
+    const v2 = (c.r.engine as unknown as { v2: { client: Client; elsewhere(ids: string[]): Promise<unknown[]> } }).v2;
+    const id = c.host.view!.sessionId!;
+    const busy = async () => ((t) => (t?.busy ?? 0) > (t?.idle ?? 0))((await v2.client.get<{ data: { time?: { busy?: number; idle?: number } } }>(`api/session/${id}`)).data.time);
+    let started = false;
+    // The real server, asked as always; only that the reply starts right after the first answer is arranged.
+    const client = Object.create(v2.client, {
+      get: {
+        value: async (path: string, ...rest: unknown[]) => {
+          const answer = await v2.client.get(path, ...rest);
+          if (path === 'api/session/active' && !started) {
+            started = true;
+            await send(`own in between ${SLOW}`);
+            while (!(await busy())) await sleep(20);
+          }
+          return answer;
+        },
+      },
+    }) as Client;
+    expect(await (Object.create(v2, { client: { value: client } }) as typeof v2).elsewhere([id])).toEqual([]);
+    expect(started && (await busy()), 'the reply was being written').toBe(true);
+    await until('the reply', () => c.host.view!.activity === 'idle');
+  }, 120_000);
+
   it('holds a message back while the other server writes, sends it after, and the model knows both', async () => {
     const sessionId = c.host.view!.sessionId!;
     const other = runCapture(opencode2Bin!, ['run', '-s', sessionId, `other side ${SLOW}`], { cwd: c.r.ctx.cwd()!, env: { ...c.r.ctx.env!, PWD: c.r.ctx.cwd()! }, timeoutMs: 90_000, input: '' });

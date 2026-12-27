@@ -755,7 +755,8 @@ export class OpencodeV2 {
    * be told. The list for the history is asked less often than the sessions named in `ids`.
    */
   async elsewhere(ids: string[], now = Date.now()): Promise<SessionElsewhere[]> {
-    const active = (await this.client.get<{ data?: Record<string, unknown> }>('api/session/active')).data ?? {};
+    const running = async (): Promise<Record<string, unknown>> => (await this.client.get<{ data?: Record<string, unknown> }>('api/session/active')).data ?? {};
+    let active = await running();
     const busy = (s: V2Session): SessionElsewhere[] => {
       const since = s.time?.busy;
       if (!since || since <= (s.time?.idle ?? 0) || active[s.id] || since <= (this.ownEnds.get(s.id) ?? 0)) return [];
@@ -770,7 +771,15 @@ export class OpencodeV2 {
     }
     // Known busy ones are looked at each time as well, so their tag goes when they are done.
     const ask = [...new Set([...ids, ...this.pageBusy.map((s) => s.sessionId)])];
-    const found = (await Promise.all(ask.map((id) => this.client.get<{ data?: V2Session }>(`api/session/${id}`).catch(() => undefined)))).flatMap((r) => (r?.data ? busy(r.data) : []));
+    const look = async (which: string[]): Promise<SessionElsewhere[]> => (await Promise.all(which.map((id) => this.client.get<{ data?: V2Session }>(`api/session/${id}`).catch(() => undefined)))).flatMap((r) => (r?.data ? busy(r.data) : []));
+    let found = await look(ask);
+    if (found.length) {
+      // A reply of our own may have started after `active` was asked: ask again, and then the sessions
+      // again. Still the same reply, and not among ours in between: somebody else's.
+      active = await running();
+      const again = new Map((await look(found.map((s) => s.sessionId))).map((s) => [s.sessionId, s.since]));
+      found = found.filter((s) => again.get(s.sessionId) === s.since);
+    }
     this.pageBusy = found;
     return found;
   }

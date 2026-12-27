@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.54.2 - 2026-12-27
+
+### Fixed
+
+- **OpenCode 2: your own reply is not taken for a terminal's.** Now and then, mostly on a busy computer, the history marked the session you were working in as "Working in a terminal" for some seconds.
+
 ## v0.54.1 - 2026-12-27
 
 ### Changed
