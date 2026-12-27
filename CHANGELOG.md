@@ -6,6 +6,13 @@
 
 - **OpenCode 2: your own reply is not taken for a terminal's.** Now and then, mostly on a busy computer, the history marked the session you were working in as "Working in a terminal" for some seconds.
 
+## v0.54.1 - 2026-12-27
+
+### Changed
+
+- **The memory hears more rules.** A correction such as "No, sizes in rem, not px" or "Not complete. A table has a created_at column" is offered as a rule too, also when a small model takes it for a remark about one answer. Until now it took words such as "always" or "in this project". On 80 corrections written by someone who did not know the patterns, OpenHub hears 37 by itself (before: 4) and takes 1 of 80 one-off remarks for a rule. You decide about each offer, as before. English only.
+- Replies that begin with "Not quite", "Not complete" or "Nah" count as a correction.
+
 ## v0.54.0 - 2026-12-26
 
 Your rules are held against the code agents write, not only against their commands, and every engine can follow what you once told Claude Code.
