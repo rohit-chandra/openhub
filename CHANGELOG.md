@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.54.0 - 2026-12-26
+
+Your rules are held against the code agents write, not only against their commands, and every engine can follow what you once told Claude Code.
+
+### Added
+
+- **Rules about code are checked.** With "No any in TypeScript" in the memory, OpenHub reads the new lines of each reply and says when one breaks it, with **Fix it**, **It was fine** and **Show change**. No model is asked. Comments, text in quotes, tests, generated files and lines that only moved do not count.
+- **Always have it fixed?** After three times *Fix it*, OpenHub asks once. With **Always** the agent sets such a line right without a question, once per reply; a grey line says so, and **Only warn** goes back.
+- **You see and change what is looked for.** The pencil of a memory shows the words and files, and whether the rule is checked in new code, by the automatic review, or not at all. A check is first tried on your last 20 commits: one that would have warned in more than two of them stays advice.
+- **The review of larger changes knows your rules** that words cannot catch, such as "Explain every public function".
+- **Claude Code's notes for every engine.** Claude Code writes notes about your project for itself. **/ → Agent helpers → Memory** says how many there are; **Look** shows them, and you tick the ones every engine should follow. Its files are only read. Claude Code is not told the same thing twice.
+
+### Fixed
+
+- Two changes to the memory at the same moment could lose one of them.
+- A rule added before the first message of a chat was not asked about again until VS Code was restarted, so it always went with every chat.
+
 ## v0.53.0 - 2026-12-26
 
 The start screen has the weather you pick, for all engines or a different one for each, and a windy one that Agent Smith's scarf really blows in.

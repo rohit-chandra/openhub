@@ -1,19 +1,24 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { claudeNotes, claudeReadsNotes } from '../core/claudeNotes';
+import type { ClaudeNote } from '../core/claudeNotes';
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage, withoutStack } from '../core/engine';
 import { newId } from '../core/ids';
 import { LessonStore, projectScopes } from '../core/lessonStore';
 import { MemoryFile } from '../core/memoryFile';
 import { commandOfCall } from '../core/outputCheck';
+import { findExecutable, runCapture } from '../core/process';
 import type { ToolCall } from '../core/outputCheck';
 import { instructionFiles } from '../core/promptSources';
 import type { KeyValueStore } from '../core/usageLedger';
 import { noteText, readNote } from '../shared/agentNote';
 import { commandFailed } from '../shared/circles';
+import { CHECK_SYSTEM, COMMIT_MARK, TOO_MANY, TRY_COMMITS, brokenIn, checkRequest, cleanFiles, forbidden, lineId, parseChecks, plainCheck, splitWords, tryOn } from '../shared/codeCheck';
+import type { CodeCheck, CodeHit, CodeRule } from '../shared/codeCheck';
 import { withoutMixLine } from '../shared/effortMix';
 import { LESSON_SYSTEM, cleanLesson, describeRequest, fixLesson, foundNone, isAlways, isOldLesson, lessonKey, lessonRequest, lessonsForAgent, maybeLesson, parseDescribed, parseLesson, plainFixes, saysIt, toldToRemember, withLessons } from '../shared/lessons';
-import type { FoundLesson, Lesson, LessonOffer, LessonView, LessonsAction, LessonsState, RuleMet, Signs } from '../shared/lessons';
+import type { FoundLesson, Lesson, LessonOffer, LessonView, LessonsAction, LessonsState, NoteView, RuleMet, Signs } from '../shared/lessons';
 import { sameMatter, statedRule, trueToMessage, whenWith } from '../shared/lessonCheck';
 import { NOTHING, fit, pickMemories, subject, versionOf } from '../shared/memoryPick';
 import type { Given } from '../shared/memoryPick';
@@ -27,6 +32,7 @@ const FIXES_KEY = 'lessons.fixes';
 const NO_KEY = 'lessons.declined';
 const SENT_KEY = 'memory.sent';
 const LOOKED_KEY = 'memory.looked';
+const NOTES_KEY = 'memory.notesHidden';
 const SYNC = 'lessons.sync';
 const MAX_FIXES = 40;
 const MAX_NO = 60;
@@ -37,6 +43,10 @@ const SETTLED_MS = 30_000;
 const WEEK_MS = 7 * 86_400_000;
 /** A model is asked this often in one chat because of what happened, without words that say "remember". */
 const SIGN_ASKS = 2;
+/** More than this is generated code (as in `weakChecks.ts`: the same diff serves both). */
+const MAX_DIFF = 2_000_000;
+/** The last commits a check is tried on, in characters. */
+const MAX_LOG = 12_000_000;
 /** Rules a model says "when" for in one request. */
 const DESCRIBE = 20;
 
@@ -56,6 +66,8 @@ export interface LessonsHost {
   view(): LessonsState;
   show(patch: Partial<LessonsState>): void;
   open(): { engine: EngineId; sessionId: string | undefined; busy: boolean; messages: readonly ChatMessage[] };
+  /** The diff from before a turn to the end of the last of `through`, without protected files. */
+  patch(turnId: string, maxChars: number, through: string[]): Promise<{ diff: string; cut: boolean } | undefined>;
   /** The files the last turns of the open chat changed, the latest turn first. */
   changed(): string[][];
   /** The low-cost model that is asked whether a correction holds for later; undefined when none can be, or the budget is used up. */
@@ -80,6 +92,19 @@ const slot = (engine: EngineId, sessionId: string): string => `${engine}:${sessi
 const COMPACTED = /^Conversation compacted/;
 const cutsIn = (messages: readonly ChatMessage[]): number => messages.reduce((n, m) => n + m.parts.filter((p) => p.type === 'notice' && COMPACTED.test(p.text)).length, 0);
 
+const MAX_NOTES = 400;
+
+/** A note as the list shows it. A rule against it: one that forbids what the note asks for. */
+function noteView(n: ClaudeNote, list: readonly LessonView[]): NoteView {
+  const not = forbidden(n.text).join(' ').toLowerCase();
+  const names = (word: string, t: string) => new RegExp(`(?:^|[^\\w-])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(t);
+  const against = list.find((l) => {
+    const word = l.run?.never ?? commandOfRule(l.text);
+    return !!word && names(word, n.text) && !names(word, not);
+  });
+  return { id: n.id, kind: n.kind, text: n.text, at: n.at, ...(against ? { against: against.text } : {}) };
+}
+
 /** The user's memory: noticed, kept, listed, chosen and sent, and its rules about commands held (see `src/shared/lessons.ts`). */
 export class Lessons {
   private readonly store: LessonStore;
@@ -99,9 +124,17 @@ export class Lessons {
   private readonly once = new Set<string>();
   /** The rule whose third fix is under way. */
   private askStop: string | undefined;
+  /** The same for a rule about code. */
+  private askFix: string | undefined;
   /** Tried in this window; a model that cannot say when a rule matters is not asked again. */
   private readonly described = new Set<string>();
   private readonly against = new Map<string, string>();
+  /** The user's message whose reply is held against the rules about code, and OpenHub's own turns after it. */
+  private run: { slot: string; turnId: string; through: string[]; closed: Set<string>; fixing?: { id: string; hit: CodeHit } } | undefined;
+  /** Lines of that reply that broke a rule and wait for an answer. */
+  private hits: { id: string; text: string; list: CodeHit[] } | undefined;
+  /** Rules whose way of being checked was looked for in this window. */
+  private readonly looked = new Set<string>();
   /** The agent was told to remember something and used the tool for it. */
   private viaTool: string | undefined;
 
@@ -157,6 +190,7 @@ export class Lessons {
         ...(isOldLesson(l, now) ? { old: true } : {}),
         ...(l.when ? { when: l.when } : {}),
         ...(l.run ? { run: l.run } : {}),
+        ...(l.code ? { code: l.code } : {}),
         ...(given.ids.includes(versionOf(l)) ? { here: true } : {}),
         ...(given.skip.includes(l.id) ? { skipped: true } : {}),
         ...(other ? { against: { id: other.id, text: other.text } } : {}),
@@ -178,6 +212,13 @@ export class Lessons {
       this.hadStops = stops;
       this.c.rulesChanged();
     }
+  }
+
+  /** The user opened the list. */
+  async look(): Promise<void> {
+    if (this.c.view().notes?.added) this.c.show({ notes: undefined });
+    await this.refresh(true);
+    await this.countNotes();
   }
 
   /* ------------------------------------------------------------- sending */
@@ -216,7 +257,8 @@ export class Lessons {
     let p = pick();
     if (p.send.length) {
       const files = await this.instructions(engine).catch(() => '');
-      if (files) p = pick((t) => saysIt(files, t));
+      const notes = engine === 'claude-code' ? await this.claudeKnows(list).catch(() => new Set<string>()) : new Set<string>();
+      if (files || notes.size) p = pick((t) => notes.has(t) || (!!files && saysIt(files, t)));
     }
     if (p.given !== had && JSON.stringify(p.given) !== JSON.stringify(had)) await this.keepSent(key, p.given);
     await this.refresh();
@@ -281,6 +323,8 @@ export class Lessons {
     if (offer) void this.setAside(offer).catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
     if (offer || saved || met || restored) this.c.show({ offer: undefined, saved: undefined, met: undefined, restored: undefined });
     this.viaTool = undefined;
+    this.run = undefined;
+    this.hits = undefined;
   }
 
   private async setAside(o: LessonOffer): Promise<void> {
@@ -299,11 +343,12 @@ export class Lessons {
   }
 
   /** A reply ended: did it keep to the rules, was the agent corrected, or the same failure fixed the same way again? */
-  async turnEnded(engine: EngineId, sessionId: string, messages: readonly ChatMessage[], start: number, how: { stopped: boolean } = { stopped: false }): Promise<void> {
+  async turnEnded(engine: EngineId, sessionId: string, messages: readonly ChatMessage[], start: number, how: { stopped: boolean; changes?: 'files' | 'unknown'; more?: boolean } = { stopped: false }): Promise<void> {
     if (!this.c.enabled() || start < 0) return;
     const key = slot(engine, sessionId);
     const turn = messages.slice(start);
     await this.hold(engine, sessionId, turn);
+    if (!how.stopped) await this.holdCode(engine, sessionId, messages[start].id, how).catch((err) => this.c.log.warn(`Rules about code: ${errorMessage(err)}`));
     const signs = this.signs?.slot === key ? this.signs.signs : {};
     this.signs = how.stopped ? { slot: key, signs: { stopped: true } } : undefined;
     // A reply that was stopped is no answer yet: what the user says next is looked at.
@@ -352,12 +397,12 @@ export class Lessons {
     if (id && now.engine === o.engine && now.sessionId === o.sessionId) this.c.show({ offer: undefined, saved: { engine: o.engine, sessionId: o.sessionId, id, all: false, asked: o.text } });
   }
 
-  private async question<T>(text: string, read: (answer: string) => T | undefined): Promise<T | undefined> {
+  private async question<T>(text: string, read: (answer: string) => T | undefined, system = LESSON_SYSTEM): Promise<T | undefined> {
     const signal = this.abort.signal;
     try {
       const m = await this.c.model();
       if (!m?.engine.suggestTitle || signal.aborted) return undefined;
-      const answer = await m.engine.suggestTitle(m.sessionId, { model: m.model, text: `${LESSON_SYSTEM}\n\n${text}`, system: LESSON_SYSTEM, maxTokens: 1500, apart: true }, signal);
+      const answer = await m.engine.suggestTitle(m.sessionId, { model: m.model, text: `${system}\n\n${text}`, system, maxTokens: 1500, apart: true }, signal);
       if (answer?.usage) this.c.recordUsage(m.engine, m.sessionId, answer.model ?? m.model, answer.usage);
       return signal.aborted ? undefined : read(answer?.text ?? '');
     } catch (err) {
@@ -373,6 +418,8 @@ export class Lessons {
 
   /** Say when the rules matter that nobody said it for: written by hand, or from before. In one request, after a reply. */
   private async describe(): Promise<void> {
+    await this.findChecks().catch((err) => this.c.log.warn(`Rules about code: ${errorMessage(err)}`));
+    if (!this.c.open().sessionId) return;
     const scope = await this.scope();
     const all = this.store.list(scope);
     const open = all.filter((l) => l.when === undefined && l.always === undefined && !this.described.has(l.id)).slice(0, DESCRIBE);
@@ -482,10 +529,230 @@ export class Lessons {
     if (l?.run && !l.run.stop) show({ engine, sessionId, id: l.id, text: l.text, command: l.run.never, kind: 'ask', times: l.run.right ?? RIGHT_TIMES });
   }
 
+  /** This project's rules that are looked for in new code. */
+  private codeRules(): CodeCheck[] {
+    return this.c.view().list.flatMap((l) => (l.code?.by === 'code' ? [{ id: l.id, text: l.text, code: l.code }] : []));
+  }
+
+  /** The rules the automatic review is told. */
+  reviewRules(): string[] {
+    return this.c.enabled() ? this.c.view().list.flatMap((l) => (l.code?.by === 'review' ? [l.text] : [])).slice(0, 10) : [];
+  }
+
+  /** The new lines of a reply against the rules. OpenHub's own turns after the user's message count with it, so what was set right is no longer reported. */
+  private async holdCode(engine: EngineId, sessionId: string, turnId: string, { changes, more }: { changes?: 'files' | 'unknown'; more?: boolean }): Promise<void> {
+    const key = slot(engine, sessionId);
+    const mine = this.run?.slot === key;
+    if (!changes && !mine) return;
+    if (!mine) this.run = { slot: key, turnId, through: [], closed: new Set() };
+    else if (changes && this.run!.turnId !== turnId && !this.run!.through.includes(turnId)) this.run!.through.push(turnId);
+    const rules = this.codeRules();
+    const run = this.run!;
+    if (!!this.c.view().unchecked !== (changes === 'unknown' && rules.length > 0)) this.c.show({ unchecked: changes === 'unknown' && rules.length > 0 });
+    // `more`: OpenHub goes on with the same work at once; what is still wrong after that is said then.
+    if (!rules.length || changes === 'unknown' || more) return;
+    const patch = await this.c.patch(run.turnId, MAX_DIFF, run.through);
+    const now = this.c.open();
+    if (this.run !== run || now.engine !== engine || now.sessionId !== sessionId) return;
+    const found = patch ? brokenIn(patch.diff, rules) : new Map<string, CodeHit[]>();
+    const first = rules.find((r) => found.has(r.id) && !run.closed.has(r.id));
+    const { fixing } = run;
+    run.fixing = undefined;
+    const show = (id: string, kind: 'askFix' | 'fixed', times: number, hit?: CodeHit) => {
+      const l = this.store.get(id);
+      if (l && (!this.c.view().met || this.c.view().met!.code)) this.c.show({ met: { engine, sessionId, id, text: l.text, command: '', kind, times, ...(hit ? { code: { ...hit, turnId: run.turnId } } : {}) } });
+    };
+    if (fixing && !found.has(fixing.id)) {
+      this.hits = undefined;
+      show(fixing.id, 'fixed', 1, fixing.hit);
+      if (!first) return;
+    }
+    const ask = this.askFix ? this.store.get(this.askFix) : undefined;
+    if (ask && !found.has(ask.id)) {
+      this.askFix = undefined;
+      this.hits = undefined;
+      if (ask.code && !ask.code.auto && !first) return show(ask.id, 'askFix', ask.code.right ?? RIGHT_TIMES);
+    }
+    // A rule about commands that was just broken goes first; this one is told with the next reply that breaks it.
+    if (!first || (this.c.view().met && !this.c.view().met!.code)) return;
+    const list = found.get(first.id)!;
+    this.c.log.info(`Memory: ${list.length} new ${list.length === 1 ? 'line' : 'lines'} against "${first.text}", ${list[0].file}:${list[0].line}`);
+    // The same lines after "Fix it" are no second time.
+    if (this.hits?.id !== first.id) await this.store.patch(first.id, { code: { ...first.code, met: (first.code.met ?? 0) + 1 } });
+    this.hits = { id: first.id, text: first.text, list };
+    await this.refresh();
+    // Once per reply: what is still there after that is for the user.
+    if (first.code.auto && !this.fixed.has(run)) {
+      this.fixed.add(run);
+      run.fixing = { id: first.id, hit: list[0] };
+      if (await this.sendFix(first.text, list)) return;
+      run.fixing = undefined;
+    }
+    this.showHit();
+  }
+  /** The replies something was already set right in without a question. */
+  private readonly fixed = new WeakSet<object>();
+
+  /** Ask the agent to set lines right. */
+  private sendFix(rule: string, list: readonly CodeHit[]): Promise<boolean> {
+    const lines = list.slice(0, 20).map((x) => `- ${x.file}:${x.line}: \`${x.text}\``).join('\n');
+    return this.c.followUp(noteText(`Broke your rule: ${rule}`, `These new lines break this rule of mine: ${rule}\n\n${lines}${list.length > 20 ? `\n- and ${list.length - 20} more` : ''}\n\nSet them right the way the rule says, and keep to the rule from here on. Do not hide them from a check, and change nothing else. If one of them has to stay, say why in one line.`));
+  }
+
+  private showHit(): void {
+    const { engine, sessionId } = this.c.open();
+    const h = this.hits;
+    if (!h?.list.length || !sessionId || !this.run) return this.c.show({ met: undefined });
+    this.c.show({ met: { engine, sessionId, id: h.id, text: h.text, command: '', kind: 'broke', times: h.list.length, code: { ...h.list[0], turnId: this.run.turnId } } });
+  }
+
+  /** How the rules can be held against code that nobody said it for: the common ones by their words, the others by a model, in one request. */
+  private async findChecks(): Promise<void> {
+    const scope = await this.scope();
+    const open = this.store.list(scope).filter((l) => !l.code && !l.run && !this.looked.has(l.id)).slice(0, DESCRIBE);
+    if (!open.length) return;
+    open.forEach((l) => this.looked.add(l.id));
+    const rest = [];
+    for (const l of open) {
+      const code = plainCheck(l.text);
+      if (code) await this.setCheck(l, code);
+      else rest.push(l);
+    }
+    if (!rest.length) return;
+    // No chat, no model to ask: after the first reply.
+    if (!this.c.open().sessionId) return rest.forEach((l) => this.looked.delete(l.id));
+    const texts = rest.map((l) => l.text);
+    const found = await this.question(checkRequest(texts), (a) => parseChecks(a, texts), CHECK_SYSTEM);
+    for (const [i, l] of rest.entries()) if (found?.[i]) await this.setCheck(l, found[i]);
+    await this.refresh();
+  }
+
+  /** Try a check on the project's last commits, and keep it: one that would warn all the time stays advice, unless the user chose it. */
+  private async setCheck(l: Lesson, code: CodeRule): Promise<void> {
+    let next = code;
+    if (code.by === 'code') {
+      const log = await this.commits();
+      const tried = log ? tryOn(log, { id: l.id, text: l.text, code }) : undefined;
+      if (tried?.of) next = { ...code, tried, ...(tried.hits > TOO_MANY && !code.own ? { by: 'off' as const } : {}) };
+    }
+    const now = this.store.get(l.id);
+    if (now && now.text === l.text && (code.own || !now.code)) await this.store.patch(l.id, { code: next }, now.changed);
+  }
+
+  /** What the last commits changed: code the user kept. Without programs a repository's own settings could name. */
+  private async commits(): Promise<string> {
+    const cwd = this.c.cwd();
+    const git = cwd && (await findExecutable('git').catch(() => undefined));
+    if (!git) return '';
+    const r = await runCapture(git, ['log', `-${TRY_COMMITS}`, '--no-merges', '-p', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', `--format=tformat:${COMMIT_MARK}`, '--', '.', ':(exclude)*.lock', ':(exclude)*package-lock.json'], { cwd, env: this.c.env(), timeoutMs: 15_000 }).catch(() => undefined);
+    return r?.code === 0 ? r.stdout.slice(0, MAX_LOG) : '';
+  }
+
+  /** The answer to a line of code that broke a rule. */
+  private async codeRule(a: 'ruleFix' | 'ruleFine' | 'ruleOnce' | 'ruleClose', met: RuleMet, l: Lesson): Promise<void> {
+    // Closed without an answer: it keeps warning, and does not ask again.
+    if (met.kind === 'askFix' && l.code) return this.store.patch(l.id, { code: { ...l.code, asked: true } });
+    if (met.kind === 'fixed') return;
+    const h = this.hits;
+    if (a === 'ruleClose' || !h || !l.code) {
+      // Closed: not again in this reply, also when OpenHub goes on with it.
+      this.run?.closed.add(l.id);
+      this.hits = undefined;
+      return;
+    }
+    if (a === 'ruleFine') {
+      const id = lineId(h.list[0].text);
+      await this.store.patch(l.id, { code: { ...l.code, fine: [...(l.code.fine ?? []), id].slice(-40) } });
+      h.list = h.list.filter((x) => lineId(x.text) !== id);
+      this.showHit();
+    }
+    if (a === 'ruleFix') {
+      if (!(await this.sendFix(l.text, h.list))) {
+        this.c.show({ met });
+        return this.c.notify('Not sent: another message or a question goes first. Try again after it.');
+      }
+      const right = (l.code.right ?? 0) + 1;
+      await this.store.patch(l.id, { code: { ...l.code, right } });
+      if (right >= RIGHT_TIMES && !l.code.asked && !l.code.auto) this.askFix = l.id;
+    }
+    await this.refresh();
+  }
+
+  /* ------------------------------------------------- Claude Code's notes */
+
+  /** The notes on this project that are not in the memory, and whether each says the opposite of a rule. */
+  private async notes(): Promise<{ list: NoteView[] }> {
+    const cwd = this.c.cwd();
+    const all = cwd ? await claudeNotes(cwd, this.c.env()) : [];
+    const list = this.c.view().list;
+    const out = [];
+    for (const n of all) {
+      if (this.knows(n.text) || (await this.c.masked(n.text)) !== n.text) continue;
+      out.push(noteView(n, list));
+    }
+    return { list: out };
+  }
+
+  private hiddenNotes(): string[] {
+    const v = this.c.state.get<string[]>(NOTES_KEY);
+    return Array.isArray(v) ? v : [];
+  }
+
+  /** How many there are, for the line in the list. */
+  private async countNotes(): Promise<void> {
+    const { list } = await this.notes();
+    const hidden = this.hiddenNotes();
+    const count = list.filter((n) => !hidden.includes(n.id)).length;
+    const was = this.c.view().notes;
+    // An open list, and what was just added, stay as they are.
+    if (!was?.list && !was?.added && (was?.count ?? 0) !== count) this.c.show({ notes: count ? { count } : undefined });
+  }
+
+  /** The rules that Claude Code has in a note of its own: it is not told them twice. */
+  private async claudeKnows(list: readonly Lesson[]): Promise<Set<string>> {
+    const from = list.filter((l) => l.note);
+    const cwd = this.c.cwd();
+    if (!from.length || !cwd || !(await claudeReadsNotes(this.c.env()))) return new Set();
+    const there = new Map((await claudeNotes(cwd, this.c.env())).map((n) => [n.id, lessonKey(n.text)]));
+    return new Set(from.filter((l) => there.get(l.note!) === lessonKey(l.text)).map((l) => l.text));
+  }
+
+  private async noteAction(a: Extract<LessonsAction, { kind: 'notesLook' | 'notesAdd' | 'notesClose' | 'notesHide' | 'notesUndo' }>): Promise<void> {
+    const v = this.c.view().notes;
+    if (a.kind === 'notesLook') {
+      const { list } = await this.notes();
+      return this.c.show({ notes: list.length ? { count: list.length, list } : undefined });
+    }
+    if (a.kind === 'notesHide') {
+      const { list } = await this.notes();
+      await this.c.state.update(NOTES_KEY, [...new Set([...this.hiddenNotes(), ...list.map((n) => n.id)])].slice(-MAX_NOTES));
+      return this.c.show({ notes: undefined });
+    }
+    if (a.kind === 'notesAdd') {
+      // Read again: only what is in the files now, never a text the chat view sends.
+      const wanted = Array.isArray(a.ids) ? a.ids : [];
+      const { list } = await this.notes();
+      const added: string[] = [];
+      for (const n of list.filter((x) => wanted.includes(x.id))) {
+        const id = await this.keep(n.text, false, 'claude', { note: n.id });
+        if (id) added.push(id);
+      }
+      if (!added.length) return;
+      this.c.show({ notes: { count: 0, added } });
+      if (!this.c.open().busy) void this.describe().catch(() => undefined);
+      return;
+    }
+    if (a.kind === 'notesUndo') for (const id of v?.added ?? []) await this.store.erase(id);
+    this.c.show({ notes: undefined });
+    await this.refresh();
+    await this.countNotes();
+  }
+
   private async rule(a: Extract<LessonsAction, { kind: 'ruleFix' | 'ruleFine' | 'ruleOnce' | 'ruleClose' }>['kind']): Promise<void> {
     const met = this.c.view().met;
     const l = met && this.store.get(met.id);
     this.c.show({ met: undefined });
+    if (met?.code || met?.kind === 'askFix') return l && this.codeRule(a, met, l);
     if (!met || !l?.run || a === 'ruleClose') {
       // Asked, and closed without an answer: it keeps warning, and does not ask again.
       if (met?.kind === 'ask' && l?.run) await this.store.patch(l.id, { run: { ...l.run, asked: true } });
@@ -605,7 +872,11 @@ export class Lessons {
       }
       case 'lessonEdit': {
         const was = this.store.get(a.id);
-        if (was) await this.keep(a.text, a.all, was.from, { was, ...(typeof a.always === 'boolean' ? { always: a.always } : {}) });
+        if (!was) return;
+        const id = await this.keep(a.text, a.all, was.from, { was, ...(typeof a.always === 'boolean' ? { always: a.always } : {}) });
+        const now = id && a.check ? this.store.get(id) : undefined;
+        if (now) await this.chooseCheck(now, a.check!);
+        else if (id && !this.c.open().busy) void this.findChecks().then(() => this.refresh()).catch(() => undefined);
         return;
       }
       case 'lessonKeep': {
@@ -640,11 +911,23 @@ export class Lessons {
         if (was?.run) await this.store.patch(was.id, { run: { ...was.run, stop: a.on === true ? true : undefined, asked: true } });
         return this.refresh();
       }
+      case 'lessonAuto': {
+        const was = this.store.get(String(a.id));
+        if (v.met?.id === a.id) this.c.show({ met: undefined });
+        if (was?.code) await this.store.patch(was.id, { code: { ...was.code, auto: a.on === true ? true : undefined, asked: true } });
+        return this.refresh();
+      }
       case 'ruleFix':
       case 'ruleFine':
       case 'ruleOnce':
       case 'ruleClose':
         return this.rule(a.kind);
+      case 'notesLook':
+      case 'notesAdd':
+      case 'notesClose':
+      case 'notesHide':
+      case 'notesUndo':
+        return this.noteAction(a);
       case 'lessonsLooked':
         await this.c.state.update(LOOKED_KEY, Date.now());
         return this.c.show({ nudge: false });
@@ -676,7 +959,7 @@ export class Lessons {
     }
   }
 
-  private async keep(raw: string, all: boolean, from: Lesson['from'], how: { was?: Lesson; o?: LessonOffer; always?: boolean } = {}): Promise<string | undefined> {
+  private async keep(raw: string, all: boolean, from: Lesson['from'], how: { was?: Lesson; o?: LessonOffer; always?: boolean; note?: string } = {}): Promise<string | undefined> {
     const text = cleanLesson(String(raw ?? ''));
     if (!text) return undefined;
     if ((await this.c.masked(text)) !== text) {
@@ -696,11 +979,31 @@ export class Lessons {
     const run = kept?.run ?? (never ? (was?.run?.never === never ? was.run : { never }) : undefined);
     const when = kept?.when ?? said?.when;
     const always = how.always ?? kept?.always ?? said?.always;
-    if (!kept) this.described.delete(id);
-    await this.store.put({ id, text, scope, from, at: same?.at ?? was?.at ?? now, changed: now, ...(when ? { when } : {}), ...(always !== undefined ? { always } : {}), ...(run ? { run } : {}) });
+    // Another text is looked at anew. The common ones are known at once.
+    const code = kept?.code ?? (run ? undefined : plainCheck(text));
+    const note = how.note ?? kept?.note;
+    if (!kept) {
+      this.described.delete(id);
+      this.looked.delete(id);
+    }
+    await this.store.put({ id, text, scope, from, at: same?.at ?? was?.at ?? now, changed: now, ...(when ? { when } : {}), ...(always !== undefined ? { always } : {}), ...(run ? { run } : {}), ...(kept?.code ? { code: kept.code } : {}), ...(note ? { note } : {}) });
+    if (code && !kept?.code) await this.setCheck(this.store.get(id)!, code);
     if (o?.replaces && o.replaces.id !== id) await this.store.remove(o.replaces.id);
     await this.refresh();
     return id;
+  }
+
+  /** What the user chose in the list for how a rule is checked. */
+  private async chooseCheck(l: Lesson, c: { by: CodeRule['by']; words: string; files: string }): Promise<void> {
+    const words = splitWords(String(c.words ?? ''));
+    const files = cleanFiles(String(c.files ?? '').split(/,(?![^{]*\})/));
+    const by = c.by === 'code' || c.by === 'review' ? c.by : 'off';
+    if (by === 'code' && !words.length) return this.c.show({ error: 'Say which words a new line must not have, such as "console.log(".' });
+    const was = l.code;
+    if (was && was.by === by && was.words.join() === words.join() && was.files.join() === files.join()) return;
+    const { tried: _, ...rest } = was ?? { fine: [] };
+    await this.setCheck(l, { ...rest, by, words, files, own: true });
+    await this.refresh();
   }
 
   /** AGENTS.md: first what would be added, then the file itself. Nothing is committed. */

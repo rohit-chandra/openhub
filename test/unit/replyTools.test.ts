@@ -88,6 +88,8 @@ describe('second opinion', () => {
     expect(t).toContain('<request>\nAdd retry');
     expect(t).toContain('only the first part');
     expect(t).toContain('+retry()');
+    expect(t).not.toContain('<rules>');
+    expect(reviewRequest({ request: 'x', answer: '', diff: '+y', cut: false, rules: ['Explain every public function'] })).toMatch(/Breaks your rule:[\s\S]*<rules>\n- Explain every public function\n<\/rules>/);
   });
 
   it('turns the ticked findings into a message', () => {

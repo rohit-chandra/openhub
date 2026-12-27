@@ -155,6 +155,16 @@ describe('keeping lessons', () => {
     expect(a.texts()).toEqual(['everywhere!', 'Mine']);
     expect(a.store.others('p:1')).toBe(1);
   });
+  it('keeps every change when several are made at once', async () => {
+    // A state that is written a moment later, as VS Code's is.
+    const data = new Map<string, unknown>();
+    const slow = { get: <T>(k: string) => data.get(k) as T | undefined, update: async (k: string, v: unknown) => (await new Promise((r) => setTimeout(r, 5)), void data.set(k, v)) };
+    const store = new LessonStore(slow, () => false, () => undefined);
+    await store.put(les('1', 'One'));
+    await Promise.all([store.put(les('2', 'Two')), store.patch('1', { when: 'one' }), store.put(les('3', 'Three')), store.remove('2')]);
+    expect(store.list('p:1').map((l) => [l.text, l.when]).sort()).toEqual([['One', 'one'], ['Three', undefined]]);
+    expect(store.removed('p:1').map((l) => l.text)).toEqual(['Two']);
+  });
   it('the later change wins', () => {
     const old = les('1', 'Old', { changed: now - 5 });
     expect(mergeLessons([les('1', 'New', { changed: now })], [old]).map((l) => l.text)).toEqual(['New']);
@@ -187,6 +197,7 @@ describe('the same fix twice', () => {
       masked: async (t) => t,
       confirm: async () => true,
       memoryDir: undefined,
+      patch: async () => undefined,
       changed: () => [],
       tell: async () => false,
       followUp: async () => false,

@@ -62,7 +62,8 @@ export interface Options {
 
 const ANSWER_MS = 15 * 60_000;
 const at = Date.UTC(2026, 11, 1);
-const OTHERS_FILE = JSON.stringify({ openhubMemory: 1, memories: OTHERS.map((o, i) => ({ id: `other${i}`, scope: 'all', from: 'said', at: at + i, changed: at + i, ...o })) });
+/** Looked at already: no question about how they are checked in code takes a slow model's time. */
+const OTHERS_FILE = JSON.stringify({ openhubMemory: 1, memories: OTHERS.map((o, i) => ({ id: `other${i}`, scope: 'all', from: 'said', at: at + i, changed: at + i, code: { by: 'off', words: [], files: [] }, ...o })) });
 
 /** A user's OpenHub with a project, a model and, with memory on, twenty other things kept. */
 async function openhub(url: string, model: string, memory: boolean) {

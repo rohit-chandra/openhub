@@ -818,11 +818,11 @@ Open **Agent helpers** in the `/` menu for the switches. All are on at first and
 |---|---|---|
 | **Check the work after a change** | After a reply that changed code, your project's tests and lint run. A failure goes to the agent once. See [below](#check-the-work-after-a-change) | Nothing while they pass. A failure: the end of what the command printed (up to about 3,000 tokens) and the agent's answer |
 | **Check edits in the editor** | When the agent pauses after changing files, VS Code's language tools check them and up to 15 files that import them. Errors that were not there before go to the agent, each once, and once more when the reply ends if they are still there | Nothing until there is an error. Then the length of the errors |
-| **Review larger changes** | After a reply that changed 3 files or 80 lines, a fresh agent reads your request and the diff and lists what is missing or wrong. **Fix it** sends it to the chat, **Ignore** closes it | One request on a low-cost model (the one that [names your chats](#session-names)), up to about 30,000 tokens for a very large diff. Not while your budget is used up |
+| **Review larger changes** | After a reply that changed 3 files or 80 lines, a fresh agent reads your request and the diff and lists what is missing or wrong, and where one of [your rules](#memory) is broken that only a reader can tell. **Fix it** sends it to the chat, **Ignore** closes it | One request on a low-cost model (the one that [names your chats](#session-names)), up to about 30,000 tokens for a very large diff. Not while your budget is used up |
 | **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
 | **Notice weakened checks** | After a reply, the lines it changed are read for a test that was switched off or removed, a silenced lint rule or type check, and a loosened setting. See below | Nothing: no model is asked |
 | **Skill suggestions** | See below | Nothing for most messages. One small request when a message sounds like a job a checked skill does, and one when you press **Make a skill** |
-| **Memory** | See below | About 15 tokens for each memory that is sent, once per chat, 1,000 tokens in one chat at most. One small request after a message that looks like a correction |
+| **Memory** | See below | About 15 tokens for each memory that is sent, once per chat, 1,000 tokens in one chat at most. One small request after a message that looks like a correction, and one or two for new rules. Checking commands and code: nothing |
 | **Change OpenHub by asking** | See below | About 150 tokens in every chat for the tool's description |
 | **Find and rename like an editor** | Two tools: find where something is defined or used, and rename it everywhere. They use the language extensions you have installed | About 250 tokens in every chat for their descriptions |
 | **Let agents see your app** | A tool that opens your running app in an invisible Chrome or Edge, takes a picture, and lists the browser errors and where the elements are. The browser may take up to a minute to start on a busy computer. Offered only in web projects with such a browser installed | About 150 tokens in every chat, and the picture when it is used |
@@ -928,6 +928,34 @@ When a memory forbids a command ("never npm", "don't use `jest`", "never run git
 - **First it only says so**, after the reply. **Fix it** asks the agent to set it right, **It was fine** lets that command through from now on.
 - **After three times Fix it**, OpenHub asks whether to stop such commands. With **Stop it** they no longer run: the agent is told the rule and finds another way. **Allow once** lets one through; **Only warn** goes back.
 - It works with every engine, also with the secret check switched off. For Direct BYOK and Copilot these are the tools of MCP servers that take a command. Claude Code has to be version 2.1.295 or newer, and Codex one with hooks; with an older one OpenHub still tells you afterwards. It is there to keep agents to your habits, not to lock them in: a script that starts npm by itself is not seen.
+
+**Rules about code**
+
+![Broke your rule: No any in TypeScript, with Fix it, opened to show the line, Show change, It was fine and Change rule](images/features/memory-code.png)
+
+When a memory forbids something in code ("No any in TypeScript", "never `print_debug`", "use date-fns, not moment"), OpenHub reads the lines a reply added and says when one breaks it. This happens on your computer, without a model and without tokens.
+
+- **Fix it** hands the lines to the agent. **It was fine** lets that line through from now on. **Show change** opens the diff.
+- **After three times Fix it**, OpenHub asks: *Always have it fixed?* With **Always** the agent sets such a line right without a question, at most once per reply. A grey line says that it was done. If the line is still there after that, you are told as before. **Only warn** goes back.
+- **What is looked for** is a short list of words and files, not a pattern. For common rules OpenHub knows them (in English); for the others the low-cost model names them once, and only words that the rule itself forbids are taken. The pencil shows them, and you can change them:
+
+![A rule being edited: Not checked, In new code or By the review, the words and the files, and that it would have warned in 1 of the last 20 commits](images/features/memory-check.png)
+
+- **A new check is tried on your last 20 commits.** If it would have warned in more than two of them, the rule stays advice, and the list says so. Choose **In new code** to have it checked all the same.
+- **Not counted:** comments, text in quotes (except the name of an imported module), tests (unless the rule is about tests), generated files, lines that only moved, and lines that were like that before.
+- **By the review:** a rule that words cannot catch goes to the automatic [review of larger changes](#agent-helpers), up to 10 of them.
+- It works with every engine that changes files. It needs OpenHub's record of what a reply changed; when that is missing, the list says that the rules were not checked.
+- Code is checked after it is written, never held back.
+
+**Claude Code's notes**
+
+![Claude Code's notes on this project: one ticked, one not ticked because it says the opposite of a rule, and Add 1](images/features/memory-notes.png)
+
+Claude Code writes [notes for itself](https://code.claude.com/docs/en/memory) while it works on a project. The other engines do not see them. When there are some, Memory has a line with **Look**: tick the ones every engine should follow. What you told Claude is ticked; what it noted about you or the project is folded and not ticked, and neither is a note that says the opposite of a rule you have (as far as commands go).
+
+- Claude wrote these notes, not you, so none is taken over without your tick. One with a token or password in it is left out.
+- OpenHub only reads the files. While Claude Code's own note is there unchanged, Claude Code is not sent yours as well.
+- It looks where Claude Code keeps them for this project, follows `CLAUDE_CONFIG_DIR` and the `autoMemoryDirectory` of your own Claude settings, and ignores one that a project's settings name.
 
 **Removing and keeping**
 
