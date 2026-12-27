@@ -74,6 +74,24 @@ async function ask(engine: Engine, sessionId: string, text: string, model = MODE
   return engine.getMessages(sessionId);
 }
 
+/** The chat reads the session just after the reply has ended, before it is noted how far the CLI's file belongs to it. */
+async function askAndRead(engine: Engine, sessionId: string, text: string, model = MODEL): Promise<ChatMessage[]> {
+  const inner = engine as unknown as { markCliRead(session: unknown): Promise<void> };
+  const mark = inner.markCliRead.bind(engine);
+  let read = 0;
+  inner.markCliRead = async (session) => {
+    read = (await engine.getMessages(sessionId)).length;
+    await mark(session);
+  };
+  try {
+    const all = await ask(engine, sessionId, text, model);
+    expect(read, 'it was read in between').toBeGreaterThan(0);
+    return all;
+  } finally {
+    inner.markCliRead = mark;
+  }
+}
+
 /* ------------------------------------------------------------------- opencode */
 
 const opencode1 = await findBin('opencode', 'OPENCODE_BIN');
@@ -381,6 +399,15 @@ describe.skipIf(!claudeBin)('sessions: Claude Code keeps them, the extension sho
     expect(transcripts(theirHome)).toHaveLength(1);
     for (const f of transcripts(theirHome)) expect(transcripts()).not.toContain(f);
   });
+
+  it('a reply is there once, also when the chat reads the session just as it ends', async () => {
+    const session = await engine.createSession();
+    await ask(engine, session.id, 'the first of them', { providerId: 'anthropic', modelId: 'default' });
+    const now = await askAndRead(engine, session.id, 'read as it ends', { providerId: 'anthropic', modelId: 'default' });
+    expect(said(now, 'user')).toEqual(['the first of them', 'read as it ends']);
+    expect(said(now, 'assistant')).toHaveLength(2);
+    expect(said(await engine.getMessages(session.id), 'user')).toEqual(['the first of them', 'read as it ends']);
+  });
 });
 
 /* ---------------------------------------------------------------------- Codex */
@@ -524,5 +551,14 @@ describe.skipIf(!codexBin)('sessions: Codex keeps them, the extension shows the 
     for (const t of await titles(engine)) expect(await titles(theirs)).not.toContain(t);
     expect((await engine.listAllSessions()).map((s) => s.title)).not.toContain('their private question');
     expect((await theirs.listAllSessions()).map((s) => s.title)).toEqual(['their private question']);
+  });
+
+  it('a reply is there once, also when the chat reads the session just as it ends', async () => {
+    const session = await engine.createSession();
+    await ask(engine, session.id, 'the first of them', CODEX_MODEL);
+    const now = await askAndRead(engine, session.id, 'read as it ends', CODEX_MODEL);
+    expect(said(now, 'user')).toEqual(['the first of them', 'read as it ends']);
+    expect(said(now, 'assistant')).toHaveLength(2);
+    expect(said(await engine.getMessages(session.id), 'user')).toEqual(['the first of them', 'read as it ends']);
   });
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.54.3 - 2026-12-27
+
+### Fixed
+
+- **Codex and Claude Code: a message and its reply no longer appear twice.** When the chat was read again at the very moment a reply ended, mostly on a busy computer, OpenHub took both for something typed in a terminal and added them a second time.
+
 ## v0.54.0 - 2026-12-26
 
 Your rules are held against the code agents write, not only against their commands, and every engine can follow what you once told Claude Code.
