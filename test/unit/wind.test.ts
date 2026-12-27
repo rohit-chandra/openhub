@@ -73,6 +73,7 @@ describe('his scarf in the wind', () => {
     }
   });
 
+  // 72,000 frames: 2 to 4 s, and once 23 on a slow Mac.
   it('never tears, jerks or goes through the message box in ten minutes of gusts and uneven frames', () => {
     for (const uneven of [false, true]) {
       const { scarf } = dress();
@@ -98,7 +99,7 @@ describe('his scarf in the wind', () => {
       // Its fastest flap: he is about 15 px to a unit, so this is a few px in a frame.
       expect(worst.flap).toBeLessThan(22);
     }
-  });
+  }, 120_000);
 
   it('comes off without leaving anything behind', () => {
     const { scene, torso, scarf } = dress();

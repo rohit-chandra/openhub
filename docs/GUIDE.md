@@ -245,6 +245,7 @@ This engine lists only the models that another installed extension provides. In 
 | *You cannot use this model here* | The name is wrong, or your account or key has no access to it. Pick another model; the provider's own words are behind the message |
 | *Codex: Reconnecting…* | Codex cannot reach its server and tries again until you press Stop. Check the connection, then the certificate as above |
 | Nothing happens after installing | Run **Developer: Reload Window** |
+| After an update, a new setting is missing in VS Code's settings editor | Run **Developer: Reload Window**. *Restart Extensions* can leave the window with the old list of settings; what you pick in the chat counts all the same |
 | An engine is installed but shows as missing | Type `/doctor`. If the CLI is not found, set its path in settings (`opencodeHub.opencode.path`, `.claudeCode.path`, `.codex.path`) |
 | The first message takes seconds to start, later ones do not | The CLI and its MCP servers start with the first message. See [How soon a reply starts](#how-soon-a-reply-starts) |
 | Anything else | Run **OpenHub: Show Logs**. The log shows how each engine was started and what it answered. `/feedback` reports it to the maintainers |

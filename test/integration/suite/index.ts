@@ -5,6 +5,7 @@ import Mocha from 'mocha';
 import * as vscode from 'vscode';
 import type { OpenHubApi } from '../../../src/extension';
 import { VscodeCodeIntel } from '../../../src/ui/codeIntel';
+import type { ControllerHost } from '../../../src/ui/controller';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { Part } from '../../../src/shared/types';
 
@@ -293,6 +294,20 @@ export async function run(): Promise<void> {
       assert.equal(vscode.workspace.getConfiguration('opencodeHub').get('avatar.enabled'), false);
       await vscode.commands.executeCommand('opencodeHub.toggleAvatar');
       await until('avatar on', () => state().avatar.enabled === true, 10_000);
+    });
+
+    it('keeps a choice for a setting this window does not know, as after an update without a window reload', async () => {
+      const host = (api.controller as unknown as { host: ControllerHost }).host;
+      // What `HeldSettings` relies on: VS Code refuses the write, and names a default for every setting it knows.
+      const cfg = () => vscode.workspace.getConfiguration('opencodeHub');
+      await assert.rejects(async () => cfg().update('chat.fromANewerVersion', 'rain', vscode.ConfigurationTarget.Global));
+      assert.equal(cfg().inspect('chat.fromANewerVersion')?.defaultValue, undefined);
+      const all = Object.keys(vscode.extensions.getExtension('rohit-chandra.openhub')!.packageJSON.contributes.configuration.properties as object).map((k) => k.replace(/^opencodeHub\./, ''));
+      assert.deepEqual(all.filter((k) => cfg().inspect(k)?.defaultValue === undefined), []);
+      await host.updateConfig('chat.fromANewerVersion', 'rain');
+      assert.equal(host.config('chat.fromANewerVersion', 'snow'), 'rain');
+      await host.updateConfig('chat.fromANewerVersion', undefined);
+      assert.equal(host.config('chat.fromANewerVersion', 'snow'), 'snow');
     });
 
     it('scales the chat text with the zoom commands', async () => {

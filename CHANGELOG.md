@@ -17,6 +17,12 @@ Agent Smith has company, and 61 new animations.
 - **Personalize → Moves → Subtle** has no helpers, small screens or things he does by himself; it keeps the new animations that tell you something.
 - The line that says what is running gets shorter beside the helpers, so they never cover it.
 
+## v0.54.4 - 2026-12-27
+
+### Fixed
+
+- **New settings work right after an update.** When OpenHub was updated while VS Code was open and you clicked *Restart Extensions*, a setting that came with the update could not be changed: picking a weather or the meme lines ended in "is not a registered configuration". Your choice now counts at once, and goes into your settings the next time the window loads.
+
 ## v0.54.3 - 2026-12-27
 
 ### Fixed
