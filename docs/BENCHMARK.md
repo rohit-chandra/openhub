@@ -39,7 +39,9 @@ Version 4 of the tasks has harder corrections: "Not quite. Text is put together 
 
 - **36 of 36 learned is too good to expect.** The same author wrote these 12 corrections and the patterns that hear them. On 80 corrections from someone who did not know the patterns, OpenHub hears 37 without the model's help (v0.53.0: 4). The rest depends on the model.
 - What it does show: once a rule is learned, both models follow it nearly as often as when it is typed again.
-- 7B failed two unrelated tasks in one round with v0.54.1. That version changes what is learned, not what is sent, so chance is likely, but 18 tasks cannot prove it.
+- A second run, against v0.54.0, says the same ([run](https://github.com/rohit-chandra/openhub/actions/runs/52061051810)): 7B from 5 to 30 of 36, 14B from 9 to 31.
+- The two unrelated tasks 7B failed were chance, as far as so few can tell: in the second run it solved 18 of 18, and 14B 17.
+- 14B still offers one of the 12 one-off remarks as a rule nearly every time: "do not begin with a question". It did so before, too.
 
 ## How it works
 
