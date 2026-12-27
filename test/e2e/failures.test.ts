@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { UsageLedger } from '../../src/core/usageLedger';
 import { certificateVariable } from '../../src/shared/failure';
@@ -13,13 +14,19 @@ import type { Mock } from '../helpers/backgroundRigs';
 import { MemoryStore } from '../helpers/context';
 import { EVERY_ENGINE } from '../helpers/everyEngine';
 import { FakeHost } from '../helpers/fakeHost';
+import { testCertificate } from '../helpers/testCertificate';
 
 /**
  * What the chat says when a reply fails for a reason the user can do something about, with each
  * engine's real CLI. The model's server answers as OpenAI and Anthropic do, or sends the CLI on to
  * an https server whose certificate comes from an authority nobody trusts, as a company proxy does.
  */
-const tls = (name: string) => path.resolve('test/fixtures/tls', name);
+const tls = testCertificate();
+/** The authority as a file, because the variables name one. */
+const caDir = mkdtempSync(path.join(os.tmpdir(), 'ochub-ca-'));
+const caFile = path.join(caDir, 'ca.pem');
+writeFileSync(caFile, tls.ca);
+afterAll(() => rmSync(caDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 type Way = 'model' | 'access' | 'certificate';
 const closers: (() => Promise<unknown> | void)[] = [];
 afterEach(async () => {
@@ -34,7 +41,7 @@ const listen = async (s: http.Server | https.Server): Promise<number> => {
 
 async function chatWith(e: (typeof EVERY_ENGINE)[number], way: Way, env: NodeJS.ProcessEnv = {}) {
   let reached = 0;
-  const securePort = await listen(https.createServer({ key: readFileSync(tls('server-key.pem')), cert: readFileSync(tls('server.pem')) }, (_req, res) => (reached++, res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":{"message":"reached","type":"invalid_request_error"}}'))));
+  const securePort = await listen(https.createServer({ key: tls.key, cert: tls.cert }, (_req, res) => (reached++, res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":{"message":"reached","type":"invalid_request_error"}}'))));
   const port = await listen(
     http.createServer((req, res) => {
       req.resume();
@@ -107,7 +114,7 @@ for (const e of EVERY_ENGINE)
 
     // OpenHub itself is the program that connects for Direct BYOK, and Node reads the variable only when it starts.
     it.skipIf(e.id === 'direct')('the advice works: with the variable it names, the server is reached', async () => {
-      const t = await chatWith(e, 'certificate', { [certificateVariable(e.id)]: tls('ca.pem') });
+      const t = await chatWith(e, 'certificate', { [certificateVariable(e.id)]: caFile });
       await t.host.until(() => t.reached() > 0, 90_000, 'the server to be reached');
     }, 150_000);
   });

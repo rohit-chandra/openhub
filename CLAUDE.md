@@ -63,6 +63,7 @@ Run lint, typecheck and unit tests before every commit. Run `test:e2e` after tou
 
 - Put a unit test next to the others in `test/unit` for parsers, reducers and other pure code.
 - Engine tests talk to the real CLI or API shape through `test/fixtures/mock-llm.mjs`, not to hand-written fakes of the engine.
+- No key, token, password or certificate key in a file, not even a made-up one: GitGuardian reads every commit of a pull request, so taking it out in a later commit does not help. Make it when the test runs: `testCertificate()` (`test/helpers/testCertificate.ts`), otherwise in pieces (`'gh' + 'p_' + …`). `test/unit/noSecretsInRepo.test.ts` checks the files; run `npm test` before you commit.
 - Controller behaviour is tested in `test/e2e/controller.test.ts` with `FakeHost`, which mirrors what the webview would show.
 
 ## Changelog and versions

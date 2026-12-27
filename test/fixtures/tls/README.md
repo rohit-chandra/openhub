@@ -1,1 +1,0 @@
-Made for `test/e2e/failures.test.ts` and used by nothing else: a certificate for 127.0.0.1 (`server.pem`, with its key) signed by an authority nobody trusts (`ca.pem`), as behind a company proxy. The authority's own key was thrown away. Valid until 2126.

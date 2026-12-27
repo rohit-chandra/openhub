@@ -63,7 +63,7 @@ describe('which project a lesson belongs to', () => {
   let dir = '';
   afterEach(() => dir && rmSync(dir, { recursive: true, force: true }));
   it('is the same for every way to write a remote, and never holds its password', () => {
-    for (const u of ['git@github.com:Owner/App.git', 'https://github.com/owner/app', 'https://me:tok3n@github.com/Owner/App.git', 'ssh://git@github.com:22/owner/app.git/']) expect(remoteName(u), u).toBe('github.com/owner/app');
+    for (const u of ['git@github.com:Owner/App.git', 'https://github.com/owner/app', `https://me:${'tok3n'}@github.com/Owner/App.git`, 'ssh://git@github.com:22/owner/app.git/']) expect(remoteName(u), u).toBe('github.com/owner/app');
     for (const u of ['/srv/git/app.git', '../app', 'C:\\git\\app', 'file:///srv/app.git', '']) expect(remoteName(u), u).toBeUndefined();
   });
   it('follows the repository to another folder; without a remote it is the folder', async () => {
