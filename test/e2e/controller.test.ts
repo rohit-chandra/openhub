@@ -25,6 +25,7 @@ import { FakeHost } from '../helpers/fakeHost';
 import { makeOpencodeProject } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 const bin = await findBin('opencode', 'OPENCODE_BIN');
 const texts = (parts: Part[]) => parts.filter((p): p is Extract<Part, { type: 'text' }> => p.type === 'text').map((p) => p.text);
@@ -1973,6 +1974,6 @@ describe('ChatController: uncommitted changes on the welcome screen', () => {
     await new Promise((r) => setTimeout(r, 2200));
     expect(u.host.view!.workspaceChanges).toBeUndefined();
     await u.end();
-    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    removeDir(dir);
   }, 40_000);
 });

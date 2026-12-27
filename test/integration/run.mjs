@@ -9,10 +9,11 @@
 import { runTests } from '@vscode/test-electron';
 import { build } from 'esbuild';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const out = path.join(root, 'out', 'integration');
@@ -148,7 +149,7 @@ try {
 } finally {
   await mock.close();
   try {
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    removeDir(tmp);
   } catch {
     /* temp dir */
   }

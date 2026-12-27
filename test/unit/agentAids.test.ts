@@ -19,6 +19,7 @@ import { AgentTools } from '../../src/ui/agentTools';
 import type { AgentToolsHost, CodeIntel } from '../../src/ui/agentTools';
 import { EditorChecks } from '../../src/ui/editorChecks';
 import type { Problem } from '../../src/ui/editorChecks';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 const log = { info() {}, warn() {}, error() {}, debug() {} };
 const dirs: string[] = [];
@@ -32,7 +33,7 @@ const folder = (files: Record<string, string> = {}) => {
   return dir;
 };
 afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  for (const d of dirs.splice(0)) removeDir(d);
 });
 
 const models = (provider: string, ...ids: string[]): ModelInfo[] => ids.map((id) => ({ providerId: provider, modelId: id, name: id }));

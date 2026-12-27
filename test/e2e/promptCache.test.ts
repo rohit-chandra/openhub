@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -18,6 +18,7 @@ import { FakeHost } from '../helpers/fakeHost';
 import { makeOpencodeProject } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 /**
  * Prompt caching, engine by engine, through the chat and the real CLIs: what is checked is the
@@ -213,7 +214,7 @@ describe('prompt caching with Direct BYOK, in the chat', () => {
     const cwd = mkdtempSync(path.join(os.tmpdir(), 'ochub-cache-'));
     cleanups.push(() => {
       try {
-        rmSync(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        removeDir(cwd);
       } catch {
         /* best effort: Windows may still hold the folder */
       }

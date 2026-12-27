@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
@@ -8,6 +8,7 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain ESM script without types
 import { candidates } from '../../scripts/install-clis.mjs';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 const SCRIPT = path.resolve('scripts/install-clis.mjs');
 
@@ -63,7 +64,7 @@ describe('installing the CLIs under test', () => {
   });
   afterAll(async () => {
     await new Promise((r) => server.close(r));
-    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    removeDir(root);
   });
 
   const install = (name: string) =>

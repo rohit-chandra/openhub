@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { existsSync } from 'node:fs';
@@ -10,6 +10,7 @@ import type { KeyValueStore } from '../../src/core/usageLedger';
 import type { ChatMessage, EngineEvent } from '../../src/shared/types';
 import type { Engine } from '../../src/core/engine';
 import { applyMessageEvent } from '../../src/shared/reducer';
+import { removeDir } from './removeDir.mjs';
 
 export interface TestContext extends EngineContext {
   settings: Record<string, unknown>;
@@ -55,7 +56,7 @@ export function makeContext(options: { cwd?: string; project?: boolean; settings
     dir,
     cleanup: () => {
       try {
-        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        removeDir(dir);
       } catch {
         /* best effort: it is a temp directory */
       }

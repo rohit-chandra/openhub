@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
@@ -14,6 +14,7 @@ import { FakeHost } from '../helpers/fakeHost';
 import { startFaultProxy } from '../helpers/faultProxy';
 import type { Fault } from '../helpers/faultProxy';
 import { makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
+import { removeDir } from '../helpers/removeDir.mjs';
 
 /**
  * The model list right after a start, when the server is slow, busy or not there yet: it has to
@@ -209,7 +210,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { clearTime
       await sleep(300);
       project?.cleanup();
       ctx?.cleanup();
-      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      removeDir(dir);
     });
 
     it('says that the start is slow, and when it ran out of time "Try again" brings the models without a reload', async () => {
