@@ -44,7 +44,7 @@ describe('secret scanner: known formats', () => {
   }
 
   it('finds a private key block, and says it cannot be saved', () => {
-    const pem = `-----BEGIN OPENSSH PRIVATE KEY-----\n${r(70)}\n${r(70)}\n-----END OPENSSH PRIVATE KEY-----`;
+    const pem = `-----BEGIN OPENSSH ${'PRIVATE'} KEY-----\n${r(70)}\n${r(70)}\n-----END OPENSSH PRIVATE KEY-----`;
     const m = one(`my key:\n${pem}\nok`);
     expect(m.kind).toBe('private key');
     expect(m.value).toBe(pem);

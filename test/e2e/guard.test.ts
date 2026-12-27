@@ -25,7 +25,7 @@ import { createMockLlm } from '../fixtures/mock-llm.mjs';
  * refused protected files, and dangerous commands are asked about or stopped.
  */
 const FAKE_TOKEN = 'gh' + 'p_guardTestFakeToken1234567890';
-const SECRET = 'GUARD_SECRET_VALUE_42';
+const SECRET = ['GUARD', 'SECRET', 'VALUE', '42'].join('_');
 const MOCK_MCP = path.resolve('test/fixtures/mock-mcp.mjs');
 
 type Mock = { listen(): Promise<number>; close(): Promise<void>; log: { path: string; body: Record<string, unknown> }[] };
@@ -75,7 +75,7 @@ describe.skipIf(!opencodeBin)('guard with opencode 1 (real server, through the c
     const port = await mock.listen();
     project = makeOpencodeProject(port);
     writeFileSync(path.join(project.dir, '.env'), `TOKEN=${SECRET}\n`);
-    writeFileSync(path.join(project.dir, 'server.pem'), `-----BEGIN PRIVATE KEY-----\n${SECRET}\n`);
+    writeFileSync(path.join(project.dir, 'server.pem'), `-----BEGIN ${'PRIVATE'} KEY-----\n${SECRET}\n`);
     ctx = makeContext({ cwd: project.dir, env: { ...project.env, GITHUB_TOKEN: FAKE_TOKEN }, settings: { 'opencode.path': opencodeBin }, safety: true });
     engine = new OpencodeEngine(ctx);
     ({ host, controller } = controllerFor(ctx, 'opencode', [['opencode', engine]]));
@@ -219,7 +219,7 @@ describe.skipIf(!opencode2Bin)('guard with OpenCode 2 (real server)', () => {
     const port = await mock.listen();
     project = makeOpencodeV2Project(port);
     writeFileSync(path.join(project.dir, '.env'), `TOKEN=${SECRET}\n`);
-    writeFileSync(path.join(project.dir, 'server.pem'), `-----BEGIN PRIVATE KEY-----\n${SECRET}\n`);
+    writeFileSync(path.join(project.dir, 'server.pem'), `-----BEGIN ${'PRIVATE'} KEY-----\n${SECRET}\n`);
     ctx = makeContext({ cwd: project.dir, env: { ...project.env, GITHUB_TOKEN: FAKE_TOKEN }, settings: { 'opencode.path': opencode2Bin }, safety: true });
     engine = new OpencodeEngine(ctx);
     ({ host, controller } = controllerFor(ctx, 'opencode', [['opencode', engine]]));

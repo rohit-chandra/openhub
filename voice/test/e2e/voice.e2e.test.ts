@@ -20,6 +20,7 @@ import { DIST, available, built, composeWav, makeRoot, rig, sleep, vadAvailable,
 const LIBRI0 = 'after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels';
 // Moonshine's bundled 0.wav: the end of JFK's inaugural sentence, at 24 kHz.
 const JFK = 'ask not what your country can do for you ask what you can do for your country';
+const WRONG_KEY = ['sk', 'test', 'xyz12345678'].join('-');
 const rigs: Rig[] = [];
 afterEach(() => {
   for (const r of rigs.splice(0)) r.dispose();
@@ -319,7 +320,7 @@ describe.skipIf(!built() || !vadAvailable() || !(enDir || moonDir))('BYOK: one r
       req.resume();
       req.on('end', () => {
         res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: { message: 'Incorrect API key provided: sk-test-xyz12345678' } }));
+        res.end(JSON.stringify({ error: { message: `Incorrect API key provided: ${WRONG_KEY}` } }));
       });
     });
     server.listen(0, '127.0.0.1');
@@ -329,10 +330,10 @@ describe.skipIf(!built() || !vadAvailable() || !(enDir || moonDir))('BYOK: one r
       const wav = enDir ? path.join(enDir, 'test_wavs', '0.wav') : path.join(moonDir as string, 'test_wavs', '0.wav');
       const r = rig({ wav, root: makeRoot([]) });
       rigs.push(r);
-      await r.voice.start({ sessionId: 'x', source: 'byok', byok: { baseUrl: `http://127.0.0.1:${port}/v1`, model: 'm', apiKey: 'sk-test-xyz12345678' } });
+      await r.voice.start({ sessionId: 'x', source: 'byok', byok: { baseUrl: `http://127.0.0.1:${port}/v1`, model: 'm', apiKey: WRONG_KEY } });
       const stopped = await r.waitFor((e) => e.type === 'stopped', 30_000);
       expect(stopped).toMatchObject({ reason: 'error' });
-      expect(JSON.stringify(stopped)).not.toContain('sk-test-xyz12345678');
+      expect(JSON.stringify(stopped)).not.toContain(WRONG_KEY);
       expect((stopped as { message?: string }).message).toMatch(/refused the key/);
     } finally {
       server.close();
