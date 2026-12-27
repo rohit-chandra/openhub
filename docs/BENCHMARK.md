@@ -24,6 +24,23 @@ The models are `qwen2.5-coder:7b` and `qwen2.5-coder:14b`. The goal, half fewer 
 
 Version 1 of the tasks found the faults v0.52.1 fixes. One of its rules was also the example in OpenHub's own request, so its numbers are not used.
 
+### Rules said indirectly
+
+Version 4 of the tasks has harder corrections: "Not quite. Text is put together with f-strings, not with + or format()" instead of "in this project always…". Its numbers cannot be compared with those above. Three rounds, 26 Dec 2026 ([run](https://github.com/rohit-chandra/openhub/actions/runs/52044186661)):
+
+| | 7B, v0.53.0 | 7B, v0.54.1 | 14B, v0.53.0 | 14B, v0.54.1 |
+|---|---|---|---|---|
+| **Later chats that kept the rule, memory on** | 3 of 36 | **30 of 36** | 8 of 36 | **30 of 36** |
+| Memory off | 4 of 36 | 4 of 36 | 4 of 36 | 4 of 36 |
+| Rule typed again by hand | 30 of 36 | 31 of 36 | 33 of 36 | 34 of 36 |
+| Real rules learned | 0 of 36 | 36 of 36 | 6 of 36 | 36 of 36 |
+| One-off remarks offered as a rule | 0 of 36 | 0 of 36 | 3 of 36 | 3 of 36 |
+| Unrelated tasks solved with memory | 18 of 18 | 16 of 18 | 18 of 18 | 18 of 18 |
+
+- **36 of 36 learned is too good to expect.** The same author wrote these 12 corrections and the patterns that hear them. On 80 corrections from someone who did not know the patterns, OpenHub hears 37 without the model's help (v0.53.0: 4). The rest depends on the model.
+- What it does show: once a rule is learned, both models follow it nearly as often as when it is typed again.
+- 7B failed two unrelated tasks in one round with v0.54.1. That version changes what is learned, not what is sent, so chance is likely, but 18 tasks cannot prove it.
+
 ## How it works
 
 1. In one chat the agent does a small task and the user corrects it ("Colors are given as hsl(), not hex").

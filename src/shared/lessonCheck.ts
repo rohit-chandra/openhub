@@ -47,6 +47,8 @@ function has(text: string, part: string): boolean {
 /** The message as a rule: without the "No," or "remember that" in front of it. */
 export function ownWords(message: string): string {
   let t = cleanLesson(withoutBlocks(message).slice(0, LESSON_CHARS * 2));
+  // "Not complete.", "Wrong order.": only turns the answer down.
+  t = t.replace(/^(?:(?:that['’]?s )?not (?:quite|right|complete|finished|enough|good|correct|there yet|like (?:this|that)|so [\p{L}]+)|wrong(?: [\p{L}]+)?)[.!:;]\s+(?=\S)/iu, '');
   for (let was = ''; was !== t; ) {
     was = t;
     t = t.replace(/^(?:no|nope|wrong|stop|sorry|please|and|also|but|not (?:like )?(?:that|this)|that['’]?s (?:wrong|not (?:right|it))|(?:please )?remember(?: that| this| to)?|from now on)(?:\s*[,.:;!–—-]+\s*|\s+(?=(?:remember|from now on|please|always|never|we|our|don['’]?t|do not)\b)|(?<=remember that|remember to|from now on)\s+)/i, '');
@@ -72,7 +74,7 @@ export function trueToMessage(found: FoundLesson, message: string): FoundLesson 
 }
 
 /** About one answer, whatever other words are in it. */
-const ONE_ANSWER = /\b(?:this|that) (?:one|time|answer|reply|sentence|text|title|version)\b|\b(?:for now|this once|just once|never ?mind)\b/i;
+const ONE_ANSWER = /\b(?:this|that) (?:one|time|answer|reply|sentence|text|title|version)\b|\b(?:for now|this once|just once|never ?mind|(?:for|in|on) this (?!project|repo|repository|codebase|code|team|company|app|api)[a-z]+)\b/i;
 /** The user tells what happened to them; "I want" and "I prefer" are said of rules too. */
 const MY_CASE = /\bi(?:['’]?m|['’]?ve)?\b(?! (?:always |never )?(?:want|prefer|like|expect|write|use|name)\b)/i;
 const STANDING = [
@@ -84,6 +86,34 @@ const STANDING = [
   /\b(?:always|never) [a-z]+/i,
 ];
 
+/** Not one thing the user points at. */
+const ANY = "(?!(?:the|this|that|these|those|it|its|they|their|there|here|he|she|his|her|you|your|my|i|we|what|which|who|some|something|both|one|two|three|only|just|please|and|but|so|maybe|now)\\b)";
+const SHAPED = "(?:[\\p{L}]+(?:ed|en)|put|kept|set|built|made|held|left|sent|cut|spelt)";
+/**
+ * Said of things of a kind, without a word such as "always": "colors are given as hsl()", "a table
+ * has the column…", "sizes in rem, not px".
+ */
+const OF_A_KIND = [
+  new RegExp(`^${ANY}(?:[\\p{L}\\p{N}./-]+ ){1,3}(?:is|are|isn['’]?t|aren['’]?t) (?:not )?${SHAPED}\\b`, 'iu'),
+  new RegExp(`^${ANY}(?:[\\p{L}\\p{N}./-]+ ){0,2}[\\p{L}/-]+s (?:are|have|get|take|need|start|begin|end|go|come|use|return|follow|look like|live|carry|belong) \\S`, 'iu'),
+  new RegExp(`^${ANY}(?:[\\p{L}\\p{N}.-]+ ){0,2}[\\p{L}-]+s (?:in|as|with|by|on) [^,.;]{2,40}, (?:not|never|no) `, 'iu'),
+  /^(?:the [\p{L}-]+ (?:of|for|in) )?an? (?:[\p{L}\p{N}-]+ ){1,6}(?:has|gets|takes|needs|opens|starts|begins|ends|goes|returns|uses|carries|looks like|is (?:for|written|named|called|given|stored|kept|placed))\b/iu,
+  // Where a kind of thing has its place: "logging goes through the logger", "they live under tests/".
+  new RegExp(`^(?:it|they|those|these|${ANY}(?:[\\p{L}\\p{N}./-]+ ){0,3}[\\p{L}\\p{N}./-]+) (?:goes|go|lives?|belongs?) (?:in|into|under|through|to|next to|behind)\\b`, 'iu'),
+  // "Sentence case for buttons", "no px for font sizes", "for shell scripts it's…".
+  /^(?:for (?:all )?(?:[\p{L}-]+ )?[\p{L}-]{3,}s,? |(?:no )?[\p{L}\p{N}!* .-]{2,30} for (?:all )?(?:[\p{L}-]+ )?[\p{L}-]{3,}s\b)/iu,
+  /^(?:no )?[^,.;]{2,40} in (?:the |all )?(?:docs|documentation|guides?|readme|commits?|commit messages|comments|copy|reports|tests|migrations|handlers|scripts|prod|production|code)\b/iu,
+  new RegExp(`^${ANY}[^,.;]{2,40} (?:are|have|is) [^,.;]{2,40}\\bhere\\b`, 'iu'),
+  new RegExp(`^${ANY}[^,.;]{2,30} here (?:is|are)\\b`, 'iu'),
+];
+/** A sentence without what turns the answer down, whole and from each comma on ("wrong units, prices are…"). */
+const clauses = (s: string): string[] => {
+  const all = s.split(/,\s+(?:and |but |so )?|:\s+/);
+  return [ownWords(s), ...all.map((_, i) => ownWords(all.slice(i).join(', ')))];
+};
+/** What is wrong with the answer, not how things are done. */
+const STATE_NOW = /\b(?:missing|now|still|already|again|wrong|too|failed|broken)\b/i;
+
 /**
  * A rule the user states in so many words ("our tests need…", "in this project", "always…"), taken
  * as it was written. For when the model says that it was about one answer only: a small one does
@@ -94,7 +124,9 @@ export function statedRule(message: string): FoundLesson | undefined {
   if (!t || t.length > LESSON_CHARS || /\?["'”’)]*$/.test(t) || ONE_ANSWER.test(t)) return undefined;
   // A quoted "always" is a word that is talked about.
   const said = t.replace(/`[^`]*`|"[^"]*"|“[^”]*”/g, ' … ');
-  if (!said.split(/(?<=[.!;:])\s+/).some((s) => !MY_CASE.test(s) && STANDING.some((r) => r.test(s)))) return undefined;
+  const parts = said.split(/(?<=[.!;:])\s+/).filter((s) => !MY_CASE.test(s));
+  const kinds = parts.flatMap((s) => clauses(s)).filter((c) => !STATE_NOW.test(c));
+  if (!parts.some((s) => STANDING.some((r) => r.test(s))) && !kinds.some((c) => OF_A_KIND.some((r) => r.test(c)))) return undefined;
   const text = ownWords(message);
   const never = commandOfRule(text);
   return { text, ...(never ? { never } : {}) };
