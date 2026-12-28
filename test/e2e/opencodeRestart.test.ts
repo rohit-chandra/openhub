@@ -68,14 +68,14 @@ for (const e of EVERY_ENGINE.filter((x) => x.id === 'opencode')) {
     };
 
     /** Runs `call` with a slow way for its request, lets a rule ask for the restart meanwhile, and says what came first. */
-    const during = async <T>(request: RegExp, call: () => Promise<T>) => {
+    const during = async <T>(request: RegExp, call: () => Promise<T>, method = 'POST') => {
       const real = globalThis.fetch;
       let sent = 0;
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-        if (init?.method === 'POST' && request.test(new URL(String(url)).pathname)) {
+        if ((init?.method ?? 'GET') === method && request.test(new URL(String(url)).pathname)) {
           sent++;
           await sleep(SLOW);
-          init.signal?.throwIfAborted();
+          init?.signal?.throwIfAborted();
         }
         return real(url, init);
       });
@@ -157,9 +157,12 @@ for (const e of EVERY_ENGINE.filter((x) => x.id === 'opencode')) {
       const from = Date.now();
       await send(b, 'Quick question');
       expect(Date.now() - from).toBeLessThan(2500);
+      expect(server() === was, 'sent to the server that runs').toBe(true);
       await answered(b, 1);
       await answered(a, 1);
-      expect(server() === was).toBe(true);
+      // From here on it may start again at any time. That it did not before: the long reply is whole.
+      expect(await text(a, 0), 'to its last word').toContain(LONG.replace('[[slow]] ', '').trim());
+      expect(await text(b, 0)).toContain('Quick question');
       await again;
       expect(server() === was).toBe(false);
     }, 180_000);
@@ -185,6 +188,15 @@ for (const e of EVERY_ENGINE.filter((x) => x.id === 'opencode')) {
       expect(up).toContain(now);
       for (const url of up.filter((u) => u !== now)) await vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 10_000, interval: 200 });
     }, 180_000);
+
+    it('reads a chat that is opened while a restart comes, and one opened during it', async () => {
+      const id = await before();
+      expect(await during(/\/message$/, () => engine.getMessages(id), 'GET')).toHaveLength(2);
+      vi.restoreAllMocks();
+      const again = engine.restart();
+      expect(await engine.getMessages(id)).toHaveLength(2);
+      expect((await again).state).toBe('ready');
+    }, 120_000);
 
     it('waits for a session that is being forked', async () => {
       const id = await before();

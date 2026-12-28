@@ -790,8 +790,12 @@ export class OpencodeEngine implements Engine {
     }
   }
 
+  /** Reading counts as a call on its way too: a chat opened while the server starts again is read once it is there. */
   async getMessages(sessionId: string): Promise<ChatMessage[]> {
-    if (this.v2) return this.v2.getMessages(sessionId);
+    return this.hand(() => (this.v2 ? this.v2.getMessages(sessionId) : this.readMessages(sessionId)));
+  }
+
+  private async readMessages(sessionId: string): Promise<ChatMessage[]> {
     const raw = await this.api(sessionId).get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${sessionId}/message`);
     const messages = raw.map((m) => mapMessage(m.info, m.parts));
     // What the sub-agents of this conversation did is in their own sessions.
