@@ -1,5 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { errorMessage } from '../core/engine';
 import type { Logger } from '../core/engine';
 import { Snapshots } from '../core/snapshots';
 import type { ChangesState, FileChange, ReviewMark, SessionFileChange, TurnChanges } from '../shared/changes';
@@ -25,6 +26,12 @@ export interface ChangeHost {
   changed(engine: EngineId, sessionId: string, state: ChangesState): void;
   /** "turn 4": the number of the user's message among the session's messages, when it is open. */
   turnNumber(turnId: string): number | undefined;
+  /** Files no model may see: what is noticed about changes leaves them out. */
+  hidden?(file: string): boolean;
+  /** The user had changes put back: their diff, the agent's lines as `+`. Only for those that went through. */
+  undone?(diff: string): void;
+  /** The user changed files of the last reply by hand: its diff, and theirs. */
+  edited?(engine: EngineId, sessionId: string, agent: string, user: string): void;
 }
 
 interface StoredTurn extends TurnChanges {
@@ -40,6 +47,8 @@ interface Stored {
   session: SessionFileChange[];
   /** Earliest before-tree and latest after-tree of each file in `session`. */
   span: Record<string, { before: string; after: string }>;
+  /** The branch at the end of the last turn. */
+  branch?: string;
 }
 
 interface Pending {
@@ -65,6 +74,8 @@ const MAX_TURNS = 200;
 /** How long a message waits for the snapshot before it goes to the engine anyway. */
 const BEGIN_WAIT_MS = 1500;
 const NOTE_MAX_CHARS = 4000;
+/** More than this is no single choice of the user's. */
+const LEARN_MAX_CHARS = 40_000;
 
 /**
  * What the agent changed in the workspace, turn by turn (see `Snapshots`), and the review of
@@ -134,6 +145,7 @@ export class ChangeTracker {
     if (!stored.lastAfter || stored.lastAfter === tree) return undefined;
     const paths = touched(stored.turns);
     if (paths.length === 0) return undefined;
+    void this.noteEdits(engine, sessionId, snaps, stored, tree).catch((err) => this.host.log.warn(`Changes: ${errorMessage(err)}`));
     const patch = await snaps.patch(stored.lastAfter, tree, paths, NOTE_MAX_CHARS).catch(() => undefined);
     if (!patch) return undefined;
     return {
@@ -143,6 +155,17 @@ export class ChangeTracker {
       mime: 'text/x-diff',
       text: `Since your last reply, the user changed files that you had changed (this diff goes from the end of your last turn to now; a file put back to how it was before you changed it shows as your change reversed). Keep these changes.\n\n${patch}`,
     };
+  }
+
+  /** What the user changed by hand in the last reply's files. Files they put back count as undone, and another branch is no edit. */
+  private async noteEdits(engine: EngineId, sessionId: string, snaps: Snapshots, stored: Stored, tree: string): Promise<void> {
+    const last = stored.turns.at(-1);
+    const { lastAfter } = stored;
+    if (!this.host.edited || !last || last.untracked || !lastAfter || stored.branch !== (await branchOf(snaps.cwd))) return;
+    const files = last.files.filter((f) => !this.mark(stored, last.turnId, f.path)?.includes('undone') && !this.host.hidden?.(f.path)).map((f) => f.path);
+    if (!files.length) return;
+    const [agent, user] = await Promise.all([snaps.patch(last.before, last.after, files, LEARN_MAX_CHARS), snaps.patch(lastAfter, tree, files, LEARN_MAX_CHARS)]);
+    if (agent && user) this.host.edited(engine, sessionId, agent, user);
   }
 
   /** How long a message waits for its snapshot (the tests shorten it). */
@@ -204,6 +227,7 @@ export class ChangeTracker {
     if (!after) return;
     const stored = await this.read(engine, sessionId);
     stored.lastAfter = after;
+    stored.branch = await branchOf(snaps.cwd);
     // The next message went out while this turn's last snapshot was still being made: it may hold that turn's edits.
     const untracked = pending.late || this.late.get(snaps) !== lateBefore;
     const same = after === (before ?? pending.earlier);
@@ -296,6 +320,12 @@ export class ChangeTracker {
       if (results.includes('merged')) merged++;
       this.setMark(ctx.stored, turnId, file, 'undone');
       done.push(file);
+    }
+    const learned = done.filter((f) => !this.host.hidden?.(f));
+    const first = learned.length ? this.span(ctx.stored, turnId, learned[0]) : undefined;
+    if (first && this.host.undone) {
+      const diff = await snaps.patch(first.before, first.after, learned, LEARN_MAX_CHARS).catch(() => undefined);
+      if (diff) this.host.undone(diff);
     }
     if (done.length) this.host.notify('info', `Put back ${done.length === 1 ? done[0] : `${done.length} files`}${merged ? '; your own later edits stay' : ''}. The agent will be told with your next message.`);
     await this.finish(ctx, turnId, done);
@@ -455,6 +485,20 @@ export class ChangeTracker {
 }
 
 /** Whether the folder is inside a git repository (a worktree's `.git` is a file). */
+/** The branch a folder is on, read from git's own file; undefined outside a repository. */
+async function branchOf(cwd: string): Promise<string | undefined> {
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    const git = path.join(dir, '.git');
+    const st = await fs.stat(git).catch(() => undefined);
+    if (st) {
+      // A worktree has a file that names its folder.
+      const at = st.isDirectory() ? git : path.resolve(dir, (await fs.readFile(git, 'utf8').catch(() => '')).replace(/^gitdir:\s*/, '').trim());
+      return (await fs.readFile(path.join(at, 'HEAD'), 'utf8').catch(() => '')).trim() || undefined;
+    }
+    if (dir === path.dirname(dir)) return undefined;
+  }
+}
+
 async function inRepository(cwd: string): Promise<boolean> {
   for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
     if (await fs.stat(path.join(dir, '.git')).then(() => true, () => false)) return true;

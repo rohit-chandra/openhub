@@ -5,6 +5,7 @@ import { NO_SKILLS } from '../../src/shared/skillOffers';
 import type { SkillsState } from '../../src/shared/skillOffers';
 import type { ChatMessage } from '../../src/shared/types';
 import { NoticeMemory } from '../../src/ui/noticeMemory';
+import { SkillVersions } from '../../src/core/skillVersions';
 import { SkillOffers } from '../../src/ui/skillOffers';
 import type { SkillOffersHost } from '../../src/ui/skillOffers';
 import { CATALOG } from '../../src/core/harnessCatalog';
@@ -43,6 +44,7 @@ function rig(over: { answer?: string | null; names?: string[]; jobs?: string[]; 
       engines: async () => [],
       handle: async () => undefined,
     },
+    versions: new SkillVersions(undefined),
     enabled: () => true,
     view: () => view,
     show: (p) => void (view = { ...view, ...p }),

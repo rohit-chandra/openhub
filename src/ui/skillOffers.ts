@@ -1,6 +1,7 @@
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage, withoutStack } from '../core/engine';
 import { newId } from '../core/ids';
+import type { SkillVersions } from '../core/skillVersions';
 import { isBuiltin } from '../core/slashCommands';
 import type { KeyValueStore } from '../core/usageLedger';
 import { readNote } from '../shared/agentNote';
@@ -44,6 +45,7 @@ export interface SkillOffersHost {
   shared: KeyValueStore;
   memory: NoticeMemory;
   setup: Pick<AgentSetup, 'entryOf' | 'present' | 'has' | 'installOne' | 'own' | 'textOf' | 'saveOwn' | 'removeSkill' | 'engines' | 'handle'> & { entries(): ReturnType<AgentSetup['entryOf']>[] };
+  versions: SkillVersions;
   enabled(): boolean;
   view(): SkillsState;
   show(patch: Partial<SkillsState>): void;
@@ -115,12 +117,13 @@ export class SkillOffers {
   }
 
   /** The own skills as they are on disk, for the list and for "/". */
-  private async readOwn(): Promise<void> {
+  async readOwn(): Promise<void> {
     const used = this.used();
     const own = await this.c.setup.own();
     const texts = await Promise.all(own.map((i) => this.c.setup.textOf(i.id)));
     this.names = own.map((i, n) => ({ name: i.name, description: texts[n]?.text.when || 'Your own skill', source: 'skill' as const }));
-    this.c.show({ own: own.map((i) => ({ id: i.id, name: i.name, all: i.scope === 'user', used: used[i.name] ?? 0 })) });
+    const versions = await Promise.all(own.map((i) => this.c.versions.list(i.id)));
+    this.c.show({ own: own.map((i, n) => ({ id: i.id, name: i.name, all: i.scope === 'user', used: used[i.name] ?? 0, ...(versions[n].length > 1 ? { versions: versions[n].map((v) => ({ at: v.at, what: v.what })).reverse() } : {}) })) });
     this.c.commandsChanged();
   }
 
@@ -340,12 +343,8 @@ export class SkillOffers {
         return this.c.setup.handle({ kind: 'readSkill', id: String(a.id) });
       case 'skillDraft':
         return this.draft(typeof a.key === 'string' ? a.key : undefined);
-      case 'skillEdit': {
-        const s = await this.c.setup.textOf(String(a.id));
-        if (!s) throw new Error('This skill is gone from its folder.');
-        this.c.show({ draft: { nonce: Date.now(), ...s.text, all: s.item.scope === 'user', from: 0, was: s.item.id, listed: await this.listed() } });
-        return this.c.openPanel('skillDraft');
-      }
+      case 'skillEdit':
+        return this.edit(String(a.id));
       case 'skillSave':
         return this.save(a);
       case 'skillCancel':
@@ -356,6 +355,7 @@ export class SkillOffers {
         const s = v.own.find((x) => x.id === a.id);
         if (!s || !(await this.c.confirm(`Remove your skill ${s.name}? Its folder is deleted. This cannot be undone.`, 'Remove'))) return;
         await this.c.setup.removeSkill(s.id);
+        await this.c.versions.remove(s.id);
         return this.refresh();
       }
       case 'taskForget': {
@@ -368,6 +368,14 @@ export class SkillOffers {
         for (const k of [ASKED_KEY, QUIET_KEY, JOBS_KEY]) await this.c.state.update(k, undefined);
         return this.refresh();
     }
+  }
+
+  /** The editor for an own skill; `steps`: with a change that is not saved yet. */
+  async edit(id: string, steps?: string): Promise<void> {
+    const s = await this.c.setup.textOf(id);
+    if (!s) throw new Error('This skill is gone from its folder.');
+    this.c.show({ draft: { nonce: Date.now(), ...s.text, ...(steps === undefined ? {} : { steps }), all: s.item.scope === 'user', from: 0, was: s.item.id, listed: await this.listed() } });
+    this.c.openPanel('skillDraft');
   }
 
   private async hush(key: string, never: boolean): Promise<void> {
@@ -447,7 +455,9 @@ export class SkillOffers {
     const text = [s.name, s.when, s.steps].join('\n');
     if ((await this.c.masked(text)) !== text) return no('That looks like it holds a secret. Skills go to every engine, so leave it out.');
     this.c.show({ draft: { ...typed, busy: true } });
+    const before = draft.was ? (await this.c.setup.textOf(draft.was))?.text : undefined;
     const item = await this.c.setup.saveOwn(`${OWN_PREFIX}${s.name}`, s, a.all === true, draft.was);
+    await this.c.versions.add(item.id, before, s, before ? 'Edited by you' : 'First version', draft.was);
     if (this.source) {
       const words = this.source.words;
       const list = this.quiet();

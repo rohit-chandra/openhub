@@ -1,0 +1,50 @@
+/* Learning from what the user does (components/Learning.tsx). */
+.deny-why {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+.deny-why .card-edit {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: inherit;
+}
+.small-line code {
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.skill-asks code {
+  color: var(--vscode-foreground);
+}
+.learn-diff {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  line-height: 1.55;
+}
+.learn-diff > div {
+  padding: 0 6px;
+  border-radius: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.learn-diff .add {
+  background: color-mix(in srgb, var(--vscode-testing-iconPassed, #3fb27f) 16%, transparent);
+  color: var(--vscode-foreground);
+}
+.learn-version {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 0.95em;
+}
+.learn-version > :first-child {
+  flex: none;
+  width: 46px;
+}
+.learn-version > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

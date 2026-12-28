@@ -319,6 +319,7 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 - The model picker is a small popup over the model's name. The newest models come first, by the day they were released, on every engine, then the ones you picked lately under **Recently used**. **NEW** marks a model for its first 30 days, until you pick it. **More models** shows the full list by provider in the same order, with each model's release day and a search box. The days come from [models.dev](https://github.com/anomalyco/models.dev) and ship with the extension; a model it does not know yet is placed by its version number.
 - New models appear by themselves. The lists are not built into the extension: they come from the engine each time (the CLI's list for your account, opencode's catalogue, a BYOK provider's `/models`, VS Code's model API). The chat asks again when you open the picker, when it comes back into view after a while and after a reply, so a window left open for days still gets a model released today. With Codex the CLI decides what it lists, and an old CLI may not list the newest models: update the CLI when one is missing.
 - **Claude Code lists every Claude version by name.** First come the models the CLI reports for your account ("Opus 5.5", "Sonnet 5.5"…). After them comes every other Claude model, newest first, each with its real name and full id (`claude-opus-5-5`), from the catalogue that ships with the extension and is refreshed every week. Nothing is called "latest": picking "Opus 5.5" runs Opus 5.5, also when an older CLI still takes a bare `opus` to mean an earlier version. A model your plan does not include answers with Anthropic's own message.
+- **Which model a chat starts with.** The one you picked last in this project. Without one: the model [you usually work with](#memory), then the engine's own default. When opencode is too busy to name its default, the model on screen stays, or the newest one is taken.
 - **Which model answered.** Point at the **ⓘ** under the answer to see the id of the model that produced it, as the provider reports it (`claude-opus-5-5`). That is the one to trust: a model asked "which model are you?" answers from its training data and often names an older version.
 
 ### Effort
@@ -823,6 +824,7 @@ Open **Agent helpers** in the `/` menu for the switches. All are on at first and
 | **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
 | **Notice weakened checks** | After a reply, the lines it changed are read for a test that was switched off or removed, a silenced lint rule or type check, and a loosened setting. See below | Nothing: no model is asked |
 | **Skill suggestions** | See below | Nothing for most messages. One small request when a message sounds like a job a checked skill does, and one when you press **Make a skill** |
+| **Learn from what I do** | See [Memory](#memory): rules from what you undo, rewrite and deny, lines for your own skills, your usual effort | Nothing until something comes up a third time. Then one small request |
 | **Memory** | See below | About 15 tokens for each memory that is sent, once per chat, 1,000 tokens in one chat at most. One small request after a message that looks like a correction, and one or two for new rules. Checking commands and code: nothing |
 | **Change OpenHub by asking** | See below | About 150 tokens in every chat for the tool's description |
 | **Find and rename like an editor** | Two tools: find where something is defined or used, and rename it everywhere. They use the language extensions you have installed | About 250 tokens in every chat for their descriptions |
@@ -877,7 +879,7 @@ An agent that says "done" may not have run your tests. With this on, OpenHub run
 - **The draft** is written by a low-cost model from your requests, the commands that worked and what you corrected afterwards. A step that pushes, publishes or deletes says to ask you first. Change what you like. Nothing is saved before **Save**. A draft with a token or password in it is refused.
 - **When I ask** (the default): type `/` and its name, also with something after it: `/release-version 1.8`. OpenHub sends the skill along, so it works the same with every engine and in chats that began earlier. **When it fits**: the agent may also use it by itself, for about 100 tokens in every chat. OpenCode 1 lists every skill to its agent, whichever you choose.
 - **This project** saves it in `.agents/skills`, where you can commit it for your team; **All projects** in `~/.agents/skills`. Claude Code gets a link. OpenHub never writes over a skill that is there.
-- **The list** in **/ → Agent helpers** has the tasks you asked for more than once and your own skills: make, install, edit, remove, **Write a skill** by hand, and the switch.
+- **The list** in **/ → Agent helpers** has the tasks you asked for more than once and your own skills: make, install, edit, remove, go back to an earlier version, **Write a skill** by hand, and the switch.
 - **What is kept.** On this computer, for this project, for 30 days: the words of a request without names of files, numbers, links and code, the day, and which chat it was in. Your message is read from the chat when it is shown. Nothing is kept of a request with a secret in it. Deleting the chat, **Forget** and **Forget all tasks** remove it.
 
 There is at most one offer a day, from all of OpenHub, and none while an agent works.
@@ -957,6 +959,33 @@ Claude Code writes [notes for itself](https://code.claude.com/docs/en/memory) wh
 - Claude wrote these notes, not you, so none is taken over without your tick. One with a token or password in it is left out.
 - OpenHub only reads the files. While Claude Code's own note is there unchanged, Claude Code is not sent yours as well.
 - It looks where Claude Code keeps them for this project, follows `CLAUDE_CONFIG_DIR` and the `autoMemoryDirectory` of your own Claude settings, and ignores one that a project's settings name.
+
+**Learning from what you do**
+
+![One line over the message box: Remember: No comments that repeat the code, opened to show three pieces that were undone on Tuesday, Thursday and today](images/features/learn-undo.png)
+
+OpenHub also looks at what you do. One time says nothing; the third similar one, in different chats, is a question to you.
+
+| What you do | When OpenHub asks | What it offers |
+|---|---|---|
+| Undo or rewind a change | The third similar one | A rule, with the three pieces |
+| Write the agent's lines again by hand | The third similar one | A rule |
+| Deny a command and say why | At once, if the reason holds for later | A rule from your words |
+| Deny the same command without a reason | The third time | A rule that stops that command |
+
+- **Similar** is judged on your computer: the same kind of file, and shared words or the same kind of change (comments, a new document, logging, a dependency…). At the third one the low-cost model reads the three pieces and names one rule, or says that there is none.
+- **Say why** appears after **Deny**. The reason goes to the agent at once where the engine takes messages while it works, otherwise after the reply.
+- **Not counted:** formatting, another branch, more than five files at once, and an undo that did not go through. **Allowing is never learned.**
+- It works with opencode, Claude Code and Codex. Direct BYOK and Copilot take part as far as they change files or run commands through MCP servers. It needs the snapshots that **Undo** uses.
+- **What is kept:** short pieces of what you undid, rewrote or denied, on this computer, for this project, for 30 days, and nothing with a secret in it. Deleting the chat removes them.
+
+**A line your own skill lacks.** You run `/release-version` and then write "You forgot to run the tests before the tag". OpenHub offers one new line for that skill and shows where it goes: **Add**, **Edit**, or **Remember for every chat instead**. Only skills you made yourself change; the checked ones from the catalog stay as they are. The last 10 versions are in **/ → Agent helpers → Skill suggestions**, with **Go back**, and a text you changed by hand is kept as a version too. A skill in the project's folder is a change in your repository; OpenHub does not commit it.
+
+**Your usual effort.** *High effort for reviews: 8 of your last 10.* With **Always**, such requests go with that effort, and a line in the chat says so each time, with **Stop doing this**. The kinds of work are those the [skill suggestions](#skill-suggestions) know. An effort you set by hand for a message always wins, and nothing is offered when you use the same effort for everything.
+
+**Your usual model.** In a project where you picked no model yet, the chat starts with the one that most of your last 20 messages on that engine went to (at least three), with its effort. What you pick in a project stays with that project.
+
+The switch is **Learn from what I do**, under Memory. It costs one small request for each question above.
 
 **Removing and keeping**
 
@@ -2011,7 +2040,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `opencodeHub.agentHelpers.checkWork` | `false` | [Check the work after a change](#check-the-work-after-a-change): run the project's tests and lint after a reply that changed code, and hand a failure to the agent once (user setting only) |
-| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, the [memory](#memory) (`.lessons`), sending the project card |
+| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.learn`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, the [memory](#memory) (`.lessons`), learning from what you undo, deny and pick (`.learn`), sending the project card |
 | `opencodeHub.lessons.sync` | `false` | Take your [memory](#memory) to your other computers through VS Code's Settings Sync |
 | `opencodeHub.agentTools.code`, `.app` | `true` | Give agents the find and rename tools, and the look at your running app. opencode picks a change up at its next start |
 | `opencodeHub.agentTools.openhub` | `true` | Let the agent [change OpenHub when you ask](#change-openhub-by-asking). opencode picks a change up at its next start |

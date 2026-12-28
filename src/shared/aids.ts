@@ -9,6 +9,8 @@ import type { WorkAction, WorkState } from './doneChecks';
 import type { MixPhase } from './effortMix';
 import { NO_LESSONS } from './lessons';
 import type { LessonsAction, LessonsState } from './lessons';
+import { NO_LEARN } from './learning';
+import type { LearnAction, LearnState } from './learning';
 import type { ProjectCardView } from './projectCard';
 import { NO_SKILLS } from './skillOffers';
 import type { SkillsAction, SkillsState } from './skillOffers';
@@ -16,7 +18,7 @@ import type { EngineId } from './types';
 import type { WeakView } from './weakened';
 
 /** The switches, each a setting. */
-export type AidSwitch = 'checkWork' | 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'skills' | 'lessons' | 'code' | 'app' | 'openhub' | 'card';
+export type AidSwitch = 'checkWork' | 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'skills' | 'lessons' | 'learn' | 'code' | 'app' | 'openhub' | 'card';
 export const AID_SETTINGS: Record<AidSwitch, string> = {
   checkWork: 'agentHelpers.checkWork',
   editorChecks: 'agentHelpers.editorChecks',
@@ -25,6 +27,7 @@ export const AID_SETTINGS: Record<AidSwitch, string> = {
   weakened: 'agentHelpers.weakenedChecks',
   skills: 'agentHelpers.skillSuggestions',
   lessons: 'agentHelpers.lessons',
+  learn: 'agentHelpers.learn',
   code: 'agentTools.code',
   app: 'agentTools.app',
   openhub: 'agentTools.openhub',
@@ -59,6 +62,8 @@ export interface AidsState {
   circle: CircleView | undefined;
   weak: WeakView | undefined;
   lessons: LessonsState;
+  /** Learning from what the user undoes, denies and picks. */
+  learn: LearnState;
   /** What an agent changed in OpenHub for the user, or wants to. */
   app: AppView;
   skills: SkillsState;
@@ -69,12 +74,13 @@ export interface AidsState {
 }
 
 export const NO_AIDS: AidsState = {
-  on: { checkWork: false, editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, code: true, app: true, openhub: true, card: true },
+  on: { checkWork: false, editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, learn: true, code: true, app: true, openhub: true, card: true },
   work: NO_WORK,
   check: undefined,
   circle: undefined,
   weak: undefined,
   lessons: NO_LESSONS,
+  learn: NO_LEARN,
   app: {},
   skills: NO_SKILLS,
   mix: false,
@@ -91,6 +97,7 @@ export type AidsAction =
   | { kind: 'weakSkip' }
   | WorkAction
   | LessonsAction
+  | LearnAction
   | AppAction
   | SkillsAction
   | { kind: 'cardOpen' }

@@ -82,8 +82,8 @@ export const RIGS: { name: string; bin: string | undefined; moves: boolean; make
       const ctx = makeContext({ cwd: project.dir, env: project.env, settings: { 'opencode.path': opencode2Bin, approvals: 'auto' } });
       const engine = new OpencodeEngine(ctx);
       await engine.start();
-      // The chat answers approvals; here every one is allowed at once.
-      engine.onEvent((e) => e.type === 'permission.asked' && void engine.replyPermission(e.request.sessionId, e.request.id, 'once').catch(() => undefined));
+      // The chat answers approvals; here every one is allowed at once, unless a test asks for them.
+      engine.onEvent((e) => e.type === 'permission.asked' && ctx.settings.approvals !== 'ask' && void engine.replyPermission(e.request.sessionId, e.request.id, 'once').catch(() => undefined));
       return { engine, ctx, model: { providerId: 'mock', modelId: 'mock-small' }, shell: (command) => `[[tool:shell ${JSON.stringify({ command })}]]`, close: async () => (await engine.dispose(), await sleep(300), project.cleanup(), ctx.cleanup()) };
     },
   },

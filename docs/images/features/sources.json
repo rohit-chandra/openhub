@@ -960,5 +960,30 @@
     "screenshot": "of-01-menu",
     "from": 0.24,
     "to": 1
+  },
+  "learn-undo": {
+    "screenshot": "learn-01-undo-dark-440",
+    "from": 0.44,
+    "to": 1
+  },
+  "learn-why": {
+    "screenshot": "learn-03-why-dark-440",
+    "from": 0.16,
+    "to": 0.46
+  },
+  "learn-skill": {
+    "screenshot": "learn-04-skill-dark-440",
+    "from": 0.62,
+    "to": 1
+  },
+  "learn-versions": {
+    "screenshot": "learn-05-versions-dark-440",
+    "from": 0.35,
+    "to": 0.71
+  },
+  "learn-habit": {
+    "screenshot": "learn-07-habit-dark-440",
+    "from": 0.55,
+    "to": 1
   }
 }
