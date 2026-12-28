@@ -45,8 +45,12 @@
 .table-scroll .short {
   white-space: nowrap;
 }
-.table-scroll.data {
+.table-scroll:is(.data, .prose) {
   font-variant-numeric: tabular-nums;
+}
+/* A row that was written over several lines keeps them. */
+.table-scroll.prose :is(th, td):not(.short) {
+  white-space: pre-line;
 }
 .table-scroll.data :is(th, td) {
   max-width: 320px;

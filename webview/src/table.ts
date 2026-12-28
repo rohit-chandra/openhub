@@ -1,4 +1,5 @@
 import { TABLE_COLUMNS, TABLE_ROWS, numberColumns, parseCsv, rowsNote, rowsWord, toHtmlTable, toTsv } from '../../src/shared/csv';
+import { readTextTable } from '../../src/shared/textTable';
 import { barMenu, hangMenu, menuRow } from './barMenu';
 import { tableToggle } from './markdown';
 import { done } from './pictureMenu';
@@ -6,24 +7,30 @@ import type { WebviewToHost } from '../../src/shared/protocol';
 import { send } from './store';
 import './styles/table.css';
 
-/** Every cell of a CSV block, also those a long table does not draw. */
-const cellsOf = (block: HTMLElement) => parseCsv(block.querySelector('code')?.textContent ?? '', block.dataset.table === 'tsv' ? '\t' : undefined);
+/** Every cell of a CSV block or of a table written as text, also those a long table does not draw. */
+function cellsOf(block: HTMLElement): string[][] {
+  const text = block.querySelector('code')?.textContent ?? '';
+  return block.dataset.table === 'text' ? (readTextTable(text) ?? []) : parseCsv(text, block.dataset.table === 'tsv' ? '\t' : undefined);
+}
 
-/** Draw a CSV block as a table into `host`; false when there is nothing to draw. */
+/** Draw a CSV block, or a table written as text, into `host`; false when there is nothing to draw. */
 export function mountTable(host: HTMLElement, block: HTMLElement): boolean {
   const [head, ...body] = cellsOf(block);
   if (!head) return false;
   const shown = body.slice(0, TABLE_ROWS);
   const width = Math.min(TABLE_COLUMNS, Math.max(head.length, ...shown.map((r) => r.length)));
   const numbers = numberColumns(shown, width);
+  // What a model wrote to be read wraps, like a table in Markdown; a line of data stays one line.
+  const prose = block.dataset.table === 'text';
   const line = (cells: string[], tag: 'th' | 'td') => {
     const tr = document.createElement('tr');
     for (let i = 0; i < width; i++) {
       const cell = document.createElement(tag);
       cell.textContent = cells[i] ?? '';
       // Cut at the end of a wide column: the whole text on pointing at it.
-      if (cell.textContent.length > 40) cell.title = cell.textContent;
-      if (numbers[i]) cell.className = 'num';
+      if (!prose && cell.textContent.length > 40) cell.title = cell.textContent;
+      if (prose && cell.textContent.length <= 16) cell.classList.add('short');
+      if (numbers[i]) cell.classList.add('num');
       tr.append(cell);
     }
     return tr;
@@ -32,7 +39,7 @@ export function mountTable(host: HTMLElement, block: HTMLElement): boolean {
   table.createTHead().append(line(head, 'th'));
   table.createTBody().append(...shown.map((r) => line(r, 'td')));
   const box = document.createElement('div');
-  box.className = 'table-scroll data';
+  box.className = `table-scroll ${prose ? 'prose' : 'data'}`;
   box.tabIndex = 0;
   box.setAttribute('role', 'region');
   box.setAttribute('aria-label', `Table, ${rowsWord(body.length)}`);

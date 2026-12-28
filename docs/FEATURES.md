@@ -285,7 +285,7 @@ Your messages span the chat. A dated line marks where a session carries over to 
 #### Tables you can use
 <sub>Since v0.52 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
 
-A table or a `csv` block in a reply is a card in the engine's colour. A large one scrolls both ways under column names that stay, and a click on its head folds it to one line.
+A table or a `csv` block in a reply is a card in the engine's colour, also when the model only lined its columns up with spaces. A large one scrolls both ways under column names that stay, and a click on its head folds it to one line.
 
 <img src="images/features/table-large.png" alt="A table of 1,204 rows in a reply, scrolled to the side and down, with its column names still in view">
 

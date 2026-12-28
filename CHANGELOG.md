@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.59.3 - 2026-12-28
+
+### Fixed
+
+- **A table the model wrote as plain text is shown as a table.** Models sometimes line columns up with spaces in a code block instead of writing a table, and the chat showed exactly that. It is now the same card as every other table, with **Copy table** and **Download**, and **Code** shows the text as it was written. This also goes for output of psql, Spark, `kubectl`, pandas and others in a code block without a language. Logs, file trees, commands and sketches stay as they are, and so does anything that is not clearly a table. It works with every engine, and in chats you already have.
+
 ## v0.59.2 - 2026-12-28
 
 ### Changed
