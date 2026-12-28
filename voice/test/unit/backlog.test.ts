@@ -55,9 +55,10 @@ describe('the engine process while a model loads', () => {
     throw new Error(`no ${t}; got ${got.map((g) => g.m.t).join(' ')}`);
   };
   const boot = async () => {
-    got = [];
+    // A list of its own for each process: what an earlier one still had on its way is not this one's.
+    const mine: typeof got = (got = []);
     child = fork(path.join(dir, 'engine.js'), [], { serialization: 'advanced', execArgv: [], env: { ...process.env, OPENHUB_VOICE_TEST_WAV: path.join(dir, 'mic.wav') } });
-    child.on('message', (m: FromChild) => got.push({ m, at: Date.now() }));
+    child.on('message', (m: FromChild) => mine.push({ m, at: Date.now() }));
     await until('ready');
   };
 
@@ -68,7 +69,13 @@ describe('the engine process while a model loads', () => {
     // A ramp, so the first sample is recognisable.
     writeFileSync(path.join(dir, 'mic.wav'), encodeWav(Float32Array.from({ length: 16000 * 5 }, (_, i) => 0.5 - i / 160000)));
   });
-  afterEach(() => child?.kill());
+  // Gone before the next test starts, also on a slow machine.
+  afterEach(async () => {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const gone = new Promise((r) => child.once('exit', r));
+    child.kill();
+    await gone;
+  });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   it('records at once and hands over every sample from the first one, in order', async () => {

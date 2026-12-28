@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.59.1 - 2026-12-28
+
+### Fixed
+
+- **opencode:** a message sent at the moment OpenHub started opencode again by itself, for example after your first rule that stops a command, could be lost with *Could not create a session*. OpenHub now waits until what you sent has arrived, with OpenCode 2 as it did with OpenCode 1. The same goes for commands, side questions, forks, and a chat you open at that moment.
+- **opencode:** saving your first secret cut off a reply that was still running, because opencode starts again to give its agent the tool for secrets. The reply now finishes first, and the restart comes before your next message, so the agent has the tool for it.
+- **opencode:** restarting it while it was still starting could end in an error, or show opencode as ready when it was not.
+
 ## v0.59.0 - 2026-12-28
 
 ### Added

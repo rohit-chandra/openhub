@@ -480,14 +480,24 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow })
     /** It says that it rests; from then on not one picture is drawn. */
     const rests = () => t.page.waitForSelector('.app.start-paused', { timeout: 5000 });
     const poke = () => t.page.mouse.move(200 + Math.random() * 40, 300);
-    await poke();
-    assert.ok((await drawn()) > 3, 'it moves');
+    /** With somebody there it draws one picture after another, however long a busy computer takes for each. */
+    const moves = async (why) => {
+      const from = (await scene(t)).drawn;
+      const until = Date.now() + 20_000;
+      let n = 0;
+      while (n <= 3 && Date.now() < until) {
+        await poke();
+        await sleep(200);
+        n = (await scene(t)).drawn - from;
+      }
+      assert.ok(n > 3, `${why}: ${n} pictures`);
+    };
+    await moves('it moves');
     await t.host({ type: 'patch', patch: { windowFocused: false } });
     await rests();
     assert.equal(await drawn(), 0, 'VS Code is not the active window');
     await t.host({ type: 'patch', patch: { windowFocused: true } });
-    await poke();
-    assert.ok((await drawn()) > 3);
+    await moves('the window is active again');
     await t.page.click('.session-btn');
     await t.page.waitForSelector('.sheet');
     await rests();
@@ -495,12 +505,15 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow })
     assert.equal(await t.page.$eval('.drift', (e) => e.getBoundingClientRect().width), 0, 'and no snow lies in front of the panel');
     await t.page.keyboard.press('Escape');
     await t.page.waitForFunction(() => !document.querySelector('.sheet'));
-    await poke();
-    assert.ok((await drawn()) > 3);
+    await moves('the panel is closed');
     await rests();
     assert.equal(await drawn(), 0, 'nobody touched it for a while');
+    // One touch, and then only a look: it goes on by itself until it rests again.
+    const from = (await scene(t)).drawn;
     await poke();
-    assert.ok((await drawn()) > 3, 'and it goes on with the first touch');
+    await t.page.waitForFunction(() => !document.querySelector('.app.start-paused'), { timeout: 5000 });
+    await rests();
+    assert.ok((await scene(t)).drawn - from > 3, 'and it goes on with the first touch');
     await t.page.close();
   });
 
