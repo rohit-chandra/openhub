@@ -19,9 +19,10 @@ export const RECOMMENDED_PER_CATEGORY = 2;
 /**
  * Security has three: the essentials name a secret scan (gitguardian-scan-secrets), a review of
  * finished code (sentry-security-review) and hardening while writing (addy-security-and-hardening),
- * three different jobs, and none is dropped to fit the limit.
+ * three different jobs, and none is dropped to fit the limit. Code review has three as well: a review
+ * (mp-code-review), a review by another model (noodle-adversarial-review) and writing the pull request (pr-showcase).
  */
-export const RECOMMENDED_LIMITS: Record<string, number> = { security: 3 };
+export const RECOMMENDED_LIMITS: Record<string, number> = { security: 3, 'code-review': 3 };
 
 const LICENCE_OK = /^(MIT|Apache-2\.0|BSD-3-Clause|CC-BY-4\.0|CC-BY-SA-4\.0|GPL-3\.0-or-later|FSL-1\.1-Apache-2\.0|Databricks License|n\/a \(hosted)/;
 

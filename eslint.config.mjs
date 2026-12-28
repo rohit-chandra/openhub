@@ -32,7 +32,7 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': ['error', { paths: [{ name: 'vscode', message: 'Only voice/src/extension.ts may import vscode.' }] }] },
   },
   {
-    files: ['test/**/*.ts', 'test/**/*.mjs', 'scripts/**/*.mjs', '*.mjs', '*.mts', 'voice/test/**/*.ts', 'voice/scripts/**/*.mjs', 'voice/*.mts'],
+    files: ['test/**/*.ts', 'test/**/*.mjs', 'scripts/**/*.mjs', 'skills/**/*.mjs', '*.mjs', '*.mts', 'voice/test/**/*.ts', 'voice/scripts/**/*.mjs', 'voice/*.mts'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', URL: 'readonly', URLSearchParams: 'readonly', Buffer: 'readonly', fetch: 'readonly', window: 'readonly', document: 'readonly', getComputedStyle: 'readonly', Image: 'readonly', DataTransfer: 'readonly', File: 'readonly', ClipboardEvent: 'readonly', DragEvent: 'readonly', Event: 'readonly', KeyboardEvent: 'readonly', AbortSignal: 'readonly', PerformanceObserver: 'readonly', performance: 'readonly', requestAnimationFrame: 'readonly' } },
     rules: { 'no-console': 'off' },
   },

@@ -66,16 +66,16 @@ Because that workflow commits to `main`, pull before you push after a Monday (`g
 
 ### Skills catalog
 
-Agent setup installs skills and MCP servers from `src/core/harnessCatalog.json`, which ships with each release (202 skills, 13 MCP servers and 2 tools on 24 Dec 2026). Every copied skill is pinned to a commit and a checksum of its files, so users get exactly what a maintainer read.
+Agent setup installs skills and MCP servers from `src/core/harnessCatalog.json`, which ships with each release (203 skills, 13 MCP servers and 2 tools on 27 Dec 2026). Every copied skill is pinned to a commit and a checksum of its files, so users get exactly what a maintainer read.
 
 **What an entry holds, besides its pin.**
 
 | Field | Rule |
 |---|---|
 | `category` | One of the 11 ids of `CATEGORY_LABELS` (`src/shared/agentSetup.ts`). Every entry is in exactly one |
-| `collection` | The publisher's set, an id of `COLLECTIONS`. Leave it out for a single skill. Add a collection only when a publisher has several entries |
-| `recommended` | The top pick of its category. At most two per category; security has three, because the essentials name a secret scan, a review and hardening (`RECOMMENDED_LIMITS` in `src/core/harnessCatalog.ts`) |
-| `similar` | A group id shared by entries that do the same job (`tdd`, `debugging`, `code-review`, `security-review`, `frontend-design`, `spec`, `planning-breakdown`, `commit`, `plain-writing`, `interview`, `typescript`, `skill-creator`, `browser-devtools`, `web-design-review`). At most one `recommended` per group. Two skills with the same `name` land in the same folder, so they are accepted only inside one group and from different collections (pstack's and Noodle's `unslop`): installing one replaces the other, and both entries say so in `note` |
+| `collection` | The publisher's set, an id of `COLLECTIONS`. Leave it out for a single skill. Add a collection only when a publisher has several entries. **Rohit Chandra's Skills** (`rohit-chandra`) is the exception: every skill he makes goes there and into the pack of the same id, from the first one on |
+| `recommended` | The top pick of its category. At most two per category; security has three, because the essentials name a secret scan, a review and hardening, and code review has three: a review, a review by another model, and the pull request itself (`RECOMMENDED_LIMITS` in `src/core/harnessCatalog.ts`) |
+| `similar` | A group id shared by entries that do the same job (`tdd`, `debugging`, `code-review`, `security-review`, `frontend-design`, `spec`, `planning-breakdown`, `commit`, `plain-writing`, `interview`, `typescript`, `skill-creator`, `pull-request`, `browser-devtools`, `web-design-review`). At most one `recommended` per group. Two skills with the same `name` land in the same folder, so they are accepted only inside one group and from different collections (pstack's and Noodle's `unslop`): installing one replaces the other, and both entries say so in `note` |
 | `installs`, and `installsDate` on the catalog | Installs as skills.sh counted them on that day, a whole number. skills.sh rounds above 1,000 (`50.5K` is stored as 50500). Refresh them together and set the date; leave `installs` out when no tracker lists the skill. The skills added on 21 Dec 2026 were counted that day |
 | `evidence`, `evidenceTone` | Token savers only: one line of at most 90 characters on what independent tests found, and `good`, `mixed`, `none` (no independent test) or `bad` |
 | `requires` | Entries the skill cannot work without, added with it. Skills it only mentions go into `note` |
@@ -95,6 +95,8 @@ A skill whose SKILL.md is at the top of its repository has `"path": ""` (asd-ste
 4. Merge. Users see **Update · reviewed** on the *Installed* tab once a release ships the new pin.
 
 To re-pin by hand: `npm run catalog:pin -- --only id,id`.
+
+**Rohit Chandra's own skills** live in this repository, in `skills/<name>`, and are pinned like any other. A unit test checks that each is in his collection and his pack. The first is `pr-showcase`, which combines Matt Pocock's `pr` and Cristian Crețu's `visual-pr` (both MIT): keep their notices in its `LICENSE` and their names in its catalog note. A change to it reaches users in two steps: merge the change, then `npm run catalog:pin -- --only pr-showcase` (or wait for Tuesday's pull request). Merge the pull request that holds a pinned commit with a merge commit, never by squashing, or the pin points to a commit `main` does not have. The skill is not part of the extension's package. `test/unit/prShowcase.test.ts` runs its scripts.
 
 **Requests.** "Request a skill or MCP server" in the app opens the **Skill or MCP server for the catalog** issue form (`.github/ISSUE_TEMPLATE/catalog-request.yml`, label `catalog-request`). To add one:
 

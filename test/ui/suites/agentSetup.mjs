@@ -168,7 +168,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       const first = await t.page.$eval('[data-pack="essentials"] .as-pack-items > :first-child', (el) => ({ id: el.dataset.builtin, role: el.getAttribute('role'), on: el.getAttribute('aria-checked'), text: el.textContent, box: !!el.querySelector('.as-box') }));
       assert.deepEqual(first, { id: 'secretCheck', role: 'switch', on: 'true', text: "Secret check before pushbuilt into OpenHub, not a skillOnStops an agent's git push when the outgoing commits hold a key or password", box: false });
       // The packs, none ticked; a pack whose skills the catalog does not have would not be listed.
-      assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => `${e.querySelector('.as-pack-title').textContent}|${e.querySelector('.as-box')?.getAttribute('aria-checked') ?? '-'}`)), ['More token optimization|false', 'Security review|false', 'Architecture diagrams|false', 'Anthropic Skills|false', 'OpenAI Skills|false', 'Matt Pocock Skills|false', 'pstack and Noodle|false', 'Superpowers|false', 'Databricks|false', 'By role|-']);
+      assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => `${e.querySelector('.as-pack-title').textContent}|${e.querySelector('.as-box')?.getAttribute('aria-checked') ?? '-'}`)), ['More token optimization|false', 'Security review|false', 'Architecture diagrams|false', 'Rohit Chandra\u2019s Skills|false', 'Anthropic Skills|false', 'OpenAI Skills|false', 'Matt Pocock Skills|false', 'pstack and Noodle|false', 'Superpowers|false', 'Databricks|false', 'By role|-']);
       assert.equal(await t.text('[data-pack="token-optimization"] .as-pack-names'), 'caveman, token-efficiency');
       assert.equal(await t.text('[data-pack="token-optimization"] .as-pack-meta'), '2 skills · ~200 tokens');
       assert.equal(await t.text('[data-pack="databricks"] .as-pack-meta'), '5 skills and 1 MCP server · ~500 tokens');
@@ -259,7 +259,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.page.waitForSelector('.as-item[data-entry]');
     assert.deepEqual(await ticked(t), ESSENTIALS.filter((id) => id !== 'karpathy-guidelines' && id !== 'asd-ste100'));
     assert.match(await t.text('[data-pack="essentials"] .as-pack-open'), /One top pick per everyday job: 8 skills across /);
-    assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => e.dataset.pack)), ['token-optimization', 'security-review', 'diagrams', 'anthropic', 'openai', 'matt-pocock', 'databricks', 'roles']);
+    assert.deepEqual(await t.page.$$eval('.as-packs > .as-pack', (els) => els.map((e) => e.dataset.pack)), ['token-optimization', 'security-review', 'diagrams', 'rohit-chandra', 'anthropic', 'openai', 'matt-pocock', 'databricks', 'roles']);
     assert.equal(await t.text('[data-pack="security-review"] .as-pack-names'), 'differential-review, gha-security-review');
     await t.host({ type: 'patch', patch: { agentSetup: base().agentSetup } });
     await t.page.waitForSelector('[data-pack="pstack-noodle"]');
@@ -343,6 +343,8 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     assert.deepEqual(await actions(t), [{ kind: 'setupSteps', id: 'tool-snip' }]);
     await t.page.click('.as-item[data-entry="tool-snip"] .as-name-btn');
     await t.page.waitForSelector('.as-dl');
+    // The name alone: who publishes it is in the list below.
+    assert.equal(await t.text('.sheet-head h2'), entry('tool-snip').name);
     assert.deepEqual(await t.page.$$eval('.sheet .as-actions .btn', (els) => els.map((b) => b.textContent)), ['Setup steps']);
     assert.match(await t.text('.sheet-body'), /External tool.*You install it yourself from its own page\. OpenHub installs nothing for it/s);
     await sleep(300);
@@ -378,17 +380,19 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     const options = await t.page.$$eval('[data-dd="collection"] [role="option"]', (els) => els.map((b) => [b.querySelector('.as-dd-name').textContent, b.querySelector('.as-dd-hint').textContent]));
     assert.deepEqual(options[0], ['All', String(catalog.length)]);
     const inCollection = (id) => catalog.filter((e) => e.collection === id).length;
-    assert.deepEqual(options[1], ['Anthropic Skills', `anthropics/skills · ${inCollection('anthropic')}`]);
+    assert.deepEqual(options[1], ['Rohit Chandra\u2019s Skills', `rohit-chandra/openhub · ${inCollection('rohit-chandra')}`]);
+    assert.deepEqual(options[2], ['Anthropic Skills', `anthropics/skills · ${inCollection('anthropic')}`]);
     assert.ok(options.some((o) => o[0] === 'Cursor SkillsNew' && o[1] === `cursor/plugins · ${inCollection('cursor')}`));
     assert.ok(options.some((o) => o[0] === 'Noodle skills' && o[1] === `poteto/noodle · ${inCollection('noodle')}`));
     assert.ok(options.some((o) => o[0] === 'Matt Pocock Skills'), 'a collection that is not new has no tag');
     assert.match(options.at(-1).join('|'), /^Other publishers\|.* and \d+ more · \d+$/);
     assert.equal(options.slice(1).reduce((n, o) => n + Number(o[1].split(' · ').at(-1)), 0), catalog.length);
+    assert.equal(inCollection('rohit-chandra'), catalog.filter((e) => e.publisher === 'Rohit Chandra').length);
     await fits(t, 'the collection list');
     await t.shot('as-q-collections');
     // Esc closes the list, not the sheet, and the button has the focus again.
     await t.page.keyboard.press('ArrowDown');
-    assert.equal(await t.page.evaluate(() => document.activeElement.querySelector('.as-dd-name')?.textContent), 'Anthropic Skills');
+    assert.equal(await t.page.evaluate(() => document.activeElement.querySelector('.as-dd-name')?.textContent), 'Rohit Chandra\u2019s Skills');
     await t.page.keyboard.press('Escape');
     assert.equal(await t.page.$('[data-dd="collection"] .as-dd-pop'), null);
     assert.ok(await t.page.$('.sheet .as-tabs'));

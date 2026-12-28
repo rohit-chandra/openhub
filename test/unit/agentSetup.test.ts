@@ -83,7 +83,7 @@ describe('the shipped catalog', () => {
 
   it('pins every copied skill: licence, repository, folder, commit, checksum, a description of at most 90 characters', () => {
     const skills = CATALOG.entries.filter((e) => e.kind === 'skill');
-    expect(skills.length).toBe(202);
+    expect(skills.length).toBe(203);
     expect(CATALOG.entries.filter((e) => e.kind === 'mcp')).toHaveLength(13);
     for (const e of CATALOG.entries) {
       expect(e.licence, e.id).toBeTruthy();
@@ -139,7 +139,7 @@ describe('the shipped catalog', () => {
     for (const l of shared) expect(new Set(l.map((e) => e.similar)).size).toBe(1);
   });
 
-  it('recommends at most two per category (three in security) and one per group of similar skills', () => {
+  it('recommends at most two per category (three in security and in code review) and one per group of similar skills', () => {
     const per = new Map<string, string[]>();
     const groups = new Map<string, CatalogEntry[]>();
     for (const e of CATALOG.entries) {
@@ -148,16 +148,18 @@ describe('the shipped catalog', () => {
     }
     expect(RECOMMENDED_PER_CATEGORY).toBe(2);
     // Security: a secret scan, a review of finished code and hardening while writing are three jobs, and all three are essentials.
-    expect(RECOMMENDED_LIMITS).toEqual({ security: 3 });
+    expect(RECOMMENDED_LIMITS).toEqual({ security: 3, 'code-review': 3 });
     for (const [category, ids] of per) expect(ids.length, `${category}: ${ids.join(', ')}`).toBeLessThanOrEqual(RECOMMENDED_LIMITS[category] ?? RECOMMENDED_PER_CATEGORY);
     expect(per.get('security')?.sort()).toEqual(['addy-security-and-hardening', 'gitguardian-scan-secrets', 'sentry-security-review']);
     for (const [group, list] of groups) expect(list.filter((e) => e.recommended).length, `similar group ${group}`).toBeLessThanOrEqual(1);
     // The jobs several publishers cover have a group with more than one entry.
-    for (const g of ['tdd', 'debugging', 'code-review', 'security-review', 'frontend-design', 'spec', 'planning-breakdown', 'commit', 'plain-writing', 'interview', 'typescript']) expect(groups.get(g)?.length ?? 0, g).toBeGreaterThan(1);
+    for (const g of ['tdd', 'debugging', 'code-review', 'security-review', 'frontend-design', 'spec', 'planning-breakdown', 'commit', 'plain-writing', 'interview', 'typescript', 'pull-request']) expect(groups.get(g)?.length ?? 0, g).toBeGreaterThan(1);
     // Only Anthropic's skill-creator is in the catalog; Noodle's copy of it was left out.
     expect(groups.get('skill-creator')?.map((e) => e.id)).toEqual(['anthropic-skill-creator']);
     const bad = (extra: Partial<CatalogEntry>[]): string[] => catalogProblems({ ...CATALOG, entries: CATALOG.entries.map((e) => ({ ...e, ...extra.find((x) => x.id === e.id) })) });
-    expect(bad([{ id: 'mp-pr', recommended: true }]).join()).toMatch(/code-review: 3 recommended/);
+    expect(per.get('code-review')?.sort()).toEqual(['mp-code-review', 'noodle-adversarial-review', 'pr-showcase']);
+    expect(bad([{ id: 'ponytail-review', recommended: true }]).join()).toMatch(/code-review: 4 recommended/);
+    expect(bad([{ id: 'mp-pr', recommended: true }]).join()).toMatch(/same similar group pull-request/);
     expect(bad([{ id: 'addy-test-driven-development', recommended: true }]).join()).toMatch(/same similar group tdd/);
   });
 
@@ -265,6 +267,21 @@ describe('the shipped catalog', () => {
     expect(searchEntries(CATALOG.entries, { query: 'before/after' }).map((e) => e.id)).toEqual(expect.arrayContaining(['mp-pr', 'visual-pr']));
   });
 
+  it('recommends pr-showcase for pull requests and names the people whose skills it is made of', () => {
+    const e = catalogEntry('pr-showcase')!;
+    expect(e).toMatchObject({ publisher: 'Rohit Chandra', recommended: true, similar: 'pull-request', licence: 'MIT', source: { repo: 'rohit-chandra/openhub', path: 'skills/pr-showcase' } });
+    for (const who of [/Matt Pocock/, /Dex Horthy/, /Cristian Crețu/]) expect(e.note, String(who)).toMatch(who);
+    expect(e.note).toMatch(/uploads its pictures to GitHub/);
+    expect(warnPill(e)?.label).toBe('Posts or pushes');
+    expect(isNewEntry(e)).toBe(true);
+    // Every skill Rohit Chandra makes is in his collection, and in his section of Start here.
+    const his = CATALOG.entries.filter((x) => x.publisher === 'Rohit Chandra');
+    for (const x of his) expect(x.collection, x.id).toBe('rohit-chandra');
+    expect(PACKS.find((p) => p.id === 'rohit-chandra')!.picks).toEqual(his.map((x) => x.id));
+    // The two it is made of stay in the catalog, folded under it.
+    for (const id of ['mp-pr', 'visual-pr']) expect(catalogEntry(id), id).toMatchObject({ similar: 'pull-request' });
+  });
+
   it('never mirrors Databricks: those entries hand over to `databricks aitools install`', () => {
     const dbx = CATALOG.entries.filter((e) => e.source.repo === 'databricks/databricks-agent-skills');
     expect(dbx.length).toBe(5);
@@ -277,7 +294,7 @@ describe('the shipped catalog', () => {
 
   it('marks the skills that post or push, and the ones with scripts', () => {
     const outward = CATALOG.entries.filter((e) => e.flags?.includes('outward')).map((e) => e.id).sort();
-    expect(outward).toEqual(['ac-github-issues', 'archify-pr', 'mp-to-spec', 'mp-to-tickets', 'pstack-maintain-verification-skill', 'pstack-poteto-mode', 'sentry-iterate-pr', 'visual-pr']);
+    expect(outward).toEqual(['ac-github-issues', 'archify-pr', 'mp-to-spec', 'mp-to-tickets', 'pr-showcase', 'pstack-maintain-verification-skill', 'pstack-poteto-mode', 'sentry-iterate-pr', 'visual-pr']);
     expect(pills(catalogEntry('sentry-skill-scanner')!).map((p) => p.label)).toContain('Has scripts');
   });
 
@@ -357,7 +374,7 @@ describe('the sheet: essentials, packs, filters, similar skills, collections, th
 
   it('keeps the essentials and the packs to what the contract lists, each skill in one pack at most', () => {
     expect(ESSENTIALS).toEqual(['ponytail', 'karpathy-guidelines', 'mp-grill-me', 'gitguardian-scan-secrets', 'sentry-security-review', 'addy-security-and-hardening', 'mp-code-review', 'mp-diagnosing-bugs', 'archify', 'asd-ste100']);
-    expect(PACKS.map((p) => p.label)).toEqual(['More token optimization', 'Security review', 'Architecture diagrams', 'Anthropic Skills', 'OpenAI Skills', 'Matt Pocock Skills', 'pstack and Noodle', 'Superpowers', 'Databricks']);
+    expect(PACKS.map((p) => p.label)).toEqual(['More token optimization', 'Security review', 'Architecture diagrams', 'Rohit Chandra\u2019s Skills', 'Anthropic Skills', 'OpenAI Skills', 'Matt Pocock Skills', 'pstack and Noodle', 'Superpowers', 'Databricks']);
     const all = PACKS.flatMap((p) => p.picks);
     expect(new Set(all).size, 'no skill in two packs').toBe(all.length);
     expect(all.filter((id) => ESSENTIALS.includes(id)), 'no essential in a pack').toEqual([]);

@@ -632,6 +632,38 @@
       "note": "Needs setup-matt-pocock-skills, which is added with it."
     },
     {
+      "id": "pr-showcase",
+      "kind": "skill",
+      "name": "pr-showcase",
+      "publisher": "Rohit Chandra",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "collection": "rohit-chandra",
+      "recommended": true,
+      "similar": "pull-request",
+      "description": "Clear PRs: plain summary, before/after pictures or GIF, small diagram, merge risk",
+      "licence": "MIT",
+      "source": {
+        "repo": "rohit-chandra/openhub",
+        "path": "skills/pr-showcase",
+        "commit": "6d8a0a575512759ccab784a981e6908683cb1330",
+        "date": "2026-12-27",
+        "checksum": "sha256:18054eaa8beefd1138ebce7fad68f193114c9f81139a68dfee3a6351e45e3c29",
+        "files": 9,
+        "bytes": 66981
+      },
+      "needs": [
+        "Python 3 with Pillow for the pictures",
+        "Playwright to capture web pages"
+      ],
+      "flags": [
+        "scripts",
+        "outward"
+      ],
+      "note": "Created by Rohit Chandra from two skills: pr by Matt Pocock (with show-me by Dex Horthy) and visual-pr by Cristian Crețu, both MIT. It writes the pull request and uploads its pictures to GitHub when you ask for one, so check them for private data first. Without Python it still writes the text.",
+      "tokens": 1730
+    },
+    {
       "id": "mp-pr",
       "kind": "skill",
       "name": "pr",
@@ -639,6 +671,7 @@
       "publisherType": "maintainer",
       "category": "code-review",
       "collection": "matt-pocock",
+      "similar": "pull-request",
       "installs": 360400,
       "description": "Lays out a PR: small diagrams, before/after evidence, how risky the merge is",
       "licence": "MIT",
@@ -663,6 +696,7 @@
       "publisher": "Cristian Crețu",
       "publisherType": "community",
       "category": "code-review",
+      "similar": "pull-request",
       "description": "Before/after screenshots, GIFs and charts in the PR, captured from both branches",
       "licence": "MIT",
       "source": {

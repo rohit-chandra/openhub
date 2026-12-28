@@ -69,6 +69,9 @@ export const PICK_RULES = {
   'gitguardian/agent-skills': {
     skipPath: /^kiro\//, // the same skills again, packaged for Kiro
   },
+  'rohit-chandra/openhub': {
+    skipPath: /^\.claude\//, // for work on OpenHub itself, not for its users
+  },
 };
 const ruleFor = (repo) => PICK_RULES[String(repo).toLowerCase()] ?? {};
 
