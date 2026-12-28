@@ -711,6 +711,13 @@ Always high effort for reviews? OpenHub asks once, then does it, and says so. Wh
 
 <img src="images/features/learn-habit.png" alt="High effort for reviews: 8 of your last 10, with Always and Never suggest">
 
+#### Tells you about newer models
+<sub>Since v0.59 · <a href="GUIDE.md#retry-and-recent-models">In the guide</a></sub>
+
+Opus 5.6 is out and you use 5.5? One line says so. Switch and keep your effort, or stay.
+
+<img src="images/features/learn-newer.png" alt="Opus 5.6 is out. You use Opus 5.5, with Switch, the price, Keep Opus 5.5 and Never tell me">
+
 </td>
 </tr>
 <tr>

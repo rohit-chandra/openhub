@@ -93,11 +93,14 @@ export function moreModels(listed: ModelInfo[], reported: boolean, catalogue: Cl
       continue;
     }
     versions.forEach((v, i) => {
-      if (has(v.id)) return;
+      // "Default" runs it, but only until a newer one is out: it stays pickable under its own name.
+      const byDefault = listed.some((m) => m.modelId === 'default' && m.resolvedId === v.id);
+      if (listed.some((m) => m.modelId !== 'default' && (m.modelId === v.id || m.resolvedId === v.id))) return;
+      const unlisted = reported && !byDefault ? { unlisted: true } : {};
       // The account's own entry for the family (`opus`) already runs its newest version.
       if (i === 0 && listed.some((m) => m.modelId === family && !m.resolvedId)) return;
-      if (i === 0) newest.push({ ...base, modelId: v.id, name: v.name, description: missing ?? `Newest ${cap(family)}` });
-      else earlier.push({ ...base, modelId: v.id, name: v.name, description: `Earlier ${cap(family)} version${reported ? '. Not every plan includes it' : ''}`, at: [v.major, v.minor, families.indexOf(family)] });
+      if (i === 0) newest.push({ ...base, modelId: v.id, name: v.name, description: (byDefault ? undefined : missing) ?? `Newest ${cap(family)}`, ...unlisted });
+      else earlier.push({ ...base, modelId: v.id, name: v.name, description: `Earlier ${cap(family)} version${reported ? '. Not every plan includes it' : ''}`, ...unlisted, at: [v.major, v.minor, families.indexOf(family)] });
     });
   }
   const plan: ModelInfo[] = has('opusplan') ? [] : [{ ...base, modelId: 'opusplan', name: 'Opus Plan Mode', description: 'Opus while planning, Sonnet for the rest' }];

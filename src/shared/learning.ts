@@ -309,6 +309,10 @@ export interface LearnState {
   /** The usual effort went with this message. */
   used?: At & { job: string; text: string };
   habits: HabitView[];
+  /** A newer version of the model in use is out (`src/ui/newerModel.ts`). `to` and `from`: names as the message box shows them. */
+  newer?: { engine: EngineId; key: string; from: string; to: string; note: string };
+  /** The user switched to it, until the next message. */
+  moved?: { engine: EngineId; sessionId: string | undefined; from: string; text: string };
   error?: string;
 }
 export const NO_LEARN: LearnState = { habits: [] };
@@ -325,4 +329,9 @@ export type LearnAction =
   | { kind: 'habitYes' }
   | { kind: 'habitLater' }
   | { kind: 'habitNever' }
-  | { kind: 'habitStop'; job: string };
+  | { kind: 'habitStop'; job: string }
+  | { kind: 'newerSwitch' }
+  | { kind: 'newerKeep' }
+  | { kind: 'newerLater' }
+  | { kind: 'newerNever' }
+  | { kind: 'newerBack' };

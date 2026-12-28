@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.59.0 - 2026-12-28
+
+### Added
+
+- **OpenHub tells you when a newer version of your model is out.** "Opus 5.6 is out. You use Opus 5.5", in one line over the message box, with **Switch**. Your effort stays, the arrow shows what it costs, and afterwards one click goes back. Nothing switches without your click. **Keep Opus 5.5** and it does not come up again for that model; **Never tell me** turns it off for all (`opencodeHub.chat.newerModels`).
+
+### Fixed
+
+- Claude Code: when your account lists the newest Opus only as *Default*, the model picker now has it under its own name too.
+
 ## v0.58.0 - 2026-12-27
 
 ### Added
