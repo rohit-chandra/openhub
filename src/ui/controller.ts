@@ -26,7 +26,7 @@ import { watchFile } from '../core/watchFile';
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage, withoutStack } from '../core/engine';
 import { withReleaseDates } from '../core/modelDates';
-import { newestFirst } from '../shared/modelOrder';
+import { newestFirst, newestModel } from '../shared/modelOrder';
 import { newId } from '../core/ids';
 import { sessionDigest } from '../core/sessionDigest';
 import { SessionNamer } from '../core/sessionNamer';
@@ -1764,11 +1764,16 @@ export class ChatController {
   private applyCatalog(engineId: EngineId, providers: ProviderInfo[], agents: AgentInfo[], commands: SlashCommand[], fallback: ModelRef | undefined): void {
     let model = this.host.state.get<ModelRef>(`model.${engineId}`);
     const exists = (m: ModelRef | undefined) => !!m && providers.some((p) => p.id === m.providerId && p.models.some((x) => x.modelId === m.modelId));
-    if (!exists(model)) model = exists(fallback) ? fallback : providers.flatMap((p) => p.models)[0];
+    // The engine did not say which model is its default: what is on screen stays, else the one that came out last. Never just the first of the list.
+    if (!exists(model)) {
+      const now = engineId === this.state.engine ? this.state.model : undefined;
+      const newest = exists(fallback) || exists(now) ? undefined : newestModel(providers.flatMap((p) => withReleaseDates(p.models)));
+      model = exists(fallback) ? fallback : exists(now) ? now : newest && { providerId: newest.providerId, modelId: newest.modelId };
+    }
     let agent = this.host.state.get<string>(`agent.${engineId}`);
     if (!agent || !agents.some((a) => a.name === agent)) agent = agents[0]?.name;
     const recentModels = (this.host.state.get<ModelRef[]>(`recentModels.${engineId}`) ?? []).filter(exists).slice(0, MAX_RECENT_MODELS);
-    // Lists are shown newest model first (the model picked by default above does not depend on this order).
+    // Lists are shown newest model first (the model picked by default above does not depend on the order they came in).
     // Claude Code's too: an older CLI names the models it knew as current, and newer ones would come after them.
     providers = providers.map((p) => ({ ...p, models: newestFirst(withReleaseDates(p.models)) }));
     this.set({ providers, agents, commands: this.withOwnSkills(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });

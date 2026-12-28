@@ -249,6 +249,7 @@ The extension has no telemetry, on purpose, so there is no count of active users
 | <https://open-vsx.org/extension/rohit-chandra/openhub> | Downloads on Open VSX |
 | GitHub → **Insights → Traffic** | Visitors and clones of the repository over the last 14 days |
 | `npm run stats` | Marketplace installs, Open VSX downloads, `.vsix` downloads per GitHub release and stars, in one place |
+| The README's **downloads** badge | How often OpenHub's `.vsix` files were downloaded from GitHub, under its old name too. Checksum files, OpenHub Voice and Marketplace installs are not in it. **Downloads badge** (`.github/workflows/downloads-badge.yml`) counts once a day and keeps the number on the branch `badges`; do not delete that branch |
 
 Installs count machines that installed it, not people who use it every day. The other signals are the issues people open from `/feedback` and the ratings they leave.
 

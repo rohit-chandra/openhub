@@ -895,7 +895,9 @@ export class OpencodeEngine implements Engine {
   async defaultModel(): Promise<ModelRef | undefined> {
     if (this.v2) return this.v2.defaultModel();
     const api = this.api();
-    const [config, catalog] = await Promise.all([api.get<{ model?: string }>('config').catch(() => ({}) as { model?: string }), api.get<{ providers: OcProvider[]; default: Record<string, string> }>('config/providers')]);
+    const [config, catalog] = await Promise.all([api.get<{ model?: string }>('config').catch(() => undefined), api.get<{ providers: OcProvider[]; default: Record<string, string> }>('config/providers')]);
+    // The settings could not be read: which model the user set there is not known, and the first of the list is not it.
+    if (!config) return undefined;
     if (config.model?.includes('/')) {
       const [providerId, ...rest] = config.model.split('/');
       return { providerId, modelId: rest.join('/') };

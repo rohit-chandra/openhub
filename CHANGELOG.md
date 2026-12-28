@@ -11,6 +11,16 @@
 
 - The details of a skill or MCP server have its name alone as the title. Who publishes it is listed below, as before.
 
+## v0.56.1 - 2026-12-27
+
+### Fixed
+
+- **opencode no longer changes your model by itself.** When you had not picked a model and opencode was too busy to say which one is its default, OpenHub took the first of its list. Now the model on screen stays, and without one the newest is taken.
+
+### Changed
+
+- The README says more plainly what v0.54 does, and its downloads badge counts only OpenHub, without checksum files and OpenHub Voice.
+
 ## v0.56.0 - 2026-12-27
 
 ### Added

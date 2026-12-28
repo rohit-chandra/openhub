@@ -195,6 +195,12 @@ export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | '
   return { newest, recent: used };
 }
 
+/** The model that came out last, for when nothing says which one to use: no mode and no edition of another model, where there is anything else. */
+export function newestModel<T extends Named>(models: readonly T[]): T | undefined {
+  const sorted = newestFirst(models);
+  return sorted.find((m) => !isMode(m) && !isEdition(m, sorted)) ?? sorted[0];
+}
+
 const NEW_DAYS = 30;
 
 /**
