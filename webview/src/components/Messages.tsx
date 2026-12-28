@@ -23,7 +23,7 @@ import { isDrawingName, isTableName } from '../../../src/shared/csv';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { splitDesigns } from '../../../src/shared/design';
 import { DesignCard } from '../design/Card';
-import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget, stoppedByRule } from '../../../src/shared/steps';
+import { declinedWord, foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget, stoppedByRule } from '../../../src/shared/steps';
 import { agentTurn, agentsOf } from '../../../src/shared/subagents';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { AgentTeamCard } from '../agents/TeamCard';
@@ -31,6 +31,7 @@ import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
 import { readNote } from '../../../src/shared/agentNote';
 import { CircleCard, NoteLine } from './AgentHelpers';
+import { LearnLine } from './Learning';
 import { LessonLine, MemoryChip } from './Lessons';
 import { SkillLine } from './SkillOffer';
 import { WeakCard } from './WeakChecks';
@@ -255,7 +256,7 @@ const VERB_KINDS = new Set<StepKind>(['read', 'search', 'run', 'edit', 'web']);
 function toolState(part: ToolPartT, live: boolean): StepState {
   // A sub-agent can outlive the call that started it; once the reply is over nothing runs any more.
   const running = part.status === 'running' || part.status === 'pending' || (part.sub?.status === 'running' && live);
-  const failed = (part.status === 'error' && !stoppedByRule(part)) || part.sub?.status === 'error';
+  const failed = (part.status === 'error' && !stoppedByRule(part) && !declinedWord(part)) || part.sub?.status === 'error';
   return failed ? 'failed' : running ? 'running' : 'done';
 }
 
@@ -284,7 +285,7 @@ function ToolStep({ part, live, inGroup }: { part: ToolPartT; live: boolean; inG
   const state = toolState(part, live);
   const target = stepTarget(part, kind, store.state.folder);
   const stopped = stoppedByRule(part);
-  const phrase = stopped ? 'Stopped by your rule' : stepPhrase(kind, part.tool, state, !!target.text);
+  const phrase = stopped ? 'Stopped by your rule' : (declinedWord(part) ?? stepPhrase(kind, part.tool, state, !!target.text));
   // A verb ("Reading", "Command failed") says how the step stands; a bare tool name needs the word.
   const named = phrase === stepLabel(part.tool);
   const meta = state === 'done' ? stepDuration(part) : named ? state : undefined;
@@ -1482,6 +1483,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           <CircleCard />
           <WeakCard />
           <LessonLine />
+          <LearnLine />
           <SkillLine />
           <CacheOffNotice />
           <PromptOffer />

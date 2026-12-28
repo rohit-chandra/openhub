@@ -88,7 +88,7 @@ const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature
 export function AgentHelpersSheet({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const a = s.aids;
   // Seen once the sheet closes: its rows are read, not clicked.
-  useEffect(() => () => (['checkWork', 'skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub', 'codeRules'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
+  useEffect(() => () => (['checkWork', 'skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub', 'codeRules', 'learn'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
   return (
     <Sheet title="Agent helpers" onClose={onClose}>
       <ul class="list helper-list">

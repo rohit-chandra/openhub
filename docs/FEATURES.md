@@ -677,6 +677,40 @@ What you once told Claude Code, it keeps in notes of its own. Tick the ones Code
 
 </td>
 <td width="50%" valign="top">
+
+#### Learns from what you do
+<sub>Since v0.57 · <a href="GUIDE.md#memory">In the guide</a></sub>
+
+Undo the same kind of change in three chats, and OpenHub offers a rule. Deny a command and say why: the agent is told.
+
+<img src="images/features/learn-undo.png" alt="Remember: No comments that repeat the code, with three pieces that were undone on Tuesday, Thursday and today">
+
+<img src="images/features/learn-why.png" alt="You denied npm install moment, and a box with the reason: We use date-fns, moment is too big">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Your own skills improve
+<sub>Since v0.57 · <a href="GUIDE.md#memory">In the guide</a></sub>
+
+Correct a reply that used a skill of yours, and OpenHub offers the line the skill lacks. Earlier versions stay, with a way back.
+
+<img src="images/features/learn-skill.png" alt="Add to /release-version: Run pnpm test. Stop if it fails, with the new line shown between the two around it">
+
+<img src="images/features/learn-versions.png" alt="A skill of the user's own with three versions and Go back on the older two">
+
+</td>
+<td width="50%" valign="top">
+
+#### Your usual effort
+<sub>Since v0.57 · <a href="GUIDE.md#memory">In the guide</a></sub>
+
+Always high effort for reviews? OpenHub asks once, then does it, and says so. What you set by hand wins.
+
+<img src="images/features/learn-habit.png" alt="High effort for reviews: 8 of your last 10, with Always and Never suggest">
+
 </td>
 </tr>
 <tr>
@@ -1760,7 +1794,7 @@ Every MCP server with its status, its tool count and a toggle each. Since v0.49 
 #### Skills and MCP servers, set up once
 <sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
-An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry (218 now) once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue. Since v0.36 the sheet has the tabs Start here, Browse all and Installed. Since v0.37 it has a Superpowers pack, and OpenHub's own secret check before a push as the first of the essentials. Since v0.57 it recommends `pr-showcase`, a skill for pull requests with before and after pictures, in the new section **Rohit Chandra's Skills**.
+An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. The essentials are ticked for everyone, packs and roles add more, and Browse all lists every entry (218 now) once by category, with a collection filter, search, and a meter for what the selection adds to every session. Missing something? Request it as a GitHub issue. Since v0.36 the sheet has the tabs Start here, Browse all and Installed. Since v0.37 it has a Superpowers pack, and OpenHub's own secret check before a push as the first of the essentials. Since v0.58 it recommends `pr-showcase`, a skill for pull requests with before and after pictures, in the new section **Rohit Chandra's Skills**.
 
 <img src="images/features/agent-setup.png" alt="Set up your agents: the tabs Start here, Browse all 218 and Installed, a search box, and the Essentials card ticked, with the built-in secret check before push first and each skill's category at the right">
 

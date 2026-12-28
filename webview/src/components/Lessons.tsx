@@ -12,6 +12,7 @@ import { shortDate } from '../format';
 import { useStore } from '../hooks';
 import { IconBrain, IconCheck, IconChevron, IconPencil, IconTrash } from '../icons';
 import { send, store } from '../store';
+import { Did, HabitRows, LearnRow } from './Learning';
 import { NewTag } from './NewTag';
 import { SmallCard, SmallLine } from './SmallCard';
 import { Switch } from './Switch';
@@ -290,7 +291,8 @@ function Offer({ offer, error }: { offer: LessonOffer; error: string | undefined
         </>
       }
       primary={{ label: 'Save', title: offer.always === false ? 'Sent with messages it fits in this project, on every engine' : 'Sent with every chat in this project, on every engine', disabled: !text.trim(), on: () => save(false) }}
-      note={editing || error ? <>{editing && <LessonText value={draft} onInput={setDraft} onSave={() => save(false)} onCancel={() => setDraft(undefined)} />}{error && <span class="lesson-error">{error}</span>}</> : instead || "Waits in your list if you don't answer."}
+      note={editing || error ? <>{editing && <LessonText value={draft} onInput={setDraft} onSave={() => save(false)} onCancel={() => setDraft(undefined)} />}{error && <span class="lesson-error">{error}</span>}</> : instead || `${offer.did ? `${offer.did.title} ` : ''}Waits in your list if you don't answer.`}
+      detail={offer.did && !editing ? <Did asks={offer.did.asks} /> : undefined}
       links={[
         { label: 'Save for all projects', title: 'It counts in every project, on every engine', disabled: !text.trim(), on: () => save(true) },
         { label: editing ? 'Cancel' : 'Edit', on: () => setDraft(editing ? undefined : offer.text) },
@@ -302,7 +304,7 @@ function Offer({ offer, error }: { offer: LessonOffer; error: string | undefined
 
 /* ----------------------------------------------------------------- the list */
 
-const FROM: Record<LessonFrom, string> = { said: 'you said so', fixed: 'fixed the same failure twice', own: 'added by you', claude: "from Claude Code's notes" };
+const FROM: Record<LessonFrom, string> = { said: 'you said so', fixed: 'fixed the same failure twice', own: 'added by you', claude: "from Claude Code's notes", undid: 'you undid it 3 times', rewrote: 'you rewrote it 3 times', denied: 'you denied it 3 times' };
 
 function Choice({ label, on, names, onChange }: { label: string; on: boolean; names: [string, string]; onChange: (on: boolean) => void }) {
   return (
@@ -493,6 +495,8 @@ function Notes({ notes }: { notes: NonNullable<LessonsState['notes']> }) {
   );
 }
 
+const WHY: Partial<Record<LessonFrom, string>> = { fixed: 'The same failure was fixed so twice', undid: 'You undid this 3 times', rewrote: 'You rewrote this 3 times', denied: 'You denied this 3 times' };
+
 function Waiting({ l }: { l: LessonView }) {
   const [edit, setEdit] = useState(false);
   if (edit) return <Editor text={l.text} all={l.all} onSave={(text, all) => act({ kind: 'lessonEdit', id: l.id, text, all })} onCancel={() => setEdit(false)} />;
@@ -501,7 +505,7 @@ function Waiting({ l }: { l: LessonView }) {
       <div>
         {l.text}
         <span class="tool-sub">
-          {l.from === 'fixed' ? 'The same failure was fixed so twice' : 'From something you said'}, {shortDate(l.at)}
+          {WHY[l.from] ?? 'From something you said'}, {shortDate(l.at)}
         </span>
         <span class="tool-sub lesson-choices">
           <button type="button" class="small-link main" onClick={() => act({ kind: 'lessonKeep', id: l.id })}>
@@ -564,6 +568,7 @@ export function LessonsList({ s }: { s: ViewState }) {
         </div>
         <Switch on={on} label="Memory" onClick={() => act({ kind: 'switch', name: 'lessons', on: !on })} />
       </div>
+      {on && <LearnRow on={s.aids.on.learn} />}
       {on && l.notes && <Notes notes={l.notes} />}
       {l.unchecked && <div class="tool-sub warn">Your rules about code were not checked in the last reply: what it changed is not known.</div>}
       {l.waiting.length > 0 && (
@@ -585,6 +590,9 @@ export function LessonsList({ s }: { s: ViewState }) {
           {fits.map((x) => (
             <Row key={x.id} l={x} />
           ))}
+        </Fold>
+        <Fold title="Usual effort" n={s.aids.on.learn ? s.aids.learn.habits.length : 0}>
+          <HabitRows habits={s.aids.learn.habits} />
         </Fold>
         <Fold title="Removed" n={l.removed.length}>
           {l.removed.map((x) => (

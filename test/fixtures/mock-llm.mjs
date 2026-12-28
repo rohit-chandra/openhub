@@ -121,6 +121,9 @@ function plan(body, messages, toolNames) {
   if (/^\s*You decide whether a message teaches a coding agent/.test(text)) return { kind: 'text', text: '{"lesson": ""}', lesson: true };
   // How rules can be held against code (`checkRequest`): answered with `lessons.checks`, by default that none is about code.
   if (/^\s*You say how a rule for a coding agent can be checked/.test(text)) return { kind: 'text', text: '{}', checks: true };
+  // What three undone or rewritten changes have in common (`didRequest`), and what a skill lacks (`skillLineRequest`): answered with `learn`, by default nothing.
+  if (/^\s*You find what a user does not want a coding agent to write/.test(text)) return { kind: 'text', text: '{"common": "", "rule": ""}', learn: 'did' };
+  if (/^\s*You decide whether a user's message shows that the instructions of a skill lack/.test(text)) return { kind: 'text', text: '{"lacks": false, "line": "", "after": 0}', learn: 'line' };
   // Whether a skill fits (`fitsRequest`), and a draft of one (`draftRequest`): answered with `skills`.
   if (/^\s*You decide whether a ready-made skill fits/.test(text)) return { kind: 'text', text: '{"fits": false}', skill: 'fits' };
   if (/^\s*You write short instructions for a coding agent/.test(text)) return { kind: 'text', text: '{"name": "release-version", "when": "Use when the user asks to release a new version.", "steps": ["Raise the version.", "Add a section to the changelog.", "Push the branch."]}', skill: 'draft' };
@@ -186,6 +189,8 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   const lessons = { reply: undefined, requests: [], checks: undefined, checked: [] };
   /** Skill suggestions: the answers (`fits`, `draft`) and every question received, by `kind`. */
   const skills = { fits: undefined, draft: undefined, requests: [] };
+  /** Learning from what the user does: the answers (`did`, `line`) and every question received, by `kind`. */
+  const learn = { did: undefined, line: undefined, requests: [] };
   /** Questions of Codex's reviewer: `reply` (`{ outcome: 'deny', rationale }`, or a function of the question's text) and each one received. */
   const reviews = { reply: undefined, requests: [] };
   /** Applies `titles` to a planned reply. True when the request was answered here (it failed). */
@@ -216,6 +221,11 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     if (pl.skill) {
       skills.requests.push({ kind: pl.skill, text: lastUserText(messages), model: body.model });
       if (typeof skills[pl.skill] === 'string') pl.text = skills[pl.skill];
+      return false;
+    }
+    if (pl.learn) {
+      learn.requests.push({ kind: pl.learn, text: lastUserText(messages) });
+      if (typeof learn[pl.learn] === 'string') pl.text = learn[pl.learn];
       return false;
     }
     if (!pl.title) return false;
@@ -400,6 +410,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     nextTasks,
     lessons,
     skills,
+    learn,
     reviews,
     counts,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),

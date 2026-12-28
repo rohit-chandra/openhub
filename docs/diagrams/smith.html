@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>OpenHub: Agent Smith's outfits</title>
+<!-- `npm run build && npm run panels -- smith` writes docs/images/readme/smith.png. -->
+<style>
+  body { margin: 0; width: 2400px; background: transparent; font-family: Inter, system-ui, sans-serif; color: #c3c9d6; }
+  .panel { position: relative; width: 2400px; height: 560px; overflow: hidden; border-radius: 56px; background: #11131b; }
+  .row { position: absolute; left: 60px; right: 60px; top: 44px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .row div { position: relative; text-align: center; font-size: 34px; font-weight: 550; }
+  .row div::before { content: ''; position: absolute; left: 50%; top: 110px; width: 380px; height: 330px; transform: translateX(-50%); background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 26%, transparent), transparent); }
+  .row img { position: relative; display: block; left: 50%; height: 420px; margin-bottom: -36px; transform: translateX(-50%); }
+  .row span { position: relative; }
+</style>
+<div class="panel">
+  <div class="row">
+    <div style="--c: #a371f7"><img data-smith data-accent="#a371f7" data-outfit="wizard" alt="" /><span>Wizard</span></div>
+    <div style="--c: #e8c547"><img data-smith data-accent="#e8c547" data-outfit="chef" alt="" /><span>Chef</span></div>
+    <div style="--c: #d97757"><img data-smith data-accent="#d97757" data-outfit="builder" alt="" /><span>Builder</span></div>
+    <div style="--c: #10a37f"><img data-smith data-accent="#10a37f" data-outfit="pirate" alt="" /><span>Pirate</span></div>
+    <div style="--c: #22d3ee"><img data-smith data-accent="#22d3ee" data-outfit="astronaut" alt="" /><span>Astronaut</span></div>
+    <div style="--c: #d97757"><img data-smith data-accent="#d97757" data-outfit="cowboy" alt="" /><span>Cowboy</span></div>
+    <div style="--c: #a371f7"><img data-smith data-accent="#a371f7" data-outfit="royal" alt="" /><span>Royal</span></div>
+    <div style="--c: #10a37f"><img data-smith data-accent="#10a37f" data-outfit="graduate" alt="" /><span>Graduate</span></div>
+  </div>
+</div>

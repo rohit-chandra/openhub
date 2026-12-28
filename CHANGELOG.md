@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.57.0 - 2026-12-27
+## v0.58.0 - 2026-12-27
 
 ### Added
 
@@ -10,6 +10,28 @@
 ### Changed
 
 - The details of a skill or MCP server have its name alone as the title. Who publishes it is listed below, as before.
+
+## v0.57.0 - 2026-12-27
+
+OpenHub learns from what you do, not only from what you say. Nothing counts without your click.
+
+### Added
+
+- **A rule from what you undo or rewrite.** When you put back something similar for the third time, in different chats, one line offers a rule for it and shows the three pieces. The same goes for lines of the agent you write again by hand.
+- **Say why you denied it.** After **Deny** on a command, one line takes the reason. The agent is told, and a reason that holds for later is offered as a rule. The same command denied in three chats: OpenHub offers to stop it.
+- **Your own skills improve.** Correct a reply that used a skill of yours ("You forgot to run the tests before the tag"), and OpenHub offers the line the skill lacks, as a small diff. The last 10 versions are kept, with **Go back**.
+- **Your usual effort.** When you picked the same effort for the same kind of work 8 of the last 10 times, OpenHub asks once whether to always use it. A line says each time that it did, and an effort you set by hand wins.
+- **A new project starts with your model.** Where you picked no model yet, the chat starts with the one you use most on that engine, with its effort.
+- All of it under one switch, **Learn from what I do** in **/ → Agent helpers → Memory**.
+
+### Changed
+
+- A step you denied says **You denied**, not *Command failed*.
+- The README, which is also the Marketplace page, has new pictures, a shorter way to what matters, and an Achievements section with what got faster and how it was measured.
+
+### Fixed
+
+- **Undo** in the editor's title bar during a review was not noticed by the memory, and an undo that did not go through was.
 
 ## v0.56.1 - 2026-12-27
 
