@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>OpenHub: how it learns, as the ring of its logo</title>
+<!-- `npm run build && npm run panels -- loop` writes docs/images/readme/loop.png. -->
+<style>
+  body { margin: 0; width: 2400px; background: transparent; font-family: Inter, system-ui, sans-serif; color: #c3c9d6; }
+  .panel { position: relative; width: 2400px; height: 1060px; overflow: hidden; border-radius: 56px; background: #11131b; }
+  /* The colours of the logo's ring, each step standing on its own. */
+  .ring { position: absolute; left: 895px; top: 289px; width: 610px; height: 610px; border-radius: 50%; background: conic-gradient(from 0deg, #a78bfa, #38bdf8 20%, #34d399 40%, #f5c542 60%, #ec4899 80%, #a78bfa); mask: radial-gradient(closest-side, transparent calc(100% - 27px), #000 calc(100% - 26px)); }
+  i { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; display: grid; place-items: center; border-radius: 50%; background: #11131b; box-shadow: inset 0 0 0 7px var(--c); color: #fff; font: 700 46px Inter, sans-serif; }
+  p { position: absolute; margin: 0; font-size: 37px; line-height: 1.36; white-space: nowrap; }
+  p b { display: block; margin-bottom: 4px; font-size: 54px; line-height: 1.2; font-weight: 680; letter-spacing: -1.2px; }
+  .smith { position: absolute; left: 960px; top: 389px; height: 400px; }
+</style>
+<div class="panel">
+  <div class="ring"></div>
+  <img class="smith" data-smith data-accent="#d97757" data-outfit="graduate" alt="" />
+  <i style="left: 1200px; top: 302px; --c: #a78bfa">1</i>
+  <p style="left: 1200px; bottom: 824px; transform: translateX(-50%); text-align: center"><b style="color: color-mix(in srgb, #a78bfa 72%, #fff)">Notice</b>You correct an agent, undo its work,<br />or say no to a command</p>
+  <i style="left: 1478px; top: 504px; --c: #38bdf8">2</i>
+  <p style="left: 1560px; top: 470px"><b style="color: color-mix(in srgb, #38bdf8 72%, #fff)">Suggest</b>One line offers a rule or a skill.<br />You say yes, change it, or say no</p>
+  <i style="left: 1372px; top: 830px; --c: #34d399">3</i>
+  <p style="left: 1454px; top: 796px"><b style="color: color-mix(in srgb, #34d399 72%, #fff)">Use</b>Every engine gets it, and each<br />message only what fits it</p>
+  <i style="left: 1028px; top: 830px; --c: #f5c542">4</i>
+  <p style="right: 1454px; top: 796px; text-align: right"><b style="color: color-mix(in srgb, #f5c542 72%, #fff)">Check</b>What agents run and write is<br />compared with your rules</p>
+  <i style="left: 922px; top: 504px; --c: #ec4899">5</i>
+  <p style="right: 1560px; top: 470px; text-align: right"><b style="color: color-mix(in srgb, #ec4899 72%, #fff)">Tighten</b>A rule that proved right three times<br />can stop the mistake before it happens</p>
+</div>
