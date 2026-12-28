@@ -266,9 +266,10 @@ export class OpencodeEngine implements Engine {
   private handing = 0;
   private handedAt = 0;
 
-  /** Hand something to the server: a server that starts again is waited for, and none is started again meanwhile (`quiet`). */
+  /** Hand something to the server, OpenCode 1 or 2: a server that starts again is waited for, and none is started again meanwhile (`quiet`). */
   private async hand<T>(give: () => Promise<T>): Promise<T> {
-    await this.starting;
+    // No `await` when nothing starts: a restart could slip in before this call is counted.
+    while (this.starting) await this.starting;
     this.handing++;
     try {
       return await give();
@@ -403,6 +404,12 @@ export class OpencodeEngine implements Engine {
     this.disposed = true;
     this.teardown();
     this.emitter.dispose();
+  }
+
+  /** OpenCode 2's calls, for `hand`: after a restart they are another object. */
+  private second(): OpencodeV2 {
+    if (!this.v2) throw new EngineError(this.state.detail ?? 'opencode is not running.');
+    return this.v2;
   }
 
   /** A client for the project folder, or, with a session of a worktree (OpenCode 1), for that session's folder. */
@@ -653,7 +660,7 @@ export class OpencodeEngine implements Engine {
 
   async createSession(title?: string, options?: { directory?: string }): Promise<SessionInfo> {
     await this.starting; // which of the two servers it is, is known after that
-    if (this.v2) return this.v2.createSession(title, options);
+    if (this.v2) return this.hand(() => this.second().createSession(title, options));
     const dir = options?.directory;
     if (dir && !this.extraDirs.includes(dir)) this.useDirectories([...this.extraDirs, dir]);
     const created = await this.hand(() => this.api().post<OcSession>('session', title ? { title } : {}, dir ? { query: { directory: dir } } : {}));
@@ -679,7 +686,7 @@ export class OpencodeEngine implements Engine {
    * here, and it is deleted as soon as the answer is read. The session being named is not touched.
    */
   async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string; system?: string; apart?: boolean }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
-    if (this.v2) return this.v2.suggestTitle(sessionId, request, signal);
+    if (this.v2) return this.hand(() => this.second().suggestTitle(sessionId, request, signal));
     // Not a name: the read-only plan agent answers, with the instruction in front of the request.
     if (request.system) return this.hand(() => this.askInScratch(sessionId, `${request.system}\n\n${request.text}`, 'plan', request.model, 5 * 60_000, signal, request.apart));
     return this.hand(() => this.askInScratch(sessionId, request.text, 'title', request.model, 60_000, signal));
@@ -692,7 +699,7 @@ export class OpencodeEngine implements Engine {
    * read-only `plan` agent.
    */
   async askAside(sessionId: string, request: { model?: ModelRef; text: string; transcript?: string }, signal?: AbortSignal): Promise<AsideAnswer | undefined> {
-    if (this.v2) return this.v2.askAside(sessionId, request, signal);
+    if (this.v2) return this.hand(() => this.second().askAside(sessionId, request, signal));
     if (request.transcript === undefined) return undefined;
     const answer = await this.hand(() => this.askInScratch(sessionId, request.transcript!, 'plan', request.model, 5 * 60_000, signal));
     return answer && { ...answer, branched: false };
@@ -948,7 +955,7 @@ export class OpencodeEngine implements Engine {
 
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
     await this.starting; // which of the two servers it is, is known after that
-    if (this.v2) return this.v2.sendPrompt(sessionId, input);
+    if (this.v2) return this.hand(() => this.second().sendPrompt(sessionId, input));
     const parts: unknown[] = [];
     if (input.text) parts.push({ type: 'text', text: input.text });
     parts.push(...(await this.fileParts(input.attachments)));
@@ -966,7 +973,7 @@ export class OpencodeEngine implements Engine {
 
   async runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void> {
     await this.starting; // which of the two servers it is, is known after that
-    if (this.v2) return this.v2.runCommand(sessionId, name, args, input);
+    if (this.v2) return this.hand(() => this.second().runCommand(sessionId, name, args, input));
     const files = await this.fileParts(input.attachments);
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
     // This call only returns once the command's turn has finished, so do not block on it;
@@ -993,7 +1000,7 @@ export class OpencodeEngine implements Engine {
 
   /** OpenCode 2 only (`capabilities.steer`); OpenCode 1 cannot take a message during a reply. */
   async steer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {
-    return this.v2 ? this.v2.steer(sessionId, input) : false;
+    return this.v2 ? this.hand(() => this.second().steer(sessionId, input)) : false;
   }
 
   /* Background commands are OpenCode 2's (`shells.ts`). OpenCode 1 has them for sub-agents only, and nothing a command starts outlives its call. */
@@ -1059,8 +1066,8 @@ export class OpencodeEngine implements Engine {
   }
 
   async forkSession(sessionId: string, messageId?: string): Promise<SessionInfo> {
-    if (this.v2) return this.v2.forkSession(sessionId, messageId);
-    return mapSession(this.remember(await this.api(sessionId).post<OcSession>(`session/${sessionId}/fork`, messageId ? { messageID: messageId } : {})));
+    if (this.v2) return this.hand(() => this.second().forkSession(sessionId, messageId));
+    return mapSession(this.remember(await this.hand(() => this.api(sessionId).post<OcSession>(`session/${sessionId}/fork`, messageId ? { messageID: messageId } : {}))));
   }
 
   async shareSession(sessionId: string, share: boolean): Promise<SessionInfo> {
@@ -1070,7 +1077,7 @@ export class OpencodeEngine implements Engine {
   }
 
   async compactSession(sessionId: string, model?: ModelRef): Promise<void> {
-    if (this.v2) return this.v2.compactSession(sessionId);
+    if (this.v2) return this.hand(() => this.second().compactSession(sessionId));
     const m = model ?? (await this.defaultModel());
     if (!m) throw new EngineError('Pick a model before compacting.');
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });

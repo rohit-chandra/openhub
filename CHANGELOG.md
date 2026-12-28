@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.58.1 - 2026-12-28
+
+### Fixed
+
+- **opencode:** a message sent at the moment OpenHub started opencode again by itself, for example after your first rule that stops a command, could be lost with *Could not create a session*. OpenHub now waits until what you sent has arrived, with OpenCode 2 as it did with OpenCode 1. The same goes for commands, side questions and forks.
+
 ## v0.58.0 - 2026-12-27
 
 ### Added
