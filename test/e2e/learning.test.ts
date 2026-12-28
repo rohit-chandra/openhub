@@ -212,6 +212,90 @@ for (const e of EVERY_ENGINE) {
       }
     }, 400_000);
 
+    it('tells once that a newer version of the model is out, switches with the effort, and goes back', async () => {
+      const real = r.engine.listProviders.bind(r.engine);
+      const provider = r.model.providerId;
+      const sends = e.id === 'claude-code' || e.id === 'direct';
+      const levels = [{ id: 'low' }, { id: 'medium' }, { id: 'high' }];
+      let out = ['claude-opus-5-5'];
+      // Claude Code's own list has both. The other engines get them beside the test's models.
+      if (e.id !== 'claude-code') r.engine.listProviders = async () => (await real()).map((p) => (p.id === provider ? { ...p, models: [...p.models, ...out.map((modelId) => ({ providerId: provider, modelId, name: modelId.replace('claude-opus-5-', 'Claude Opus 5.'), efforts: levels, supportsTools: true }))] } : p));
+      const list = async (what: string, ok: (v: NonNullable<typeof host.view>) => boolean) => {
+        // One that is asked for while the list is being read joins that reading, which may have the old list.
+        for (let i = 0; i < 20 && !ok(host.view!); i++) {
+          await chat.handleMessage({ type: 'modelsShown' });
+          await sleep(1000);
+        }
+        await host.until(ok, 1_000, what);
+      };
+      const has = (id: string) => (v: NonNullable<typeof host.view>) => v.providers.some((p) => p.models.some((m) => m.modelId === id));
+      const old = { providerId: provider, modelId: 'claude-opus-5-5' };
+      const was = { effort: host.view!.effort, model: host.view!.model };
+      const newer = () => aids().learn.newer;
+      chat.modelCheckIntervalMs = 0;
+      try {
+        await fresh();
+        await list('Opus 5.5', has('claude-opus-5-5'));
+        await chat.handleMessage({ type: 'setModel', model: old });
+        await chat.handleMessage({ type: 'setEffort', effort: 'medium' });
+        expect(host.view!.effort).toBe('medium');
+        if (e.id === 'claude-code') {
+          expect(newer(), 'picked with the newer one in the list: that was the answer').toBeUndefined();
+          await host.state.update('models.told', undefined);
+        }
+        out = ['claude-opus-5-5', 'claude-opus-5-6', 'claude-opus-5-6-fast', 'claude-sonnet-5-6'];
+        await list('the newer model', (v) => !!v.aids.learn.newer);
+        expect(newer()).toMatchObject({ engine: e.id, from: 'Opus 5.5', to: 'Opus 5.6' });
+        expect(newer()!.note).toContain('Your medium effort stays.');
+        expect(host.view!.model, 'nothing switches by itself').toEqual(old);
+
+        await act({ kind: 'newerSwitch' });
+        const chosen = host.view!.providers.flatMap((p) => p.models).find((m) => m.modelId === host.view!.model!.modelId)!;
+        // The account's own list may call it `opus`.
+        expect(chosen.resolvedId ?? chosen.modelId).toBe('claude-opus-5-6');
+        expect(host.view!.effort).toBe('medium');
+        expect(host.state.get(`model.${e.id}`)).toMatchObject({ modelId: chosen.modelId });
+        expect(newer()).toBeUndefined();
+        expect(aids().learn.moved).toMatchObject({ from: 'Opus 5.5', text: 'Opus 5.6 from now on, medium effort' });
+        if (sends) {
+          expect(await say('Which model are you?')).toContain('"model":"claude-opus-5-6"');
+          expect(aids().learn.moved, 'over with the next message').toBeUndefined();
+          await chat.handleMessage({ type: 'setModel', model: old });
+          await host.state.update('models.told', undefined);
+          await list('the card again', (v) => !!v.aids.learn.newer);
+          await act({ kind: 'newerSwitch' });
+        }
+        await act({ kind: 'newerBack' });
+        expect(host.view!.model).toEqual(old);
+        expect(host.view!.effort).toBe('medium');
+        expect(newer(), 'going back is a no').toBeUndefined();
+        if (sends) expect(await say('And now?')).toContain('"model":"claude-opus-5-5"');
+
+        await host.state.update('models.told', undefined);
+        await list('the card a third time', (v) => !!v.aids.learn.newer);
+        await act({ kind: 'newerKeep' });
+        await chat.handleMessage({ type: 'modelsShown' });
+        await sleep(800);
+        expect(newer(), 'kept: not told about this one again').toBeUndefined();
+
+        await host.state.update('models.told', undefined);
+        await list('the card a fourth time', (v) => !!v.aids.learn.newer);
+        await act({ kind: 'newerNever' });
+        expect(r.ctx.config('chat.newerModels', true)).toBe(false);
+        await chat.handleMessage({ type: 'modelsShown' });
+        await sleep(800);
+        expect(newer()).toBeUndefined();
+      } finally {
+        r.engine.listProviders = real;
+        delete (r.ctx.settings as Record<string, unknown>)['chat.newerModels'];
+        await chat.handleMessage({ type: 'modelsShown' });
+        await sleep(500);
+        await chat.handleMessage({ type: 'setModel', model: was.model! });
+        await chat.handleMessage({ type: 'setEffort', effort: was.effort ?? null });
+        chat.modelCheckIntervalMs = 15_000;
+      }
+    }, 240_000);
+
     it('starts a project without a model with the one the user works with', async () => {
       expect(host.view!.messages.some((m) => m.parts.some((p) => p.type === 'text' && readNote(p.text)))).toBe(false);
       for (let i = 0; i < 3; i++) await say(`Hello ${i}`);

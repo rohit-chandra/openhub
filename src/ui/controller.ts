@@ -924,6 +924,9 @@ export class ChatController {
   private makeAids(host: ControllerHost): AgentAids {
     return new AgentAids({
       log: host.log,
+      openModels: () => this.state.providers.flatMap((p) => p.models),
+      setModel: (m) => this.setModel(m),
+      setEffort: (e) => this.setEffort(e),
       state: host.state,
       shared: host.globalState ?? host.state,
       syncKeys: (keys) => host.syncKeys(keys),
@@ -954,7 +957,7 @@ export class ChatController {
           setModel: async (name) => {
             const match = this.modelNamed(name);
             if (!match) throw new Error(`No model matches "${name}". This engine has: ${this.state.providers.flatMap((p) => p.models.map((m) => m.name)).slice(0, 40).join(', ')}.`);
-            await this.setModel({ providerId: match.providerId, modelId: match.modelId });
+            await this.pickedModel({ providerId: match.providerId, modelId: match.modelId });
             return match.name;
           },
           effort: () => (this.state.effort ? effortLabel(this.state.effort) : 'default'),
@@ -1792,6 +1795,7 @@ export class ChatController {
     // Claude Code's too: an older CLI names the models it knew as current, and newer ones would come after them.
     providers = providers.map((p) => ({ ...p, models: newestFirst(withReleaseDates(p.models)) }));
     this.set({ providers, agents, commands: this.withOwnSkills(commands), model, effort: this.effortFor(engineId, findModel(providers, model)) ?? (usual && resolveEffort(usual.effort, findModel(providers, model))), agent, recentModels });
+    this.aids.newer.check();
   }
 
   /** @param fresh the user looks at the list: the engine asks the servers now */
@@ -2732,12 +2736,20 @@ export class ChatController {
     await this.activate();
   }
 
-  async setModel(model: ModelRef): Promise<void> {
+  /** @param own the user picks it: `pickedModel` looks at newer ones then */
+  async setModel(model: ModelRef, own = false): Promise<void> {
     const same = (m: ModelRef) => m.providerId === model.providerId && m.modelId === model.modelId;
     const recentModels = [model, ...this.state.recentModels.filter((m) => !same(m))].slice(0, MAX_RECENT_MODELS);
     this.set({ model, recentModels, effort: this.effortFor(this.state.engine, findModel(this.state.providers, model)) });
     await this.host.state.update(`model.${this.state.engine}`, model);
     await this.host.state.update(`recentModels.${this.state.engine}`, recentModels);
+    if (!own) this.aids.newer.check();
+  }
+
+  /** The user chose this model themselves, with the newer ones in view. */
+  private async pickedModel(model: ModelRef): Promise<void> {
+    await this.setModel(model, true);
+    await this.aids.newer.picked();
   }
 
   /** A model by its id or name, or a part of one. */
@@ -2766,6 +2778,7 @@ export class ChatController {
       return;
     }
     this.set({ effort });
+    this.aids.newer.check();
     if (!model) return;
     const key = `efforts.${this.state.engine}`;
     await this.host.state.update(key, { ...this.host.state.get<SavedEfforts>(key), [effortKey(model)]: effort ?? null });
@@ -2779,7 +2792,7 @@ export class ChatController {
       return;
     }
     const picked = await this.host.pick(items, { title: 'OpenHub: Select Model', placeholder: 'Model for this workspace' });
-    if (picked) await this.setModel(picked);
+    if (picked) await this.pickedModel(picked);
   }
 
   async setAgent(agent: string): Promise<void> {
@@ -4324,7 +4337,7 @@ export class ChatController {
         if (!args) return this.openPanel('models');
         const match = this.modelNamed(args);
         if (!match) return this.notify('warn', `No model matches "${args}".`);
-        await this.setModel({ providerId: match.providerId, modelId: match.modelId });
+        await this.pickedModel({ providerId: match.providerId, modelId: match.modelId });
         return this.notify('info', `Model: ${match.name}`);
       }
       case 'effort': {
@@ -4528,6 +4541,7 @@ export class ChatController {
   onConfigChanged(providersChanged = true): void {
     if (approvalMode(this.host.config<string>('approvals', 'ask')) !== this.state.approvals) this.tellApprovals();
     this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, livingStart: this.host.config<boolean>('chat.livingStart', true) !== false, weather: this.weatherSetting(), winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.aids.newer.check();
     void this.awakeTick();
     this.aids.configChanged();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
@@ -5047,7 +5061,7 @@ export class ChatController {
     if (!list.includes(id)) await this.host.updateConfig(setting, [...list, id]);
     await this.refreshCatalog();
     const found = this.state.providers.flatMap((p) => p.models).find((m) => m.modelId === id || m.resolvedId === id);
-    if (found) await this.setModel({ providerId: found.providerId, modelId: found.modelId });
+    if (found) await this.pickedModel({ providerId: found.providerId, modelId: found.modelId });
     this.notify('info', `${id} added. Remove it under "opencodeHub.${setting}" in settings.`);
   }
 
@@ -5364,7 +5378,7 @@ export class ChatController {
       case 'setEngine':
         return this.setEngine(msg.engine);
       case 'setModel':
-        return this.setModel(msg.model);
+        return this.pickedModel(msg.model);
       case 'setEffort':
         // One level for everything again.
         if (this.state.aids.mix) await this.aids.handle({ kind: 'mix', on: false });

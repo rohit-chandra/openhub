@@ -210,7 +210,7 @@ export class Learning {
   /** The user's message is about to go: what was offered before it is over. Returns the effort that is usual for such work. */
   async sending(engine: EngineId, sessionId: string, text: string, plain: boolean): Promise<string | undefined> {
     const v = this.c.view();
-    if (v.denied || v.skill || v.changed || v.used || v.habit || v.error) this.c.show({ denied: undefined, skill: undefined, changed: undefined, used: undefined, habit: undefined, error: undefined });
+    if (v.denied || v.skill || v.changed || v.used || v.habit || v.moved || v.error) this.c.show({ moved: undefined, denied: undefined, skill: undefined, changed: undefined, used: undefined, habit: undefined, error: undefined });
     this.line = undefined;
     const { byHand } = this;
     this.byHand = false;

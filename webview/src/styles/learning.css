@@ -48,3 +48,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* On the start screen it stands over the message box, beside Agent Smith. */
+.small-line.learn-start {
+  margin: 0 64px 8px 14px;
+}

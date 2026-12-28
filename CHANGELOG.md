@@ -1,12 +1,22 @@
 # Changelog
 
-## v0.58.1 - 2026-12-28
+## v0.59.1 - 2026-12-28
 
 ### Fixed
 
 - **opencode:** a message sent at the moment OpenHub started opencode again by itself, for example after your first rule that stops a command, could be lost with *Could not create a session*. OpenHub now waits until what you sent has arrived, with OpenCode 2 as it did with OpenCode 1. The same goes for commands, side questions and forks.
 - **opencode:** saving your first secret cut off a reply that was still running, because opencode starts again to give its agent the tool for secrets. The reply now finishes first, and the restart comes before your next message, so the agent has the tool for it.
 - **opencode:** restarting it while it was still starting could end in an error, or show opencode as ready when it was not.
+
+## v0.59.0 - 2026-12-28
+
+### Added
+
+- **OpenHub tells you when a newer version of your model is out.** "Opus 5.6 is out. You use Opus 5.5", in one line over the message box, with **Switch**. Your effort stays, the arrow shows what it costs, and afterwards one click goes back. Nothing switches without your click. **Keep Opus 5.5** and it does not come up again for that model; **Never tell me** turns it off for all (`opencodeHub.chat.newerModels`).
+
+### Fixed
+
+- Claude Code: when your account lists the newest Opus only as *Default*, the model picker now has it under its own name too.
 
 ## v0.58.0 - 2026-12-27
 

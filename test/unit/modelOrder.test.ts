@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { releaseDate, withReleaseDates } from '../../src/core/modelDates';
 import prices from '../../src/core/prices.json';
-import { isEdition, isNew, modelVersion, newestFirst, newestModel, shortList } from '../../src/shared/modelOrder';
+import { isEdition, isNew, modelVersion, newerModel, newestFirst, newestModel, shortList } from '../../src/shared/modelOrder';
 
 const models = (...ids: string[]) => ids.map((modelId) => ({ modelId, name: modelId }));
 const order = (...ids: string[]) => newestFirst(models(...ids)).map((m) => m.modelId);
@@ -208,5 +208,31 @@ describe('real model lists', () => {
   it('editions of a listed model stay under More models; a new version or another size is not an edition', () => {
     const all = of('p', ['claude-opus-5', 'claude-opus-5-6', 'claude-opus-5-fast', 'gpt-6.3-astra', 'gpt-6.3-astra-healthcare', 'gpt-5.5', 'gpt-5.5-mini', 'gpt-5.5-pro']);
     expect(all.filter((x) => isEdition(x, all)).map((x) => x.modelId)).toEqual(['claude-opus-5-fast', 'gpt-6.3-astra-healthcare']);
+  });
+});
+
+describe('newerModel', () => {
+  const m = (modelId: string, x: object = {}) => ({ providerId: 'p', modelId, name: modelId, ...x });
+  const newer = (current: ReturnType<typeof m>, ...ids: string[]) => newerModel(current, [current, ...ids.map((i) => m(i))])?.modelId;
+  it('is the newest version of the same family, size and edition', () => {
+    expect(newer(m('claude-opus-5-5'), 'claude-opus-5-6', 'claude-opus-5-6-fast', 'claude-sonnet-6', 'claude-opus-4-8')).toBe('claude-opus-5-6');
+    expect(newer(m('claude-opus-4-8'), 'claude-opus-5-5', 'claude-opus-5-6')).toBe('claude-opus-5-6');
+    expect(newer(m('claude-opus-5-5-fast'), 'claude-opus-5-6', 'claude-opus-5-6-fast')).toBe('claude-opus-5-6-fast');
+    expect(newer(m('gpt-6.2-astra'), 'gpt-6.3-astra', 'gpt-6.4-sol')).toBe('gpt-6.3-astra');
+    expect(newer(m('gpt-5.4-mini'), 'gpt-5.5', 'gpt-5.6-pro')).toBeUndefined();
+    expect(newer(m('anthropic/claude-opus-5.5'), 'anthropic/claude-opus-5.6')).toBe('anthropic/claude-opus-5.6');
+    // A local model's tag is its size: a larger one is another model.
+    expect(newer(m('llama3.1:8b'), 'llama3.2:8b', 'llama3.3:70b')).toBe('llama3.2:8b');
+  });
+  it('is nothing for the newest, a dated copy, a mode, a name without a version, or another provider', () => {
+    expect(newer(m('claude-opus-5-6'), 'claude-opus-5-5', 'claude-opus-5-6-20261201')).toBeUndefined();
+    expect(newer(m('default', { resolvedId: 'claude-opus-5-5' }), 'claude-opus-5-6')).toBeUndefined();
+    expect(newer(m('opus', { resolvedId: 'claude-opus-5-6' }), 'claude-opus-5-6')).toBeUndefined();
+    expect(newer(m('mistral-large-latest'), 'mistral-large-2512')).toBeUndefined();
+    expect(newerModel(m('claude-opus-5-5'), [{ ...m('claude-opus-5-6'), providerId: 'other' }])).toBeUndefined();
+  });
+  it('does not take a higher number that came out earlier for newer', () => {
+    expect(newerModel(m('grok-4.7', { releasedAt: '2026-09-01' }), [m('grok-4.20', { releasedAt: '2026-03-01' })])).toBeUndefined();
+    expect(newerModel(m('grok-4.6', { releasedAt: '2026-07-01' }), [m('grok-4.7', { releasedAt: '2026-09-01' })])?.modelId).toBe('grok-4.7');
   });
 });

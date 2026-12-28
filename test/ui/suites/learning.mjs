@@ -1,5 +1,5 @@
 // Learning from what the user does: what the chat shows, and what each click sends.
-export default async function ({ test, open, assert, fixtures }) {
+export default async function ({ test, open, assert, sleep, fixtures }) {
   const now = Date.now(), DAY = 86_400_000;
   const E = {
     claude: { engine: 'claude-code', providerId: 'anthropic', modelId: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
@@ -106,4 +106,50 @@ export default async function ({ test, open, assert, fixtures }) {
       await t.page.close();
     });
   }
+
+  await test('learning: a newer version of the model is out', async () => {
+    const opus = (n) => ({ providerId: 'anthropic', modelId: `claude-opus-5-${n}`, name: `Claude Opus 5.${n}` });
+    const newer = { engine: 'claude-code', key: 'claude-opus-5-6', from: 'Opus 5.5', to: 'Opus 5.6', note: 'Your medium effort stays. Same price: $4 in, $20 out per million tokens.' };
+    const at = (n, learn, x = {}) => ({ type: 'state', state: { ...fixtures.base, engine: 'claude-code', engines: fixtures.base.engines.map((e) => (e.id === 'claude-code' ? { ...e, state: 'ready' } : e)), sessionId: 's1', providers: [{ id: 'anthropic', name: 'Anthropic', connected: true, models: [opus(6), opus(5)] }], model: { providerId: 'anthropic', modelId: `claude-opus-5-${n}` }, effort: 'medium', messages: [user('u1', 'Add tax to the cart total'), said('a1', T('The total now includes tax.'))], aids: { ...fixtures.base.aids, learn: { habits: [], ...learn } }, ...x } });
+    for (const [theme, width] of [['dark', 440], ['light', 300]]) {
+      const t = await open(theme, width, 420);
+      await t.host(at(5, { newer }));
+      await t.page.waitForSelector('[data-learn="newer"]');
+      const line = await t.page.$eval('[data-learn="newer"]', (e) => ({ text: e.textContent, wide: e.scrollWidth - e.clientWidth }));
+      assert.match(line.text, /Opus 5\.6 is out/);
+      assert.ok(line.wide <= 1, `the line fits in ${width} px`);
+      await sleep(600);
+      await t.shot(`learn-09-newer-${theme}-${width}`);
+      await t.page.click('[data-learn="newer"] .small-fold');
+      await sleep(400);
+      assert.match(await t.page.$eval('[data-learn="newer"]', (e) => e.textContent), /Your medium effort stays.*Keep Opus 5\.5.*Never tell me/);
+      await t.shot(`learn-10-newer-open-${theme}-${width}`);
+      const press = (label) => t.page.evaluate((l) => [...document.querySelectorAll('[data-learn] button')].find((b) => b.textContent.trim() === l).click(), label);
+      await press('Switch');
+      await press('Keep Opus 5.5');
+      await press('Never tell me');
+      const sent = (await t.posted()).filter((m) => m.type === 'aids').map((m) => m.action.kind);
+      assert.deepEqual(sent, ['newerSwitch', 'newerKeep', 'newerNever']);
+      await t.host(at(6, { moved: { engine: 'claude-code', sessionId: 's1', from: 'Opus 5.5', text: 'Opus 5.6 from now on, medium effort' } }));
+      await t.page.waitForSelector('[data-learn="moved"]');
+      assert.equal(await t.page.$('[data-learn="newer"]'), null);
+      await sleep(400);
+      await t.shot(`learn-11-moved-${theme}-${width}`);
+      await press('Back to Opus 5.5');
+      assert.equal((await t.posted()).filter((m) => m.type === 'aids').at(-1).action.kind, 'newerBack');
+      // The start screen has both too, and Agent Smith covers neither.
+      await t.host(at(6, { moved: { engine: 'claude-code', sessionId: undefined, from: 'Opus 5.5', text: 'Opus 5.6 from now on, medium effort' } }, { messages: [], sessionId: undefined }));
+      await t.page.waitForSelector('.learn-start');
+      await sleep(400);
+      await t.shot(`learn-12-moved-start-${theme}-${width}`);
+      assert.equal(await t.page.$$eval('[data-learn="moved"]', (l) => l.length), 1);
+      await t.host(at(5, { newer }, { messages: [], sessionId: undefined }));
+      await t.page.waitForSelector('[data-learn="newer"]');
+      // Another engine's news is not this one's.
+      await t.host(at(5, { newer: { ...newer, engine: 'codex' } }));
+      await sleep(200);
+      assert.equal(await t.page.$('[data-learn="newer"]'), null);
+      await t.page.close();
+    }
+  });
 }

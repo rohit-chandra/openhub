@@ -22,6 +22,7 @@ import { EditorChecks } from './editorChecks';
 import type { ProblemSource } from './editorChecks';
 import { SkillVersions } from '../core/skillVersions';
 import { Learning } from './learning';
+import { NewerModels } from './newerModel';
 import { Lessons } from './lessons';
 import type { NoticeMemory } from './noticeMemory';
 import { ProjectCards } from './projectCards';
@@ -69,6 +70,10 @@ export interface AidsHost {
   set(patch: Partial<AidsState>): void;
   /** The effort on the slider; undefined: the model's own default. */
   effort(): string | undefined;
+  /** Every model of the open engine, newest first. */
+  openModels(): readonly ModelInfo[];
+  setModel(model: ModelRef): Promise<void>;
+  setEffort(effort: string | undefined): Promise<void>;
   /** The user's own words, at once where the engine takes them mid-reply, else after the reply. */
   say(text: string): Promise<void>;
   /** A message to the working agent; false when its engine takes none. */
@@ -128,6 +133,7 @@ export class AgentAids {
   readonly cards: ProjectCards;
   readonly lessons: Lessons;
   readonly learning: Learning;
+  readonly newer: NewerModels;
   readonly app: AppTool;
   readonly weak: WeakChecks;
   readonly skills: SkillOffers;
@@ -260,6 +266,19 @@ export class AgentAids {
       editSkill: (id, steps) => this.skills.edit(id, steps),
       skillsChanged: () => this.skills.readOwn(),
       remember: (text) => this.lessons.handle({ kind: 'lessonAdd', text, all: false }),
+    });
+    this.newer = new NewerModels({
+      shared: c.shared,
+      memory: c.notices,
+      config: (k, f) => c.config(k, f),
+      updateConfig: (k, v) => c.updateConfig(k, v),
+      view: () => c.view().learn,
+      show: (patch) => !this.disposed && c.set({ learn: { ...c.view().learn, ...patch } }),
+      open: () => ({ ...c.open(), effort: c.effort() }),
+      models: () => c.openModels(),
+      setModel: (m) => c.setModel(m),
+      setEffort: (e) => c.setEffort(e),
+      notify: (t) => c.notify(t),
     });
     this.app = new AppTool({
       ...c.app,
@@ -446,6 +465,12 @@ export class AgentAids {
       case 'habitNever':
       case 'habitStop':
         return this.learning.handle(action);
+      case 'newerSwitch':
+      case 'newerKeep':
+      case 'newerLater':
+      case 'newerNever':
+      case 'newerBack':
+        return this.newer.handle(action);
       default:
         return this.lessons.handle(action);
     }

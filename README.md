@@ -541,11 +541,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.59** | When a newer version of your model comes out, OpenHub tells you in one line. Switch with a click and keep your effort, or stay. Nothing changes by itself. |
 | **v0.58** | Pull requests that show the change: with the new recommended skill **pr-showcase** your agent puts before and after side by side, as a picture or a GIF, draws an animated diagram when the order matters, and says how risky the merge is. |
 | **v0.57** | OpenHub learns from what you do. Undo the same kind of change in three chats, and it offers a rule. Say why you denied a command, and the agent knows. Your own skills get the line they lack, with a way back. |
 | **v0.56** | Out of usage? Agent Smith waits at a juice bar, and a board says how long it takes. And he has eight outfits: give each project its own, and you see which window you are in. |
 | **v0.55** | Agent Smith has company: a small helper for each sub-agent, and a paper plane when he writes to one. 61 new animations in all: for long steps and thoughts, for a test that passes again, a release or a used-up plan, for quiet hours, and eight ways to turn up. |
-| **v0.54** | OpenHub checks the code agents write against the rules you saved. Say your rule is "No any in TypeScript" and an agent uses `any`: OpenHub tells you, and **Fix it** has the agent correct it. You can also have it fixed every time without being asked. And notes Claude Code keeps about your project can now be shared with all the other engines. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 
