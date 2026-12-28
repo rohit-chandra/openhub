@@ -5,8 +5,8 @@ name: Model prices
 # model catalogue opencode uses (read from its repository, so a model is here as soon as it is
 # merged there), and GitHub Copilot's (src/core/copilotPrices.json) from the table GitHub
 # publishes in github/docs. When a price changed or a model was added, the change is committed
-# to main as a patch version with a changelog line, CI is started for it, and the Release
-# workflow publishes it once CI is green. Nothing happens in a week without changes.
+# to main as a patch version with a changelog line, CI is started for it, and once CI is green the
+# Release workflow is started too (scripts/follow-ci.mjs). Nothing happens in a week without changes.
 #
 # To pause it: Actions → Model prices → ⋯ → Disable workflow.
 on:
@@ -25,6 +25,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.push.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,6 +95,7 @@ jobs:
           npm run typecheck
           npm test
       - name: Commit to main and start CI
+        id: push
         if: steps.prices.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,6 +106,28 @@ jobs:
           git add src/core/prices.json src/core/modelDates.json src/core/copilotPrices.json src/shared/secretFormats.json package.json package-lock.json CHANGELOG.md
           git commit -m "v$version: model prices and key formats refreshed"
           git push origin HEAD:main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # CI on main, then the Release workflow, turn this commit into the release.
           gh workflow run ci.yml --ref main
           echo "Committed v$version. CI is running; the release follows when it is green." >> "$GITHUB_STEP_SUMMARY"
+
+  # GitHub starts nothing after a CI run that a workflow has started: no release, and no second try for
+  # a job that got no machine. So this waits for the run and does both.
+  follow:
+    name: Wait for CI, then release
+    needs: refresh
+    if: needs.refresh.outputs.commit != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 240 # CI takes about 25 minutes, up to 4 times when GitHub is short of machines
+    permissions:
+      contents: read # where main is now
+      checks: read # why a job was cancelled
+      actions: write # run jobs again, start the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.refresh.outputs.commit }}
+      - run: node scripts/follow-ci.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.refresh.outputs.commit }}
