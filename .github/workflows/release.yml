@@ -8,6 +8,9 @@ name: Release
 # The other triggers are for repairs and old habits:
 #   Run workflow (on main)   build and attach whatever a failed run left missing, or publish
 #                            an existing release to a store that was set up later
+#                            With a commit: release that one, if CI is green for it. The
+#                            weekly price refresh does this, because GitHub starts nothing
+#                            after a CI run that a workflow has started
 #   a tag, or a release      still work when the tag is "v" + the version on that commit
 #   made by hand
 on:
@@ -25,9 +28,13 @@ on:
         description: Publish again (send a release that already exists to the stores)
         type: boolean
         default: false
+      commit:
+        description: Release this commit of main (all 40 letters; CI must be green for it)
+        default: ''
 
 permissions:
   contents: write
+  actions: read # whether CI is green for the commit it is asked to release
 
 # One release at a time. A release made from the Releases page fires both the tag push and
 # the release event; the second run finds the files attached and stops.
@@ -37,8 +44,7 @@ concurrency:
 
 jobs:
   release:
-    # After CI: only a green run on main itself, started by a push or by hand (the weekly price
-    # refresh starts it that way). Never for a pull request.
+    # After CI: only a green run on main itself, started by a push or by hand. Never for a pull request.
     # Tags and releases named voice-v* belong to OpenHub Voice (release-voice.yml), not to OpenHub;
     # "v*.*.*" would match them too.
     if: >-
@@ -53,8 +59,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # After CI: exactly the commit CI tested. Otherwise the tag, or main.
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          # After CI: exactly the commit CI tested. Otherwise the commit asked for, the tag, or main.
+          ref: ${{ github.event.workflow_run.head_sha || inputs.commit || github.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -64,6 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH_AGAIN: ${{ inputs.publish_again }}
+          COMMIT: ${{ inputs.commit }}
         run: |
           version="$(node -p "require('./package.json').version")"
           tag="v$version"
@@ -72,6 +79,16 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           say() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; echo "$1"; }
+
+          # Asked for by commit: only one that CI has passed on main.
+          if [ -n "$COMMIT" ]; then
+            green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&head_sha=$sha" --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')"
+            if [ "$COMMIT" != "$sha" ] || [ "$green" = "0" ]; then
+              echo "::error::There is no green CI run on main for $COMMIT, so it is not released."
+              exit 1
+            fi
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+          fi
 
           # A tag or a release made by hand has to agree with package.json on that commit.
           if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "release" ]; then
@@ -119,7 +136,7 @@ jobs:
       # request less than a day before (see `tested` in ci.yml). A tag, a release
       # or a manual run has no such guarantee, so the tests run here.
       - name: Tests (only when CI did not just run them for this commit)
-        if: steps.plan.outputs.build == 'true' && github.event_name != 'workflow_run'
+        if: steps.plan.outputs.build == 'true' && github.event_name != 'workflow_run' && steps.plan.outputs.tested != 'true'
         run: |
           npm run lint
           npm run typecheck
