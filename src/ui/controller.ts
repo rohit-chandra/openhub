@@ -3147,8 +3147,9 @@ export class ChatController {
     if (p.problems.length) this.notify('warn', `Could not save: ${p.problems.join(' ')} It was masked instead.`);
     if (p.saved.length) {
       if (!this.state.sessionId) this.pendingBind.push(...p.saved);
-      // opencode starts its tools with its server: it starts again (idle) so the agent has the tool.
-      await this.engine.vaultChanged?.().catch((err) => this.host.log.warn(`Saved secrets: ${errorMessage(err)}`));
+      // opencode starts its tools with its server: it starts again before this message goes out, and never
+      // in the middle of a reply. Not waited for here: a reply may still run for long.
+      void this.engine.vaultChanged?.().catch((err) => this.host.log.warn(`Saved secrets: ${errorMessage(err)}`));
     }
     return p;
   }

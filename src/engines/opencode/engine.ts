@@ -139,21 +139,36 @@ export class OpencodeEngine implements Engine {
 
   start(): Promise<EngineStatus> {
     if (this.state.state === 'ready') return Promise.resolve(this.state);
-    this.starting ??= this.doStart().finally(() => (this.starting = undefined));
+    if (!this.starting) {
+      const start: Promise<EngineStatus> = this.doStart(++this.startNo).finally(() => {
+        if (this.starting === start) this.starting = undefined;
+      });
+      this.starting = start;
+    }
     return this.starting;
   }
 
-  private async doStart(): Promise<EngineStatus> {
+  /** Which start is the last one. A restart during a start gives the earlier one up: its server goes, and who waited for it gets the later one's answer. */
+  private startNo = 0;
+
+  private async doStart(no: number): Promise<EngineStatus> {
+    const givenUp = () => this.disposed || no !== this.startNo;
+    const later = () => this.starting ?? this.state;
     this.setStatus('starting', 'Starting opencode…');
     try {
       const directory = this.ctx.cwd() ?? this.ctx.storageDir;
-      this.server = await startOpencodeServer(this.ctx, directory, {
+      const server = await startOpencodeServer(this.ctx, directory, {
         timeoutMs: this.startTimeoutMs,
         slowAfterMs: this.slowStartAfterMs,
         onSlow: () => {
-          if (this.state.state === 'starting') this.setStatus('starting', 'opencode is taking longer than usual to start. Still waiting for it…');
+          if (!givenUp() && this.state.state === 'starting') this.setStatus('starting', 'opencode is taking longer than usual to start. Still waiting for it…');
         },
       });
+      if (givenUp()) {
+        server.stop();
+        return later();
+      }
+      this.server = server;
       this.client = new OpencodeClient(this.server.connection);
       if (osOfExe(this.server.exe)) {
         this.ctx.log.warn(`${this.server.exe} is the Windows opencode, started from Linux (WSL). Attached files are sent as their content, but its tools see this folder through Windows. Install opencode inside WSL (npm i -g opencode-ai) for it to work on this folder properly.`);
@@ -162,6 +177,7 @@ export class OpencodeEngine implements Engine {
         this.v2 = new OpencodeV2(this.server.connection, this.server.owned, (event) => this.emitter.fire(event), this.ctx.log);
         this.v2.serverOs = osOfExe(this.server.exe);
         await this.v2.init(this.expected);
+        if (givenUp()) return later();
       }
       // Only this server's exit counts: after a restart the old one exits late, and must not take the new one down.
       const started = this.server;
@@ -178,12 +194,15 @@ export class OpencodeEngine implements Engine {
         // OpenCode 2 may still be reading its logins: what is connected is noted once it has.
         if (v2) void v2.settled.then(() => (this.v2 === v2 ? this.watchCredentials() : undefined)).catch(() => undefined);
         else await this.watchCredentials();
+        if (givenUp()) return later();
         if (v2) await this.v2Switches();
       }
       await Promise.race([heard, new Promise<void>((r) => void setTimeout(r, 2000))]);
+      if (givenUp()) return later();
       this.awaitCheckPlugin();
       return this.setStatus('ready');
     } catch (err) {
+      if (givenUp()) return later();
       this.teardown();
       const hint = err instanceof EngineError && err.hint ? ` ${err.hint}` : '';
       this.ctx.log.error(`opencode engine failed to start: ${errorMessage(err)}${hint}`);
@@ -199,15 +218,16 @@ export class OpencodeEngine implements Engine {
 
   /**
    * opencode reads its MCP servers when it starts: when the first secret is saved, the server
-   * OpenHub started is started again (with the tool), keeping every session. Removing the last
-   * secret leaves the tool until the next start; it then lists nothing.
+   * OpenHub started is started again (with the tool), keeping every session: once no reply runs
+   * on it, and before the next message goes out (`beforeTurn`). Removing the last secret leaves
+   * the tool until the next start; it then lists nothing.
    */
   async vaultChanged(): Promise<void> {
+    while (this.starting) await this.starting;
     if (!this.server?.owned || this.server.vault || this.state.state !== 'ready') return;
     const offered = this.ctx.vaultServer?.('opencode');
     if (!offered || (offered.tools && !offered.tools.includes(VAULT_TOOL))) return;
-    this.ctx.log.info('Saved secrets: starting opencode again so its agent gets the openhub_request tool.');
-    await this.restart();
+    await this.restartWhenQuiet('Saved secrets: starting opencode again so its agent gets the openhub_request tool.');
   }
 
   /** OpenCode 1 on its first start: the secret check's plugin has to wait for a download of opencode's own. Once that is there and nothing runs, the server starts again with it. */
@@ -241,12 +261,13 @@ export class OpencodeEngine implements Engine {
     await this.restartWhenQuiet('Skills changed: starting opencode again so its agent sees them.');
   }
 
-  private waitingToRestart = false;
+  /** The server that is to start again, and why. */
+  private wanted: { server: RunningServer; why: string } | undefined;
   /** Start the server again as soon as nothing runs on it. */
   private async restartWhenQuiet(why: string): Promise<void> {
     const server = this.server;
-    if (!server?.owned || this.state.state !== 'ready' || this.waitingToRestart) return;
-    this.waitingToRestart = true;
+    if (!server?.owned || this.state.state !== 'ready' || this.wanted?.server === server) return;
+    const mine = (this.wanted = { server, why });
     const until = Date.now() + 30 * 60_000;
     try {
       while (!this.disposed && this.server === server && Date.now() < until) {
@@ -258,16 +279,35 @@ export class OpencodeEngine implements Engine {
         await new Promise<void>((r) => void setTimeout(r, 1500));
       }
     } finally {
-      this.waitingToRestart = false;
+      if (this.wanted === mine) this.wanted = undefined;
     }
   }
 
-  /** Messages on their way to the server, and when the last one had arrived: the server says a moment later that it works on it. */
+  /**
+   * A message is about to go out and the server is to start again: now is the time, or the reply
+   * would lack what the restart is for (the tool of a secret saved in this very message, a rule
+   * that stops commands). Not while another chat has a reply on the server: then the message goes first.
+   */
+  private async beforeTurn(sessionId: string): Promise<void> {
+    const until = Date.now() + 5000;
+    while (this.wanted && this.wanted.server === this.server && Date.now() < until) {
+      const { server, why } = this.wanted;
+      if (await this.quiet(server)) {
+        this.ctx.log.info(why);
+        await this.restart();
+        return;
+      }
+      if ((await this.running(server))?.some((id) => id !== sessionId)) return;
+      await new Promise<void>((r) => void setTimeout(r, 200));
+    }
+  }
+
+  /** Calls on their way to the server, and when the last message had arrived: the server says a moment later that it works on it. */
   private handing = 0;
   private handedAt = 0;
 
   /** Hand something to the server, OpenCode 1 or 2: a server that starts again is waited for, and none is started again meanwhile (`quiet`). */
-  private async hand<T>(give: () => Promise<T>): Promise<T> {
+  private async hand<T>(give: () => Promise<T>, turn = false): Promise<T> {
     // No `await` when nothing starts: a restart could slip in before this call is counted.
     while (this.starting) await this.starting;
     this.handing++;
@@ -275,19 +315,25 @@ export class OpencodeEngine implements Engine {
       return await give();
     } finally {
       this.handing--;
-      this.handedAt = Date.now();
+      if (turn) this.handedAt = Date.now();
     }
   }
 
   /** Whether this server can be started again now without losing anything: nothing runs and nothing is on its way. Call `restart` right after, with no `await` between. */
   private async quiet(server: RunningServer): Promise<boolean> {
-    const running = await (server.api === 'v2' ? this.client?.get<{ data?: Record<string, { type?: string }> }>('api/session/active').then((r) => r.data ?? {}) : this.client?.get<Record<string, { type?: string }>>('session/status'))?.catch(() => undefined);
-    if (!running || Object.values(running).some((s) => s?.type && s.type !== 'idle')) return false;
-    return this.server === server && this.state.state === 'ready' && !this.handing && Date.now() - this.handedAt > 3000;
+    const running = await this.running(server);
+    return !!running && !running.length && this.server === server && this.state.state === 'ready' && !this.handing && Date.now() - this.handedAt > 3000;
+  }
+
+  /** The sessions a reply runs in, or undefined when the server does not say. */
+  private async running(server: RunningServer): Promise<string[] | undefined> {
+    const all = await (server.api === 'v2' ? this.client?.get<{ data?: Record<string, { type?: string }> }>('api/session/active').then((r) => r.data ?? {}) : this.client?.get<Record<string, { type?: string }>>('session/status'))?.catch(() => undefined);
+    return all && Object.keys(all).filter((id) => all[id]?.type && all[id].type !== 'idle');
   }
 
   async restart(): Promise<EngineStatus> {
     this.teardown();
+    this.starting = undefined;
     this.state = { engine: 'opencode', state: 'idle' };
     return this.start();
   }
@@ -954,8 +1000,9 @@ export class OpencodeEngine implements Engine {
   }
 
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
+    await this.beforeTurn(sessionId);
     await this.starting; // which of the two servers it is, is known after that
-    if (this.v2) return this.hand(() => this.second().sendPrompt(sessionId, input));
+    if (this.v2) return this.hand(() => this.second().sendPrompt(sessionId, input), true);
     const parts: unknown[] = [];
     if (input.text) parts.push({ type: 'text', text: input.text });
     parts.push(...(await this.fileParts(input.attachments)));
@@ -968,12 +1015,14 @@ export class OpencodeEngine implements Engine {
         // opencode's name for a model's thinking level.
         variant: input.effort,
       }),
+      true,
     );
   }
 
   async runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void> {
+    await this.beforeTurn(sessionId);
     await this.starting; // which of the two servers it is, is known after that
-    if (this.v2) return this.hand(() => this.second().runCommand(sessionId, name, args, input));
+    if (this.v2) return this.hand(() => this.second().runCommand(sessionId, name, args, input), true);
     const files = await this.fileParts(input.attachments);
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
     // This call only returns once the command's turn has finished, so do not block on it;
@@ -991,6 +1040,7 @@ export class OpencodeEngine implements Engine {
         },
         { timeoutMs: 0 },
       ),
+      true,
     )
       .catch((err) => {
         this.emitter.fire({ type: 'error', sessionId, message: errorMessage(err) });
@@ -1000,7 +1050,7 @@ export class OpencodeEngine implements Engine {
 
   /** OpenCode 2 only (`capabilities.steer`); OpenCode 1 cannot take a message during a reply. */
   async steer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {
-    return this.v2 ? this.hand(() => this.second().steer(sessionId, input)) : false;
+    return this.v2 ? this.hand(() => this.second().steer(sessionId, input), true) : false;
   }
 
   /* Background commands are OpenCode 2's (`shells.ts`). OpenCode 1 has them for sub-agents only, and nothing a command starts outlives its call. */
@@ -1077,7 +1127,7 @@ export class OpencodeEngine implements Engine {
   }
 
   async compactSession(sessionId: string, model?: ModelRef): Promise<void> {
-    if (this.v2) return this.hand(() => this.second().compactSession(sessionId));
+    if (this.v2) return this.hand(() => this.second().compactSession(sessionId), true);
     const m = model ?? (await this.defaultModel());
     if (!m) throw new EngineError('Pick a model before compacting.');
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });

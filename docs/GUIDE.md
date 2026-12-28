@@ -514,7 +514,7 @@ The agent calls the `openhub_request` tool (`secret`, `method`, `url`, optional 
 
 A saved secret lets the agent do whatever that token allows on that one site, with your approval for every change. Give it a token with only the rights the task needs.
 
-The tool is added to an engine only while at least one secret is saved, so sessions without saved secrets start exactly as before. Saving the first secret restarts Claude Code's kept process (with `--resume`) or opencode's own server (once, when it is idle; sessions are kept). opencode keeps the tool after the last secret is removed until it next starts; it then lists nothing.
+The tool is added to an engine only while at least one secret is saved, so sessions without saved secrets start exactly as before. Saving the first secret restarts Claude Code's kept process (with `--resume`) or opencode's own server (once; sessions are kept). opencode finishes the replies that run, and starts again before your next message goes out, so the agent has the tool for it. While another chat still has a reply, your message goes first and the restart comes after. opencode keeps the tool after the last secret is removed until it next starts; it then lists nothing.
 
 | Engine | Messages checked | Save / `openhub_request` |
 |---|---|---|
