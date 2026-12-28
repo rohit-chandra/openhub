@@ -6,6 +6,7 @@
 // These are counts the stores keep. The extension has no telemetry, so there is no number
 // of "active users"; installs and downloads are what exists.
 import { readFileSync } from 'node:fs';
+import { allReleases, downloads, downloadsOf } from './downloads.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const id = `${pkg.publisher}.${pkg.name}`;
@@ -37,11 +38,9 @@ async function openVsx() {
 async function github() {
   if (!repo) return 'no repository in package.json';
   const headers = { accept: 'application/vnd.github+json', ...(process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) };
-  const [releases, info] = await Promise.all([fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, { headers }), fetch(`https://api.github.com/repos/${repo}`, { headers })]);
-  if (!releases.ok) throw new Error(`HTTP ${releases.status}`);
-  const list = await releases.json();
-  const perRelease = list.map((r) => [r.tag_name, r.assets.filter((a) => a.name.endsWith('.vsix')).reduce((sum, a) => sum + a.download_count, 0)]);
-  const total = perRelease.reduce((sum, [, c]) => sum + c, 0);
+  const [list, info] = await Promise.all([allReleases(repo, headers), fetch(`https://api.github.com/repos/${repo}`, { headers })]);
+  const perRelease = list.filter((r) => /^v\d/.test(r.tag_name)).map((r) => [r.tag_name, downloadsOf(r)]);
+  const total = downloads(list);
   const stars = info.ok ? (await info.json()).stargazers_count : undefined;
   return `${n(total)} .vsix downloads (${perRelease.slice(0, 5).map(([t, c]) => `${t}: ${c}`).join(', ') || 'no releases'}), ${n(stars)} stars`;
 }
