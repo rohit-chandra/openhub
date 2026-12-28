@@ -26,6 +26,7 @@ import { watchFile } from '../core/watchFile';
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage, withoutStack } from '../core/engine';
 import { withReleaseDates } from '../core/modelDates';
+import { commandOf } from '../shared/commandGuard';
 import { newestFirst, newestModel } from '../shared/modelOrder';
 import { newId } from '../core/ids';
 import { sessionDigest } from '../core/sessionDigest';
@@ -720,6 +721,12 @@ export class ChatController {
       changed: (engine, sessionId, changes) => {
         if (engine === this.state.engine && sessionId === this.state.sessionId) this.set({ changes });
       },
+      hidden: (file) => !!host.safety && !!protectedBy(file, host.safety.activePatterns(), host.safety.paths()),
+      undone: (diff) => {
+        this.aids.lessons.noteSign('undid');
+        void this.aids.learning.undone(diff).catch((err) => host.log.warn(`Learning: ${errorMessage(err)}`));
+      },
+      edited: (engine, sessionId, agent, user) => void this.aids.learning.rewrote(agent, user, `${engine}:${sessionId}`).catch((err) => host.log.warn(`Learning: ${errorMessage(err)}`)),
       turnNumber: (turnId) => {
         const users = this.state.messages.filter((m) => m.role === 'user' && !m.id.startsWith('local_'));
         const i = users.findIndex((m) => m.id === turnId);
@@ -980,6 +987,8 @@ export class ChatController {
       }),
       view: () => this.state.aids,
       set: (patch) => this.set({ aids: { ...this.state.aids, ...patch } }),
+      effort: () => this.state.effort,
+      say: (text) => this.say(text),
       tell: (text) => this.tellAgent(text),
       followUp: (text) => this.sendOwn(text),
       send: (text) => this.send(text),
@@ -1607,8 +1616,11 @@ export class ChatController {
       andFork ? 'Fork and Rewind' : 'Rewind Code',
     );
     if (!ok) return false;
+    const later = this.state.changes.turns.map((t) => t.turnId);
+    const back = await this.changeTracker.turnPatch(messageId, 40_000, (f) => !!this.host.safety && !!protectedBy(f, this.host.safety.activePatterns(), this.host.safety.paths()), later.slice(later.indexOf(messageId) + 1)).catch(() => undefined);
     const done = await this.guard('Could not rewind the files', () => engine.rewindFiles!(id, messageId));
     if (!done) return false;
+    if (back) void this.aids.learning.undone(back.diff).catch((err) => this.host.log.warn(`Learning: ${errorMessage(err)}`));
     if (engine.capabilities.remoteSessions) void this.refreshSessions();
     this.aids.lessons.noteSign('undid');
     if (!andFork) this.cue('rewind');
@@ -1765,7 +1777,10 @@ export class ChatController {
     let model = this.host.state.get<ModelRef>(`model.${engineId}`);
     const exists = (m: ModelRef | undefined) => !!m && providers.some((p) => p.id === m.providerId && p.models.some((x) => x.modelId === m.modelId));
     // The engine did not say which model is its default: what is on screen stays, else the one that came out last. Never just the first of the list.
-    if (!exists(model)) {
+    // Nothing was picked in this project: the model the user works with elsewhere, with its effort.
+    const usual = exists(model) ? undefined : this.aids.learning.usualModel(engineId, providers.flatMap((p) => p.models));
+    if (usual) model = { providerId: usual.providerId, modelId: usual.modelId };
+    else if (!exists(model)) {
       const now = engineId === this.state.engine ? this.state.model : undefined;
       const newest = exists(fallback) || exists(now) ? undefined : newestModel(providers.flatMap((p) => withReleaseDates(p.models)));
       model = exists(fallback) ? fallback : exists(now) ? now : newest && { providerId: newest.providerId, modelId: newest.modelId };
@@ -1776,7 +1791,7 @@ export class ChatController {
     // Lists are shown newest model first (the model picked by default above does not depend on the order they came in).
     // Claude Code's too: an older CLI names the models it knew as current, and newer ones would come after them.
     providers = providers.map((p) => ({ ...p, models: newestFirst(withReleaseDates(p.models)) }));
-    this.set({ providers, agents, commands: this.withOwnSkills(commands), model, effort: this.effortFor(engineId, findModel(providers, model)), agent, recentModels });
+    this.set({ providers, agents, commands: this.withOwnSkills(commands), model, effort: this.effortFor(engineId, findModel(providers, model)) ?? (usual && resolveEffort(usual.effort, findModel(providers, model))), agent, recentModels });
   }
 
   /** @param fresh the user looks at the list: the engine asks the servers now */
@@ -2284,6 +2299,12 @@ export class ChatController {
     this.attentionChanged();
     this.syncRequests();
     await this.guard('Could not answer the permission request', () => this.replyTo(engine, found.request.sessionId, requestId, reply));
+    if (reply === 'reject') this.noteDenied(found.engine, found.request);
+  }
+
+  private noteDenied(engine: EngineId, req: PermissionRequest): void {
+    const command = commandOf(req.kind, req.detail);
+    if (command) void this.aids.learning.denied(engine, req.sessionId, command).catch((err) => this.host.log.warn(`Learning: ${errorMessage(err)}`));
   }
 
   /** Open the next session that needs the user (the status bar item, the command). */
@@ -2649,6 +2670,7 @@ export class ChatController {
     await this.guard('Could not delete the session', () => this.engine.deleteSession(sessionId));
     void this.vault.sessionDeleted(`${this.state.engine}:${sessionId}`).catch(() => undefined);
     void this.aids.skills.forgetSession(this.state.engine, sessionId).catch(() => undefined);
+    void this.aids.learning.forgetSession(this.state.engine, sessionId).catch(() => undefined);
     await this.refreshSessions();
     if (this.state.sessionId === sessionId) await this.newSession();
   }
@@ -2660,6 +2682,7 @@ export class ChatController {
     await this.guard('Could not delete the session', () => engine.deleteSession(sessionId));
     void this.vault.sessionDeleted(`${engineId}:${sessionId}`).catch(() => undefined);
     void this.aids.skills.forgetSession(engineId, sessionId).catch(() => undefined);
+    void this.aids.learning.forgetSession(engineId, sessionId).catch(() => undefined);
     await this.refreshOtherSessions();
   }
 
@@ -3780,6 +3803,18 @@ export class ChatController {
     const item: ScheduledMessage = { id, engine: this.state.engine, sessionId: this.state.sessionId, sessionTitle: session?.title, text, attachments, model: this.state.model, agent: this.state.agent, effort: this.state.effort, sendAt: now, createdAt: now, queued: true };
     this.set({ attachments: [] });
     await this.steerItem(item, stop);
+  }
+
+  /** What the user wrote in a line of the chat, not in the message box: what they put together there stays. A reply is never stopped for it. */
+  private async say(text: string): Promise<void> {
+    const composing = this.state.attachments;
+    this.set({ attachments: [] });
+    try {
+      const mid = this.state.activity !== 'idle' && this.engine.capabilities.steer && !!this.engine.steer;
+      await (mid ? this.steer(text) : this.send(text));
+    } finally {
+      this.set({ attachments: [...composing, ...this.state.attachments] });
+    }
   }
 
   /** "Send now" (or "Stop and send") on a queued message. */
@@ -5166,7 +5201,6 @@ export class ChatController {
       case 'keepChanges':
         return this.changeTracker.keep(msg.turnId, msg.paths);
       case 'undoChanges':
-        this.aids.lessons.noteSign('undid');
         return this.changeTracker.undo(msg.turnId, msg.paths);
       case 'worktreeNext':
         return this.worktrees.setNext(msg.on === true);
@@ -5333,6 +5367,7 @@ export class ChatController {
       case 'setEffort':
         // One level for everything again.
         if (this.state.aids.mix) await this.aids.handle({ kind: 'mix', on: false });
+        this.aids.learning.effortByHand();
         return this.setEffort(msg.effort ?? undefined);
       case 'modelsShown':
         return this.modelsShown();
@@ -5390,6 +5425,7 @@ export class ChatController {
         this.attentionChanged();
         this.set({ permissions: this.state.permissions.filter((p) => p.id !== msg.requestId) });
         await this.guard('Could not answer the permission request', () => this.replyTo(this.engine, req.sessionId, req.id, msg.reply));
+        if (msg.reply === 'reject') this.noteDenied(this.state.engine, req);
         return;
       }
       case 'permissionChange': {

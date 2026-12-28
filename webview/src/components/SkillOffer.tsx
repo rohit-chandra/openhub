@@ -9,6 +9,7 @@ import { IconPencil, IconTrash } from '../icons';
 import { send, store } from '../store';
 import { NewTag } from './NewTag';
 import { Sheet } from './Panels';
+import { SkillVersions } from './Learning';
 import { SmallCard } from './SmallCard';
 import { Switch } from './Switch';
 import '../styles/skillOffer.css';
@@ -255,8 +256,10 @@ const Own = ({ o }: { o: OwnSkillView }) => (
       /{o.name}
       <span class="tool-sub">
         Your skill · {o.all ? 'all projects' : 'this project'}
+        {o.versions && ` · changed ${o.versions.length === 2 ? 'once' : `${o.versions.length - 1} times`}`}
         {o.used > 0 && ` · asked for ${o.used === 1 ? 'once' : `${o.used} times`}`}
       </span>
+      {o.versions && <SkillVersions id={o.id} list={o.versions} />}
     </div>
     <button type="button" class="icon-btn" aria-label={`Edit: ${o.name}`} title="Edit" onClick={() => act({ kind: 'skillEdit', id: o.id })}>
       <IconPencil size={13} />

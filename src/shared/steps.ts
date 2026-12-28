@@ -53,6 +53,16 @@ export function stepLabel(tool: string): string {
 }
 
 /** A command one of the user's own rules stopped: it is no failure of the agent. */
+/**
+ * A step that did not run because somebody said no, and how the chat says so. Each engine tells its
+ * agent in words of its own; Codex does not say whether it was the user or its reviewer.
+ */
+export function declinedWord(p: Pick<ToolPart, 'status' | 'error' | 'output'>): 'You denied' | 'Declined' | undefined {
+  if (p.status !== 'error') return undefined;
+  const said = `${p.error ?? ''}\n${(p.output ?? '').slice(0, 300)}`;
+  if (/\b(?:the )?user (?:has )?(?:denied|declined|rejected)\b|\b(?:denied|declined|rejected) by (?:the )?user\b/i.test(said)) return 'You denied';
+  return /^Declined: the command did not run/m.test(said) ? 'Declined' : undefined;
+}
 export const stoppedByRule = (p: Pick<ToolPart, 'status' | 'error' | 'output'>): boolean => `${p.error ?? ''}\n${(p.output ?? '').slice(0, 2000)}`.includes(STOPPED_RULE);
 
 /** The command a `run` step executed, when its input says. */

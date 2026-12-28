@@ -11,8 +11,8 @@ import type { RunRule } from './ruleCheck';
 import { stepCommand, stepKind } from './steps';
 import type { ChatMessage, EngineId, ToolPart } from './types';
 
-/** `said`: the user corrected the agent. `fixed`: the same fix twice. `own`: written in the list. `claude`: from Claude Code's own notes. */
-export type LessonFrom = 'said' | 'fixed' | 'own' | 'claude';
+/** `said`: the user corrected the agent. `fixed`: the same fix twice. `own`: written in the list. `claude`: from Claude Code's own notes. `undid`, `rewrote`, `denied`: they did so three times. */
+export type LessonFrom = 'said' | 'fixed' | 'own' | 'claude' | 'undid' | 'rewrote' | 'denied';
 
 /** What Claude Code says a note is about. */
 export type ClaudeNoteKind = 'feedback' | 'user' | 'project' | 'reference';
@@ -81,7 +81,7 @@ export interface LessonOffer {
   engine: EngineId;
   sessionId: string;
   text: string;
-  from: 'said' | 'fixed';
+  from: Exclude<LessonFrom, 'own' | 'claude'>;
   /** When the same fix was made before. */
   before?: number;
   when?: string;
@@ -90,6 +90,10 @@ export interface LessonOffer {
   never?: string;
   /** Kept instead of this one, which says the opposite. */
   replaces?: { id: string; text: string };
+  /** What the user did that led to it, the oldest first. */
+  did?: { title: string; asks: { day: string; text: string }[] };
+  /** Once saved, such a command does not run. */
+  stop?: boolean;
 }
 
 /** A rule that the open chat's reply met: by a command, or by code it wrote. */
@@ -213,6 +217,8 @@ export interface Signs {
   undid?: boolean;
   stopped?: boolean;
   again?: boolean;
+  /** The user said why they denied something. */
+  reason?: boolean;
 }
 
 const plain = (text: string): string => text.replace(/```[\s\S]*?(?:```|$)/g, ' ').trim();
@@ -227,7 +233,7 @@ export function maybeLesson(text: string, answered: boolean, signs: Signs = {}):
   if (!t || t.length > 3000 || t.startsWith('/')) return false;
   if (LASTING.test(t) || (answered && (REFUSES.test(t) || RULE.test(t)))) return true;
   if (!answered || t.length > 600) return false;
-  return !!signs.undid || !!signs.stopped || (!!signs.again && !ENGLISH.test(t));
+  return !!signs.undid || !!signs.stopped || !!signs.reason || (!!signs.again && !ENGLISH.test(t));
 }
 
 export const toldToRemember = (text: string): boolean => TOLD.test(plain(text));

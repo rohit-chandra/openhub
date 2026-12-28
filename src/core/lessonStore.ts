@@ -69,7 +69,7 @@ function read(raw: unknown): Lesson[] {
     if (!x || typeof x.id !== 'string' || typeof x.scope !== 'string' || typeof x.changed !== 'number') continue;
     const text = typeof x.text === 'string' ? cleanLesson(x.text) : '';
     if (!x.gone && !text) continue;
-    const from: LessonFrom = x.from === 'said' || x.from === 'fixed' || x.from === 'claude' ? x.from : 'own';
+    const from: LessonFrom = (['said', 'fixed', 'claude', 'undid', 'rewrote', 'denied'] as const).find((f) => f === x.from) ?? 'own';
     const base = { id: x.id, scope: x.scope, from, at: typeof x.at === 'number' ? x.at : x.changed, changed: x.changed };
     if (x.gone) {
       out.push({ ...base, text: '', gone: true });

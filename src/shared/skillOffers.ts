@@ -47,6 +47,8 @@ export interface OwnSkillView {
   all: boolean;
   /** How often it was asked for by name. */
   used: number;
+  /** Its last versions, the newest first; the first one is what counts now. */
+  versions?: { at: number; what: string }[];
 }
 
 export interface SkillDraft {

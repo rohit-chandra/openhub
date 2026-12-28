@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.56.1",
+  "version": "0.57.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1446,6 +1446,11 @@
           "default": true,
           "markdownDescription": "Memory: when you correct an agent, or the same failure is fixed the same way twice, offer to remember it for this project or for all projects. What you saved goes to every engine: up to 10 rules with every chat, and up to 5 more with a message they fit. A rule about commands (\"never npm\") is held against what the agent runs. After a message that looks like a correction, a low-cost model of the same provider is asked once whether it holds for later. Nothing counts without your click, except what you told the agent to remember; that has an Undo."
         },
+        "opencodeHub.agentHelpers.learn": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Learn from what I do: when you undo or rewrite something similar for the third time in different chats, or deny the same command, offer one rule for it; when you correct a reply that used a skill of your own, offer the line the skill lacks; when you pick the same effort for the same kind of work 8 of 10 times, offer to use it each time. A project where you picked no model yet starts with the one you work with. What you undid is kept on this computer for 30 days. Nothing becomes a rule without your click, and allowing is never learned. Needs *Memory*."
+        },
         "opencodeHub.agentHelpers.skillSuggestions": {
           "type": "boolean",
           "default": true,
@@ -1770,7 +1775,7 @@
     "vscode:prepublish": "npm run build:prod",
     "icon": "node scripts/render-icon.mjs",
     "diagrams": "node scripts/draw-diagrams.mjs",
-    "hero": "node scripts/render-hero.mjs",
+    "panels": "node scripts/render-panels.mjs",
     "stats": "node scripts/stats.mjs",
     "prices": "node scripts/update-prices.mjs",
     "secret-formats": "node scripts/update-secret-formats.mjs",

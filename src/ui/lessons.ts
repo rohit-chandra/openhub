@@ -276,6 +276,22 @@ export class Lessons {
     await this.refresh();
   }
 
+  /** This message was about something else: nothing is learned from it here. */
+  passOver(messageId: string): void {
+    this.read.add(messageId);
+  }
+
+  /** A rule found in what the user did, for the open chat. */
+  async suggest(o: Pick<LessonOffer, 'text' | 'from' | 'did' | 'never' | 'stop'>): Promise<void> {
+    const { engine, sessionId } = this.c.open();
+    if (!sessionId || !this.c.enabled()) return;
+    await this.refresh();
+    if ([...this.c.view().list.map((l) => l.text), ...this.declined()].some((t) => sameMatter(t, o.text))) return;
+    // One question at a time: what came first stays, this one waits in the list.
+    if (this.c.view().offer) return this.setAside({ engine, sessionId, always: true, ...o });
+    await this.offer({ engine, sessionId, always: true, ...o });
+  }
+
   /** A change was taken back, or the like. */
   noteSign(sign: keyof Signs): void {
     const { engine, sessionId } = this.c.open();
@@ -332,7 +348,7 @@ export class Lessons {
     const waiting = this.store.waiting(scope);
     if (waiting.some((l) => lessonKey(l.text) === lessonKey(o.text)) || this.knows(o.text)) return;
     const now = Date.now();
-    await this.store.put({ id: newId('les'), text: o.text, scope, from: o.from, at: now, changed: now, wait: true, ...(o.when ? { when: o.when } : {}), ...(o.always !== undefined ? { always: o.always } : {}), ...(o.never ? { run: { never: o.never } } : {}) });
+    await this.store.put({ id: newId('les'), text: o.text, scope, from: o.from, at: now, changed: now, wait: true, ...(o.when ? { when: o.when } : {}), ...(o.always !== undefined ? { always: o.always } : {}), ...(o.never ? { run: { never: o.never, ...(o.stop ? { stop: true } : {}) } } : {}) });
     for (const l of waiting.slice(MAX_WAITING - 1)) await this.store.erase(l.id);
     await this.refresh();
   }
@@ -976,7 +992,7 @@ export class Lessons {
     const kept = was && lessonKey(was.text) === lessonKey(text) ? was : undefined;
     const said = o && lessonKey(o.text) === lessonKey(text) ? o : undefined;
     const never = said?.never ?? commandOfRule(text);
-    const run = kept?.run ?? (never ? (was?.run?.never === never ? was.run : { never }) : undefined);
+    const run = kept?.run ?? (never ? (was?.run?.never === never ? was.run : { never, ...(said?.stop ? { stop: true } : {}) }) : undefined);
     const when = kept?.when ?? said?.when;
     const always = how.always ?? kept?.always ?? said?.always;
     // Another text is looked at anew. The common ones are known at once.

@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>OpenHub: what got faster</title>
+<!-- `npm run build && npm run panels -- speed` writes docs/images/readme/speed.png.
+     Every number is a measurement that the README's Achievements section and the changelog name. The bars are to scale. -->
+<style>
+  body { margin: 0; width: 2400px; background: transparent; font-family: Inter, system-ui, sans-serif; color: #fff; }
+  .panel { box-sizing: border-box; width: 2400px; height: 940px; padding: 84px 110px; border-radius: 56px; background: #11131b; display: grid; grid-template-columns: repeat(3, 1fr); gap: 76px 96px; }
+  p { margin: 0; font-size: 36px; font-weight: 550; color: #c3c9d6; white-space: nowrap; }
+  b { display: block; margin: 10px 0 22px; font-size: 116px; line-height: 1.1; font-weight: 720; letter-spacing: -4.5px; color: color-mix(in srgb, var(--c) 78%, #fff); }
+  i { display: block; height: 14px; margin-bottom: 12px; }
+  em { display: block; height: 100%; width: var(--w); border-radius: 7px; background: var(--c); }
+  .was em { width: 100%; background: #333848; }
+  small { font-size: 32px; color: #a3aabb; }
+</style>
+<div class="panel">
+  <div style="--c: #d97757; --w: 1.6%"><p>Follow-up message, Claude Code</p><b>15 ms</b><i><em></em></i><i class="was"><em></em></i><small>before: 1.7 s</small></div>
+  <div style="--c: #10a37f; --w: 6.9%"><p>First words from Codex</p><b>0.2 s</b><i><em></em></i><i class="was"><em></em></i><small>before: 3.0 s</small></div>
+  <div style="--c: #e8c547; --w: 2.2%"><p>Your last chat on screen</p><b>0.1 s</b><i><em></em></i><i class="was"><em></em></i><small>before: 4.6 s</small></div>
+  <div style="--c: #a371f7; --w: 7.5%"><p>Opening a chat of 2,000 messages</p><b>0.12 s</b><i><em></em></i><i class="was"><em></em></i><small>before: 1.6 s</small></div>
+  <div style="--c: #22d3ee; --w: 11.1%"><p>First snapshot for Undo, on Windows</p><b>1 s</b><i><em></em></i><i class="was"><em></em></i><small>before: 9 s</small></div>
+  <div style="--c: #ec4899; --w: 15.4%"><p>Drawing a long streamed reply</p><b>1.2 s</b><i><em></em></i><i class="was"><em></em></i><small>before: 7.8 s</small></div>
+</div>
