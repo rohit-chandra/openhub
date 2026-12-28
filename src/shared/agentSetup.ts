@@ -143,6 +143,7 @@ export interface Collection {
 
 /** Sets of skills by one publisher: a filter and the grey label on a row, never a second grouping. */
 export const COLLECTIONS: Collection[] = [
+  { id: 'rohit-chandra', label: 'Rohit Chandra\u2019s Skills', repo: 'rohit-chandra/openhub', note: 'By the maker of OpenHub.' },
   { id: 'anthropic', label: 'Anthropic Skills', repo: 'anthropics/skills' },
   { id: 'openai', label: 'OpenAI Skills', repo: 'openai/skills', note: 'OpenAI archived the repository; these are pinned copies.' },
   { id: 'databricks', label: 'Databricks Agent Skills', repo: 'databricks/databricks-agent-skills', note: 'Installed by the Databricks CLI.' },
@@ -190,6 +191,7 @@ export const PACKS: Pack[] = [
   { id: 'token-optimization', label: 'More token optimization', picks: ['caveman', 'token-efficiency'] },
   { id: 'security-review', label: 'Security review', picks: ['tob-differential-review', 'gitguardian-install-hooks', 'sentry-gha-security-review'] },
   { id: 'diagrams', label: 'Architecture diagrams', picks: ['archify-pr', 'mermaid-diagrams'] },
+  { id: 'rohit-chandra', label: 'Rohit Chandra\u2019s Skills', picks: ['pr-showcase'] },
   { id: 'anthropic', label: 'Anthropic Skills', picks: ['anthropic-frontend-design', 'anthropic-skill-creator', 'anthropic-mcp-builder', 'anthropic-pdf', 'anthropic-webapp-testing'] },
   { id: 'openai', label: 'OpenAI Skills', picks: ['openai-gh-fix-ci', 'openai-gh-address-comments', 'openai-jupyter-notebook', 'openai-security-threat-model', 'openai-define-goal'] },
   { id: 'matt-pocock', label: 'Matt Pocock Skills', picks: ['mp-tdd', 'mp-to-spec', 'mp-to-tickets', 'mp-handoff', 'mp-pr'] },
@@ -201,6 +203,7 @@ export const PACKS: Pack[] = [
 /** New in this release: a "New" tag on the row and on the collection. Keep it short; clear it with the next release. */
 export const NEW_COLLECTIONS = ['cursor', 'superpowers'];
 export const NEW_ENTRIES = [
+  'pr-showcase',
   'visual-pr',
   'vercel-dogfood',
   'google-agents-cli-adk-code',

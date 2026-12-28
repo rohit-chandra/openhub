@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.57.0 - 2026-12-27
+
+### Added
+
+- **pr-showcase**, a recommended skill in **Set up your agents**, in the new section **Rohit Chandra's Skills**: your agent writes pull requests that a reviewer understands in one scroll. A plain summary, before and after in one picture or in one GIF that plays both sides in step, tables laid out to be read at a glance, numbers drawn as bars, a small diagram, animated when the order of the steps is the point, what was tested and what was not, and how risky the merge is. It needs Python with Pillow for the pictures, and Playwright to capture web pages. It uploads the pictures to GitHub, so check them for private data first.
+  Created by Rohit Chandra from two skills, **pr** by Matt Pocock (with **show-me** by Dex Horthy) and **visual-pr** by Cristian Crețu. Both stay in the catalog, listed under it.
+
+### Changed
+
+- The details of a skill or MCP server have its name alone as the title. Who publishes it is listed below, as before.
+
 ## v0.56.0 - 2026-12-27
 
 ### Added
