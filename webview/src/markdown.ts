@@ -21,6 +21,7 @@ import { settledLength } from './blocks';
 import { mathBlockExtension, mathInlineExtension } from './mathMarkdown';
 import { CHART_LANG, LIVE_LANG, isChartLang, isLiveLang } from '../../src/shared/visuals';
 import { rowsNote } from '../../src/shared/csv';
+import { isPlainLang, readTextTable } from '../../src/shared/textTable';
 import { PREVIEW_LANG, isDrawing, isPreviewLang, isPreviewable } from '../../src/shared/htmlPreview';
 
 const LANGS = { bash, cpp, csharp, css, diff, go, java, javascript, json, markdown: markdownLang, python, rust, sql, typescript, xml, yaml };
@@ -111,7 +112,8 @@ const marked = new Marked({
       // Drawn once the block is complete, by `visuals.ts`: a sealed frame, or a chart from its numbers.
       const visual = isChartLang(name) ? 'chart' : live && isLiveLang(name) ? 'live' : '';
       // A table and a drawing are shown as such: their code is one click away.
-      const table = previews && /^(csv|tsv)$/i.test(name) ? name.toLowerCase() : '';
+      // So is one the model lined up with spaces or drew with lines, once all of it is there.
+      const table = !previews ? '' : /^(csv|tsv)$/i.test(name) ? name.toLowerCase() : !openFence && isPlainLang(name) && readTextTable(text) ? 'text' : '';
       const drawing = previews && isDrawing(name, text);
       const preview = diagram || table || drawing ? 'auto' : !previews ? '' : isPreviewLang(name) ? 'auto' : isPreviewable(name, text) ? 'manual' : '';
       const attrs = `${visual ? ` data-visual="${visual}"` : ''}${diagram ? ' data-mermaid="1"' : ''}${table ? ` data-table="${table}"` : ''}${drawing ? ' data-drawing="1"' : ''}${preview ? ` data-preview="${preview}"` : ''}${openFence ? ' data-open="1"' : ''}`;

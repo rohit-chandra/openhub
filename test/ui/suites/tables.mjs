@@ -55,6 +55,67 @@ export default async function ({ test, open, sleep, assert, fixtures, browser, o
   const MD = `| ${COLUMNS.join(' | ')} |\n|${COLUMNS.map((_, i) => (i === 7 ? '---:' : '---')).join('|')}|\n${Array.from({ length: 40 }, (_, i) => `| R-${i} | Customer ${i} | Lisbon | Portugal | card | damaged | Kim | ${i}.50 |`).join('\n')}`;
   const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120"><rect x="6" y="36" width="78" height="44" rx="8" fill="none" stroke="#7aa2f7"/><text x="45" y="62" text-anchor="middle" fill="#8a8f98" font-size="11">Order</text><script>window.pwned=1</script><circle cx="200" cy="58" r="20" fill="#e0af68" onclick="window.pwned=1"/></svg>';
 
+  await test('tables: one the model wrote as text, lined up with spaces, is a table too', async () => {
+    const BASKET = `change  productName                        price  category
+ADD     $20 Kaffa® Welcome Gift            0      HARDWARE
+ADD     Starter Kit with Two Filters       0      HARDWARE  (tier: Standard Shipping)
+ADD     250 Pods                           55     HARDWARE
+ADD     Compact Milk Frother               0      HARDWARE
+ADD     Monthly & Paperless discount      -10     HARDWARE
+ADD     2-Year Price Guarantee discount   -25     HARDWARE
+ADD     1 Travel Mug refill for 1 month    0      HARDWARE
+ADD     Decaf Sampler                      0      COFFEE`;
+    const LONG = 'Rows where the order was placed twice within a minute, which the old check counted as one';
+    const reply = `What is in the basket:\n\n\`\`\`\n${BASKET}\n\`\`\`\n\nThe basket totals $20.\n\n\`\`\`text\n+-------+-------+\n| check | note  |\n+-------+-------+\n| dupes | ${LONG} |\n| nulls | none  |\n+-------+-------+\n\`\`\`\n\n\`\`\`\nsrc/\n├── ui/     the chat\n└── core/   engines\n\`\`\``;
+    await clipboard(true);
+    for (const [theme, width] of [['dark', 760], ['light', 400], ['dark', 300]]) {
+      const t = await show({ messages: say(reply, 'What is in the basket?') }, theme, width, 640);
+      const [first, second, tree] = await t.page.$$('.code');
+      assert.equal(await tree.evaluate((e) => e.matches('.previewing') || !!e.querySelector('table')), false);
+      const cells = await first.$$eval('tr', (rows) => rows.map((r) => [...r.cells].map((c) => c.innerText)));
+      assert.equal(cells.length, 9);
+      assert.deepEqual(cells[0], ['change', 'productName', 'price', 'category', '']);
+      assert.deepEqual(cells[2], ['ADD', 'Starter Kit with Two Filters', '0', 'HARDWARE', '(tier: Standard Shipping)']);
+      assert.equal(await first.$eval('pre', (e) => e.offsetHeight), 0);
+      // The prices stand under each other, and the card stays in the chat.
+      assert.equal(await first.$eval('tbody tr:nth-child(5) td:nth-child(3)', (e) => getComputedStyle(e).textAlign), 'end');
+      assert.ok(await first.evaluate((e) => e.getBoundingClientRect().right <= e.closest('.md').getBoundingClientRect().right + 1));
+      // A sentence wraps: nothing of it is cut.
+      assert.ok(await second.$$eval('td', (els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis')));
+      await t.shot(`tab-text-${theme}-${width}`);
+      if (width === 760) {
+        const block = '.code[data-table]';
+        await bar(t, block, 'copy-table');
+        await t.page.waitForFunction(() => document.querySelector('.code[data-table] [data-action="copy-table"]').textContent === 'Copied', { timeout: 5000 });
+        assert.deepEqual((await pasted(t))[5], ['ADD', 'Monthly & Paperless discount', '-10', 'HARDWARE', '']);
+        await bar(t, block, 'download-table');
+        await t.clearPosted();
+        await choose(t, 'Excel file');
+        assert.deepEqual((await t.posted('saveTable'))[0].rows[1], ['ADD', '$20 Kaffa® Welcome Gift', '0', 'HARDWARE', '']);
+        await bar(t, block, 'preview');
+        assert.equal(await first.$eval('pre', (e) => e.innerText.trim()), BASKET);
+      }
+      await done(t);
+    }
+  });
+
+  await test('tables: one written as text is code until all of it is there, and in a block of a language', async () => {
+    const table = 'name    count  total\nfirst   1      10\nsecond  2      20\nthird   3      30';
+    const written = (text, over) => {
+      const messages = say(text);
+      if (!over) delete messages[1].completedAt;
+      return { messages, activity: over ? 'idle' : 'busy' };
+    };
+    const t = await show(written(`Here:\n\n\`\`\`\n${table}`, false));
+    await t.page.waitForFunction(() => document.querySelector('.code')?.textContent.includes('third'), { timeout: 5000 });
+    assert.equal(await t.page.$('.code table'), null);
+    await t.host({ type: 'state', state: { ...fixtures.conversation, ...written(`Here:\n\n\`\`\`\n${table}\n\`\`\`\n\nThree rows.\n\n\`\`\`bash\n${table}\n\`\`\``, true) } });
+    await t.page.waitForFunction(() => document.querySelectorAll('.code').length === 2 && document.querySelector('.code table'), { timeout: 5000 });
+    assert.equal(await t.page.$$eval('.code table', (e) => e.length), 1);
+    assert.equal(await t.page.$$eval('.code table tbody tr', (e) => e.length), 3);
+    await done(t);
+  });
+
   await test('tables: a CSV in a reply is a table in the accent, with its code one click away', async () => {
     for (const [theme, width, engine] of [['dark', 400, 'claude-code'], ['light', 300, 'codex']]) {
       const model = engine === 'codex' ? { providerId: 'codex', modelId: 'gpt-6' } : fixtures.conversation.model;
