@@ -149,6 +149,8 @@ describe('the other moments', () => {
     expect([vary({ move: 'deepBreath' }, 0.1).move, vary({ move: 'deepBreath' }, 0.9).move]).toEqual(['compact', 'deepBreath']);
     expect(vary({ move: 'plane', who: 'a' }, 0.1)).toEqual({ move: 'call', who: 'a' });
     expect(vary({ move: 'commit' }, 0.1)).toEqual({ move: 'commit' });
+    // No nightcap on top of a hat.
+    expect([vary({ move: 'usageOut' }, 0.1).move, vary({ move: 'usageOut' }, 0.1, true).move]).toEqual(['nightcap', 'usageOut']);
   });
 });
 
@@ -189,5 +191,5 @@ it('every name has a length of its own, and no two are the same', () => {
   const all = [...MOVE_NAMES, ...ACT_NAMES];
   expect(new Set(all).size).toBe(all.length);
   for (const n of all) expect(MOVE_SECONDS[n], n).toBeGreaterThan(0.5);
-  expect(ACT_NAMES).toHaveLength(59);
+  expect(ACT_NAMES).toHaveLength(60);
 });

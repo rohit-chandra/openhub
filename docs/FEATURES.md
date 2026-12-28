@@ -1875,6 +1875,30 @@ Small screens for a step that takes long, a rubber duck for a long thought, a ne
 <tr>
 <td width="50%" valign="top">
 
+#### The juice bar
+<sub>Since v0.56 · <a href="GUIDE.md#the-juice-bar">In the guide</a></sub>
+
+Your plan's limit is reached: Agent Smith waits with two helpers and a drink, and a board says how long it still takes. They raise their glasses when you can go on. For every engine that says when the limit starts over.
+
+<img src="images/features/juice-bar.png" alt="Agent Smith and two helpers at a bar on the message box, and a board that says 1h 12m">
+
+</td>
+<td width="50%" valign="top">
+
+#### Outfits, one for each project
+<sub>Since v0.56 · <a href="GUIDE.md#outfits">In the guide</a></sub>
+
+Eight outfits for Agent Smith. Give each project its own, and you see which window you are typing in.
+
+<img src="images/features/avatar-outfits.png" alt="Agent Smith as a wizard, a chef, a builder, a pirate, an astronaut, a cowboy, a king and a graduate">
+
+<img src="images/features/outfit-menu.png" alt="The Outfit page of the / menu with the switch One for each project">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 #### Agent Smith's moves
 <sub>Since v0.33 · <a href="GUIDE.md#his-moves">In the guide</a></sub>
 

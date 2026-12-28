@@ -11,6 +11,7 @@ import type { Mood } from '../face';
 import { clamp, ease, easeOutBack, env, mix } from '../moves';
 import { Particles } from '../particles';
 import type { EmitOptions, ParticleKind, TextureBank } from '../particles';
+import type { Bar } from '../../../../src/shared/juiceBar';
 
 export { clamp, ease, easeOutBack, env, mix, Group, Mesh, Vector3, Color };
 export type { Object3D };
@@ -40,6 +41,9 @@ export interface Cast {
   target?: number;
   /** Another session's colour, for letters. */
   color?: string;
+  /** What stands at the juice bar, and what its board says now. */
+  bar?: Bar;
+  note?: () => string;
   side: Side;
 }
 /** -1: to his left on screen, 1: to his right. */

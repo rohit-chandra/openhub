@@ -7,6 +7,7 @@ import { Kit, ease } from './kit';
 import type { Cast, Rig } from './kit';
 import { AGENTS } from './agents';
 import { WORK } from './work';
+import { bar } from './bar';
 import { THINKS } from './thinks';
 import { IDLES } from './idles';
 import { ARRIVALS } from './arrivals';
@@ -21,6 +22,8 @@ export interface Act {
   work?: WorkKind;
   /** More of the scene than his own square, in canvas heights: left and right of him. */
   view?: readonly [number, number];
+  /** The same, where it depends on who takes part. */
+  viewOf?(cast: Cast): readonly [number, number];
   /** Cut at the edge of the message box: something comes up from behind it. */
   clip?: boolean;
   /** `with`: the helpers at work take part. `own`: it brings them. Its poses are for helpers on his left. */
@@ -30,7 +33,7 @@ export interface Act {
   make?(k: Kit): (u: number, dt: number) => void;
 }
 
-export const ACTS: readonly Act[] = [...AGENTS, ...WORK, ...THINKS, ...IDLES, ...ARRIVALS, ...IDEAS];
+export const ACTS: readonly Act[] = [...AGENTS, ...WORK, ...THINKS, ...IDLES, ...ARRIVALS, ...IDEAS, bar];
 const BY_ID = new Map<string, Act>(ACTS.map((a) => [a.id, a]));
 export const actOf = (id: string | undefined): Act | undefined => (id === undefined ? undefined : BY_ID.get(id));
 
@@ -54,6 +57,9 @@ export class ActRun {
     this.kit.u = from;
     this.draw = act.make?.(this.kit);
     if (from > 0) this.in = 0;
+  }
+  get view(): readonly [number, number] | undefined {
+    return this.act.viewOf?.(this.kit.cast) ?? this.act.view;
   }
   /** How many helpers take part. */
   get people(): number {

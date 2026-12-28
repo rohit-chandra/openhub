@@ -16,7 +16,7 @@ export default async function ({ test, open, sleep, assert, fixtures, browser, o
   await test('acts: each one plays smoothly to its end, gives back what it made, and the canvas is his own size again', async () => {
     const { page, errors } = await stage('?size=32');
     const acts = await page.evaluate(() => window.OkiAvatar.acts.map((a) => ({ id: a.id, secs: a.secs, mood: a.mood, work: a.work, crew: a.crew })));
-    assert.equal(acts.length, 59);
+    assert.equal(acts.length, 60);
     for (const a of acts) {
       const r = await page.evaluate(
         async (act, crew) => {

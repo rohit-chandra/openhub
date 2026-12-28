@@ -24,7 +24,7 @@ export const isDance = (m: MoveName): boolean => DANCES.has(m);
 /** His play in the snow on the start screen. */
 const PLAY = new Set<MoveName>(['snowAngel', 'tossLeft', 'tossRight', 'packLeft', 'packRight']);
 /** What still says something with the setting on Subtle; the other moves with things of their own are play. */
-const TELLS = new Set<MoveName>(['compact', 'background', 'offline', 'usageOut', 'refuse', 'bug', 'fire', 'merge', 'queued', 'install', 'memory', 'rocket', 'sign']);
+const TELLS = new Set<MoveName>(['compact', 'background', 'offline', 'usageOut', 'refuse', 'bug', 'fire', 'merge', 'queued', 'install', 'memory', 'rocket', 'sign', 'bar']);
 const ACTS = new Set<MoveName>(ACT_NAMES);
 
 /** `opencodeHub.avatar.moves`: all of them; no dances, play, helpers or aura levels; none. */

@@ -212,11 +212,11 @@ const opinionColor = (s: ActState, model: string | undefined): string | undefine
   return p && providerBrand('opencode', { providerId: p.id, modelId: model }).color;
 };
 
-/** Another move for the same moment, so that not each one looks the same. @param dice 0..1 */
-export function vary(call: ActCall, dice: number): ActCall {
+/** Another move for the same moment, so that not each one looks the same. @param dice 0..1 @param dressed he wears a hat: no nightcap */
+export function vary(call: ActCall, dice: number, dressed = false): ActCall {
   if (call.move === 'plane' && dice < 0.3) return { ...call, move: 'call' };
   if (call.move === 'deepBreath') return dice < 0.7 ? { ...call, move: 'compact' } : call;
-  if (call.move === 'usageOut' && dice < 0.3) return { move: 'nightcap' };
+  if (call.move === 'usageOut' && dice < 0.3 && !dressed) return { move: 'nightcap' };
   return call;
 }
 /** Which of the two has more to say, when a moment calls for a plain move and for one of these. */

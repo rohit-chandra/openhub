@@ -23,6 +23,11 @@ import type { Mood, Reaction, WorkKind } from './face';
 import { CAMERA, FOOT, WALK, footStep, layout, walkSpeed } from './motion';
 import { blobGeometry } from './blob';
 import { ACTS, ActRun, actOf } from './acts';
+import { BAR, barTime } from '../../../src/shared/moveNames';
+import { barView } from '../../../src/shared/juiceBar';
+import type { Bar } from '../../../src/shared/juiceBar';
+import type { OutfitName } from '../../../src/shared/outfits';
+import { Outfit, drawOutfit } from './outfits';
 import { Crew, reachOf } from './acts/crew';
 import type { CrewAgent } from './acts/crew';
 import { lookOf } from './acts/kit';
@@ -95,6 +100,8 @@ export interface AvatarHandle {
   setSinging(on: boolean, level?: number): void;
   /** The winter outfit: hat, scarf and mittens, and what the winter moves show around him. */
   setWinter(on: boolean): void;
+  /** What he wears; undefined takes it off. */
+  setOutfit?(name: OutfitName | undefined): void;
   /** What he holds for as long as the start screen shows it; undefined puts it away. */
   setHold?(hold: Hold | undefined): void;
   /** A windy start screen (`src/shared/wind.ts`): his scarf streams, his hat blows over, he leans into it. Undefined: he takes the long scarf off. */
@@ -120,6 +127,13 @@ export interface PlayOptions {
   looks?: readonly number[];
   /** The other session's colour, for letters. */
   color?: string;
+  /** The juice bar: what there is room for, what its board says now, … */
+  bar?: Bar;
+  note?: () => string;
+  /** …and that he stays there until something else plays. */
+  stay?: boolean;
+  /** It goes on from what stands there: nothing comes up again. */
+  goesOn?: boolean;
 }
 
 interface Options {
@@ -273,8 +287,11 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
         })
       : undefined;
   io?.observe(canvas);
+  /** Wakes him for the next round at the bar. */
+  let round: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => {
     s.disposed = true;
+    clearTimeout(round);
     window.removeEventListener('pointermove', onPointer);
     window.removeEventListener('ochub-visible', onHostVisible);
     document.removeEventListener('visibilitychange', onDocVisible);
@@ -353,12 +370,20 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
   const moveTime = (now: number): number => {
     if (!s.move) return -1;
     const u = (now - s.moveAt) / 1000;
+    if (s.part.stay) return barTime(u);
     if (u <= (s.part.until ?? MOVE_SECONDS[s.move])) return u;
     // A sweep that was cut short still leaves him in the new colour.
     s.move = undefined;
     s.sweep = undefined;
     canvas.dataset.move = '';
     return -1;
+  };
+  /** Nothing is drawn until the next round at the bar, or until something else wakes him. */
+  const nextRound = (now: number): true => {
+    const u = (now - s.moveAt) / 1000 - BAR.up;
+    clearTimeout(round);
+    round = setTimeout(s.wake, (BAR.round - (u % BAR.round)) * 1000 + 20);
+    return true;
   };
   /** Ends a move at once (he is picked up). @returns the accent a colour sweep was going to */
   const stopMove = (): { accent: string | undefined } | undefined => {
@@ -412,13 +437,15 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
   canvas.dataset.falling = 'false';
   canvas.dataset.gaze = 'pointer';
   canvas.dataset.reach = '1';
-  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, setCovered, play, moveTime, stopMove, setTurned, setAura, setCrew, setSinging, reach };
+  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze, setCovered, play, moveTime, nextRound, stopMove, setTurned, setAura, setCrew, setSinging, reach };
 }
 
 type Shared = ReturnType<typeof sharedState>['s'];
 
 /** True while he is doing something that should run at the full frame rate. */
 const moving = (s: Shared): boolean => s.walk !== 0 || s.carried || s.falling;
+/** At the juice bar, and nobody sips now. */
+const restsAtBar = (s: Shared, mu: number): boolean => s.move === 'bar' && !!s.part.stay && mu >= BAR.sipped;
 /** Where he looks: the held gaze when there is one, else the pointer. */
 const lookX = (s: Shared): number => (s.gaze ? s.gaze.x : s.pointerX);
 const lookY = (s: Shared): number => (s.gaze ? s.gaze.y : s.pointerY);
@@ -624,6 +651,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
   const particles = new Particles(scene);
   let outfit: WinterOutfit | undefined;
+  let worn: Outfit | undefined;
   let scarf: WindScarf | undefined;
   let windy: Wind | undefined;
   /** How much of the wind reaches him: it comes up and dies down with the scene. */
@@ -737,6 +765,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let told: readonly CrewAgent[] = [];
   /** Starts the animation of the move that plays, and lets go of one that was ended. */
   const followMove = (mu: number): void => {
+    if (run && mu >= 0 && s.part.goesOn && s.move === run.act.id) runOf = s.plays;
     if (run && (mu < 0 || runOf !== s.plays)) {
       // To its end it has put everything away itself.
       if (mu < 0 && ended(run)) run.dispose();
@@ -755,7 +784,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     const { minis, target } = act.crew === 'with' ? crew.minis(s.part.who) : { minis: [], target: undefined };
     // For someone who is not there any more it brings that one along.
     const theirs = minis.length > 0 && (target !== undefined || !s.part.who);
-    run = new ActRun(act, rig(), s.accent ?? OWN.top, { side: crew.side, looks: (s.part.looks ?? [0, 1, 3]).slice(0, Math.max(1, crew.places)), target, color: s.part.color, ...(theirs ? { crew: minis } : {}) }, s.part.from);
+    run = new ActRun(act, rig(), s.accent ?? OWN.top, { side: crew.side, looks: (s.part.looks ?? [0, 1, 3]).slice(0, Math.max(1, crew.places)), target, color: s.part.color, bar: s.part.bar, note: s.part.note, ...(theirs ? { crew: minis } : {}) }, s.part.from);
   };
   const ended = (r: ActRun): boolean => s.part.until === undefined && !cutShort && r.act.id === lastMove;
   const lent = (r: ActRun): boolean => r.usesCrew;
@@ -1098,7 +1127,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         day = undefined;
       }
       // The hat covers the antenna; its propeller comes through when he floats down.
-      antenna.visible = !outfit || rotorTilt.visible;
+      antenna.visible = (!outfit && !worn?.closed) || rotorTilt.visible;
+      worn?.update(t, antA, working);
       scarfK = clamp(scarfK + ((windy && !still ? 1 : windK > 0 ? 0 : -1) * dt) / 0.5, 0, 1);
       if (scarfK > 0) {
         // Walking against it is more wind, walking with it less.
@@ -1237,12 +1267,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
     particles.update(dt);
     // The canvas the host gives him: wider while copies stand beside him or a move reaches sideways.
-    const on = (run ?? leaving)?.act, wide = on?.view, own = acting || scarf ? REACH_MOVE / 2 : 0.5;
+    const on = (run ?? leaving)?.act, wide = (run ?? leaving)?.view, own = acting || scarf ? REACH_MOVE / 2 : 0.5;
     const cast = Math.max(crew.reach, on?.crew ? reachOf(on.id === 'highFive' ? 1 : (run ?? leaving)!.people) : 0);
     const toLeft = Math.max(wide?.[0] ?? own, crew.side < 0 ? cast : 0), toRight = Math.max(wide?.[1] ?? own, crew.side > 0 ? cast : 0);
     if (s.style !== 'buddy') shared.reach(1);
     else shared.reach(Math.round((toLeft + toRight) * 100) / 100, toLeft);
-    const want = cast > 0 || (wide?.[1] ?? 0) > 0.7 ? 1 : 0;
+    const want = cast > 0 || Math.max(wide?.[1] ?? 0, on?.id === 'bar' ? 1 : 0) > 0.7 ? 1 : 0;
     if (Math.abs(long - want) > 0.001) {
       long = lerp(long, want, 1 - Math.pow(0.002, dt));
       if (Math.abs(long - want) <= 0.001) long = want;
@@ -1258,6 +1288,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     } else renderer.setScissorTest(false);
     renderer.render(scene, camera);
     canvas.dataset.frames = String(++frames);
+    // Between two rounds at the bar everyone holds still.
+    if (restsAtBar(s, mu) && Math.abs(jiggle) < 0.002 && Math.abs(jiggleV) < 0.02 && particles.active === 0 && !s.reaction && !blowing) return shared.nextRound(now);
     // Asleep and settled: nothing moves until something wakes him, so stop drawing.
     return s.mood === 'sleepy' && windy !== 'blows' && windK === 0 && (scarfK === 0 || scarfK === 1) && !held && !acting && s.moodShown > ASLEEP_AFTER && particles.active === 0 && !s.reaction && walkK < 0.01 && airK < 0.01 && Math.abs(jiggle) < 0.002 && Math.abs(jiggleV) < 0.02;
   };
@@ -1317,6 +1349,14 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       crew.room = [left, right];
     },
     setSinging: shared.setSinging,
+    setOutfit(next) {
+      if (next === worn?.name) return;
+      worn?.dispose();
+      worn = next && new Outfit(next, rig());
+      canvas.dataset.outfit = next ?? '';
+      if (next && !s.reduced) impulse(1.6);
+      shared.nudge();
+    },
     setHold(next) {
       if (next === hold) return;
       hold = next;
@@ -1372,6 +1412,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       particles.dispose();
       props?.dispose();
       outfit?.dispose();
+      worn?.dispose();
       scarf?.dispose();
       day?.dispose();
       for (const d of disposables) d.dispose();
@@ -1411,6 +1452,41 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 }
 
 /* ------------------------------------------------------------------ fallback */
+
+/** The juice bar for the 2D fallback: `q` pixels are one unit of the scene, he stands at `cx`. */
+function drawBar(g: CanvasRenderingContext2D, q: number, cx: number, foot: number, u: number, bar: Bar, says: string, look: (i: number) => { color: string }): void {
+  const up = ease(u / 0.8) * (1 - ease((u - BAR.over - 2.6) / 0.7)), y = foot + 2.4 * q * (1 - up);
+  const box = (color: string, x: number, top: number, w: number, tall: number) => {
+    g.fillStyle = color;
+    g.fillRect(cx + x * q, y - top * q, w * q, tall * q);
+  };
+  for (const side of [-1, 1]) {
+    if (!(side < 0 ? bar.left : bar.right)) continue;
+    g.fillStyle = look(side < 0 ? 0 : 1).color;
+    g.beginPath();
+    g.ellipse(cx + side * 2 * q, y - 0.95 * q, 0.6 * q, 0.55 * q, 0, 0, Math.PI * 2);
+    g.fill();
+    for (const e of [-1, 1]) {
+      g.fillStyle = '#172033';
+      g.beginPath();
+      g.ellipse(cx + (side * 2 + e * 0.2) * q, y - 1.05 * q, 0.08 * q, 0.13 * q, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const from = bar.left ? -2.75 : -1.25, to = bar.right ? 2.75 : 1.25;
+  box('#8f5d3b', from + 0.15, 0.62, to - from - 0.3, 0.62);
+  box('#cfa468', from, 0.72, to - from, 0.13);
+  if (!bar.board) return;
+  const x = ((bar.board < 0 ? bar.left : bar.right) ? 4 : 2.6) * bar.board;
+  for (const leg of [-1, 0.86]) box('#8f5d3b', x + leg, 1.2, 0.13, 1.2);
+  box('#8f5d3b', x - 1.36, 2.5, 2.72, 1.46);
+  box('#1f2a2a', x - 1.24, 2.38, 2.48, 1.22);
+  g.fillStyle = u > BAR.over ? '#6fe3a5' : '#fff';
+  g.font = `800 ${0.62 * q}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(says, cx + x * q, y - 1.75 * q, 2.3 * q);
+}
 
 /** The outfit for the 2D fallback, drawn flat: scarf and hat. The body's middle is 0,0 and `r` its size. */
 function drawWinter(g: CanvasRenderingContext2D, r: number, sway: number): void {
@@ -1474,6 +1550,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let turnK = 0;
   const at = { x: 0, y: 0 };
   let winter = false;
+  let worn: OutfitName | undefined;
   const ro = new ResizeObserver(() => shared.nudge());
   ro.observe(canvas);
   const step = (now: number): boolean => {
@@ -1526,8 +1603,9 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     running.slice(0, 4).forEach((a, i) => (looks[i] = a.look));
     for (let i = 0; i < helpers.length; i++) helpers[i] = clamp(helpers[i] + (i < running.length ? dt * 2.5 : -dt * 3), 0, 1);
     const out = helpers.reduce((n, v, i) => (v > 0.01 ? i + 1 : n), 0), own = acting ? REACH_MOVE / 2 : 0.5, toLeft = Math.max(own, reachOf(out));
+    const [barLeft, barRight] = s.move === 'bar' ? barView(s.part.bar ?? { left: true, right: true, board: -1 }) : [0, 0];
     if (s.style !== 'buddy') shared.reach(1);
-    else shared.reach(Math.round((toLeft + own) * 100) / 100, toLeft);
+    else shared.reach(Math.round((Math.max(toLeft, barLeft) + Math.max(own, barRight)) * 100) / 100, Math.max(toLeft, barLeft));
     const hopping = (mood === 'happy' || mood === 'excited') && since < 1.6;
     // A bob while walking, a float on the way down.
     const bob = Math.abs(Math.sin(t * WALK.rate)) * r * 0.06 * walkK + Math.sin(t * 2.5) * r * 0.05 * fallK;
@@ -1615,6 +1693,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     // With his back to you there is no face.
     if (turnK < 0.5) g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + lookX(s) * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
     if (winter) drawWinter(g, r, Math.sin(t * 1.7) * 0.05);
+    if (worn) drawOutfit(g, worn, r);
     if (playing === 'juggle') {
       const k = jugglingK(mu);
       BALLS.forEach((color, i) => {
@@ -1654,7 +1733,9 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       g.globalAlpha = 1;
     }
     g.restore();
+    if (s.move === 'bar') drawBar(g, h / 4.126, cx, foot, mu, s.part.bar ?? { left: true, right: true, board: -1 }, mu > BAR.over ? 'Back!' : (s.part.note?.() ?? ''), lookOf);
     if (behind) g.restore();
+    if (restsAtBar(s, mu) && land < 0.01) return shared.nextRound(now);
     return rest && !acting;
   };
   const stopLoop = runLoop(canvas, s, step);
@@ -1709,6 +1790,12 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setAura: shared.setAura,
     setCrew: shared.setCrew,
     setSinging: shared.setSinging,
+    setOutfit(next) {
+      if (next === worn) return;
+      worn = next;
+      canvas.dataset.outfit = next ?? '';
+      shared.nudge();
+    },
     setWinter(on) {
       if (on === winter) return;
       winter = on;

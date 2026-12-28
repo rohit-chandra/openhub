@@ -37,7 +37,7 @@ export default async function ({ test, open, sleep, assert, fixtures, slashMenu,
       await t.shot(`wx-01-menu-${theme}`);
       await menuRow(t, 'personalize');
       assert.deepEqual(await last(t, 'seenFeature'), { type: 'seenFeature', id: 'weather' });
-      assert.deepEqual(await rows(t), ['back', 'living-start', 'weather', 'avatar-moves', 'avatar-remarks', 'winter', 'avatar-style']);
+      assert.deepEqual(await rows(t), ['back', 'living-start', 'weather', 'avatar-moves', 'outfit', 'avatar-remarks', 'winter', 'avatar-style']);
       await t.shot(`wx-02-personalize-${theme}`);
       // Without him only the start screen is left; without the living start screen there is no weather to pick.
       await t.host({ type: 'patch', patch: { avatar: { enabled: false, style: 'buddy' }, livingStart: false } });
