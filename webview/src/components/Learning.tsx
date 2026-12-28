@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AidsAction } from '../../../src/shared/aids';
 import type { DiffLine, LearnState } from '../../../src/shared/learning';
+import type { ViewState } from '../../../src/shared/protocol';
 import { shortDate } from '../format';
 import { IconCheck, IconChevron, IconTrash } from '../icons';
 import { send, store } from '../store';
@@ -10,7 +11,7 @@ import { Switch } from './Switch';
 import '../styles/learning.css';
 
 const act = (action: AidsAction) => send({ type: 'aids', action });
-const here = <T extends { engine: string; sessionId: string }>(x: T | undefined) => (x && x.engine === store.state.engine && x.sessionId === store.state.sessionId ? x : undefined);
+const here = <T extends { engine: string; sessionId: string | undefined }>(x: T | undefined) => (x && x.engine === store.state.engine && x.sessionId === store.state.sessionId ? x : undefined);
 
 /** What the user did that led to a rule, one line each: when, and what. */
 export const Did = ({ asks }: { asks: { day: string; text: string }[] }) => (
@@ -68,6 +69,12 @@ const Diff = ({ d }: { d: readonly DiffLine[] }) => (
   </div>
 );
 
+/** They switched to the newer model, until the next message. */
+function Moved({ l, cls }: { l: LearnState; cls?: string }) {
+  const moved = here(l.moved);
+  return moved ? <SmallLine label="Model" cls={cls} icon={<IconCheck size={12} />} data={{ 'data-learn': 'moved' }} text={moved.text} links={[{ label: `Back to ${moved.from}`, on: () => act({ kind: 'newerBack' }) }]} /> : null;
+}
+
 /** In the chat: the reason after Deny, a line for the user's own skill, and the usual effort. */
 export function LearnLine() {
   const [l, set] = useState<LearnState>(store.state.aids.learn);
@@ -116,8 +123,41 @@ export function LearnLine() {
           close={{ title: 'Not now', on: () => act({ kind: 'habitLater' }) }}
         />
       )}
+      <Moved l={l} />
       {used && <SmallLine label="Your usual effort" icon={<IconCheck size={12} />} data={{ 'data-learn': 'used' }} text={used.text} links={[{ label: 'Stop doing this', on: () => act({ kind: 'habitStop', job: used.job }) }]} />}
       {l.error && <SmallLine label="Learning" text={l.error} />}
+    </>
+  );
+}
+
+/** A newer version of the model in use is out: in a chat and on the start screen. */
+export function NewerModel({ s }: { s: ViewState }) {
+  const { learn } = s.aids;
+  const newer = learn.newer?.engine === s.engine ? learn.newer : undefined;
+  return (
+    <>
+      {/* In a chat it stands under the last reply (`LearnLine`). */}
+      {s.messages.length === 0 && <Moved l={learn} cls="learn-start" />}
+      {newer && (
+        <SmallCard
+          notice="offer"
+          id={`newer-${newer.key}`}
+          label="Newer model"
+          data={{ 'data-learn': 'newer' }}
+          title={
+            <>
+              <b>{newer.to}</b> is out. You use {newer.from}
+            </>
+          }
+          primary={{ label: 'Switch', title: 'For this chat and new ones in this project', on: () => act({ kind: 'newerSwitch' }) }}
+          note={newer.note}
+          links={[
+            { label: `Keep ${newer.from}`, on: () => act({ kind: 'newerKeep' }) },
+            { label: 'Never tell me', title: 'About any newer model', on: () => act({ kind: 'newerNever' }) },
+          ]}
+          close={{ title: 'Not now', on: () => act({ kind: 'newerLater' }) }}
+        />
+      )}
     </>
   );
 }

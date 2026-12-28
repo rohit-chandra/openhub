@@ -201,6 +201,29 @@ export function newestModel<T extends Named>(models: readonly T[]): T | undefine
   return sorted.find((m) => !isMode(m) && !isEdition(m, sorted)) ?? sorted[0];
 }
 
+/**
+ * A newer version of the same model from the same provider (Opus 5.6 for Opus 5.5), the newest there is.
+ * Same family, size and edition; a higher version that did not come out earlier. Nothing for a mode
+ * ("Default" follows the newest by itself) or for a model whose name has no version.
+ */
+export function newerModel<T extends Pick<ModelInfo, 'providerId'> & Named>(current: T, models: readonly T[]): T | undefined {
+  const mine = modelVersion(current);
+  if (isMode(current) || !mine.version.length) return undefined;
+  return newestFirst(
+    models.filter((m) => {
+      if (m.providerId !== current.providerId || isMode(m) || family(m) !== family(current) || tag(m) !== tag(current)) return false;
+      const v = modelVersion(m);
+      return v.line === mine.line && compareVersions(v.version, mine.version) > 0 && !(m.releasedAt && current.releasedAt && m.releasedAt < current.releasedAt);
+    }),
+  )[0];
+}
+
+/** Ollama's tag, which is mostly the size (`:70b`). */
+const tag = (m: Named): string => /:.*$/.exec(m.modelId)?.[0] ?? '';
+
+/** A model whoever serves it: what was said about it counts for every provider. */
+export const modelName = (m: Named): string => plain(m);
+
 const NEW_DAYS = 30;
 
 /**

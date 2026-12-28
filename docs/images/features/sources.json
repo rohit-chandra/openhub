@@ -985,5 +985,10 @@
     "screenshot": "learn-07-habit-dark-440",
     "from": 0.55,
     "to": 1
+  },
+  "learn-newer": {
+    "screenshot": "learn-10-newer-open-dark-440",
+    "from": 0.52,
+    "to": 1
   }
 }
