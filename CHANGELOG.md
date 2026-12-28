@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.59.2 - 2026-12-28
+
+### Changed
+
+- Cost estimates: the list prices that ship with the extension were refreshed. 2 new models (huggingface/tencent/Hy4.1-flash, huggingface/zai-org/GLM-5.4), 17 changed prices, 4 retired models removed. The model lists know the newest models' release dates. Copilot's prices were refreshed from GitHub's published list. The secret check knows the newest key formats.
+
 ## v0.59.1 - 2026-12-28
 
 ### Fixed
