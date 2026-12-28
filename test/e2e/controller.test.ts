@@ -1338,6 +1338,44 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     }
   });
 
+  it('opencode cannot say its default model: the one on screen stays, and without one the newest is taken', async () => {
+    const opencode = engines.get('opencode')! as OpencodeEngine;
+    const client = (opencode as unknown as { client: { get(path: string, ...rest: unknown[]): Promise<unknown> } }).client;
+    const [realGet, realList] = [client.get.bind(client), opencode.listProviders.bind(opencode)];
+    const saved = host.state.get('model.opencode');
+    const recent = host.state.get('recentModels.opencode');
+    controller.modelCheckIntervalMs = 0;
+    // As a server that is too busy to answer in time.
+    client.get = (path, ...rest) => (path === 'config' ? Promise.reject(new Error('timeout')) : realGet(path, ...rest));
+    opencode.listProviders = async () => (await realList()).map((p) => (p.id === 'mock' ? { ...p, models: [...p.models, ...['mock-pickle', 'claude-opus-5-5', 'claude-opus-5-6', 'claude-opus-5-6-fast'].map((modelId) => ({ providerId: 'mock', modelId, name: modelId }))] } : p));
+    const relist = async (n: number) => {
+      const before = host.posted.length;
+      await controller.handleMessage({ type: 'modelsShown' });
+      await host.until((s) => host.posted.length > before && s.providers.flatMap((p) => p.models).length >= n, 10_000, 'the list');
+      await sleep(400);
+    };
+    try {
+      expect(await opencode.defaultModel()).toBeUndefined();
+      await host.state.update('model.opencode', undefined);
+      const was = host.view!.model;
+      await relist(6);
+      expect(host.view!.model, 'nothing was chosen, so nothing changes').toEqual(was);
+      // The model on screen is gone from the list too.
+      const less = opencode.listProviders;
+      opencode.listProviders = async () => (await less()).map((p) => ({ ...p, models: p.models.filter((m) => m.modelId !== was!.modelId) }));
+      await relist(5);
+      expect(host.view!.model).toEqual({ providerId: 'mock', modelId: 'claude-opus-5-6' });
+    } finally {
+      client.get = realGet;
+      opencode.listProviders = realList;
+      await host.state.update('model.opencode', saved);
+      await host.state.update('recentModels.opencode', recent);
+      await controller.handleMessage({ type: 'modelsShown' });
+      await host.until((s) => !s.providers.some((p) => p.models.some((m) => m.modelId === 'mock-pickle')), 10_000, 'back to the real list');
+      controller.modelCheckIntervalMs = 15_000;
+    }
+  });
+
   it('lists every provider\'s models newest first, whatever order the engine gave them in', async () => {
     const opencode = engines.get('opencode')!;
     const real = opencode.listProviders.bind(opencode);

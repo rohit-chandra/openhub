@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { releaseDate, withReleaseDates } from '../../src/core/modelDates';
 import prices from '../../src/core/prices.json';
-import { isEdition, isNew, modelVersion, newestFirst, shortList } from '../../src/shared/modelOrder';
+import { isEdition, isNew, modelVersion, newestFirst, newestModel, shortList } from '../../src/shared/modelOrder';
 
 const models = (...ids: string[]) => ids.map((modelId) => ({ modelId, name: modelId }));
 const order = (...ids: string[]) => newestFirst(models(...ids)).map((m) => m.modelId);
@@ -107,6 +107,18 @@ describe('newestFirst', () => {
     expect(new Set(out)).toEqual(new Set(input));
     expect(newestFirst(out)).toEqual(out);
     expect(newestFirst([])).toEqual([]);
+  });
+});
+
+describe('newestModel', () => {
+  const m = (modelId: string, releasedAt?: string) => ({ modelId, name: modelId, ...(releasedAt ? { releasedAt } : {}) });
+  it('is the one that came out last, whatever the order, and no mode or edition of it', () => {
+    expect(newestModel([m('big-pickle', '2025-10-01'), m('default'), m('claude-opus-5-5', '2026-09-01'), m('claude-opus-5-6-fast', '2026-12-10'), m('claude-opus-5-6', '2026-12-10')])?.modelId).toBe('claude-opus-5-6');
+    expect(newestModel([m('big-pickle'), m('gpt-6.1'), m('gpt-6.3')])?.modelId).toBe('gpt-6.3');
+  });
+  it('is what there is when there is only that', () => {
+    expect(newestModel([m('default')])?.modelId).toBe('default');
+    expect(newestModel([])).toBeUndefined();
   });
 });
 

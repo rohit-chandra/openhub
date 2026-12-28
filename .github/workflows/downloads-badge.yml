@@ -1,0 +1,42 @@
+name: Downloads badge
+
+# The number of downloads in the README. GitHub's own total also counts the checksum files and
+# OpenHub Voice, so once a day this counts OpenHub's .vsix files (scripts/downloads.mjs) and puts
+# the number on the branch `badges`, which holds nothing else and where shields.io reads it.
+# It changes nothing on main, starts no CI and releases nothing.
+on:
+  schedule:
+    - cron: '41 4 * * *' # every day, 04:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write # the branch `badges`
+
+concurrency:
+  group: downloads-badge
+  cancel-in-progress: false
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Count
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/downloads.mjs "$RUNNER_TEMP/downloads.json"
+      - name: Put it on the branch
+        run: |
+          git fetch --quiet --depth 1 origin badges && git show FETCH_HEAD:downloads.json > "$RUNNER_TEMP/before.json" || true
+          if cmp -s "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/downloads.json"; then echo "No new downloads."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # One commit without a past: a number a day needs no history.
+          git switch --quiet --orphan badges
+          cp "$RUNNER_TEMP/downloads.json" downloads.json
+          git add downloads.json
+          git commit --quiet -m "Downloads"
+          git push --quiet --force origin badges
