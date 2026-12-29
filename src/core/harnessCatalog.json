@@ -376,14 +376,14 @@
       "source": {
         "repo": "tt-a1i/archify",
         "path": "archify",
-        "commit": "7c60afd49a38c8b3475acd426df907494669e956",
-        "date": "2026-12-19",
-        "checksum": "sha256:330f05d85f16e6a5fdf2782c079c5686f19c9d448777b8bfd39014e5292da160",
-        "files": 789,
-        "bytes": 27609015,
-        "findings": 42
+        "commit": "4e9bcf344738873b4ae4601aee8be5a47262ddfa",
+        "date": "2026-12-29",
+        "checksum": "sha256:5ad1a3d1376aa2f3840b9e57c1b678690b8d23c98b7fda98b9ddc2fa7c7a7258",
+        "files": 814,
+        "bytes": 27750762,
+        "findings": 43
       },
-      "tokens": 6150,
+      "tokens": 5090,
       "needs": [
         "node"
       ],
@@ -405,13 +405,13 @@
       "source": {
         "repo": "tt-a1i/archify",
         "path": "archify-pr",
-        "commit": "7c60afd49a38c8b3475acd426df907494669e956",
-        "date": "2026-12-19",
-        "checksum": "sha256:b0f1afe98f79f476fab71e103bdeda9b6a18840776934fec80377cd8b46993f6",
+        "commit": "4e9bcf344738873b4ae4601aee8be5a47262ddfa",
+        "date": "2026-12-29",
+        "checksum": "sha256:2f01b0d95e4d7b8bdc8fc68d9e11a7fe5e879af58a458581d77290edf7a12b5e",
         "files": 4,
-        "bytes": 36639
+        "bytes": 24879
       },
-      "tokens": 1750,
+      "tokens": 1910,
       "needs": [
         "node",
         "gh or GitLab access for PRs"
@@ -860,11 +860,11 @@
       "source": {
         "repo": "mattpocock/skills",
         "path": "skills/engineering/improve-codebase-architecture",
-        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
-        "date": "2026-12-18",
-        "checksum": "sha256:86c11ed62b9fb255ae83d8b0270b6a877c45b4ba7f8748d40034e0164e82294f",
+        "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
+        "date": "2026-12-28",
+        "checksum": "sha256:42b332bd01ae516d245fb2cdd77a240de0b86d167f9a5d56da1493d6cc4ca9cc",
         "files": 4,
-        "bytes": 13846,
+        "bytes": 13822,
         "licenceFiles": [
           "LICENSE"
         ]
@@ -1853,17 +1853,17 @@
       "source": {
         "repo": "aws/agent-toolkit-for-aws",
         "path": "skills/core-skills/aws-billing-and-cost-management",
-        "commit": "2811a318fb6df2d47f7c39f0126e1937d3ed64ec",
-        "date": "2026-12-18",
-        "checksum": "sha256:13630ee57e6ccd333073230517d56ad5f747eab5ad9fd22a102d307c3235084c",
+        "commit": "bb7730cef8b40e62e23a09333a738825964460ec",
+        "date": "2026-12-28",
+        "checksum": "sha256:6d4b482adf3f13cc5570132c9f0545bf7981beeea4b7f9f79d7c593d39dc283a",
         "files": 18,
-        "bytes": 74165,
+        "bytes": 74513,
         "licenceFiles": [
           "LICENSE",
           "NOTICE"
         ]
       },
-      "tokens": 2310,
+      "tokens": 2400,
       "needs": [
         "aws CLI (optional)"
       ],
@@ -1881,17 +1881,16 @@
       "source": {
         "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
         "path": "skills/context-optimization",
-        "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1",
-        "date": "2026-11-26",
-        "checksum": "sha256:8c2ee20c3380fbb11fc42eed6ce9bb63020d98a9bb7f1af0ad36c6a74159fe4a",
+        "commit": "0129d834c3f03effb7567ab54560ab67c5aa4048",
+        "date": "2026-12-24",
+        "checksum": "sha256:aba95aa888184d1d83201f55db729f2e98849ef0bc1ad3e7428514992a27acaf",
         "files": 4,
-        "bytes": 46478,
+        "bytes": 15503,
         "licenceFiles": [
           "LICENSE"
-        ],
-        "findings": 1
+        ]
       },
-      "tokens": 4080,
+      "tokens": 1170,
       "flags": [
         "scripts"
       ],
@@ -1909,16 +1908,16 @@
       "source": {
         "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
         "path": "skills/context-compression",
-        "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1",
-        "date": "2026-11-26",
-        "checksum": "sha256:f119c67c9263cfc5d960db2050fc860a49a31d9f836cb8ec35b8354305b8b343",
+        "commit": "0129d834c3f03effb7567ab54560ab67c5aa4048",
+        "date": "2026-12-24",
+        "checksum": "sha256:1c855fec06a736da210ad4fcdf9cb31db27cbf07d1746b86ebdaa162e00decaf",
         "files": 5,
-        "bytes": 60748,
+        "bytes": 21445,
         "licenceFiles": [
           "LICENSE"
         ]
       },
-      "tokens": 4700,
+      "tokens": 1250,
       "flags": [
         "scripts"
       ],
@@ -2068,9 +2067,9 @@
       "source": {
         "repo": "addyosmani/agent-skills",
         "path": "skills/security-and-hardening",
-        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
-        "date": "2026-12-19",
-        "checksum": "sha256:6214fbb85a8ef579ffa923d1cffc975799d05f0f5b6b4e5b20ebd3981bc54553",
+        "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+        "date": "2026-12-22",
+        "checksum": "sha256:249c6ac09689fd6e0a1a3e680187f008cbfcbf9d490a785bb7d6e201927d0a30",
         "files": 4,
         "bytes": 49358,
         "licenceFiles": [
@@ -2119,11 +2118,11 @@
       "source": {
         "repo": "addyosmani/agent-skills",
         "path": "skills/performance-optimization",
-        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
-        "date": "2026-12-19",
-        "checksum": "sha256:f06feabacf97239f98d69230325c07adc2f283db4c2c38ad87ba48ca0585dd2c",
+        "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+        "date": "2026-12-22",
+        "checksum": "sha256:dcb361b0dcda6851139e616250e3b3936b6109ecdbf21456530e05499472db8c",
         "files": 4,
-        "bytes": 40958,
+        "bytes": 41504,
         "licenceFiles": [
           "LICENSE"
         ]
@@ -2145,16 +2144,16 @@
       "source": {
         "repo": "addyosmani/agent-skills",
         "path": "skills/spec-driven-development",
-        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
-        "date": "2026-12-19",
-        "checksum": "sha256:38e6ca91313850068e43fc00de203d05a09191ad40088452ee8a2eabc8516d7b",
+        "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+        "date": "2026-12-22",
+        "checksum": "sha256:802912cc4c839f9c4821d6c236620ee5046293f5bbd12409eee5aab1dbf97540",
         "files": 2,
-        "bytes": 18071,
+        "bytes": 18172,
         "licenceFiles": [
           "LICENSE"
         ]
       },
-      "tokens": 4250
+      "tokens": 4280
     },
     {
       "id": "addy-documentation-and-adrs",
@@ -2195,16 +2194,16 @@
       "source": {
         "repo": "addyosmani/agent-skills",
         "path": "skills/api-and-interface-design",
-        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
-        "date": "2026-12-19",
-        "checksum": "sha256:f856db87904a5400a0cb291880880eed0c339fc1e26c1009e69cc28a8f639a8c",
+        "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+        "date": "2026-12-22",
+        "checksum": "sha256:caf31fec1f6c361f23baff75cdd6e90159775c5223169253e30fcdd17b4b9ff7",
         "files": 2,
-        "bytes": 16006,
+        "bytes": 16311,
         "licenceFiles": [
           "LICENSE"
         ]
       },
-      "tokens": 3730
+      "tokens": 3810
     },
     {
       "id": "addy-planning-and-task-breakdown",
@@ -2298,16 +2297,16 @@
       "source": {
         "repo": "addyosmani/agent-skills",
         "path": "skills/test-driven-development",
-        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
-        "date": "2026-12-19",
-        "checksum": "sha256:3e69c73d187e9ab98a37ef3f1df77e42718966e1ecb11bb95e51957748182d2d",
+        "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+        "date": "2026-12-22",
+        "checksum": "sha256:f767149f27d7b3cda281020ace4acad43ab571c14f93238a2583225837200bc0",
         "files": 3,
-        "bytes": 25596,
+        "bytes": 26010,
         "licenceFiles": [
           "LICENSE"
         ]
       },
-      "tokens": 4250
+      "tokens": 4350
     },
     {
       "id": "addy-context-engineering",
@@ -2613,16 +2612,16 @@
       "source": {
         "repo": "addyosmani/agent-skills",
         "path": "skills/deprecation-and-migration",
-        "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
-        "date": "2026-12-19",
-        "checksum": "sha256:dccce541580d5cda5d0e25e7a2b4ae464026408fa752e29aca77761d417ef9c2",
+        "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+        "date": "2026-12-22",
+        "checksum": "sha256:2647a25889c676c432d2a9df1160a262777e5d5a903a3590e930cd66e44395d6",
         "files": 2,
-        "bytes": 13920,
+        "bytes": 14298,
         "licenceFiles": [
           "LICENSE"
         ]
       },
-      "tokens": 3210
+      "tokens": 3310
     },
     {
       "id": "addy-observability-and-instrumentation",
@@ -5358,9 +5357,9 @@
       "source": {
         "repo": "google/agents-cli",
         "path": "skills/google-agents-cli-adk-code",
-        "commit": "e5b94d765ea5e5e5596eb1d6cbfce1ed5d89b30d",
-        "date": "2026-12-18",
-        "checksum": "sha256:603b0155f18b90fb680c56ac66c36a87a96d77f4b7d6ba3a8855c4573d1be1a0",
+        "commit": "e03bee121cbfe5761964b3ddbdc1ac252f45b756",
+        "date": "2026-12-23",
+        "checksum": "sha256:31ac793425abc43509623065e62529259b3ed6f8bf635f464b9094baacfaa753",
         "files": 16,
         "bytes": 142613,
         "licenceFiles": [
@@ -5635,11 +5634,11 @@
       "source": {
         "repo": "vercel-labs/agent-browser",
         "path": "skill-data/core",
-        "commit": "4afc37cda839e2b6c6811c8967cfea98e8193492",
-        "date": "2026-12-21",
-        "checksum": "sha256:aa4035b6405d650b6df8880abbdd0ccc820f3f8813bf24888e57df43f23accb5",
+        "commit": "e461e8e92fc8b90d1952259f52b0351045ee6594",
+        "date": "2026-12-25",
+        "checksum": "sha256:438702acfca6d5a36c696af6bfcd07645dcb0cbf5128655289dca3b7e2e2feef",
         "files": 15,
-        "bytes": 210856,
+        "bytes": 212876,
         "licenceFiles": [
           "LICENSE"
         ],
@@ -5653,7 +5652,7 @@
         "scripts"
       ],
       "note": "You install the CLI yourself: npm i -g agent-browser, then agent-browser install. It can act on sites you are signed in to, so watch what it submits. The folder is named core, as the CLI names this guide.",
-      "tokens": 5200
+      "tokens": 5250
     },
     {
       "id": "vercel-dogfood",
