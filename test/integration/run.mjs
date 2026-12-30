@@ -13,10 +13,21 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import os from 'node:os';
 import path from 'node:path';
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
+import { getVscode } from '../helpers/getVscode.mjs';
 import { removeDir } from '../helpers/removeDir.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const out = path.join(root, 'out', 'integration');
+
+// First of all: without it there is nothing to run, and the job should say so at once.
+const vscode =
+  process.env.VSCODE_BIN ||
+  (await getVscode(process.env.VSCODE_VERSION || 'stable').catch((err) => {
+    console.error(err.message);
+    // On GitHub also as a note on the run's page.
+    if (process.env.GITHUB_ACTIONS) console.log(`::error title=No VS Code to test in::${err.message}`);
+    process.exit(1);
+  }));
 
 await build({
   entryPoints: [path.join(root, 'test/integration/suite/index.ts')],
@@ -114,8 +125,7 @@ if (process.env.VSCODE_EXTRA_ARGS) launchArgs.push(...process.env.VSCODE_EXTRA_A
 let code = 0;
 try {
   await runTests({
-    vscodeExecutablePath: process.env.VSCODE_BIN || undefined,
-    version: process.env.VSCODE_BIN ? undefined : process.env.VSCODE_VERSION || 'stable',
+    vscodeExecutablePath: vscode,
     // OpenHub, and stand-ins for the Voice add-on (starts only when its command runs) and for Copilot's models.
     extensionDevelopmentPath: [process.env.EXTENSION_PATH ? path.resolve(process.env.EXTENSION_PATH) : root, path.join(root, 'test/fixtures/lazy-voice'), path.join(root, 'test/fixtures/stand-in-models')],
     extensionTestsPath: process.env.OCHUB_TESTS_PATH || path.join(out, 'index.js'),
