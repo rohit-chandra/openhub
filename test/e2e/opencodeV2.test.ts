@@ -15,7 +15,7 @@ import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/con
 import type { TestContext } from '../helpers/context';
 import { makeOpencodeV2Project } from '../helpers/opencodeProject';
 // @ts-expect-error plain ESM fixture without types
-import { createMockLlm } from '../fixtures/mock-llm.mjs';
+import { createMockLlm, namesChat } from '../fixtures/mock-llm.mjs';
 
 /**
  * OpenCode 2 (`@opencode/cli`) installs the same `opencode` command as OpenCode 1, plus
@@ -43,7 +43,7 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
   let project: ReturnType<typeof makeOpencodeV2Project>;
   let ctx: TestContext;
   let engine: OpencodeEngine;
-  const requests = (needle: string) => mock.log.filter((l) => l.path === '/chat/completions' && JSON.stringify(l.body.messages).includes(needle));
+  const requests = (needle: string) => mock.log.filter((l) => l.path === '/chat/completions' && !namesChat(l.body) && JSON.stringify(l.body.messages).includes(needle));
 
   beforeAll(async () => {
     mock = createMockLlm();
