@@ -27,6 +27,9 @@
 //     larger requests get HTTP 400 with the provider's usual "too long" error.
 import http from 'node:http';
 
+/** OpenCode 2's own request for a chat's title, as worded since 2.7.0. */
+export const namesChat = (body) => /You name conversations so the user can find them/.test(JSON.stringify(body.messages?.[0] ?? ''));
+
 const USAGE = { prompt: 120, completion: 30, cached: 20, reasoning: 5 };
 
 function lastUserText(messages) {

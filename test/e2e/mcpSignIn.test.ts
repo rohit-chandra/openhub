@@ -243,7 +243,13 @@ for (const c of CASES) {
     }, 90_000);
 
     it.runIf(c.name === 'OpenCode 2')('Fix settles a server that starts slowly', async () => {
-      await until('slow', 'failed');
+      // Up to 2.6.7 opencode gave such a server up. Since 2.7.0 it asks again by itself, which takes
+      // twice as long but connects: then there is nothing to fix, and no Fix is offered.
+      await host.until(() => ['failed', 'connected'].includes(row('slow')?.status ?? ''), 90_000, 'slow to be settled');
+      if (row('slow')!.status === 'connected') {
+        expect(row('slow')!.fix).toBeUndefined();
+        return;
+      }
       expect(row('slow')).toMatchObject({ fix: '"protocol": "2026-07-28"' });
       await act('slow', 'fix');
       const text = readFileSync(path.join(m.ctx.cwd()!, 'opencode.json'), 'utf8');

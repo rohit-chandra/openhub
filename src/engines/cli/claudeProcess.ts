@@ -300,6 +300,9 @@ export class ClaudeProcess {
         done(null);
       });
       this.child.on('close', (code) => done(code));
+      // `close` waits for the pipes, which a program Claude Code started may hold on to after Claude Code
+      // itself has ended. Until the end is known here, a message would be written to nobody.
+      this.child.on('exit', (code) => setTimeout(() => done(code), 500).unref());
     });
   }
 

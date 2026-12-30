@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.59.4 - 2026-12-30
+
+### Fixed
+
+- **Claude Code:** a message sent right after its background process had died, for example because the system ended it, came back with *Claude Code exited before finishing* although Claude had never seen it. OpenHub now starts a new process and hands it the message, once. A reply that had already begun still ends with the error, so nothing is answered or billed twice.
+- **Claude Code:** when its process ended while a program it had started ran on, OpenHub could take a long time to notice, and a message sent meanwhile got no answer. It now notices within half a second.
+
 ## v0.59.3 - 2026-12-28
 
 ### Fixed
