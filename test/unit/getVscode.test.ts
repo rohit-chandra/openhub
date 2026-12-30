@@ -8,7 +8,8 @@ const noAnswer = async () => {
   const port = await new Promise<number>((r) => server.listen(0, '127.0.0.1', () => r((server.address() as net.AddressInfo).port)));
   await new Promise((r) => server.close(r));
   return new Promise<Error>((resolve) => {
-    const both = [{ address: '127.0.0.1', family: 4 }, { address: '127.0.0.2', family: 4 }];
+    // Not 127.0.0.2: a Mac does not have it, and waits instead of refusing.
+    const both = [{ address: '127.0.0.1', family: 4 }, { address: '::1', family: 6 }];
     net.connect({ host: 'update.example', port, autoSelectFamily: true, lookup: ((_h: string, _o: object, done: (e: null, a: typeof both) => void) => done(null, both)) as never }).on('error', resolve);
   });
 };
@@ -17,7 +18,7 @@ describe('getting VS Code for the integration tests', () => {
   it('names the reason of an error that has no message', async () => {
     const err = await noAnswer();
     expect(err.message, 'what the job printed before').toBe('');
-    expect(reason(err)).toMatch(/connect ECONNREFUSED 127\.0\.0\.1:\d+; connect ECONNREFUSED 127\.0\.0\.2:\d+/);
+    expect(reason(err)).toMatch(/connect ECONNREFUSED 127\.0\.0\.1:\d+; connect E[A-Z]+ ::1:\d+/);
     expect(reason(new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo EAI_AGAIN x'), { code: 'EAI_AGAIN' }) }))).toBe('fetch failed; getaddrinfo EAI_AGAIN x');
     expect(reason(undefined)).toBe('no reason given');
   });
