@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TurnEndTracker, launchKey, overLimit, restartReason } from '../../src/engines/cli/claudeProcess';
+import { ClaudeProcess, TurnEndTracker, launchKey, overLimit, restartReason } from '../../src/engines/cli/claudeProcess';
 import type { LaunchSpec } from '../../src/engines/cli/claudeProcess';
 import { TurnTimer, averageFirstText, doctorTimingLine, timingLine } from '../../src/core/turnTiming';
 
@@ -52,6 +52,30 @@ describe('must the kept Claude Code process restart?', () => {
     const busy = p(0, true);
     expect(overLimit([busy, b, c], 3)).toEqual([b]);
     expect(overLimit([a, b, c], 1)).toEqual([a, b, c]);
+  });
+});
+
+describe('the end of a Claude Code process', () => {
+  it('is noticed at once, also when a program it started holds on to its output', async () => {
+    // Ends when it gets a message, and leaves a program behind that has its output open for ten seconds.
+    const cli = `process.stdin.once('data', () => {
+      const left = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], { stdio: 'inherit', detached: true });
+      console.error('left ' + left.pid);
+      setTimeout(() => process.exit(7), 200);
+    })`;
+    const args = ['-e', cli];
+    let exits = 0;
+    const proc = new ClaudeProcess({ spec: spec({ exe: process.execPath, args, cwd: process.cwd(), env: { ...process.env } as Record<string, string> }), args, onExit: () => exits++ });
+    const from = Date.now();
+    const outcome = await proc.turn('{}', new AbortController().signal, () => undefined);
+    const left = Number(/left (\d+)/.exec(outcome.stderr)?.[1]);
+    if (left) process.kill(left);
+    expect(outcome).toMatchObject({ exited: true, code: 7 });
+    expect(Date.now() - from).toBeLessThan(6000);
+    expect(proc.alive).toBe(false);
+    // The output closes later: that is not a second end.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(exits).toBe(1);
   });
 });
 

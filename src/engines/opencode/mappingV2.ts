@@ -251,7 +251,7 @@ export function mapV2Usage(tokens: OcTokens | undefined, cost: number | undefine
   return mapUsage(tokens, cost);
 }
 
-/** OpenCode 2 tries the newest MCP protocol first. A server that needs long to start gets both questions, takes the first and refuses the second: naming the protocol in the config settles it. */
+/** OpenCode 2 tries the newest MCP protocol first. A server that needs long to start gets both questions, takes the first and refuses the second: naming the protocol in the config settles it. Since 2.7.0 it asks again by itself. */
 const PROTOCOL = /the server supports ([\w-]+)[^.]*\. Set "protocol" for this server/;
 
 export function mapV2Mcp(servers: { name: string; status?: { status?: string; error?: string } }[]): McpServerInfo[] {

@@ -772,8 +772,10 @@ export class ClaudeCodeEngine extends LocalEngine {
    * The same reply in a process that stays open for the session (see `claudeProcess.ts`): the
    * first message starts it, later ones are written to it, and it is started again (resuming
    * the conversation) only when something it was started with has changed.
+   *
+   * `again`: the kept process had died and the message was not read, so a new one gets it. Once.
    */
-  private async runTurnKept(turn: Turn): Promise<void> {
+  private async runTurnKept(turn: Turn, again = false): Promise<void> {
     const { session, input, assistant, signal } = turn;
     const sid = session.info.id;
     const { spec, servers, mode } = await this.launchSpec(turn.input, this.cwdOf(turn.session));
@@ -815,6 +817,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const started = Date.now();
     if (!proc) proc = await this.startProcess(sid, spec, servers, this.resumeArgs(session));
     const bridge = this.bridges.get(sid);
+    if (!fresh && !again && bridge?.proc !== proc) return this.runTurnKept(turn, true);
     if (!bridge || bridge.proc !== proc) throw new Error('Claude Code ended before the message could be handed over. Send it again.');
     // What the conversation had cost before this reply. A process that is kept open counts on
     // from its own last result; a new one that resumes counts from the conversation's first turn.
@@ -829,9 +832,12 @@ export class ClaudeCodeEngine extends LocalEngine {
     bridge.approver.use(this.asking(sid, mode, signal, this.cwdOf(session)));
     this.procs.wake(sid);
     let readyMs: number | undefined;
+    let heard = false;
+    let unread: boolean;
     this.followProcess(sid, proc);
     try {
       const outcome = await proc.turn(line, signal, (ev) => {
+        heard = true;
         if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh, ahead, readyMs: (readyMs = Date.now() - started) });
         this.onTurnEvent(turn, translator, ev, resumeAt);
       }, this.eliciting(sid, signal));
@@ -849,12 +855,18 @@ export class ClaudeCodeEngine extends LocalEngine {
           .finally(() => this.windingDown.delete(sid));
         return;
       }
-      await this.afterTurn(turn, translator, outcome.exited ? `Claude Code exited (code ${outcome.code ?? '?'}) before finishing.` : 'Claude Code stopped answering before finishing.', outcome.stderr);
+      // It died between two replies, and the message was written before that showed. The CLI says something
+      // before it asks the model, so after silence the message was not read and can be sent again.
+      unread = outcome.exited && !heard && !fresh && !again;
+      if (!unread) await this.afterTurn(turn, translator, outcome.exited ? `Claude Code exited (code ${outcome.code ?? '?'}) before finishing.` : 'Claude Code stopped answering before finishing.', outcome.stderr);
     } finally {
       bridge.approver.release();
       this.emitBackground(sid);
       this.procs.rest(sid);
     }
+    if (!unread) return;
+    this.ctx.log.info('Claude Code: the process kept for this session had ended before it read the message. A new one gets it.');
+    return this.runTurnKept(turn, true);
   }
 
   /** Follow what a kept process runs in the background, for as long as it lives. */

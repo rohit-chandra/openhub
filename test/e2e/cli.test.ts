@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import type { ClaudeProcessPool } from '../../src/engines/cli/claudeProcess';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
@@ -1157,11 +1158,50 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
     expect(kept.size).toBe(3);
     expect(kept.has(sessions[0].id)).toBe(false);
     expect(sessions.slice(1).every((s) => kept.has(s.id))).toBe(true);
-    for (const old of before) if (![...kept.values()].includes(old)) expect(await gone(old), `process ${old}`).toBe(true);
+    for (const old of before) if (![...kept.values()].includes(old)) expect(await gone(old), `process ${old}${process.platform === 'win32' ? spawnSync('tasklist', ['/v', '/fi', `PID eq ${old}`], { encoding: 'utf8', windowsHide: true }).stdout : ''}`).toBe(true);
     // Deleting a session ends its process.
     const doomed = kept.get(sessions[3].id)!;
     await engine.deleteSession(sessions[3].id);
     expect(await gone(doomed)).toBe(true);
+  });
+
+  it('hands a message to a new process when the kept one died before it read it', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await say(engine, rec, session.id, 'unread one');
+    const pid = engine.keptProcesses().get(session.id)!;
+    const idle = rec.waitIdle(session.id, 100_000);
+    // Stopped, it is alive but reads nothing: the message is written to it, and then it dies.
+    // Windows has no such stop: there the message is sent before the end of the process is noticed.
+    if (process.platform === 'win32') crash(pid);
+    else process.kill(pid, 'SIGSTOP');
+    await engine.sendPrompt(session.id, { text: 'unread two', attachments: [], model });
+    if (process.platform !== 'win32') {
+      const kept = (engine as unknown as { procs: ClaudeProcessPool }).procs.get(session.id)!;
+      while (!kept.busy) await new Promise((r) => setTimeout(r, 20));
+      crash(pid);
+    }
+    await idle;
+    const [, second, ...more] = replies(rec, session.id);
+    expect(second.error).toBeUndefined();
+    expect((second.parts.at(-1) as { text: string }).text).toMatch(/unread two$/);
+    expect(more).toEqual([]);
+    // The conversation goes on where it was, and the message is in it once.
+    expect(sentWith('unread two')).toContain('unread one');
+    expect(engine.keptProcesses().get(session.id)).not.toBe(pid);
+    // Why it may be sent again: the CLI says something before it asks the model, so silence means unread.
+    const third = (engine as unknown as { procs: ClaudeProcessPool }).procs.get(session.id)!;
+    const onAny = third.onAny;
+    let asked: string | undefined;
+    third.onAny = (ev) => {
+      asked ??= sentWith('unread three');
+      onAny?.(ev);
+    };
+    await say(engine, rec, session.id, 'unread three');
+    expect(asked).toBe('null');
+    const asks = (bodyWith('unread three').messages as { role: string }[]).filter((m) => m.role === 'user' && JSON.stringify(m).includes('unread two'));
+    expect(asks).toHaveLength(1);
+    expect(rec.messages(session.id).filter((m) => m.role === 'user')).toHaveLength(3);
   });
 
   it('starts a process per message when keeping it is switched off', async () => {
