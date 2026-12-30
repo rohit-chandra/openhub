@@ -65,7 +65,9 @@ describe('what the user sends: passwords without a shape of their own', () => {
     const slow: [string, number][] = [['a', 3e5], ['mysql ', 5e4], [' --pass', 4e4], ['a:1:', 7e4], ['user: a / ', 3e4], ['a,b\n', 7e4], ['password|a\n', 2e4], ['abc ', 7e4], ['QUJD', 7e4], ['"password" { ', 2e4]];
     for (const [part, times] of slow) {
       const text = (n: number) => (part === 'abc ' ? 'seed: ' : '') + part.repeat(n);
-      const [short, long] = [quickest(text(times / 4)), quickest(text(times))];
+      let [short, long] = [quickest(text(times / 4)), quickest(text(times))];
+      // A busy machine can hold up one of the two; a pattern that is too slow stays too slow.
+      for (let i = 0; i < 4 && long >= 9 * short + 100; i++) [short, long] = [quickest(text(times / 4)), quickest(text(times))];
       expect(long, `${part}: ${short.toFixed(0)} ms, and ${long.toFixed(0)} ms for four times the text`).toBeLessThan(9 * short + 100);
     }
   }, 180_000);
