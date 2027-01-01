@@ -59,6 +59,12 @@ function one(c: string): CheckCommand {
   return testRunner(c) ? { kinds: ['Test'], maybe: rest(['Test']) } : ANY;
 }
 
+/** `/bin/bash -lc 'npm test'`, as Codex reports a command: the command itself. */
+export function unwrapped(command: string): string {
+  const m = /^(?:\S*[\\/])?(?:ba|z|da)?sh(?:\.exe)?\s+-l?c\s+(?:'([^']*)'|"((?:[^"\\]|\\.)*)")\s*$/.exec(command.trim());
+  return m ? (m[1] ?? m[2].replace(/\\(["\\$`])/g, '$1')) : command;
+}
+
 /** What a whole command line runs. */
 export function checksIn(command: string): CheckCommand {
   if (command.length > 8000) return ANY;

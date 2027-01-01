@@ -3,6 +3,7 @@ import { noteText } from '../../src/shared/agentNote';
 import { checksIn } from '../../src/shared/checkCommands';
 import { claimButton, claimFinding, claimNote, claimRequest, claimTitle } from '../../src/shared/claimCheck';
 import type { OwnRun } from '../../src/shared/claimCheck';
+import { mapPart } from '../../src/engines/opencode/mapping';
 import type { ChatMessage, Part, ToolPart } from '../../src/shared/types';
 
 let n = 0;
@@ -60,6 +61,12 @@ describe('a claim against the steps', () => {
     expect(why(broke('npm test'), edit(), run('npm test', '214 passed')), 'then it passed').toBeUndefined();
     expect(why(run('npm test 2>&1 | tail -5', '      Tests  2 failed | 212 passed (214)')), 'the pipe hid the exit code').toBe('failed');
     expect(why(tool('shell', { input: { command: 'npm test' }, status: 'error', error: 'x\n(exit code 1)' })), 'as Codex says it').toBe('failed');
+    expect(look([user(), bot(broke("/bin/bash -lc 'npm test'"), say(PASS))])!.detail).toContain('Ran   npm test: failed');
+  });
+  it('OpenCode 1 reports a failed command as completed, with its exit code beside the output', () => {
+    const part = (exit: number) => mapPart({ id: 'x', type: 'tool', tool: 'bash', callID: 'c', state: { status: 'completed', input: { command: 'npm test' }, output: 'no count here', metadata: { exit } } } as never)!;
+    expect(why(part(1))).toBe('failed');
+    expect(why(part(0))).toBeUndefined();
   });
   it('code was edited after the last run', () => {
     expect(why(edit(), run('npm test', '214 passed'), edit())).toBe('stale');

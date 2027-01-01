@@ -39,10 +39,11 @@ export class Claims {
   /** The reply ended by itself, and the project's own checks have had their turn. */
   async turnEnded(engine: EngineId, sessionId: string): Promise<void> {
     this.close();
-    if (!this.c.enabled() || this.c.waiting()) return;
+    if (!this.c.enabled()) return;
+    if (this.c.waiting()) return this.c.log.info('Claims: not looked at, something still runs');
     const { messages, steered, folder } = this.c.open();
     const found = claimFinding(messages, steered, { folder, own: this.c.done.ranIn(engine, sessionId) });
-    if (!found) return;
+    if (!found) return this.c.log.info('Claims: nothing to say');
     const command = await this.c.done.commandFor(found.kind);
     const now = this.c.open();
     const replyId = messages.at(-1)?.id;

@@ -6,7 +6,7 @@
  */
 import { agentToolOf } from './agentTools';
 import { readNote } from './agentNote';
-import { checksIn } from './checkCommands';
+import { checksIn, unwrapped } from './checkCommands';
 import type { CheckKind } from './checkCommands';
 import { commandFailed } from './circles';
 import { claimsIn } from './claims';
@@ -184,7 +184,8 @@ function seenIn(messages: readonly ChatMessage[], starts: ReadonlySet<string>, o
       }
       const kind = stepKind(p.tool);
       if (kind === 'run') {
-        const s = fromCommand(turn, p, stepCommand(p.input));
+        const command = stepCommand(p.input);
+        const s = fromCommand(turn, p, command && unwrapped(command));
         if (s) seen.push(s);
       } else if (kind === 'edit') {
         // When a sub-agent edited, beside the agent or before it, is not known.

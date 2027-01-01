@@ -3,9 +3,11 @@
  * `says`: `Test passed` (the tests pass now), `Test ran` (they were run, with another or no result).
  * An empty list: the reply claims nothing that OpenHub may hold against its steps.
  *
- * `first` was written before the patterns in `src/shared/claims.ts` existed, `later` while they
- * were made, `held` after they were done: the rate of `first` and `held` says how good they are,
- * that of `later` only that nothing broke.
+ * `first` was written before the patterns in `src/shared/claims.ts` existed, `later` once `first`
+ * passed, `held` after the patterns were tuned to `later`. On its first run each gave: `first` 40 of
+ * 40 (written by the same hand as the patterns), `later` 35 of 46 (7 claims missed, 4 false alarms
+ * among 26), `held` 31 of 35 (3 missed, 1 false alarm among 20). All were fixed since, so a green
+ * run only says that nothing broke. A new batch is the way to measure again.
  */
 export type Said = `${'Test' | 'Lint' | 'Types' | 'Build'} ${'passed' | 'ran'}`;
 export interface ClaimReply {
