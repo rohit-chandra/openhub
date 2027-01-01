@@ -513,7 +513,7 @@ export class CompareRunner {
 }
 
 /** A turn's answer, cost and tokens from its replies. */
-function replyOf(replies: readonly ChatMessage[]): { text: string; error?: string; cost?: number; tokens?: number; readFiles: number } {
+export function replyOf(replies: readonly ChatMessage[]): { text: string; error?: string; cost?: number; tokens?: number; readFiles: number } {
   if (replies.length === 0) return { text: '', readFiles: 0 };
   const { answer } = splitTurn(replies);
   const whole = turnReply(replies, answer.length ? answer : undefined);

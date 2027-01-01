@@ -1022,6 +1022,19 @@ export class ChatController {
       openPanel: (name) => this.openPanel(name ?? 'helpers'),
       notices: this.noticeMemory,
       setup: this.agentSetup,
+      skillTest: {
+        env: host.agentSystem?.env,
+        git: host.gitPaths?.()?.git,
+        outputs: host.outputs,
+        repository: () => this.worktrees.state.available,
+        input: () => ({ model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()), modelName: this.currentModel()?.name ?? this.state.model?.modelId ?? '' }),
+        baseline: (turnId) => this.changeTracker.baseline(turnId),
+        rehearseIn: (dirs) => this.worktrees.rehearseIn(dirs),
+        guarded: (engine, request) => this.guardKeeper.permission(engine, request),
+        budgetGate: () => this.workflow.budgetGate(),
+        recordUsage: (engine, sessionId, messageId, model, usage) => this.ledger.record({ engine, sessionId, messageId, model, usage, sessionTitle: this.titleOf(engine, sessionId) }),
+        beside: (run, reveal) => host.showCompare(run, reveal),
+      },
       commandsChanged: () => this.set({ commands: this.withOwnSkills(this.state.commands.filter((c) => c.source !== 'builtin' && !this.ownListed.has(c.name))) }),
       recordUsage: (engine, sessionId, model, usage) => this.ledger.record({ engine, sessionId, messageId: newId('card'), model, usage, sessionTitle: this.titleOf(engine, sessionId) ?? 'Project card' }),
     });
@@ -1814,8 +1827,9 @@ export class ChatController {
     let failed = false;
     const sessions = await engine.listSessions().catch((e) => ((failed = true), this.host.log.warn(`listSessions: ${errorMessage(e)}`), []));
     if (engine !== this.engine) return;
-    this.set({ sessions });
-    if (!failed) this.copies.saveSessions(engine.id, this.host.cwd(), sessions);
+    const mine = sessions.filter((s) => !this.aids.tests.hides(s.id));
+    this.set({ sessions: mine });
+    if (!failed) this.copies.saveSessions(engine.id, this.host.cwd(), mine);
   }
 
   /** The engine the list of other engines' sessions was read for; undefined until something needs it. */
@@ -1846,7 +1860,7 @@ export class ChatController {
     );
     if (active !== this.state.engine) return;
     this.othersFor = active;
-    this.set({ otherSessions: lists.flat().filter((s) => !s.parentId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300) });
+    this.set({ otherSessions: lists.flat().filter((s) => !s.parentId && !this.aids.tests.hides(s.id)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300) });
   }
 
   /* ---------------------------------------------- sessions of other projects */
@@ -1868,7 +1882,7 @@ export class ChatController {
     const mine = new Set([...this.state.sessions, ...this.state.otherSessions].map((s) => `${s.engine}|${s.id}`));
     const others = lists
       .flat()
-      .filter((s) => !s.parentId && s.directory && !mine.has(`${s.engine}|${s.id}`) && !(here && sameFolder(s.directory, here)))
+      .filter((s) => !s.parentId && s.directory && !this.aids.tests.hides(s.id) && !mine.has(`${s.engine}|${s.id}`) && !(here && sameFolder(s.directory, here)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, 2000);
     this.set({ allSessions: others });
@@ -2404,6 +2418,8 @@ export class ChatController {
   }
 
   private onEngineEvent(engineId: EngineId, event: EngineEvent): void {
+    // The runs of a skill's test are in no list, and nobody is asked about them.
+    if (this.aids?.tests.onEvent(engineId, event)) return;
     // Comparisons and worktree sessions follow their sessions whichever one is on screen.
     if (event.type === 'session.status' && event.activity === 'idle') {
       this.comparer.onEvent(engineId, event);

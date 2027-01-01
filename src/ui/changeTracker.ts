@@ -190,6 +190,13 @@ export class ChangeTracker {
     return { diff: whole.slice(0, maxChars), cut: whole.length > maxChars, leftOut };
   }
 
+  /** The project as it was when a message of the open chat was sent: a tree, and the repository that holds it. */
+  async baseline(turnId: string): Promise<{ dir: string; tree: string } | undefined> {
+    const turn = (await this.context())?.stored.turns.find((t) => t.turnId === turnId);
+    const snaps = this.snapshots();
+    return turn && snaps && { dir: snaps.repository, tree: turn.before };
+  }
+
   /** The snapshot a running turn started from, once taken (saved so a reload can still count the turn's changes). */
   beforeOf(engine: EngineId, sessionId: string): Promise<string | undefined> | undefined {
     return this.pending.get(key(engine, sessionId))?.before;

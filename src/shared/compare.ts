@@ -62,7 +62,8 @@ export interface CompareRun {
   /** The user's message that started it, once the engine has shown it. */
   turnId?: string;
   question: string;
-  kind: 'answers' | 'agents';
+  /** `skill`: the two runs of a skill's test (`skillTest.ts`), for the side-by-side tab only. */
+  kind: 'answers' | 'agents' | 'skill';
   sides: CompareSide[];
   createdAt: number;
   /** Which answer (or agent's changes) the user kept. */

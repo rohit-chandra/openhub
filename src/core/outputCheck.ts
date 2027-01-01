@@ -161,11 +161,14 @@ export class OutputCheck {
     return maskOutput(text, { key: this.host.key(), seen: this.seen, extraPatterns: [], ignore: this.host.options().ignore }).text;
   }
 
+  /** Why a call of a rehearsal must not run (`src/ui/skillTest.ts`); undefined for every other call. Asked first, whatever else allows it. */
+  rehearsal: ((call: ToolCall) => string | undefined) | undefined;
+
   /* ------------------------------------------------------- before a call */
 
   /** A call that is about to run: placeholders in it, and whether the check works at all. */
   async before(call: ToolCall): Promise<CallAnswer> {
-    const broken = this.host.rule?.(call);
+    const broken = this.rehearsal?.(call) ?? this.host.rule?.(call);
     if (broken) return { deny: broken };
     if (!this.on) return {};
     const command = commandOfCall(call.input);
