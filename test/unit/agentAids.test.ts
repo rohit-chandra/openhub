@@ -85,6 +85,13 @@ describe('noticing circles', () => {
     const grep = () => tool('Bash', { command: 'grep -rn foo src' }, 'error', { error: 'Exit code 1' });
     expect(goingInCircles(turn(grep(), grep(), grep()))).toBeUndefined();
   });
+  it('the command without the shell Codex names with it, and what it printed last', () => {
+    const codex = (command: string, n: number) => tool('shell', { command }, 'error', { error: `try ${n}\n(exit code 1)` });
+    expect(goingInCircles(turn(...[1, 2, 3].map((n) => codex("/bin/bash -lc 'npm test'", n))))).toMatchObject({ detail: 'npm test', command: 'npm test', output: 'try 3\n(exit code 1)' });
+    expect(goingInCircles(turn(...[1, 2, 3].map((n) => codex('"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command \'npm test\'', n))))).toMatchObject({ command: 'npm test' });
+    expect(goingInCircles(turn(...[1, 2, 3].map((n) => codex("/bin/zsh -lc 'grep -rn foo src'", n)))), 'only looking around').toBeUndefined();
+    expect(goingInCircles(turn(...[1, 2, 3].map((n) => codex("bash -c 'echo '\\''a'\\'''", n))))?.command, 'quotes inside: left as it is').toContain('bash -c');
+  });
   it('one file edited again and again, only when commands failed meanwhile', () => {
     const edit = () => tool('Edit', { file_path: '/p/src/a.ts' });
     expect(goingInCircles(turn(...Array.from({ length: 8 }, edit)))).toBeUndefined();
@@ -93,6 +100,7 @@ describe('noticing circles', () => {
   it('reads the exit code from outputs that do not say "error"', () => {
     expect(commandFailed(tool('shell', {}, 'completed', { output: 'Exit code: 2\nWall time: 1s\nboom' }))).toBe(true);
     expect(commandFailed(tool('bash', {}, 'completed', { output: 'lots\n<exit_code>1</exit_code>' }))).toBe(true);
+    expect(commandFailed(tool('bash', {}, 'completed', { output: 'boom\n(exit code 1)' })), 'OpenCode 1, as `mapping.ts` writes it').toBe(true);
     expect(commandFailed(tool('bash', {}, 'completed', { output: 'exit code: 0' }))).toBe(false);
     expect(commandFailed(tool('bash', {}, 'completed', { output: 'the docs say exit code 1 means failure\n' + 'x\n'.repeat(400) + 'ok' }))).toBe(false);
   });

@@ -5,6 +5,15 @@ import { mergeProviderLists } from '../../src/engines/opencode/mapping';
 import { mapCommand, mapMcp, mapMessage, mapPart, mapPermission, mapProvider, mapSession, mapUsage } from '../../src/engines/opencode/mapping';
 
 // Shapes below are copied from a real opencode 1.19 server.
+describe('a command that failed in OpenCode 1', () => {
+  const bash = (exit: unknown) => mapPart({ id: 'p', type: 'tool', tool: 'bash', callID: 'c', state: { status: 'completed', input: { command: 'npm test' }, output: 'boom\n', metadata: { exit } } } as never);
+  it('carries its exit code, which opencode says beside the output only', () => {
+    expect(bash(1)).toMatchObject({ status: 'completed', output: 'boom\n(exit code 1)' });
+    expect(bash(0)).toMatchObject({ output: 'boom\n' });
+    expect(bash(null)).toMatchObject({ output: 'boom\n' });
+  });
+});
+
 describe('opencode mapping', () => {
   it('maps sessions and hides placeholder titles', () => {
     expect(mapSession({ id: 'ses_1', title: 'New session - 2026-11-19T02:11:06.184Z', time: { created: 5, updated: 9 } })).toEqual({ id: 'ses_1', engine: 'opencode', title: 'New session', createdAt: 5, updatedAt: 9, parentId: undefined, shareUrl: undefined });

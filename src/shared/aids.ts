@@ -15,6 +15,7 @@ import type { LearnAction, LearnState } from './learning';
 import type { ProjectCardView } from './projectCard';
 import { NO_SKILLS } from './skillOffers';
 import type { SkillsAction, SkillsState } from './skillOffers';
+import type { StrongerAction, StrongerOffer, StrongerView } from './stronger';
 import type { EngineId } from './types';
 import type { WeakView } from './weakened';
 
@@ -52,6 +53,8 @@ export interface CircleView {
   detail: string;
   /** The agent was told to step back (engines that take a message while they work). */
   told: boolean;
+  /** A stronger model, or more effort, could try. */
+  offer?: StrongerOffer;
 }
 
 export interface AidsState {
@@ -62,6 +65,8 @@ export interface AidsState {
   work: WorkState;
   check: CheckView | undefined;
   circle: CircleView | undefined;
+  /** A stronger model tried: what came of it, and the way back. */
+  stronger: StrongerView | undefined;
   weak: WeakView | undefined;
   /** The reply says that a check passed, and the steps do not bear it out. */
   claim: ClaimView | undefined;
@@ -82,6 +87,7 @@ export const NO_AIDS: AidsState = {
   work: NO_WORK,
   check: undefined,
   circle: undefined,
+  stronger: undefined,
   weak: undefined,
   claim: undefined,
   lessons: NO_LESSONS,
@@ -98,6 +104,7 @@ export type AidsAction =
   | { kind: 'mix'; on: boolean }
   | { kind: 'circleDiscuss' }
   | { kind: 'circleCarryOn' }
+  | StrongerAction
   | { kind: 'weakRestore' }
   | { kind: 'weakSkip' }
   | WorkAction
