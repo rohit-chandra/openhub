@@ -21,8 +21,12 @@ export class TurnTools {
     tools: McpTool[],
     private readonly now: () => McpTool[],
     readonly missing: MissingServer[],
+    /** The names a conversation has been sent so far, in that order (`ToolOrder`). */
+    private readonly order: Set<string> = new Set(),
   ) {
-    this.byName = new Map(tools.map((t) => [t.name, t]));
+    for (const t of tools) order.add(t.name);
+    const here = new Map(tools.map((t) => [t.name, t]));
+    this.byName = new Map([...order].flatMap((name) => (here.has(name) ? [[name, here.get(name)!]] : [])));
     this.waiting = new Set(missing.map((m) => m.name));
   }
 
@@ -41,10 +45,28 @@ export class TurnTools {
     for (const t of this.now()) {
       if (!this.waiting.has(t.server) || t.builtin) continue;
       this.byName.set(t.name, t);
+      this.order.add(t.name);
       came.add(t.server);
     }
     for (const name of came) this.waiting.delete(name);
     return [...came];
+  }
+}
+
+/**
+ * The order each conversation has its tools in. Servers come up in another order each time, and a
+ * late one joins behind the others; the next message must not sort them anew, because a provider's
+ * prompt cache starts with the tools: one moved tool, and the whole conversation is paid in full.
+ */
+export class ToolOrder {
+  private readonly bySession = new Map<string, Set<string>>();
+
+  of(sessionId: string): Set<string> {
+    const order = this.bySession.get(sessionId) ?? new Set<string>();
+    this.bySession.delete(sessionId);
+    this.bySession.set(sessionId, order);
+    if (this.bySession.size > 200) this.bySession.delete(this.bySession.keys().next().value!);
+    return order;
   }
 }
 

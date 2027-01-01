@@ -155,9 +155,9 @@ export class AssistantWriter {
     }
   }
 
-  notice(level: 'info' | 'warn' | 'error', text: string): void {
+  notice(level: 'info' | 'warn' | 'error', text: string, detail?: string): void {
     this.current = undefined;
-    const part: Part = { id: newId('prt'), type: 'notice', level, text };
+    const part: Part = { id: newId('prt'), type: 'notice', level, text, ...(detail ? { detail } : {}) };
     this.message.parts.push(part);
     this.emit({ type: 'part.updated', sessionId: this.message.sessionId, messageId: this.message.id, part });
   }

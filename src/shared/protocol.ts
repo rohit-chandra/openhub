@@ -448,6 +448,8 @@ export type WebviewToHost =
   /** A History row's star, hold and done (and back), or Dismiss on the card after a reload. */
   | { type: 'sessionMark'; engine: EngineId; sessionId: string; action: MarkAction }
   /** The card under a turn a reload cut off: Continue, Try again from the start, or Dismiss. */
+  /** Go on with a reply whose connection broke (`ChatMessage.cutBy`). */
+  | { type: 'continueReply' }
   | { type: 'resumeTurn'; action: 'continue' | 'retry' | 'dismiss' }
   /** "Open file links" in the / menu. */
   | { type: 'setFileLinks'; mode: FileLinkMode }

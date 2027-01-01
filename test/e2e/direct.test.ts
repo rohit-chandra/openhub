@@ -226,6 +226,7 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
       const last = JSON.stringify(mock.log.filter((l) => l.path === '/chat/completions').at(-1)!.body.messages);
       expect(last).toContain('budget gamma');
       expect(last).not.toContain('budget alpha');
+      expect(last).toContain('the mock summary of what was said before');
       expect(rec.messages(session.id).every((m) => !m.error)).toBe(true);
     } finally {
       delete ctx.settings['direct.maxContextTokens'];

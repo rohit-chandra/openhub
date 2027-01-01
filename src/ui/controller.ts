@@ -5504,6 +5504,8 @@ export class ChatController {
       case 'sessionMark':
         if (typeof msg.sessionId !== 'string' || !this.engines.has(msg.engine)) return;
         return this.marks.act(msg.engine, msg.sessionId, msg.action);
+      case 'continueReply':
+        return this.state.messages.at(-1)?.cutBy ? this.send(CONTINUE_TEXT) : undefined;
       case 'resumeTurn':
         return this.resumeTurn(msg.action);
       case 'setFileLinks':

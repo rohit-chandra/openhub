@@ -279,7 +279,8 @@ export type Part =
   | { id: string; type: 'reasoning'; text: string }
   | ToolPart
   | { id: string; type: 'file'; filename: string; mime: string; url?: string }
-  | { id: string; type: 'notice'; level: 'info' | 'warn' | 'error'; text: string };
+  /** `detail`: Markdown that Show opens under the line. */
+  | { id: string; type: 'notice'; level: 'info' | 'warn' | 'error'; text: string; detail?: string };
 
 export interface ChatMessage {
   id: string;
@@ -302,6 +303,8 @@ export interface ChatMessage {
   /** Model calls this reply took, when the engine reports them. */
   calls?: number;
   error?: string;
+  /** The connection to this provider ended before the reply did. */
+  cutBy?: string;
   /** A user message the engine holds a restore point for (see `EngineCapabilities.checkpointed`). */
   checkpoint?: boolean;
   /** A command the user ran with `!` (a message of the extension's own, never sent to the model). */

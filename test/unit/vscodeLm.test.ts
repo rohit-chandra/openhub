@@ -384,4 +384,81 @@ describe('VS Code LM engine (Copilot path) with a fake vscode.lm', () => {
     expect(rec.messages(session.id)[3].error).toMatch(/no longer available/);
     ctx.cleanup();
   });
+
+  describe('a conversation that outgrows the window of the model', () => {
+    const ref = { providerId: 'copilot', modelId: 'gpt-x' };
+    const sentText = (m: FakeModel, i: number) => JSON.stringify(m.requests[i].messages);
+    const isSummary = (m: FakeModel, i: number) => sentText(m, i).includes('You shorten the beginning of a conversation');
+
+    it('is summarized before it is too long, and the model is told once', async () => {
+      const model = fakeModel((n) => [new TextPart(n === 3 ? '**Goal**: count. Never skip.' : `answer ${n}`)]);
+      model.maxInputTokens = 4000;
+      const { engine, ctx } = makeEngine([model]);
+      await engine.start();
+      const rec = record(engine);
+      const session = await engine.createSession();
+      for (const n of ['one', 'two', 'three', 'four']) {
+        await engine.sendPrompt(session.id, { text: `${n} ${'word '.repeat(1000)}`, attachments: [], model: ref });
+        await rec.waitIdle(session.id);
+      }
+      expect(model.requests.map((_, i) => isSummary(model, i))).toEqual([false, false, true, false, false]);
+      expect(model.requests[2].options.tools).toBeUndefined();
+      expect(sentText(model, 3)).toContain('Never skip.');
+      expect(sentText(model, 3)).not.toContain('one word');
+      expect(sentText(model, 3)).toContain('three word');
+      const messages = rec.messages(session.id);
+      expect(messages).toHaveLength(8);
+      expect(messages[5].parts).toMatchObject([{ type: 'notice', text: 'Earlier messages were summarized', detail: '**Goal**: count. Never skip.' }, { type: 'text', text: 'answer 4' }]);
+      expect(messages.every((m) => !m.error)).toBe(true);
+      ctx.cleanup();
+    });
+
+    it('makes room when Copilot refuses a message as too long, and says so when that message alone is', async () => {
+      const model = fakeModel((n) => [new TextPart(`answer ${n}`)]);
+      const real = model.sendRequest.bind(model);
+      model.sendRequest = async (messages, options) => {
+        if (JSON.stringify(messages).length > 9000) {
+          model.requests.push({ messages, options });
+          throw new Error('Message exceeds token limit.');
+        }
+        return real(messages, options);
+      };
+      const { engine, ctx } = makeEngine([model]);
+      await engine.start();
+      const rec = record(engine);
+      const session = await engine.createSession();
+      const send = async (text: string) => {
+        await engine.sendPrompt(session.id, { text, attachments: [], model: ref });
+        await rec.waitIdle(session.id);
+        return rec.messages(session.id).at(-1)!;
+      };
+      await send(`one ${'word '.repeat(900)}`);
+      const second = await send(`two ${'word '.repeat(900)}`);
+      expect(second.error).toBeUndefined();
+      expect(second.parts.at(-1)).toMatchObject({ type: 'text' });
+      const alone = await send('word '.repeat(4000));
+      expect(alone.error).toMatch(/exceeds token limit.*larger than the model's context window on its own/);
+      ctx.cleanup();
+    });
+
+    it('shortens earlier outputs in a long reply and reads one again when asked', async () => {
+      const lookup: McpTool = { name: 'srv__lookup', server: 'srv', tool: 'lookup', description: 'Look up', inputSchema: { type: 'object' } } as McpTool;
+      const model = fakeModel((n) => (n <= 4 ? [new ToolCallPart(`c${n}`, 'srv__lookup', { n })] : n === 5 ? [new ToolCallPart('r', 'read_earlier_output', { id: 'c1' })] : [new TextPart('done')]));
+      model.maxInputTokens = 9000;
+      const { engine, ctx } = makeEngine([model], [lookup]);
+      (engine as unknown as { mcp: { call: unknown } }).mcp.call = async (_t: McpTool, a: { n: number }) => ({ text: `START ${a.n} ${'line of output '.repeat(600)} END`, isError: false });
+      await engine.start();
+      const rec = record(engine);
+      engine.onEvent((e) => e.type === 'permission.asked' && void engine.replyPermission(e.request.sessionId, e.request.id, 'always'));
+      const session = await engine.createSession();
+      await engine.sendPrompt(session.id, { text: 'look four times', attachments: [], model: ref });
+      await rec.waitIdle(session.id);
+      expect(sentText(model, 4)).toContain('characters left out to save room');
+      expect(model.requests[4].options.tools!.map((t) => t.name)).toEqual(['srv__lookup', 'read_earlier_output', 'ask_user']);
+      const last = rec.messages(session.id).at(-1)!;
+      expect(last.error).toBeUndefined();
+      expect(last.parts.filter((p) => p.type === 'tool').at(-1)).toMatchObject({ tool: 'Read an earlier output', status: 'completed', output: expect.stringMatching(/^START 1/) });
+      ctx.cleanup();
+    });
+  });
 });

@@ -69,7 +69,7 @@ import { groupRows, useOlder } from '../olderMessages';
 import type { Group } from '../olderMessages';
 import { FindBar } from './FindBar';
 import { openAgentTranscript } from '../agentOpen';
-import { AskedPill, ResumeCard, openStopped } from './Resume';
+import { AskedPill, CutCard, ResumeCard, openStopped } from './Resume';
 
 /** Skip re-rendering a component whose props are shallowly equal (a tiny `memo`, without preact/compat). */
 function memo<P extends object>(render: FunctionComponent<P>, same?: (prev: P, next: P) => boolean): FunctionComponent<P> {
@@ -492,6 +492,27 @@ function TextPart({ text, streaming, live }: { text: string; streaming: boolean;
  * Memoized: an update to one part of a reply (a tool finishing, a sub-agent reporting
  * progress) leaves the other parts' objects as they were, so only that one is drawn again.
  */
+/** A plain line of the conversation with more to read under it. */
+function NoticeDetail({ text, detail }: { text: string; detail: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div class="notice info has-detail">
+      <div class="notice-head">
+        <IconCheck size={12} />
+        <span>{text}</span>
+        <button type="button" class="small-link main" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the summary`} onClick={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      {open && (
+        <div class="notice-detail">
+          <Markdown text={detail} streaming={false} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 const PartView = memo(function PartView({ part, live, last }: { part: Part; live: boolean; last: boolean }) {
   switch (part.type) {
     case 'text':
@@ -505,6 +526,7 @@ const PartView = memo(function PartView({ part, live, last }: { part: Part; live
     case 'file':
       return <FileChip part={part} />;
     case 'notice':
+      if (part.detail) return <NoticeDetail text={part.text} detail={part.detail} />;
       return (
         <div class={`notice ${part.level}`}>
           {part.level !== 'info' && <IconWarn size={13} />}
@@ -1468,6 +1490,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
             return <MessageChunk key={key} rows={rows} liveId={busy && groups.length - i <= 2 ? liveId : undefined} before={groups[i - 1]?.rows.at(-1)?.at(-1)?.createdAt} beforeModel={beforeModel} />;
           })}
           <ResumeCard busy={busy} />
+          <CutCard busy={busy} />
           {canRetry && !busy && messages.length > 0 && !openStopped() && (
             <div class="retry-row">
               <button type="button" class="btn small retry" title="Send your last message again" onClick={() => send({ type: 'retry' })}>

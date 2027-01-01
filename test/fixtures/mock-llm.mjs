@@ -17,6 +17,7 @@
 //   - If the last user text contains `[[slow]]` all three streams pause 150 ms per text chunk.
 //   - A model whose name contains `-notools` rejects requests that carry tools, and one whose name
 //     contains `-noeffort` rejects a reasoning effort, both with HTTP 400.
+//   - A request to shorten the beginning of a conversation is answered with a fixed summary.
 //   - A request for a session's name (an engine's own, or the extension's `titleRequest`) is answered
 //     with "Mock session title"; `titles` on the returned object changes that per test.
 //   - The extension's "Suggested next" request is answered with a fixed task; `nextTasks` changes that.
@@ -120,6 +121,8 @@ function plan(body, messages, toolNames) {
   if (/Assess the exact planned action below/.test(text)) return { kind: 'text', text: JSON.stringify({ outcome: 'allow', risk_level: 'low', user_authorization: 'high', rationale: 'The user asked for it.' }), review: true };
   // The extension's "Suggested next" request (`nextTaskRequest`): answered with `nextTasks.reply`.
   if (/^\s*You suggest the next task\./.test(text)) return { kind: 'text', text: 'Fix the same rounding in the CSV invoice export', next: true };
+  // The beginning of a conversation that outgrew the window (`summaryRequest`).
+  if (/^\s*You shorten the beginning of a conversation/.test(text)) return { kind: 'text', text: '**Goal**: the mock summary of what was said before.' };
   // Whether a correction holds for later (`lessonRequest`): answered with `lessons.reply`, by default that it does not.
   if (/^\s*You decide whether a message teaches a coding agent/.test(text)) return { kind: 'text', text: '{"lesson": ""}', lesson: true };
   // How rules can be held against code (`checkRequest`): answered with `lessons.checks`, by default that none is about code.

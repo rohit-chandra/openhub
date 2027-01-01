@@ -67,6 +67,26 @@ export function refusesCache(baseUrl: string, model: string): boolean {
   return noCache.has(keyOf(baseUrl, model));
 }
 
+/* ---------------------------------------------------------------------- thinking */
+
+/** Take the thinking blocks out of the conversation; whether there were any. */
+function dropThinking(body: Body): boolean {
+  let had = false;
+  for (const m of body.messages as { role: string; content: Block[] }[]) {
+    const rest = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    if (rest.length === m.content.length) continue;
+    had = true;
+    m.content = rest;
+  }
+  if (had) body.messages = (body.messages as { content: Block[] }[]).filter((m) => m.content.length > 0);
+  return had;
+}
+
+/** Models (`writer`) that refused their thinking, in this window. */
+const noThinking = new Set<string>();
+export const noteThinkingRefused = (by: string): void => void noThinking.add(by);
+export const refusesThinking = (by: string): boolean => noThinking.has(by);
+
 /* -------------------------------------------------------------------- max_tokens */
 
 /** What every request asked for before, and still does where nothing is known about the model. */
@@ -113,7 +133,7 @@ export function maxOutputTokens(baseUrl: string, model: string, effort: string |
  * Change a refused request so that it can be sent again, and say what was changed; undefined when
  * the refusal is about something else. `error`: the body of the answer.
  */
-export function repair(body: Body, error: string, baseUrl: string): 'cache' | 'max' | 'room' | undefined {
+export function repair(body: Body, error: string, baseUrl: string): 'cache' | 'max' | 'room' | 'thinking' | undefined {
   const key = keyOf(baseUrl, String(body.model));
   const max = Number(body.max_tokens);
   // "max_tokens: 64000 > 32000, which is the maximum allowed number of output tokens for …"
@@ -138,6 +158,8 @@ export function repair(body: Body, error: string, baseUrl: string): 'cache' | 'm
     body.max_tokens = DEFAULT_MAX;
     return 'max';
   }
+  // A server that does not want Claude's thinking blocks back, or a signature it does not take any more.
+  if (/thinking|signature/i.test(error) && dropThinking(body)) return 'thinking';
   if (/cache_control|cache control|prompt.?caching/i.test(error) || (Array.isArray(body.system) && /\bsystem\b/i.test(error) && /string/i.test(error))) {
     return unmark(body) ? 'cache' : undefined;
   }
