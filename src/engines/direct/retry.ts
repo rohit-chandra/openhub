@@ -22,6 +22,8 @@ export const MAX_WAIT_MS = 30_000;
 const BUSY = new Set([408, 429, 502, 503, 504, 529]);
 /** A 429 that no waiting cures: the account has no credit, or the day's or month's share is used up. */
 const USED_UP = /insufficient_quota|billing|credit balance|payment|out of credits|(?:per|this) (?:day|week|month)|daily|weekly|monthly|PerDay/i;
+/** The same, unless the provider says that it is over in seconds (Google calls every limit a quota). */
+const LASTS = /usage limit|quota|\b(?:in|after) (?:about )?(?:\d+|an?) (?:minutes?|hours?|days?)\b/i;
 /** The connection broke. Not: refused, or a name that does not exist (nothing is there to answer). */
 const DROPPED = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
 
@@ -44,7 +46,8 @@ function askedWait(headers: Headers, body: string, now: number): number | undefi
 export function retryAfterRefusal(status: number, headers: Headers, body: string, now = Date.now()): number | undefined {
   if (!BUSY.has(status) || (status === 429 && USED_UP.test(body))) return undefined;
   const asked = askedWait(headers, body, now);
-  return asked !== undefined && asked > MAX_WAIT_MS ? undefined : (asked ?? 0);
+  if (asked === undefined) return status === 429 && LASTS.test(body) ? undefined : 0;
+  return asked > MAX_WAIT_MS ? undefined : asked;
 }
 
 const codeOf = (err: unknown): string | undefined => {

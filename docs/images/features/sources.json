@@ -990,5 +990,40 @@
     "screenshot": "learn-10-newer-open-dark-440",
     "from": 0.52,
     "to": 1
+  },
+  "claims": {
+    "screenshot": "cl-02-open-400-dark",
+    "from": 0.13,
+    "to": 1
+  },
+  "stronger": {
+    "screenshot": "st-01-circle-400-dark",
+    "from": 0.15,
+    "to": 1
+  },
+  "careful-auto": {
+    "screenshot": "careful-why",
+    "from": 0.145,
+    "to": 1
+  },
+  "skill-test": {
+    "screenshot": "skilltest-03-done-dark-400",
+    "from": 0.37,
+    "to": 1
+  },
+  "local-ready": {
+    "screenshot": "load-getting-ready-dark",
+    "from": 0.7,
+    "to": 1
+  },
+  "long-chat": {
+    "screenshot": "long-summarized",
+    "from": 0.1,
+    "to": 0.62
+  },
+  "cut-off": {
+    "screenshot": "long-cut-off",
+    "from": 0.76,
+    "to": 1
   }
 }

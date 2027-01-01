@@ -198,6 +198,28 @@ In the last three days of a Claude sign-in the chat offers to sign in again, so 
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Local models, ready at Send
+<sub>Since v0.60 · <a href="GUIDE.md#local-models">In the guide</a></sub>
+
+A model of Ollama or LM Studio loads while you write, so the reply does not wait for it.
+
+<img src="images/features/local-ready.png" alt="The message box with qwen3-coder:30b, getting ready beside its name while a message is written">
+
+</td>
+<td width="50%" valign="top">
+
+#### A dropped connection says so
+<sub>Since v0.60 · <a href="GUIDE.md#limits-worth-knowing">In the guide</a></sub>
+
+With your own keys, half an answer no longer looks like a whole one: **Continue** asks for the rest. A busy provider is asked again by itself.
+
+<img src="images/features/cut-off.png" alt="The reply was cut off: the connection to Groq ended before it was complete, with Continue">
+
+</td>
+</tr>
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
@@ -742,6 +764,50 @@ If the agent began before OpenHub's snapshot of your files was ready, the turn s
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Checks what the agent claims
+<sub>Since v0.60 · <a href="GUIDE.md#agent-helpers">In the guide</a></sub>
+
+The reply says that all tests pass, but none ran: one line says so, with a button that runs them. It asks no model.
+
+<img src="images/features/claims.png" alt="No test ran in this reply, with Run tests, opened to show that the last run was two replies ago and failed">
+
+</td>
+<td width="50%" valign="top">
+
+#### A stronger model when it is stuck
+<sub>Since v0.60 · <a href="GUIDE.md#a-stronger-model-when-the-agent-is-stuck">In the guide</a></sub>
+
+The same command failed three times: one click lets a stronger model of your own list try, with what failed. One more click goes back.
+
+<img src="images/features/stronger.png" alt="Same command failed 3 times, with Let Opus 5.6 try, and under it: included in your Claude plan">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Test a skill before you keep the change
+<sub>Since v0.60 · <a href="GUIDE.md#memory">In the guide</a></sub>
+
+The same message twice, with the new line and without it, each in a copy of your project. You see what the line changed. Nothing is pushed.
+
+<img src="images/features/skill-test.png" alt="Two runs of a release skill: only with the new line the tests ran before the tag, with Add the line">
+
+</td>
+<td width="50%" valign="top">
+
+#### Long chats go on
+<sub>Since v0.60 · <a href="GUIDE.md#limits-worth-knowing">In the guide</a></sub>
+
+With Direct BYOK and Copilot, a chat that outgrows the model is summarized and goes on. You can read the summary, and nothing on screen is lost.
+
+<img src="images/features/long-chat.png" alt="Earlier messages were summarized, opened to show the goal, what was decided and what was changed">
+
+</td>
+</tr>
 </table>
 
 <a name="compare"></a>
@@ -1184,6 +1250,21 @@ A command, an edit or an MCP tool of Codex that needs more than its sandbox allo
 In **Auto** mode Codex's own reviewer decides, and the reply says what it let out of the sandbox. What it refused, you can allow once.
 
 <img src="images/features/codex-refused.png" alt="Refused: rm -r ~/builds/old-1, with a copy icon, Allow once and Why">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Auto gets careful
+<sub>Since v0.60 · <a href="GUIDE.md#auto-after-outside-content">In the guide</a></sub>
+
+After the agent reads a web page or an issue, Auto asks before it sends, publishes or installs something, and says why.
+
+<img src="images/features/careful-auto.png" alt="Run curl with config.json, sends data out after reading a web page, with Allow once, Deny, Allow in this chat and Why">
+
+</td>
+<td width="50%" valign="top">
 
 </td>
 </tr>

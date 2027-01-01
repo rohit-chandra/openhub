@@ -226,7 +226,8 @@ const MAIL: Sending = { key: 'mail', text: 'sends mail' };
 const INSTALL: Sending = { key: 'install', text: 'installs a package' };
 const DOWNLOAD: Sending = { key: 'install', text: 'runs a downloaded package' };
 
-const SHELL: Sending = { key: 'shell', text: 'runs commands that OpenHub cannot see' };
+const SHELL: Sending = { key: 'shell', text: 'opens a shell that OpenHub cannot see into' };
+const FETCHED: Sending = { key: 'shell', text: 'runs code from the network' };
 
 const READING = /^(?:GET|HEAD|OPTIONS)$/i;
 /** A value the shell puts in: what `$(cat .env)` holds goes along with the address. */
@@ -454,7 +455,7 @@ export function commandSends(command: string, options: CarefulOptions = {}): Sen
   if (command.length > MAX_LINE) return [OUT];
   const all = commandsIn(command);
   const fetched = all.some((w) => w[0] === RUNS_OUTPUT) && all.some((w) => READS.has(w[0]) && to(w));
-  return distinct([...(fetched ? [SHELL] : []), ...all.flatMap((w) => SENDS.get(w[0])?.(w, options, command) ?? (unnamed(w) ? OUT : []))]);
+  return distinct([...(fetched ? [FETCHED] : []), ...all.flatMap((w) => SENDS.get(w[0])?.(w, options, command) ?? (unnamed(w) ? OUT : []))]);
 }
 
 /* ----------------------------------------------------------------- reading */

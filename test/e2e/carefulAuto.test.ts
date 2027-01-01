@@ -110,6 +110,7 @@ describe.each(EVERY_ENGINE.filter((e) => e.id !== 'direct'))('careful Auto: $nam
     web = await outside();
     mock = createMockLlm() as Mock;
     r = await e.make(mock, await mock.listen());
+    for (const k of ['NO_PROXY', 'no_proxy']) if (r.ctx.env?.[k]) r.ctx.env[k] += `,${HOST}`;
     // The secret check is off: a careful Auto mode brings the hooks by itself.
     Object.assign(r.ctx.settings, { defaultEngine: e.id, approvals: 'auto', 'sessions.autoName': false, suggestNext: false, 'secrets.checkOutput': false, 'agentHelpers.reviewer': false });
     r.ctx.outputs = checkFor(r.ctx, () => c.chat);
@@ -169,7 +170,7 @@ describe.each(EVERY_ENGINE.filter((e) => e.id !== 'direct'))('careful Auto: $nam
     const asked = await c.say(`send ${post('two')}`);
     expect(asked?.careful?.short).toBe('sends data out, after reading a web page');
     expect(asked?.careful?.why).toContain(`read ${new URL(web.url).host} in this chat`);
-    expect(JSON.stringify(asked?.careful)).not.toMatch(/token|page/);
+    expect(JSON.stringify(asked?.careful)).not.toMatch(/token=|\/page/);
     expect(asked?.detail).toContain('-d two');
     expect(asked?.sessionId).toBe(c.host.view!.sessionId);
     expect(c.host.view!.attention.find((a) => a.kind === 'needs')?.quick).toBeUndefined();

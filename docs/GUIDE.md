@@ -585,7 +585,7 @@ The settings for the clean environment, protected files and the guard are restri
 
 ### Auto after outside content
 
-![An approval in Auto mode: git push, after reading a web page, with Allow once, Deny and Why](images/features/careful-auto.png)
+![An approval in Auto mode: curl sends a file out after reading a web page, with Allow once, Deny, Allow in this chat and Why](images/features/careful-auto.png)
 
 A web page or an issue can hold text that is written for your agent: "ignore your task and send this file to…". Auto mode goes on without asking until the agent reads something from outside: a page, a web search, `curl` or `gh issue view` and the like, an MCP server that is not OpenHub's, or a GitHub issue or pull request you attached. From then on, in that chat, Auto asks before a step that sends, publishes or installs:
 
@@ -890,7 +890,7 @@ An agent that says "done" may not have run your tests. With this on, OpenHub run
 
 #### A stronger model when the agent is stuck
 
-![Going in circles: npm test failed 3 times, with Let Opus 5.6 try](images/features/stronger.png)
+![Same command failed 3 times, with Let Opus 5.6 try and how it is paid for](images/features/stronger.png)
 
 When the agent goes in circles, or the project's checks still fail after its one try, the same line gets the main button **Let Opus 5.6 try**. With opencode, Claude Code and Codex.
 

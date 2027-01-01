@@ -12,12 +12,13 @@ describe('asking a busy provider again', () => {
     expect(retryAfterRefusal(429, h({ 'retry-after-ms': '250', 'retry-after': '9' }), '', now)).toBe(250);
     expect(retryAfterRefusal(429, h(), '{"error":{"details":[{"retryDelay":"13s"}]}}', now)).toBe(13_000);
     expect(retryAfterRefusal(429, h(), 'Please try again in 1.5s.', now)).toBe(1500);
+    expect(retryAfterRefusal(429, h(), 'You exceeded your current quota. Please retry in 12.5s.', now)).toBe(12_500);
     expect(retryAfterRefusal(529, h(), 'Overloaded', now)).toBe(0);
   });
 
   it('does not wait for a limit that lasts, or for an error that stays', () => {
     expect(retryAfterRefusal(429, h({ 'retry-after': '3600' }), '')).toBeUndefined();
-    for (const body of ['insufficient_quota', 'You have reached your weekly limit', 'Quota exceeded: GenerateRequestsPerDayPerProject']) expect(retryAfterRefusal(429, h(), body), body).toBeUndefined();
+    for (const body of ['insufficient_quota', 'You have reached your weekly limit', 'You have hit your usage limit. Try again in 3 hours.', 'usage limit reached', 'You exceeded your current quota.', 'Too many requests, retry in 5 minutes', 'Quota exceeded: GenerateRequestsPerDayPerProject']) expect(retryAfterRefusal(429, h(), body), body).toBeUndefined();
     for (const status of [400, 401, 402, 403, 404, 413, 422, 500]) expect(retryAfterRefusal(status, h({ 'retry-after': '1' }), ''), String(status)).toBeUndefined();
   });
 

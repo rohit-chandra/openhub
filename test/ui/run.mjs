@@ -3934,7 +3934,8 @@ await test('day and model lines: a wavy line with the date on each new day, and 
   await t.host({ type: 'state', state: { ...conversation, providers, messages } });
   await t.page.waitForSelector('[data-message-id="d6"]');
   const lines = await t.page.$$eval('.messages-list > .messages-chunk > *', (els) => els.map((el) => (el.classList.contains('day-line') ? `line:${el.textContent}` : el.dataset.messageId ?? `turn:${el.querySelector('[data-message-id]')?.dataset.messageId}`)));
-  const label = (ms) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  // A day of another year says so: on January 1 yesterday is one.
+  const label = (ms) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(new Date(ms).getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
   assert.deepEqual(lines, [`line:${label(now - day)}`, 'd1', 'turn:d2', `line:${label(now)}`, 'line:Switched to Claude Opus 5.5', 'd3', 'turn:d4', 'line:Switched to Claude Opus 5.5 · GitHub Copilot', 'd5', 'turn:d6']);
   // The user's message starts at the same left edge as the reply under it.
   const left = await t.page.evaluate(() => [document.querySelector('[data-message-id="d3"] .bubble'), document.querySelector('[data-message-id="d4"]')].map((el) => Math.round(el.getBoundingClientRect().left)));
