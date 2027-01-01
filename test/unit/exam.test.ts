@@ -66,9 +66,10 @@ describe('the workflow', () => {
     expect(text).not.toMatch(/secrets\.|pull_request_target|workflow_run|^ {2}push:/m);
     for (const release of ['release.yml', 'release-voice.yml', 'ci.yml']) expect(readFileSync(`.github/workflows/${release}`, 'utf8')).not.toMatch(/exam/i);
   });
-  it('starts for the code it is about, and the newer run ends the older one', () => {
-    for (const p of ['src/engines/direct/**', 'src/engines/vscodeLm/**', 'src/mcp/**', 'src/ui/lessons.ts', 'test/benchmark/exam/**', 'scripts/exam.mjs']) expect(text).toContain(`- '${p}'`);
-    expect(text).toMatch(/concurrency:\n {2}group: exam-.*\n {2}cancel-in-progress: true/);
+  it('starts only by hand: a pull request never waits for its machines', () => {
+    expect(text).toContain('workflow_dispatch:');
+    expect(text).not.toMatch(/pull_request|schedule:/);
+    expect(text).toContain('cancel-in-progress: true');
   });
   it('puts nothing from outside into a command', () => {
     const scripts = text.split('\n').filter((l) => /\$\{\{/.test(l) && !/^\s*(- )?(group|name|key|restore-keys|if|round|node-version|MODEL|COMPARE|path|NODE_VERSION):/.test(l));

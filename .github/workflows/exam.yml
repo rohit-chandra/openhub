@@ -4,8 +4,8 @@ name: Exam
 # GitHub's own machines, with the code as it was and as it is here (docs/BENCHMARK.md). Apart from CI:
 # nothing waits for it, and no release needs it.
 #
-# It starts for a pull request that changes what the tasks go through, and by hand: Actions → Exam →
-# Run workflow. Three machines, so that CI keeps the others.
+# It starts only by hand, because it keeps three machines busy for more than an hour: Actions → Exam →
+# Run workflow, on the branch to check, when no pull request waits for CI.
 on:
   workflow_dispatch:
     inputs:
@@ -15,28 +15,11 @@ on:
       compare:
         description: The branch, tag or commit to compare with
         default: main
-  pull_request:
-    paths:
-      - 'src/engines/direct/**'
-      - 'src/engines/vscodeLm/**'
-      - 'src/mcp/**'
-      # The memory
-      - 'src/core/lessonStore.ts'
-      - 'src/shared/lessons.ts'
-      - 'src/shared/lessonCheck.ts'
-      - 'src/shared/memoryFile.ts'
-      - 'src/shared/memoryPick.ts'
-      - 'src/shared/ruleCheck.ts'
-      - 'src/ui/lessons.ts'
-      # The exam
-      - 'test/benchmark/exam/**'
-      - 'scripts/exam.mjs'
-      - '.github/workflows/exam.yml'
 
 permissions:
   contents: read
 
-# A newer push ends the run of the older one.
+# A newer run ends the older one of the same branch.
 concurrency:
   group: exam-${{ github.ref }}
   cancel-in-progress: true
@@ -44,7 +27,6 @@ concurrency:
 env:
   NODE_VERSION: '22'
   MODEL: ${{ inputs.model || 'qwen2.5:7b' }}
-  # Empty for a pull request: then it is the branch it goes into.
   COMPARE: ${{ inputs.compare }}
 
 jobs:
@@ -60,8 +42,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          # A pull request is checked out as merged: the commit before that is the other side.
-          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -81,7 +61,7 @@ jobs:
           OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
           curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
           ollama pull "$MODEL"
-      # Only from main: there every pull request finds it. One copy for each would push CI's own caches out.
+      # Only from main: there every branch finds it. One copy for each would push CI's own caches out.
       - if: github.ref == 'refs/heads/main' && matrix.round == 1 && steps.model.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -89,10 +69,9 @@ jobs:
           key: exam-model-${{ env.MODEL }}
       - name: Take the exam, before and now
         run: |
-          before='HEAD^1'
-          if [ -n "$COMPARE" ]; then git fetch --depth=1 origin "$COMPARE" && before=FETCH_HEAD; fi
+          git fetch --depth=1 origin "$COMPARE"
           # 1 only says that a task got worse, which one round cannot tell; the report decides.
-          npm run exam -- --model "$MODEL" --rounds 1 --compare "$before" || [ $? -eq 1 ]
+          npm run exam -- --model "$MODEL" --rounds 1 --compare FETCH_HEAD || [ $? -eq 1 ]
       - if: failure()
         run: tail -n 60 ollama.log
       - uses: actions/upload-artifact@v7
