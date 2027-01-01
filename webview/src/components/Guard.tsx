@@ -243,19 +243,19 @@ function StopCard({ stop, busy }: { stop: GuardStop; busy: boolean }) {
   const choose = (choice: 'stopped' | 'continued') => act({ action: 'stopChoice', sessionId: stop.sessionId, choice });
   return (
     <SmallCard
-      label="Reply stopped: dangerous command"
+      label={stop.careful ? 'Reply stopped: a step after outside content' : 'Reply stopped: dangerous command'}
       role="alert"
       cls="stop-card"
       tone="bad"
       id={`stop-${stop.sessionId}`}
-      title="Stopped: dangerous command"
+      title={stop.careful ? 'Stopped, after outside content' : 'Stopped: dangerous command'}
       code={stop.command}
       note={stop.settled ? (stop.settled === 'continued' ? 'You let it continue.' : 'Left stopped.') : <b>It may already have run.</b>}
       primary={stop.settled ? undefined : { label: 'Leave stopped', soft: true, on: () => choose('stopped') }}
       links={[!stop.settled && { label: 'Let it continue', disabled: busy, title: 'Send a short message asking it to go on; the command is let through this once', on: () => choose('continued') }]}
       detail={
         <>
-          {stop.reason} {codex ? 'Codex runs commands in its sandbox without asking OpenHub' : 'Claude Code ran this without asking OpenHub (your Claude settings allow it)'}, so this was stopped as it started.
+          {stop.reason} {stop.careful ? `This ${ENGINE_LABELS[stop.engine]} ran it without asking OpenHub first` : codex ? 'Codex runs commands in its sandbox without asking OpenHub' : 'Claude Code ran this without asking OpenHub (your Claude settings allow it)'}, so this was stopped as it started.
         </>
       }
     />

@@ -826,13 +826,21 @@ export abstract class LocalEngine implements Engine {
     return this.running.has(sessionId) ? 'busy' : 'idle';
   }
 
+  /** The chat the CLI's conversation `cliSession` is. One that started a moment ago may not be noted yet: then it is the one that runs. */
+  async sessionOf(cliSession: string): Promise<string | undefined> {
+    if (!this.cliRefKey || this.running.has(cliSession)) return cliSession;
+    const running = [...this.running.keys()];
+    for (const id of running) if ((await this.store.get(id))?.meta[this.cliRefKey] === cliSession) return id;
+    return (await this.store.byRef(cliSession))?.id ?? (running.length === 1 ? running[0] : undefined);
+  }
+
   /* ------------------------------------------------------------ permissions */
 
   /** Ask the user before running a tool. Resolves to 'reject' when the turn is aborted. */
   protected askPermission(sessionId: string, request: Omit<PermissionRequest, 'id' | 'sessionId'>, signal: AbortSignal): Promise<PermissionReply> {
     // Auto mode: proceed without asking, like the Claude app's auto mode.
     // A command the guard flags is asked about in Auto mode too (see `src/shared/commandGuard.ts`), and so is what leaves Codex's sandbox.
-    if (approvalMode(this.ctx.config<string>('approvals', 'ask')) === 'auto' && !request.outside && !this.ctx.safety?.requestDanger(request)) {
+    if (approvalMode(this.ctx.config<string>('approvals', 'ask')) === 'auto' && !request.outside && !this.ctx.safety?.requestDanger(request) && !this.ctx.safety?.careful?.(this.id, { ...request, sessionId })) {
       this.ctx.log.info(`Auto-approved: ${request.title}`);
       return Promise.resolve(signal.aborted ? 'reject' : 'once');
     }

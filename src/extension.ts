@@ -157,6 +157,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     covered: () => ref.controller?.onOutputCheckChanged(),
     rule: (call) => ref.controller?.aids.lessons.before(call),
     hasRules: () => ref.controller?.aids.lessons.stops() ?? false,
+    careful: {
+      on: () => config<boolean>('carefulAuto', true) !== false,
+      hold: async (call, signal) => ref.controller?.careful.hold(call, signal),
+      ran: async (call) => ref.controller?.careful.ran(call),
+    },
   });
   // The two engines OpenHub runs itself hand every answer of a tool to the check.
   for (const e of ['direct', 'vscode-lm'] as const) outputs.noteCoverage(e, { level: 'checked', note: 'MCP tools' });
@@ -871,7 +876,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     if (affects(`${SECTION}.promptCaching.keepOn`) || affects(`${SECTION}.providers`)) controller.onCachingConfigChanged();
     if (affects(`${SECTION}.backup`)) controller.tools.backup.publish();
     if (affects(`${SECTION}.dictation`)) void controller.dictation.configChanged();
-    if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => affects(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
+    if (['environment', 'protectedFiles', 'commandGuard', 'carefulAuto', 'codex.sandbox'].some((k) => affects(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
     if (affects(`${SECTION}.claudeCode.auth`) || affects(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
     if (affects(`${SECTION}.claudeCode.models`) || affects(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
   };

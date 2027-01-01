@@ -71,7 +71,7 @@ const begins = (w: readonly string[], start: string): boolean => {
 };
 
 /** Without what is only written somewhere: a patch, and the text of a here-document unless a shell reads it. */
-function withoutText(line: string): string {
+export function withoutText(line: string): string {
   if (/^\s*apply_patch\b/.test(line)) return '';
   const out: string[] = [];
   let end: { word: string; tabs: boolean; runs: boolean } | undefined;

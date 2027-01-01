@@ -32,6 +32,8 @@ export interface GuardStop {
   command: string;
   reason: string;
   emphasis?: string;
+  /** Not destructive: it sends something after outside content was read (`carefulAuto.ts`). */
+  careful?: boolean;
   /** The user chose "Leave stopped" or "Let it continue": the card stays, without its buttons. */
   settled?: 'stopped' | 'continued';
 }
@@ -50,6 +52,8 @@ export interface GuardState {
   home: string;
   engines: Record<EngineId, EngineProtection>;
   guardOn: boolean;
+  /** `opencodeHub.carefulAuto`. */
+  careful: boolean;
   /** Stopped replies, by session. */
   stops: GuardStop[];
   /** Sessions in which the Codex guard's explanation was shown already. */
@@ -74,6 +78,7 @@ export const GUARD_DEFAULT: GuardState = {
     codex: { level: 'none', note: "Codex doesn't ask OpenHub. Keep its sandbox on.", allowOnce: false },
   },
   guardOn: true,
+  careful: true,
   stops: [],
   codexInfoSeen: false,
   codexSandbox: 'workspace-write',
@@ -88,6 +93,7 @@ export type GuardAction =
   | { action: 'dismissHint' }
   | { action: 'allowOnce'; path: string }
   | { action: 'setProtected'; on: boolean }
+  | { action: 'setCareful'; on: boolean }
   | { action: 'setPatterns'; patterns: string[] }
   | { action: 'addPattern' }
   | { action: 'resetPatterns' }

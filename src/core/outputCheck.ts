@@ -21,6 +21,10 @@ export interface ToolCall {
   tool: string;
   input: unknown;
   cwd?: string;
+  /** The engine's id of the call, where it says one. */
+  id?: string;
+  /** For an MCP tool: whether its server marks it read only, where OpenHub knows. */
+  readOnly?: boolean;
 }
 
 /** What to do with a call that is about to run. */
@@ -53,6 +57,8 @@ export interface OutputCheckHost {
   rule?(call: ToolCall): string | undefined;
   /** Some rule stops commands. */
   hasRules?(): boolean;
+  /** Auto mode after outside content (`src/ui/carefulKeeper.ts`): asks the user about a call that sends something, and says why it must not run. Also with the secret check off. */
+  careful?: { on(): boolean; hold(call: ToolCall, signal?: AbortSignal): Promise<string | undefined>; ran(call: ToolCall): Promise<void> };
 }
 
 /** Where cmd finds the hook program on Windows (`hookCommand`). */
@@ -120,9 +126,9 @@ export class OutputCheck {
     return this.host.enabled();
   }
 
-  /** Whether engines need their hooks: for the secret check, or for a rule that stops commands. */
+  /** Whether engines need their hooks: for the secret check, for a rule that stops commands, or for a careful Auto mode. */
   get hooked(): boolean {
-    return this.on || !!this.host.hasRules?.();
+    return this.on || !!this.host.hasRules?.() || !!this.host.careful?.on();
   }
 
   private options(file?: string): OutputOptions {
@@ -167,7 +173,15 @@ export class OutputCheck {
   /* ------------------------------------------------------- before a call */
 
   /** A call that is about to run: placeholders in it, and whether the check works at all. */
-  async before(call: ToolCall): Promise<CallAnswer> {
+  async before(call: ToolCall, signal?: AbortSignal): Promise<CallAnswer> {
+    const answer = await this.checked(call);
+    if (answer.deny) return answer;
+    // Last, so the user is not asked about a call that would not run anyway.
+    const no = await this.host.careful?.hold(call, signal);
+    return no ? { deny: no } : answer;
+  }
+
+  private async checked(call: ToolCall): Promise<CallAnswer> {
     const broken = this.rehearsal?.(call) ?? this.host.rule?.(call);
     if (broken) return { deny: broken };
     if (!this.on) return {};
@@ -234,6 +248,7 @@ export class OutputCheck {
 
   /** What a tool gave back, for the model. `undefined`: nothing to change. */
   async after(call: ToolCall, result: unknown): Promise<{ result: unknown } | undefined> {
+    await this.host.careful?.ran(call);
     if (!this.on) return undefined;
     const file = fileOf(call.input);
     const check = () => mapText(result, (s) => this.mask(s, file));
@@ -275,7 +290,7 @@ export class OutputCheck {
   }
 
   /** Told about every call that is refused, for an engine that does not report such a step itself. */
-  onDeny: ((call: ToolCall & { id?: string }, reason: string) => void) | undefined;
+  onDeny: ((call: ToolCall, reason: string) => void) | undefined;
 
   /* ------------------------------------------------- when it cannot run */
 
@@ -337,6 +352,12 @@ export class OutputCheck {
     this.host.covered?.();
   }
 
+  /** An engine hands its calls to OpenHub before they run, whatever they are checked for. */
+  holds(engine: EngineId): boolean {
+    const level = this.coverage.get(engine)?.level;
+    return this.hooked && (level === 'checked' || level === 'partly');
+  }
+
   coverageOf(engine: EngineId): OutputCoverage | undefined {
     if (!this.on) return { level: 'none', note: 'Switched off' };
     return this.coverage.get(engine);
@@ -394,13 +415,16 @@ export class OutputCheck {
         chunks.push(c as Buffer);
       }
       const body = record(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      if (kind === 'claude') return reply(200, await this.claude(body));
-      if (kind === 'codex') return reply(200, await this.codex(body));
+      // The engine gave up on the call (the reply was stopped): a question about it is taken back.
+      const gone = new AbortController();
+      res.on('close', () => !res.writableFinished && gone.abort());
+      if (kind === 'claude') return reply(200, await this.claude(body, gone.signal));
+      if (kind === 'codex') return reply(200, await this.codex(body, gone.signal));
       if (kind === 'seen') {
         for (const m of Array.isArray(body.found) ? body.found.map(record) : []) if (str(m.value)) this.remember({ value: str(m.value)!, kind: str(m.kind) ?? 'secret', name: str(m.name) ?? 'secret' });
         return reply(200);
       }
-      if (kind === 'tool') return reply(200, await this.plugin(body));
+      if (kind === 'tool') return reply(200, await this.plugin(body, gone.signal));
       reply(404);
     } catch (err) {
       this.host.log.warn(`Secret check: ${err instanceof Error ? err.message : String(err)}`);
@@ -409,15 +433,15 @@ export class OutputCheck {
   }
 
   private hookCall(engine: EngineId, b: Record<string, unknown>): ToolCall {
-    return { engine, session: str(b.session_id), tool: str(b.tool_name) ?? 'tool', input: b.tool_input, cwd: str(b.cwd) };
+    return { engine, session: str(b.session_id), tool: str(b.tool_name) ?? 'tool', input: b.tool_input, cwd: str(b.cwd), id: str(b.tool_use_id) };
   }
 
   /** Claude Code's `PreToolUse` and `PostToolUse` (HTTP hooks). */
-  private async claude(b: Record<string, unknown>): Promise<unknown> {
+  private async claude(b: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
     const call = this.hookCall('claude-code', b);
     const hookEventName = str(b.hook_event_name);
     if (hookEventName === 'PreToolUse') {
-      const a = await this.before(call);
+      const a = await this.before(call, signal);
       if (a.deny) return { hookSpecificOutput: { hookEventName, permissionDecision: 'deny', permissionDecisionReason: a.deny } };
       return a.input === undefined ? undefined : { hookSpecificOutput: { hookEventName, updatedInput: a.input } };
     }
@@ -430,14 +454,14 @@ export class OutputCheck {
   private filter: string | undefined;
 
   /** Codex's hooks (through `outputHook.js`). A command also gets the filter around it: Codex reads what it prints while it still runs. */
-  private async codex(b: Record<string, unknown>): Promise<unknown> {
+  private async codex(b: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
     this.heard++;
     const call = this.hookCall('codex', b);
     const hookEventName = str(b.hook_event_name);
     if (hookEventName === 'PreToolUse') {
-      const a = await this.before(call);
+      const a = await this.before(call, signal);
       if (a.deny) {
-        this.onDeny?.({ ...call, id: str(b.tool_use_id) }, a.deny);
+        this.onDeny?.(call, a.deny);
         return { hookSpecificOutput: { hookEventName, permissionDecision: 'deny', permissionDecisionReason: a.deny } };
       }
       const input = record(a.input ?? call.input);
@@ -452,13 +476,13 @@ export class OutputCheck {
   }
 
   /** opencode's plugin (`src/engines/opencode/checkPlugin.ts`). */
-  private async plugin(b: Record<string, unknown>): Promise<unknown> {
+  private async plugin(b: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
     if (b.event === 'hello') {
       this.hello.add(str(b.id) ?? '');
       return { ok: true };
     }
-    const call: ToolCall = { engine: 'opencode', session: str(b.session), tool: str(b.tool) ?? 'tool', input: b.input, cwd: str(b.cwd) };
-    if (b.event === 'before') return this.before(call);
+    const call: ToolCall = { engine: 'opencode', session: str(b.session), tool: str(b.tool) ?? 'tool', input: b.input, cwd: str(b.cwd), id: str(b.call) };
+    if (b.event === 'before') return this.before(call, signal);
     return (await this.after(call, b.result)) ?? {};
   }
 

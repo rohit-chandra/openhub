@@ -3,7 +3,7 @@ import type { CommandDanger, GuardOptions } from '../shared/commandGuard';
 import { checkCommand, commandOf } from '../shared/commandGuard';
 import { DEFAULT_PROTECTED, normalizePath, protectedArg } from '../shared/protectedFiles';
 import type { EngineProtection, PathContext } from '../shared/protectedFiles';
-import type { EngineId } from '../shared/types';
+import type { EngineId, PermissionRequest } from '../shared/types';
 import { cleanEnv } from './cleanEnv';
 import type { KeptVar, RemovedVar } from './cleanEnv';
 import type { Logger } from './engine';
@@ -280,6 +280,9 @@ export class Safety {
     }
     return hit;
   }
+
+  /** Auto mode after outside content: this request waits for the user (`src/ui/carefulKeeper.ts` sets it). */
+  careful: ((engine: EngineId, request: Omit<PermissionRequest, 'id'>) => boolean) | undefined;
 
   /* ----------------------------------------------------------- command guard */
 

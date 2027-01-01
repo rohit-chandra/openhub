@@ -418,6 +418,16 @@ export interface PermissionRequest {
   outside?: { reason?: string; sandboxed?: boolean };
   /** Set by the chat when the command guard flags the command: drawn in red, never auto-approved. */
   danger?: CommandDanger;
+  /** Auto mode, after the agent read something from outside: this step would send, publish or install. Only the user answers it (`carefulAuto.ts`). */
+  careful?: CarefulAsk;
+}
+
+/** Why a step waits although Auto mode is on. */
+export interface CarefulAsk {
+  /** Behind the command: "sends data out, after reading a web page". */
+  short: string;
+  /** What was read, in one sentence. Hosts and tools only. */
+  why: string;
 }
 
 /** One file of an edit that waits: the whole new text, some replacements, or a diff in the unified format. */

@@ -73,6 +73,7 @@
         "opencodeHub.protectedFiles.enabled",
         "opencodeHub.protectedFiles.patterns",
         "opencodeHub.commandGuard.enabled",
+        "opencodeHub.carefulAuto",
         "opencodeHub.commandGuard.extraPatterns",
         "opencodeHub.git.attributionPatterns",
         "opencodeHub.git.secretCheckBeforePush",
@@ -837,6 +838,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Check every command an agent wants to run against a list of destructive or leaking ones (delete outside the project, force push, `reset --hard`, `clean -fdx`, `DROP TABLE`, `curl | sh`, `chmod -R 777`, printing the environment, reading protected files). A match is asked about on a red card with no \"Always allow\", in Auto mode too. Codex does not ask first: its reply is stopped when such a command starts."
+        },
+        "opencodeHub.carefulAuto": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Auto mode gets careful after outside content. Once the agent has read a web page, a GitHub issue or an answer of an MCP server in a chat, Auto mode asks before a command that uploads, posts, pushes, publishes or installs a package, and before an MCP tool that is not known to only read. Everything else goes on without asking. Text from outside can hold hidden orders for the agent; this helps against accidents and crude tricks. It is not a sandbox: it does not see into scripts, and an address the agent opens can carry data too. Claude Code, opencode, Codex, Direct BYOK and Copilot wait for your answer before the step runs. With a CLI too old for OpenHub's hooks, or an opencode server you started yourself, a command can only be stopped as it starts."
         },
         "opencodeHub.commandGuard.extraPatterns": {
           "type": "array",

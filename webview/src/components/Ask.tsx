@@ -42,6 +42,7 @@ function sentTo(p: PermissionRequest): string | undefined {
  * The approvals that wait, over the message box: two slim lines each, without a box, beside Agent
  * Smith (`Roamer.tsx` keeps him at the right end while they are there). The first says what, always in
  * full; the second has the answers. A dangerous command is red, Deny is its button, and it has no "Always".
+ * One that Auto mode asks about after outside content was read says so, and can be allowed in this chat.
  */
 export function AskLines({ requests, onAnswer }: { requests: PermissionRequest[]; onAnswer: (id: string, reply: PermissionReply) => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -66,6 +67,9 @@ export function AskLines({ requests, onAnswer }: { requests: PermissionRequest[]
 function AskLine({ request: p, first, onAnswer }: { request: PermissionRequest; first: boolean; onAnswer: (id: string, reply: PermissionReply) => void }) {
   const shownAt = useRef(Date.now());
   const [details, setDetails] = useState(false);
+  const [why, setWhy] = useState(false);
+  /** Auto mode asks about a step that sends something after outside content was read. */
+  const careful = p.danger ? undefined : p.careful;
   const { folder, mcp } = store.state;
   const t = askText(p, folder, mcp.map((m) => m.name));
   // `detail` is 0 for a button pressed with Enter or Space: one that comes right after the request appeared was meant for something else.
@@ -75,13 +79,13 @@ function AskLine({ request: p, first, onAnswer }: { request: PermissionRequest; 
     // A dangerous command is allowed with the mouse only; Alt+3 denies it.
     const key = first && !(p.danger && reply !== 'reject') ? `Alt+${r.key}` : undefined;
     return (
-      <button type="button" class={`${main ? 'att-btn main' : 'small-link'} ask-${reply}`} title={`${reply === 'always' ? 'Always allow' : r.label}${key ? ` (${key})` : ''}`} aria-keyshortcuts={key} onClick={(e) => meant(e) && onAnswer(p.id, reply)}>
-        {r.label}
+      <button type="button" class={`${main ? 'att-btn main' : 'small-link'} ask-${reply}`} title={`${reply !== 'always' ? r.label : careful ? 'Allow steps of this kind in this chat' : 'Always allow'}${key ? ` (${key})` : ''}`} aria-keyshortcuts={key} onClick={(e) => meant(e) && onAnswer(p.id, reply)}>
+        {reply === 'always' && careful ? 'Allow in this chat' : r.label}
       </button>
     );
   };
   const sent = t.more === 'details' ? sentTo(p) : undefined;
-  const label = p.danger ? `Dangerous command: ${t.code ?? p.title}. ${p.danger.reason}` : askLabel(t);
+  const label = p.danger ? `Dangerous command: ${t.code ?? p.title}. ${p.danger.reason}` : askLabel(t) + (careful ? ` · ${careful.short}` : '');
   return (
     <section class={`ask-line ${p.danger ? 'danger' : ''}`} role="group" aria-label={label}>
       <span class="att-dot" aria-hidden="true" />
@@ -92,6 +96,7 @@ function AskLine({ request: p, first, onAnswer }: { request: PermissionRequest; 
           {t.text}
           {t.command && t.code && <CopyIcon text={t.code} />}
           {t.note && <span class="ask-note"> · {t.note}</span>}
+          {careful && <span class="ask-note"> · {careful.short}</span>}
           {p.danger && (
             <span class="ask-why" title={p.danger.reason}>
               {' '}
@@ -122,8 +127,14 @@ function AskLine({ request: p, first, onAnswer }: { request: PermissionRequest; 
               Details
             </button>
           )}
+          {careful && (
+            <button type="button" class="small-link ask-reason" title="What was read, and why this is asked in Auto mode" aria-expanded={why} onClick={() => setWhy(!why)}>
+              Why
+            </button>
+          )}
           {p.outside && !p.outside.sandboxed && <NoSandbox reason={p.outside.reason} />}
         </div>
+        {careful && why && <p class="ask-because">{careful.why}</p>}
         {details && sent && (
           <div class="ask-sent">
             <pre>{sent}</pre>

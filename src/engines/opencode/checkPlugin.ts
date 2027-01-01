@@ -35,7 +35,7 @@ const replace = (target, value) => { for (const k of Object.keys(target)) if (!(
 const V1 = `${COMMON}
 export const OpenHubCheck = async ({ directory }) => !address ? {} : {
   'tool.execute.before': async (input, output) => {
-    const a = await ask({ event: 'before', session: input.sessionID, tool: input.tool, input: output.args, cwd: directory });
+    const a = await ask({ event: 'before', session: input.sessionID, call: input.callID, tool: input.tool, input: output.args, cwd: directory });
     if (a.deny) throw new Error(a.deny);
     if (a.input) replace(output.args, a.input);
   },
@@ -60,7 +60,7 @@ export default { id: 'openhub-check', setup: async (ctx) => {
   if (!address) return;
   const cwd = ctx.location?.directory ?? process.cwd();
   await ctx.tool.hook('execute.before', async (e) => {
-    const a = await ask({ event: 'before', session: e.sessionID, tool: e.tool, input: plain(e.input), cwd });
+    const a = await ask({ event: 'before', session: e.sessionID, call: e.id, tool: e.tool, input: plain(e.input), cwd });
     if (a.deny) throw new Error(a.deny);
     if (a.input) e.input = a.input;
   });
