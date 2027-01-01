@@ -87,9 +87,9 @@ export function toOpenAiMessages(system: string | undefined, messages: WireMessa
       // Thinking is wanted back with the tool calls it led to; for a finished answer it only costs tokens.
       if (calls.length && !fill.has('none'))
         for (const t of thinkingOf(m, by)) {
-        if (t.form === 'text') msg.reasoning_content = t.text;
-        else if (t.form === 'details') msg.reasoning_details = t.details;
-      }
+          if (t.form === 'text') msg.reasoning_content = t.text;
+          else if (t.form === 'details') msg.reasoning_details = t.details;
+        }
       // Written by another model, or saved before the thinking was kept: the field has to be there.
       if (calls.length && fill.has('thinking') && msg.reasoning_content === undefined) msg.reasoning_content = '';
       out.push(msg);
@@ -118,6 +118,9 @@ export function joinUrl(base: string, suffix: string): string {
 
 /** A provider's error inside a stream that had begun well: busy is the one worth another try. */
 const streamError = (message: string, type?: string): ProviderError => new ProviderError(message, 0, /overloaded|rate_?limit|server_busy|unavailable/i.test(`${type ?? ''} ${message}`) ? 0 : undefined);
+
+/** Addresses that ended an answer with a finish reason or `[DONE]`, in this window. */
+const saysDone = new Set<string>();
 
 /** The messages of a stream until it ends. A connection that breaks ends it too, and `ended` says so. */
 async function* untilItBreaks(res: Response, signal: AbortSignal | undefined, state: { broke: boolean }): AsyncGenerator<{ data: string }> {
@@ -234,7 +237,9 @@ export async function streamOpenAi(req: ChatRequest, handlers: StreamHandlers): 
       ended = true;
     }
   }
-  if (!ended) result.cut = true;
+  // A few servers never say that they are done: silence is only a cut from one that has said so before.
+  if (ended) saysDone.add(req.baseUrl);
+  else if (state.broke || saysDone.has(req.baseUrl)) result.cut = true;
   result.thinking = [...(details.length && isOpenRouter(req.baseUrl) ? [{ form: 'details' as const, details }] : thought ? [{ form: 'text' as const, text: thought }] : [])];
   result.toolCalls = [...calls.entries()].sort(([a], [b]) => a - b).map(([, c]) => c).filter((c) => c.name);
   return result;

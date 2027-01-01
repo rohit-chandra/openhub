@@ -12,6 +12,7 @@ import type { SessionMark, TurnInFlight } from '../../src/shared/sessionStates';
 import type { EngineId } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { IN_FLIGHT_KEY, MARKS_KEY } from '../../src/ui/sessionMarks';
+import { pieces, refuse, say as say_, scriptedLlm } from '../helpers/scriptedLlm';
 import { MemoryStore, makeContext, sleep } from '../helpers/context';
 import { FakeHost } from '../helpers/fakeHost';
 // @ts-expect-error plain ESM fixture without types
@@ -146,6 +147,43 @@ describe('session states and turns cut off by a reload (ChatController + Direct 
     await second.controller.handleMessage({ type: 'resumeTurn', action: 'retry' });
     await second.host.until((s) => s.activity === 'idle' && s.messages.filter((m) => m.role === 'user').length > before, 30_000, 'the retry');
     expect(second.host.view!.sessionMarks[key]).toBeUndefined();
+  });
+
+  it('a reply whose connection broke can be continued, and a summary of a long chat is still there after a reload', async () => {
+    const llm = await scriptedLlm();
+    cleanups.push(() => llm.close());
+    const port = Number(new URL(llm.url).port);
+    const cwd = mkdtempSync(path.join(os.tmpdir(), 'oh-states-'));
+    const storage = mkdtempSync(path.join(os.tmpdir(), 'oh-states-storage-'));
+    const first = await start(port, cwd, undefined, storage);
+    llm.script.push(pieces([{ content: 'The first half' }], 'stop', false));
+    const cut = await first.say('Tell me everything.');
+    expect(cut.messages.at(-1)).toMatchObject({ cutBy: 'Mock OpenAI' });
+    expect(cut.canRetry).toBe(false);
+
+    llm.script.push(say_('and the rest.'));
+    await first.controller.handleMessage({ type: 'continueReply' });
+    await first.host.until((s) => s.activity === 'idle' && s.messages.length === 4 && !!s.messages.at(-1)!.completedAt, 10_000, 'the rest');
+    expect(JSON.stringify(llm.got.at(-1)!.body.messages)).toContain(CONTINUE_TEXT);
+    expect(first.host.view!.messages.at(-1)!.cutBy).toBeUndefined();
+    // A reply that came whole has nothing to continue.
+    const asked = llm.got.length;
+    await first.controller.handleMessage({ type: 'continueReply' });
+    expect(llm.got).toHaveLength(asked);
+
+    llm.script.push(refuse(400, "This model's maximum context length is 2048 tokens."), say_('SUMMARY OF IT'), say_('Yes.'));
+    await first.say(`And now? ${'word '.repeat(300)}`);
+    const sid = first.host.view!.sessionId!;
+    await first.stop();
+
+    const second = await start(port, cwd, first.host.state, storage);
+    await second.controller.handleMessage({ type: 'switchSession', sessionId: sid });
+    expect(second.host.view!.messages.flatMap((m) => m.parts).find((p) => p.type === 'notice')).toMatchObject({ text: 'Earlier messages were summarized', detail: 'SUMMARY OF IT' });
+    llm.script.push(say_('Still here.'));
+    await second.say('One more.');
+    const sent = JSON.stringify(llm.got.at(-1)!.body.messages);
+    expect(sent).toContain('SUMMARY OF IT');
+    expect(sent).not.toContain('Tell me everything.');
   });
 
   it('Dismiss forgets the card, and a leftover turn of a session that is still running is not one', async () => {

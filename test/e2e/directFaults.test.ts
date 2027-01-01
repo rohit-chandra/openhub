@@ -26,6 +26,7 @@ describe('Direct BYOK engine against a provider that stumbles', () => {
         providers: [
           { id: 'oai', name: 'Acme', type: 'openai-compatible', baseUrl: `${llm.url}/v1`, models: ['m', 'other'] },
           { id: 'ant', name: 'Mock Anthropic', type: 'anthropic', baseUrl: llm.url, models: ['claude-m'] },
+          { id: 'silent', name: 'Silent', type: 'openai-compatible', baseUrl: `${llm.url}/silent/v1`, keyless: true, models: ['m'] },
           { id: 'ollama', name: 'Ollama', type: 'openai-compatible', baseUrl: `${llm.url}/v1`, keyless: true, models: ['local'] },
         ],
         'localModels.contextLength': { 'ollama/local': 4096 },
@@ -143,6 +144,19 @@ describe('Direct BYOK engine against a provider that stumbles', () => {
       // What had arrived is part of the conversation the next message goes on from.
       expect((await send('Continue')).cutBy).toBeUndefined();
       expect(llm.got[1].body.messages.slice(-2)).toEqual([{ role: 'assistant', content: 'The first half' }, { role: 'user', content: 'Continue' }]);
+    });
+
+    it('is noticed when a gateway closes the line politely, but not at a server that never says it is done', async () => {
+      const quiet = (res: import('node:http').ServerResponse) => {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end('data: {"choices":[{"index":0,"delta":{"content":"Half"}}]}\n\n');
+      };
+      llm.script.push(say('whole'), quiet, quiet);
+      const known = await open();
+      await known.send('a');
+      expect((await known.send('b')).cutBy).toBe('Acme');
+      const never = await open('silent');
+      expect((await never.send('a')).cutBy).toBeUndefined();
     });
 
     it('is noticed with Claude and Ollama too', async () => {
