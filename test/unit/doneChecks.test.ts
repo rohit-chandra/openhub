@@ -126,6 +126,7 @@ describe('DoneChecks', () => {
       open: () => ({ engine: 'codex', sessionId: 's1', busy: s.busy }),
       folder: () => dir,
       may: () => true,
+      trusted: () => true,
       waiting: () => s.waiting,
       shellPath: () => undefined,
       env: () => process.env,

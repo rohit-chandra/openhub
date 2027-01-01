@@ -257,6 +257,8 @@ export interface ToolPart {
   input?: unknown;
   output?: string;
   error?: string;
+  /** What a command ended with, from an engine whose output does not say it (OpenCode 1). */
+  exitCode?: number;
   /** When the call started and ended (epoch ms), when the engine can tell. */
   startedAt?: number;
   endedAt?: number;

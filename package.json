@@ -1451,6 +1451,11 @@
           "default": true,
           "markdownDescription": "After a reply, read the lines it changed for checks made weaker (a test switched off or removed, a lint rule or type check silenced, a setting loosened) and show a card. No model is asked, nothing is blocked, and nothing is restored without your click."
         },
+        "opencodeHub.agentHelpers.claims": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After a reply that says tests, lint, the type check or the build passed or were run, compare that with the steps of the reply, and show a card when none ran, the last one failed, or code was changed after it. It reads the words of the reply (English only), asks no model, blocks nothing, and runs something only when you click."
+        },
         "opencodeHub.agentHelpers.lessons": {
           "type": "boolean",
           "default": true,

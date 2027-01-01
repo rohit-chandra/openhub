@@ -20,6 +20,7 @@ const SAME_FILE_EDITS = 6;
 export function commandFailed(p: ToolPart): boolean {
   if (p.status === 'error') return !/declined|not allowed|denied|rejected|interrupted|aborted|rule stopped this/i.test(p.error ?? '');
   if (p.status !== 'completed') return false;
+  if (p.exitCode !== undefined) return p.exitCode !== 0;
   const out = p.output ?? '';
   const code = /(?:^|\n)\s*(?:exit(?:ed)?(?: with)?(?: code)?|<exit_code>|process exited with code)[:\s]*(\d+)/i.exec(out.slice(0, 300)) ?? /(?:exit(?:ed)?(?: with)?(?: code)?|<exit_code>|command exited with code)[:\s]*(\d+)[^\n]*\s*$/i.exec(out.slice(-300));
   return !!code && Number(code[1]) !== 0;

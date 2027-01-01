@@ -24,6 +24,8 @@
 //   - The extension's question whether a correction is a lesson is answered with none; `lessons` changes that.
 //   - Whether a catalog skill fits is answered with no, and a skill's draft with a fixed one; `skills` changes both.
 //   - Codex's own reviewer (`approvals_reviewer=auto_review`) asks whether a step may leave the sandbox: answered with yes; `reviews` changes that.
+//   - `script` on the returned object: while it holds entries, each answer to the chat (a request with tools) is the
+//     next one: its tool markers are run, else its text is the reply. So an agent can work in steps and then say anything.
 //   - A model named `<anything>-ctx<N>` has a context window of N tokens (4 characters each):
 //     larger requests get HTTP 400 with the provider's usual "too long" error.
 import http from 'node:http';
@@ -199,6 +201,8 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   const learn = { did: undefined, line: undefined, requests: [] };
   /** Questions of Codex's reviewer: `reply` (`{ outcome: 'deny', rationale }`, or a function of the question's text) and each one received. */
   const reviews = { reply: undefined, requests: [] };
+  /** The next answers to the chat itself, in order (see the head of this file). */
+  const script = [];
   /** Applies `titles` to a planned reply. True when the request was answered here (it failed). */
   async function titleReply(pl, messages, body, res) {
     if (pl.review) {
@@ -233,6 +237,12 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       learn.requests.push({ kind: pl.learn, text: lastUserText(messages) });
       if (typeof learn[pl.learn] === 'string') pl.text = learn[pl.learn];
       return false;
+    }
+    if (!pl.title && script.length && body.tools?.length) {
+      const next = script.shift();
+      const calls = toolMarkers(next).map((c, i) => ({ name: c.name, args: c.args, n: i + 1, id: `mock${++callSeq}` }));
+      delete pl.calls;
+      Object.assign(pl, calls.length ? { kind: 'tool', name: calls[0].name, args: calls[0].args, calls } : { kind: 'text', text: next });
     }
     if (!pl.title) return false;
     const info = { text: lastUserText(messages), model: body.model };
@@ -418,6 +428,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     skills,
     learn,
     reviews,
+    script,
     counts,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),

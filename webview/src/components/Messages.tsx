@@ -36,6 +36,7 @@ import { LessonLine, MemoryChip } from './Lessons';
 import { SkillLine } from './SkillOffer';
 import { WeakCard } from './WeakChecks';
 import { DoneLine } from './WorkCheck';
+import { ClaimCard } from './ClaimCard';
 import { KeptLines, MaskedNotes, UncheckedLine } from './SecretCheck';
 import { SandboxReviews } from './SandboxReviews';
 import { SecondOpinionCard } from './SecondOpinion';
@@ -1505,6 +1506,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           <DoneLine />
           <CircleCard />
           <WeakCard />
+          <ClaimCard />
           <LessonLine />
           <LearnLine />
           <SkillLine />
