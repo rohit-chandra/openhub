@@ -216,6 +216,8 @@ export interface ViewState {
   elsewhere: ElsewhereView;
   /** The "Local models" sheet (see `src/shared/localModels.ts`). */
   localModels: LocalModelsView;
+  /** The model that is being loaded while the user writes to it (`src/engines/direct/warmUp.ts`). */
+  modelLoading: ModelRef | undefined;
 }
 
 /** `added` and `removed` are lines; absent when not every file could be counted. */

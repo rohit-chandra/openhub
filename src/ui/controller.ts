@@ -672,6 +672,7 @@ export class ChatController {
       advice: this.advice.initial(),
       elsewhere: NOTHING_ELSEWHERE,
       localModels: NO_LOCAL_MODELS,
+      modelLoading: undefined,
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
       git: this.git.initial(),
       workspaceChanges: undefined,
@@ -2417,6 +2418,8 @@ export class ChatController {
       this.sessionBorn.delete(`${engineId}|${event.sessionId}`);
       this.tasks.forget(engineId, event.sessionId);
     }
+    // Also from an engine the user has left: it says when the loading is over.
+    if (event.type === 'model.loading') return this.set({ modelLoading: event.model });
     if (event.type === 'usage') {
       const title = engineId === this.state.engine ? this.state.sessions.find((s) => s.id === event.sessionId)?.title : undefined;
       if (this.copiedByFork(engineId, event.sessionId, event.createdAt)) return;

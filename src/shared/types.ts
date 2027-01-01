@@ -584,6 +584,8 @@ export type EngineEvent =
   | { type: 'usage'; sessionId: string; messageId: string; model: ModelRef; usage: TokenUsage; createdAt?: number }
   | { type: 'mcp.changed' }
   | { type: 'catalog.changed' }
+  /** A model of this computer is being loaded while the user writes; without `model`: it is done. */
+  | { type: 'model.loading'; model?: ModelRef }
   | { type: 'error'; sessionId?: string; message: string }
   /** Messages handed over with `steer` that the turn ended before reading: the chat sends them next instead. */
   | { type: 'steer.returned'; sessionId: string; ids: string[] }

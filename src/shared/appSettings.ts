@@ -44,6 +44,7 @@ export const SETTING_LEVELS: Record<string, SettingLevel> = {
   'mcp.servers': 'open',
   'promptCaching.keepOn': 'ask',
   'localModels.contextLength': 'open',
+  'localModels.loadWhileTyping': 'now',
   avatar: 'now',
   winterLook: 'now',
   usage: 'now',

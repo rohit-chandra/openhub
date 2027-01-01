@@ -3485,9 +3485,13 @@ body.vscode-light .when-custom input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chip-effort {
+.chip-effort,
+.chip-loading {
   flex: none;
   color: var(--oh-muted);
+}
+.chip-loading {
+  white-space: nowrap;
 }
 /* "Sonnet 5.5 · Copilot (opencode)  Med": the model, then who serves it. */
 .chip-source {

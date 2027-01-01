@@ -1,0 +1,127 @@
+name: Exam
+
+# Does OpenHub's agent still do the small things right? Fourteen tasks with a real, free model on
+# GitHub's own machines, with the code as it was and as it is here (docs/BENCHMARK.md). Apart from CI:
+# nothing waits for it, and no release needs it.
+#
+# It starts for a pull request that changes what the tasks go through, and by hand: Actions → Exam →
+# Run workflow. Three machines, so that CI keeps the others.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: A model of the Ollama library that can use tools and fits into 16 GB of memory
+        default: 'qwen2.5:7b'
+      compare:
+        description: The branch, tag or commit to compare with
+        default: main
+  pull_request:
+    paths:
+      - 'src/engines/direct/**'
+      - 'src/engines/vscodeLm/**'
+      - 'src/mcp/**'
+      # The memory
+      - 'src/core/lessonStore.ts'
+      - 'src/shared/lessons.ts'
+      - 'src/shared/lessonCheck.ts'
+      - 'src/shared/memoryFile.ts'
+      - 'src/shared/memoryPick.ts'
+      - 'src/shared/ruleCheck.ts'
+      - 'src/ui/lessons.ts'
+      # The exam
+      - 'test/benchmark/exam/**'
+      - 'scripts/exam.mjs'
+      - '.github/workflows/exam.yml'
+
+permissions:
+  contents: read
+
+# A newer push ends the run of the older one.
+concurrency:
+  group: exam-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  MODEL: ${{ inputs.model || 'qwen2.5:7b' }}
+  # Empty for a pull request: then it is the branch it goes into.
+  COMPARE: ${{ inputs.compare }}
+
+jobs:
+  round:
+    name: Round ${{ matrix.round }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # A pull request is checked out as merged: the commit before that is the other side.
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache/restore@v6
+        id: model
+        with:
+          path: ~/ollama-models
+          key: exam-model-${{ env.MODEL }}
+      - name: Start Ollama and get the model
+        run: |
+          curl -fsSL --retry 3 https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          export OLLAMA_MODELS="$HOME/ollama-models"
+          mkdir -p "$OLLAMA_MODELS"
+          OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          ollama pull "$MODEL"
+      # Only from main: there every pull request finds it. One copy for each would push CI's own caches out.
+      - if: github.ref == 'refs/heads/main' && matrix.round == 1 && steps.model.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ollama-models
+          key: exam-model-${{ env.MODEL }}
+      - name: Take the exam, before and now
+        run: |
+          before='HEAD^1'
+          if [ -n "$COMPARE" ]; then git fetch --depth=1 origin "$COMPARE" && before=FETCH_HEAD; fi
+          # 1 only says that a task got worse, which one round cannot tell; the report decides.
+          npm run exam -- --model "$MODEL" --rounds 1 --compare "$before" || [ $? -eq 1 ]
+      - if: failure()
+        run: tail -n 60 ollama.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: round-${{ matrix.round }}
+          path: test-results/exam/*.json
+
+  report:
+    name: Report
+    needs: round
+    # Two rounds are still worth reading when the third one broke.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          path: rounds
+      # Red only when a task got clearly worse. Nothing waits for it.
+      - run: |
+          code=0
+          npm run exam -- --merge rounds/*/*.json || code=$?
+          cat test-results/exam/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code

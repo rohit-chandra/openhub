@@ -1026,6 +1026,11 @@
           },
           "markdownDescription": "How many tokens of context to load a local model with, by `ollama/<model>` or `lmstudio/<model>`. Easiest to set under **Local models** in the `/` menu. A model without an entry is loaded the way Ollama or LM Studio does it."
         },
+        "opencodeHub.localModels.loadWhileTyping": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "In a Direct BYOK chat with a model of Ollama or LM Studio on this computer: load the model as soon as you begin to write, so the reply does not wait for it after Send. Not on battery, and not when the model looks too big for the computer. LM Studio: only for a model whose context length you chose under **Local models**."
+        },
         "opencodeHub.avatar.enabled": {
           "type": "boolean",
           "default": true,
@@ -1773,6 +1778,7 @@
     "test:ui": "node test/ui/run.mjs",
     "test:integration": "node test/integration/run.mjs",
     "benchmark:memory": "node scripts/benchmark-memory.mjs",
+    "exam": "node scripts/exam.mjs",
     "build:voice": "node voice/scripts/build.mjs",
     "test:voice:e2e": "node voice/scripts/build.mjs && vitest run --config voice/vitest.e2e.config.mts",
     "package:voice": "node voice/scripts/package.mjs",
