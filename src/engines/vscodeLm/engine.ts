@@ -307,8 +307,8 @@ export class VscodeLmEngine extends LocalEngine {
             if (answer === 'always' && !dangerous) this.allowed.add(tool.name);
           }
           // The secret check of what the agent reads: a placeholder in the call, and later the answer.
-          const checked = { engine: 'vscode-lm' as const, session: session.info.id, tool: tool.name, input: call.input, cwd: this.cwdOf(session) };
-          const before = await this.ctx.outputs?.before(checked);
+          const checked = { engine: 'vscode-lm' as const, session: session.info.id, tool: tool.name, input: call.input, cwd: this.cwdOf(session), id: call.id, readOnly: !!tool.readOnly };
+          const before = await this.ctx.outputs?.before(checked, signal);
           if (signal.aborted) return;
           if (before?.deny) {
             done(before.deny, true);

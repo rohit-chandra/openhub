@@ -2346,7 +2346,7 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   // Ask / Auto menu.
   assert.equal(await nextMessageValue(t, 'approvals'), 'Ask first');
   await nextMessage(t, 'approvals');
-  assert.deepEqual(await t.page.$$eval('.next-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Ask before acting', 'Auto']);
+  assert.deepEqual(await t.page.$$eval('.next-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Ask before acting', 'Auto', 'Careful in Auto']);
   await t.shot('22-approvals-menu-dark');
   await t.clearPosted();
   await t.page.click('.next-menu [data-row="approvals:auto"]');

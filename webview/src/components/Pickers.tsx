@@ -144,7 +144,14 @@ export function ApprovalRows({ s, onDone }: { s: ViewState; onDone: () => void }
           <span class="menu-desc">Proceeds without asking for permission</span>
         </span>
       </button>
-      {s.engine === 'codex' && <div class="menu-note">Codex never stops to ask here; its sandbox setting limits what it can do.</div>}
+      <button type="button" role="menuitemcheckbox" data-nav data-row="approvals:careful" aria-checked={s.guard.careful} class="menu-item two-line" title="From outside: a web page, a GitHub issue, an answer of an MCP server. Such text can hold hidden orders for the agent. Sending includes pushing and publishing. A help against accidents and crude tricks, not a sandbox." onClick={() => send({ type: 'guard', guard: { action: 'setCareful', on: !s.guard.careful } })}>
+        <span class="menu-check">{s.guard.careful && <IconCheck size={12} />}</span>
+        <span class="menu-text">
+          <span class="menu-label">Careful in Auto</span>
+          <span class="menu-desc">Once it read something from outside, it asks before it sends or installs</span>
+        </span>
+      </button>
+      {s.engine === 'codex' && <div class="menu-note">Inside its sandbox Codex runs other commands without asking.</div>}
     </>
   );
 }

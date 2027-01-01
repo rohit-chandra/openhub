@@ -132,7 +132,7 @@ export default async function ({ test, open, nextMessage, nextMessageValue, slas
     await t.page.waitForSelector('.options-btn');
     assert.equal(await t.text('.options-btn'), 'Auto');
     await nextMessage(t, 'approvals');
-    assert.match(await t.text('.next-menu .menu-note'), /Codex never stops to ask here/);
+    assert.match(await t.text('.next-menu .menu-note'), /Inside its sandbox Codex runs other commands without asking/);
     await t.shot('calm-codex-300');
     await t.page.keyboard.press('Escape');
     await t.page.keyboard.press('Escape');

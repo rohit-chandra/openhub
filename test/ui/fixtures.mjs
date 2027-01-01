@@ -114,7 +114,7 @@ export const base = {
       direct: { level: 'blocked', note: 'Through MCP tools, refused', allowOnce: true },
       codex: { level: 'none', note: "Codex doesn't ask OpenHub. Keep its sandbox on.", allowOnce: false },
     },
-    guardOn: true, stops: [], codexInfoSeen: false, codexSandbox: 'workspace-write',
+    guardOn: true, careful: true, stops: [], codexInfoSeen: false, codexSandbox: 'workspace-write',
   },
   dictation: {
     addon: 'absent', addonError: undefined,

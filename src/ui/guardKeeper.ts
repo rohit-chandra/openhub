@@ -8,6 +8,7 @@ import { envHintFor, toolCommand } from '../shared/guard';
 import type { GuardAction, GuardState, GuardStop } from '../shared/guard';
 import type { Logger } from '../core/engine';
 import type { NoticeMemory } from './noticeMemory';
+import type { CarefulKeeper } from './carefulKeeper';
 
 /** What the keeper needs from the chat controller. */
 export interface GuardKeeperHost {
@@ -15,6 +16,10 @@ export interface GuardKeeperHost {
   memory: NoticeMemory;
   safety: Safety;
   engines: Map<EngineId, Engine>;
+  /** Auto mode after outside content. */
+  careful: CarefulKeeper;
+  /** The engine hands its calls to OpenHub before they run (`OutputCheck.holds`). */
+  holds(engine: EngineId): boolean;
   config<T>(key: string, fallback: T): T;
   updateConfig(key: string, value: unknown): Promise<void>;
   input(options: { title: string; prompt?: string; value?: string; placeholder?: string }): Promise<string | undefined>;
@@ -60,6 +65,8 @@ export class GuardKeeper {
   constructor(private readonly host: GuardKeeperHost) {
     this.state = this.fresh();
     host.safety.onReport((r) => this.reported(r));
+    // Where the hooks hold a step, it has been asked about before the engine's own question comes.
+    host.safety.careful = (engine, request) => !host.holds(engine) && !!host.careful.flag(engine, request);
   }
 
   dispose(): void {
@@ -89,6 +96,7 @@ export class GuardKeeper {
       home: s.home,
       engines,
       guardOn: s.guardEnabled(),
+      careful: this.host.careful.enabled(),
       stops: [],
       codexInfoSeen: this.host.memory.closed(CODEX_INFO),
       codexSandbox: this.host.config<string>('codex.sandbox', 'workspace-write'),
@@ -135,7 +143,11 @@ export class GuardKeeper {
       }
     }
     const danger = safety.requestDanger(request);
+    // Asked about a moment ago, before the engine came to its own question.
+    if (danger && !request.careful && this.host.careful.allowedByHand(engine, request)) return 'once';
     if (danger) request.danger = danger;
+    const careful = this.host.careful.flag(engine, request);
+    if (careful) request.careful = careful;
     return undefined;
   }
 
@@ -143,6 +155,7 @@ export class GuardKeeper {
 
   /** Every engine event (any session): hints for missing variables, and the stop watch. */
   event(engine: EngineId, event: EngineEvent): void {
+    this.host.careful.event(engine, event);
     if (event.type !== 'part.updated' || event.part.type !== 'tool') return;
     const part = event.part;
     this.watch(engine, event.sessionId, part);
@@ -167,7 +180,9 @@ export class GuardKeeper {
    * starts. It may have run already; the card says so.
    */
   private watch(engine: EngineId, sessionId: string, part: ToolPart): void {
-    if (engine !== 'codex' && engine !== 'claude-code') return;
+    // Only for a careful Auto mode, and only while its plugin is not there yet: opencode asks about the rest.
+    const bare = !this.host.holds(engine);
+    if (engine !== 'codex' && engine !== 'claude-code' && !(engine === 'opencode' && bare)) return;
     if (part.status !== 'running' && part.status !== 'pending') {
       const t = this.waits.get(`${sessionId}|${part.callId}`);
       if (t) {
@@ -182,29 +197,38 @@ export class GuardKeeper {
     if (!command) return;
     this.judged.add(key);
     if (this.letThrough.get(sessionId)?.delete(command)) return;
-    const danger = this.host.safety.dangerOf(command);
-    if (!danger) return;
+    const danger = engine === 'opencode' ? undefined : this.host.safety.dangerOf(command);
+    const careful = !danger && bare ? this.host.careful.unasked(engine, sessionId, command) : undefined;
+    const why = danger ?? careful;
+    if (!why) return;
+    const stop = () => void this.stop(engine, sessionId, command, why, !!careful);
     // In Auto mode Codex's own reviewer would decide: the guard comes first.
     const codexAsks = engine === 'codex' && this.host.config<string>('approvals', 'ask') !== 'auto' && this.host.config<string>('codex.sandbox', 'workspace-write') !== 'danger-full-access' && this.host.config<boolean>('codex.stream', true) !== false;
-    if (engine === 'codex' && !codexAsks) return void this.stop(engine, sessionId, command, danger);
+    if (engine === 'codex' && !codexAsks) return stop();
     // With permissions bypassed Claude Code never asks.
-    if (engine === 'claude-code' && this.host.config<string>('claudeCode.permissionMode', 'acceptEdits') === 'bypassPermissions') return void this.stop(engine, sessionId, command, danger);
+    if (engine === 'claude-code' && this.host.config<string>('claudeCode.permissionMode', 'acceptEdits') === 'bypassPermissions') return stop();
     // Otherwise it streams the call before it asks about it (in Auto mode too: OpenHub asks about
     // a dangerous command). If no request comes, its own settings let the command run unasked.
     this.waits.set(
       `${sessionId}|${part.callId}`,
       setTimeout(() => {
         this.waits.delete(`${sessionId}|${part.callId}`);
-        if (!this.asked.has(key)) void this.stop(engine, sessionId, command, danger);
+        if (!this.asked.has(key)) stop();
       }, engine === 'codex' ? CODEX_GRACE_MS : ASK_GRACE_MS),
     );
   }
 
-  private async stop(engine: EngineId, sessionId: string, command: string, danger: { reason: string; emphasis?: string }): Promise<void> {
+  private async stop(engine: EngineId, sessionId: string, command: string, danger: { reason: string; emphasis?: string }, careful: boolean): Promise<void> {
     this.host.log.warn(`Command guard: stopped ${ENGINE_LABELS[engine]} before "${command}" (${danger.reason})`);
-    const stop: GuardStop = { engine, sessionId, command, reason: danger.reason, emphasis: danger.emphasis };
+    const stop: GuardStop = { engine, sessionId, command, reason: danger.reason, emphasis: danger.emphasis, ...(careful ? { careful } : {}) };
     this.publish({ ...this.state, stops: [...this.state.stops.filter((s) => s.sessionId !== sessionId), stop] });
     await this.host.engines.get(engine)?.abort(sessionId).catch((err: unknown) => this.host.log.warn(`guard stop: ${err instanceof Error ? err.message : String(err)}`));
+  }
+
+  /** Auto mode's care was switched on or off: an opencode that was started without its plugin gets it now. */
+  carefulChanged(): void {
+    this.refresh();
+    if (this.host.careful.enabled()) void this.host.engines.get('opencode')?.rulesChanged?.().catch((err: unknown) => this.host.log.warn(`Careful Auto: ${err instanceof Error ? err.message : String(err)}`));
   }
 
   /**
@@ -270,6 +294,9 @@ export class GuardKeeper {
       case 'setProtected':
         await this.host.updateConfig('protectedFiles.enabled', msg.on);
         return this.rulesChanged();
+      case 'setCareful':
+        await this.host.updateConfig('carefulAuto', msg.on);
+        return this.carefulChanged();
       case 'setPatterns':
         await this.host.updateConfig('protectedFiles.patterns', [...new Set(msg.patterns.map((p) => p.trim()).filter(Boolean))]);
         return this.rulesChanged();
