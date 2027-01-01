@@ -39,7 +39,7 @@ const HARMLESS_NAME = /^(?::?[\w-]+:)*(?:pre|post)?(?:test|tests|unit|lint|check
 /** Words that say that something goes out. */
 const OUT_WORD = /(?:^|[^a-z])(?:push|publish|deploy|release|upload|promote|rollout|send|notify|announce|ship|submit|provision|destroy)(?:$|[^a-z])/i;
 /** The same in a file or in a line of code: programs and calls that reach another computer. */
-const OUT_TEXT = /\bgit\s+(?:-\S+\s+)*(?:push|send-email|remote\s+add|remote\s+set-url)\b|\b(?:npm|pnpm|yarn|bun|cargo|poetry|uv|lerna|changeset|vsce|ovsx)\s+(?:\S+\s+)?publish\b|\b(?:curl|wget|ssh|scp|sftp|rsync|twine|kubectl|helm|terraform|pulumi|vercel|netlify|flyctl|heroku|wrangler|firebase|serverless|semantic-release|release-it|goreleaser|sendmail|osascript)\b|\b(?:aws|gcloud|az|gh|glab|hub)\s+\w|\bdocker\s+(?:image\s+)?(?:push|login)\b|['"](?:push|publish|deploy)['"]|\bfetch\s*\(|\baxios\b|\bhttps?\.(?:request|get)\s*\(|\brequests\.(?:post|put|patch|delete|get)\b|\burllib\b|\bsmtplib\b|\bnodemailer\b|\bXMLHttpRequest\b/;
+const OUT_TEXT = /\bgit\s+(?:-\S+\s+)*(?:push|send-email|remote\s+add|remote\s+set-url)\b|\b(?:npm|pnpm|yarn|bun|cargo|poetry|uv|lerna|changeset|vsce|ovsx)\s+(?:\S+\s+)?publish\b|\b(?:curl|wget|ssh|scp|sftp|rsync|twine|kubectl|helm|terraform|pulumi|vercel|netlify|flyctl|heroku|wrangler|firebase|serverless|semantic-release|release-it|goreleaser|sendmail|osascript)\b|\b(?:aws|gcloud|az|gh|glab|hub)\s+\w|\bdocker\s+(?:image\s+)?(?:push|login)\b|['"](?:push|publish|deploy)['"]|\bfetch\s*\(|\baxios\b|\bhttps?\.(?:request|get)\s*\(|\brequests\.(?:post|put|patch|delete|get)\b|\burllib\b|\bsmtplib\b|\bnodemailer\b|\bXMLHttp\w+\b/;
 
 const GIT_LOCAL = words('status log diff show add commit checkout switch restore reset stash merge rebase cherry-pick revert rev-parse rev-list describe ls-files ls-tree cat-file blame shortlog grep clean rm mv apply am format-patch notes reflog symbolic-ref for-each-ref merge-base name-rev archive bisect branch tag diff-tree diff-index write-tree version help whatchanged count-objects check-ignore var init');
 /** Variables that change which program runs, or take git out of OpenHub's hands. */
@@ -100,7 +100,7 @@ function unfold(command: string): { line: string; inner: string[] } {
 }
 
 /** Every path a word may name: itself, or what follows `=`. */
-const pathIn = (word: string): string => word.replace(/^--?[\w-]+=/, '');
+const pathIn = (word: string): string => word.replace(/^--?[\w-]+=|^-\w(?=[/~\\])/, '');
 const isPath = (w: string): boolean => /^(?:[/~\\]|\.\.?(?:[/\\]|$)|[A-Za-z]:[\\/]|\$\{?HOME)/.test(w) || /[/\\]\.\.(?:[/\\]|$)/.test(w);
 
 class Judge {
@@ -111,9 +111,12 @@ class Judge {
     if (/^(?:~|\$|%)/.test(word) || !this.p.inside(this.p.resolve(at, word))) no(LEAVES);
   }
 
-  /** Every path among the words is in the copy. */
+  /** Every path among the words is in the copy. Any word may be one: `link/x` can lead out of it. */
   private stays(at: string, w: readonly string[]): void {
-    for (const x of w.map(pathIn)) if (isPath(x)) this.in(at, x);
+    for (const x of w.map(pathIn)) {
+      if (isPath(x)) this.in(at, x);
+      else if (x && !x.startsWith('-') && !x.includes('\0') && !this.p.inside(this.p.resolve(at, x))) no(LEAVES);
+    }
   }
 
   line(command: string, at: string, depth: number, trusted = false): void {
@@ -181,6 +184,10 @@ class Judge {
   }
 
   private reads(name: string, args: string[], at: string, depth: number, trusted: boolean): void {
+    // Programs that read, told to write or to start another one.
+    const writes: Record<string, RegExp> = { sort: /^(?:-\w*o|--output)/, tree: /^-\w*o/, yq: /^(?:-\w*i|--inplace|-s|--split)/, find: /^-(?:fprint|fls)/, rg: /^--pre(?:=|$)/, date: /^(?:-s|--set)/ };
+    if (args.some((x) => writes[name]?.test(x)) || (name === 'uniq' && args.filter((x) => !x.startsWith('-')).length > 1)) no(UNKNOWN);
+    if (name === 'sed' && args.some((x) => /(?:^|[;{}/$\d,\s])[gpiIm\d]*[wWe]\s+\S|\/[gpiIm\d]*[we][gpiIm\d]*(?:$|[;}\s])/.test(x))) no(UNKNOWN);
     if (name === 'sed' && args.some((x) => /^(?:-[a-zA-Z]*i|--in-place)/.test(x))) return this.stays(at, args);
     if (name === 'awk' && /system\s*\(|\bgetline\b|>|\|/.test(args.join(' '))) no(UNKNOWN);
     if (name !== 'find' && name !== 'fd') return;
@@ -201,6 +208,8 @@ class Judge {
     const sub = args[i];
     const rest = args.slice(i + 1);
     const named = rest.filter((x) => !x.startsWith('-'));
+    // These start a program of their own.
+    if ((sub === 'bisect' && named[0] === 'run') || (sub === 'rebase' && rest.some((x) => /^(?:-\w*[xi]|--exec|--interactive)/.test(x))) || (sub === 'grep' && rest.some((x) => /^(?:-\w*O|--open-files)/.test(x)))) no(UNKNOWN);
     if (!sub || GIT_LOCAL.has(sub)) return this.stays(at, rest.filter((x, n) => !/^(?:-m|--message)$/.test(rest[n - 1] ?? '')));
     if (sub === 'remote' && (!named.length || named[0] === 'show' || named[0] === 'get-url')) return;
     if (sub === 'config' && !rest.some((x) => /^--(?:global|system|file|unset|add|replace)/.test(x) || x === '-f' || x === '-e') && (rest.some((x) => /^(?:--get|--list|-l)/.test(x)) || named.length < 2 || /^user\.\w+$/.test(named[0]))) return;

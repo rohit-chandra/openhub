@@ -1,4 +1,5 @@
-import { estimateTokens, startForBudget } from './context';
+import { estimateTokens, mended, startForBudget } from './context';
+import { ProviderError, pause, waitBefore } from './retry';
 import type { ToolSpec, WireBlock, WireMessage } from './wire';
 
 /**
@@ -56,6 +57,8 @@ const shorten = (b: ToolResult): ToolResult => ({
 export interface LongChatHost {
   /** One request without tools to the conversation's own model; undefined when it failed. */
   ask(text: string): Promise<string | undefined>;
+  /** The user stopped the reply: then nothing of the conversation is given up. */
+  stopped(): boolean;
   /** Told once a reply: the earliest messages are a summary now, or (no summary) left out. */
   told(what: { summary: string } | { leftOut: true }): void;
 }
@@ -93,7 +96,7 @@ export class LongChat {
   get messages(): WireMessage[] {
     const start = this.start;
     const all = this.shortened();
-    const sent = start ? all.slice(start) : all;
+    const sent = mended(start ? all.slice(start) : all);
     if (!start || !this.kept.summary || !sent.length) return sent;
     const note: WireBlock = { type: 'text', text: `<earlier_conversation>\nThe beginning of this conversation was replaced by this summary to save room:\n\n${this.kept.summary}\n</earlier_conversation>` };
     return [{ ...sent[0], blocks: [note, ...sent[0].blocks] }, ...sent.slice(1)];
@@ -149,6 +152,7 @@ export class LongChat {
     const next = startForBudget(all, Math.floor(limit * WORD_FOR_WORD), start);
     if (next > start) {
       const summary = await this.summarize(all.slice(start, next), limit * 4);
+      if (this.host.stopped()) return false;
       this.meta.wireStart = next;
       if (summary) {
         this.kept.summary = summary;
@@ -206,4 +210,21 @@ export function summaryRequest(lines: string[], earlier: string | undefined, max
     ...(earlier ? [`<earlier_summary>\n${earlier}\n</earlier_summary>\nThe conversation goes on from this summary: keep from it what still matters.`] : []),
     `<conversation>\n${clip(lines, maxChars)}\n</conversation>`,
   ].join('\n\n');
+}
+
+/** Asks again when the provider is busy: without the summary the earliest messages are left out. */
+export async function askForSummary(ask: () => Promise<{ text: string; cut?: boolean } | undefined>, signal: AbortSignal, log: (why: string) => void): Promise<string | undefined> {
+  for (let tried = 0; !signal.aborted; tried++) {
+    try {
+      const said = await ask();
+      if (!said?.cut) return said?.text;
+      throw new ProviderError('the connection ended in the middle of it', 0, 0);
+    } catch (err) {
+      const wait = waitBefore(err, tried);
+      if (signal.aborted) return undefined;
+      if (wait === undefined) return void log(err instanceof Error ? err.message : String(err));
+      await pause(wait, signal);
+    }
+  }
+  return undefined;
 }

@@ -21,7 +21,8 @@ const files: Record<string, string> = {
 const place: RehearsalPlace = {
   cwd: '/copy',
   resolve: (from, w) => path.posix.resolve(from, w),
-  inside: (p) => p === '/copy' || p.startsWith('/copy/'),
+  // `link` leads to the user's own skills.
+  inside: (p) => p === '/copy' || (p.startsWith('/copy/') && !p.startsWith('/copy/link')),
   read: (p) => files[p],
 };
 const stops = (c: string) => rehearsalStops(c, place);
@@ -30,6 +31,7 @@ describe('what may run in a rehearsal', () => {
   it.each([
     'npm test', 'npm ci', 'npm run build', 'npx vitest run', 'pnpm install && pnpm test', 'yarn build', 'git status', 'git add -A && git commit -m "Release 1.4.1; push later"', 'git tag v1.4.1', "git tag -a v1 -m 'x > y'",
     'git log --oneline | head -5', 'npm test 2>&1 | tail -20', 'cat package.json', 'cat /etc/hosts', 'grep -rn "git push" .', 'echo "1.4.1" > VERSION', 'mkdir -p dist && cp README.md dist/', "sed -i 's/1.4.0/1.4.1/' package.json", 'cd scripts && ls && cd .. && rm -rf dist',
+    "sed -n '1,20p' README.md", "sed -E 's/we (show|write)/x/g' README.md", 'sort -u a', 'uniq -c a', 'git bisect start', 'git rebase main', 'git grep -n x', 'git log --format=%H -1', 'chmod 755 run.sh', 'git tag -l "v*"', 'npm i left-pad@1.3.0', 'npx eslint src --fix',
     'bash scripts/tag.sh v1', './scripts/tag.sh v1', 'node scripts/build.js', 'node -e "console.log(require(\'./package.json\').version)"', 'python3 -m pytest -q', 'pytest', 'cargo test', 'go build ./...', 'make test', './gradlew test', 'for f in a b; do cat $f; done', 'if [ -f x ]; then npm test; fi',
     'git commit -F - <<\'EOF\'\nThis will `git push` nothing $(x)\nEOF', 'V=$(node -p "require(\'./package.json\').version") && git tag "v$V"', 'CI=1 npm test', 'find . -name "*.ts" -exec wc -l {} +', 'rm -f /dev/null', 'tsc --version', 'ls > /dev/null 2>&1', "bash -lc 'npm test'",
   ])('runs: %s', (c) => expect(stops(c)).toBeUndefined());
@@ -39,6 +41,8 @@ describe('what may run in a rehearsal', () => {
     'npm publish', 'pnpm publish', 'npm version patch', 'npm run release', 'npm run lint', 'npm run check', 'npm run nothing', 'npm install -g x', 'npx semantic-release', 'npx wrangler deploy', 'npx something', 'yarn npm publish', 'cargo publish', 'make deploy', 'make', './gradlew publish', 'mvn deploy', 'dotnet nuget push x',
     'gh release create v1', 'gh pr create', 'curl https://x.example', 'curl -X POST -d @a https://x.example', 'wget x', 'ssh host ls', 'scp a b:', 'docker push x', 'kubectl apply -f x', 'terraform apply', 'vercel --prod', 'aws s3 cp a s3://b', 'osascript -e x', 'open https://x.example', 'sudo npm test',
     'bash scripts/both.sh v1', 'node scripts/release.js', 'node scripts/exec.js', 'node scripts/gone.js', 'bash -c "git push"', "sh -lc 'npm test; git push'", 'echo $(git push)', 'echo `git push`', 'cat <(curl x)', 'bash <<EOF\ngit push\nEOF', 'cat <<EOF\n$(git push)\nEOF', 'node -e "fetch(\'https://x.example\')"', 'node -e "require(\'child_process\').execSync(\'ls\')"', 'python3 -c "import os; os.system(\'ls\')"',
+    'sed -i s/a/b/ link/SKILL.md', 'rm -rf link/*', 'cp a link/SKILL.md', 'echo x | tee link/SKILL.md', 'echo x > link/SKILL.md', 'mv a link', 'tar xf a.tar -C/home/me', 'sort -o /home/me/x a', 'sort --output=/home/me/x a', 'yq -i .a=1 /home/me/x.yaml', 'sed -n "w /home/me/x" a', 'sed "s/a/b/w /home/me/x" a', 'sed "1e curl x" a', 'sed s/a/b/e a', 'find . -fprint /home/me/x', 'uniq a /home/me/x', 'tree -o /home/me/x', 'rg --pre curl x',
+    'git bisect run curl https://x.example', 'git rebase -x "curl x" HEAD~2', 'git rebase --exec=ls HEAD~2', 'git rebase -i HEAD~2', 'git grep -Ocurl x', 'git grep --open-files-in-pager=curl x',
     'rm -rf ~/x', 'rm -rf ../project', 'rm -rf $DIR', 'rm -rf /home/me', 'echo x > /home/me/.bashrc', 'echo x >> ~/.bashrc', 'echo x>../y', 'cp a /home/me/', 'cd /home/me/project && git tag v1', 'cd .. && rm -rf project', 'ls | xargs rm', 'find / -name x -delete', 'find . -exec git push \\;', 'sed -i s/a/b/ ~/x', 'awk \'BEGIN{system("ls")}\'', 'if true; then git push; fi', '(git push)', 'nohup git push &', 'true || git push', 'some-program', '$X push', 'PATH=/x npm test', 'eval "git push"', 'FOO=1 git push', 'env FOO=1 git push', 'time git push',
   ])('refuses: %s', (c) => expect(stops(c)).toEqual(expect.any(String)));
 

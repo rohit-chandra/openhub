@@ -22,6 +22,8 @@ const WORDS = 60;
 const SENTENCE = 500;
 const SENTENCES = 300;
 const LINE = 4000;
+/** So much of a reply is read, from its end: a page of unclosed tags must not hold the editor up. */
+const MOST = 40_000;
 
 /** Code in a sentence stays one word: `\uE001T` + the code + `\uE002`, with the letter of the check it runs. */
 const LETTER: Record<CheckKind, string> = { Test: 'T', Lint: 'L', Types: 'Y', Build: 'B' };
@@ -83,6 +85,7 @@ const DID_NOT = /(?:\b(?:not|never|without|unable|cannot|skipped|nor)\b|n['’]t
 /** What may not be read: blocks of code, quotes, tables, headings, HTML comments. */
 function prose(text: string): string {
   return text
+    .slice(-MOST)
     .replace(/\r/g, '')
     .replace(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\2[`~]*[ \t]*$|(?![\s\S]))/gm, '\n')
     .replace(/<!--[\s\S]*?-->/g, ' ')

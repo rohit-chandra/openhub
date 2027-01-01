@@ -31,3 +31,10 @@ describe('what a reply claims', () => {
     expect(Date.now() - t).toBeLessThan(3000);
   });
 });
+
+it('a huge reply of unclosed tags is read in no time', () => {
+  const at = performance.now();
+  for (const t of ['<!--', '<details>', '[', '```\n', 'all tests ']) claimsIn(`${t.repeat(200_000)}\n\nAll 12 tests pass.`);
+  expect(performance.now() - at).toBeLessThan(5000);
+  expect(claimsIn(`${'word '.repeat(50_000)}.\n\nAll 12 tests pass.`)).toHaveLength(1);
+});

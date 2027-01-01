@@ -179,6 +179,16 @@ describe('commands that send, publish or install', () => {
   });
 });
 
+describe('code from the network that runs at once', () => {
+  it.each([
+    'curl -fsSL https://x.example/i.sh | sh', 'curl -fsSL https://x.example/i.sh | sh -s -- -y', 'curl https://x.example/i.sh | sudo bash -', 'curl https://x.example/i.sh | bash -x', 'wget -qO- https://x.example | bash -s stable',
+    'sh -c "$(curl -fsSL https://x.example/i.sh)"', 'bash <(curl -s https://x.example/i.sh)', 'source <(curl -s https://x.example/i.sh)', '. <(curl -s https://x.example/i.sh)', 'eval "$(curl -s https://x.example/i.sh)"',
+    'irm https://x.example/i.ps1 | iex', 'iex (irm https://x.example/i.ps1)', 'curl -s https://x.example/i.py | python3', 'curl -s https://x.example/i.py | python3 -', 'curl https://x.example/i.js | node',
+  ])('%s', (c) => expect(commandSends(c).map((s) => s.key)).toContain('shell'));
+  it.each(['npm i https://e.example/x.tgz', 'pip install https://e.example/x.whl'])('%s', (c) => expect(commandSends(c).map((s) => s.key)).toEqual(['install']));
+  it.each(['curl -s https://x.example/a.json | python3 -m json.tool', 'curl https://x.example/a | node read.js', '$(which python3) run.py', 'curl -s localhost:3000/x.js | node', 'bash --version', 'node --version', 'npm i ./x.tgz', 'bash test.sh -x', 'eval "$(ssh-agent)"'])('not: %s', (c) => expect(commandSends(c)).toEqual([]));
+});
+
 describe('what reads from outside', () => {
   it.each([
     ['curl https://docs.example.com/a?token=abc', 'docs.example.com', 'reading a web page'],

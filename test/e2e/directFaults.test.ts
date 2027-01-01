@@ -310,6 +310,64 @@ describe('Direct BYOK engine against a provider that stumbles', () => {
     });
   });
 
+  describe('what a stopped or cut reply leaves behind', () => {
+    const roles = (i: number) => llm.got[i].body.messages.slice(1).map((m) => m.role);
+
+    it('a model cut off while it was thinking: no empty answer goes back', async () => {
+      llm.script.push(pieces([{ reasoning_content: 'Hm, ' }], 'stop', false), say('Yes.'));
+      const { send } = await open();
+      expect((await send('well?')).cutBy).toBe('Acme');
+      await send('Continue');
+      expect(roles(1)).toEqual(['user', 'user']);
+    });
+
+    it('Stop while a tool is being asked about: the call gets a result, also in what was saved before', async () => {
+      ctx.settings.approvals = 'ask';
+      const quiet = new DirectEngine(ctx, mcp);
+      await quiet.start();
+      const rec = record(quiet);
+      const session = await quiet.createSession();
+      const model = { providerId: 'oai', modelId: 'm' };
+      llm.script.push(pieces([toolPiece('mock__echo', '{"text":"x"}')], 'tool_calls'), say('ok'));
+      await quiet.sendPrompt(session.id, { text: 'echo', attachments: [], model });
+      await rec.waitFor('permission.asked');
+      const idle = rec.waitIdle(session.id);
+      await quiet.abort(session.id);
+      await idle;
+      await quiet.sendPrompt(session.id, { text: 'go on', attachments: [], model });
+      await rec.waitIdle(session.id);
+      expect(roles(1)).toEqual(['user', 'assistant', 'tool', 'user']);
+      expect(llm.got[1].body.messages[3].content).toMatch(/has no result/);
+      await quiet.dispose();
+      ctx.settings.approvals = 'auto';
+    });
+
+    it('two calls without an id of their own run with their own input; one that the length limit cut before its input does not run', async () => {
+      const call = (index: number, args: string) => ({ tool_calls: [{ index, id: '', type: 'function', function: { name: 'mock__add', arguments: args } }] });
+      llm.script.push(pieces([call(0, '{"a":1,"b":1}'), call(1, '{"a":5,"b":5}')], 'tool_calls'), pieces([toolPiece('mock__add', '')], 'length'), say('ok'));
+      const reply = await (await open()).send('add');
+      expect(tools(reply).map((t) => t.output ?? t.error)).toEqual(['2', '10', expect.stringMatching(/^Not run/)]);
+      const ids = llm.got[1].body.messages.filter((m) => m.role === 'tool').map((m) => m.tool_call_id);
+      expect(new Set(ids).size).toBe(2);
+    });
+
+    it('Stop while the earlier messages are summarized gives none of them up', async () => {
+      const { session, rec, send } = await open();
+      const long = 'word '.repeat(600);
+      llm.script.push(say('one'), say('two'));
+      for (const n of ['one', 'two']) await send(`${n} ${long}`);
+      llm.script.push(refuse(400, "This model's maximum context length is 2048 tokens."), (res) => void res.writeHead(200, { 'content-type': 'text/event-stream' }).write(':\n\n'));
+      const idle = rec.waitIdle(session.id);
+      await engine.sendPrompt(session.id, { text: 'go on', attachments: [], model: { providerId: 'oai', modelId: 'm' } });
+      await expect.poll(() => llm.got.length).toBe(4);
+      await engine.abort(session.id);
+      await idle;
+      llm.script.push(say('Still all here.'));
+      await send('and now?');
+      expect(JSON.stringify(llm.got.at(-1)!.body.messages)).toContain('one word');
+    });
+  });
+
   describe('a conversation that outgrows the window', () => {
     const big = (i: number) => pieces([toolPiece('mock__read_text', JSON.stringify({ file: path.join(ctx.dir, 'big.txt') }), {}, i)], 'tool_calls');
 
@@ -411,10 +469,11 @@ describe('Direct BYOK engine against a provider that stumbles', () => {
       const answer = (content: string) => lines([{ message: { content } }, { done: true, done_reason: 'stop' }]);
       llm.script.push(answer('one'), answer('two'));
       for (const n of ['one', 'two']) await send(`${n} ${'word '.repeat(1100)}`);
-      // The summary is asked for through the OpenAI-compatible address.
-      llm.script.push(say('They counted.'), answer('three'));
+      llm.script.push(answer('They counted.'), answer('three'));
       const reply = await send(`three ${'word '.repeat(300)}`);
       expect(reply.parts.map((p) => (p.type === 'notice' || p.type === 'text' ? p.text : p.type))).toEqual(['Earlier messages were summarized', 'three']);
+      // The summary too is asked for with that length: otherwise Ollama would load the model anew.
+      expect(llm.got.map((g) => [g.path, (g.body.options as { num_ctx?: number }).num_ctx])).toEqual(Array.from({ length: 4 }, () => ['/api/chat', 4096]));
     }, 30_000);
   });
 });

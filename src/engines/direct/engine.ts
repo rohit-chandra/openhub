@@ -21,7 +21,7 @@ import { totalTokens } from '../../shared/types';
 import type { Attachment, EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo, ToolImage } from '../../shared/types';
 import { isContextOverflow } from './context';
 import { learnFill, replyBlocks, writer } from './kept';
-import { LEFT_OUT, LongChat, READ_EARLIER, SUMMARIZED, TOO_LONG } from './longChat';
+import { LEFT_OUT, LongChat, READ_EARLIER, SUMMARIZED, TOO_LONG, askForSummary } from './longChat';
 import { streamOllama } from './ollama';
 import { ProviderError, busyText, pause, waitBefore } from './retry';
 import { BROKEN_CALL, BROKEN_CALL_ANSWER, BROKEN_STOP, MAX_BROKEN_ROUNDS, toolInput } from './toolArgs';
@@ -284,18 +284,19 @@ export class DirectEngine extends LocalEngine {
     if (!provider) return undefined;
     const apiKey = await this.apiKey(provider);
     if (!apiKey && !provider.keyless) return undefined;
-    const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
-    const result = await stream(
-      // The request text carries its own instruction, so there is no system prompt. A name needs few tokens.
-      { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: model.modelId, messages: [{ role: 'user', blocks: [{ type: 'text', text: request.text }] }], maxTokens: request.maxTokens ?? 256, signal },
-      { onText: () => undefined, onReasoning: () => undefined },
-    );
+    const said = await this.oneRequest(provider, apiKey, model, request.text, request.maxTokens ?? 256, signal);
+    return { text: said.text, ...(said.usage ? { usage: said.usage } : {}) };
+  }
+
+  /** One request with nothing but its own text (which carries its instruction, so there is no system prompt), priced the way a reply is. */
+  private async oneRequest(provider: ReturnType<typeof resolveProvider>, apiKey: string | undefined, model: ModelRef, text: string, maxTokens: number, signal: AbortSignal | undefined, stream: typeof streamOpenAi = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi) {
+    const result = await stream({ baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: model.modelId, messages: [{ role: 'user', blocks: [{ type: 'text', text }] }], maxTokens, signal }, { onText: () => undefined, onReasoning: () => undefined });
     const usage = result.usage;
-    if (totalTokens(usage) === 0) return { text: result.text };
-    // Priced the way a reply is: the provider's own figure, the prices in settings, then the list price.
+    if (totalTokens(usage) === 0) return { text: result.text, cut: result.cut };
+    // The provider's own figure, the prices in settings, then the list price.
     let cost = usage.cost || estimateCost(usage, provider.pricing?.[model.modelId]);
     if (!cost && this.ctx.config<boolean>('usage.estimateCost', true)) cost = estimateCost(usage, this.listPricing(model));
-    return { text: result.text, usage: { ...usage, cost } };
+    return { text: result.text, cut: result.cut, usage: { ...usage, cost } };
   }
 
   protected async runTurn(turn: Turn): Promise<void> {
@@ -346,12 +347,18 @@ export class DirectEngine extends LocalEngine {
     // A conversation that no longer fits: long outputs are shortened, then the beginning is summarized.
     let told = false;
     const long = new LongChat(wire, session.meta, {
-      ask: async (request) => {
-        if (signal.aborted) return undefined;
-        const said = await this.suggestTitle(session.info.id, { model: input.model, text: request, maxTokens: 4000 }, signal).catch((err) => void this.ctx.log.warn(`Direct BYOK: the earlier messages could not be summarized: ${err instanceof Error ? err.message : String(err)}`));
-        if (said?.usage) assistant.addUsage(said.usage);
-        return said?.text;
-      },
+      ask: (request) =>
+        askForSummary(
+          async () => {
+            // The way the conversation itself goes: a local model keeps the length it was loaded with.
+            const said = await this.oneRequest(provider, apiKey, input.model!, request, 4000, signal, stream);
+            if (said.usage) assistant.addUsage(said.usage);
+            return said;
+          },
+          signal,
+          (why) => this.ctx.log.warn(`Direct BYOK: the earlier messages could not be summarized: ${why}`),
+        ),
+      stopped: () => signal.aborted,
       told: (what) => {
         if ('summary' in what) assistant.notice('info', SUMMARIZED, what.summary);
         else if (!told) assistant.notice('info', LEFT_OUT);
@@ -435,7 +442,10 @@ export class DirectEngine extends LocalEngine {
       if (result.stopReason === 'max_tokens' || result.stopReason === 'length') assistant.notice('warn', 'The reply was cut off: it reached the most tokens this model may write in one answer. Send "continue" for the rest.');
 
       // What a call says it wants, before anything of it is kept: one that came in pieces is never run.
-      const inputs = new Map(result.toolCalls.map((c) => [c.id, result.cut && !c.args.trim() ? undefined : toolInput(c.args)]));
+      const short = result.cut || result.stopReason === 'length' || result.stopReason === 'max_tokens';
+      ownIds(result);
+      const last = result.toolCalls.at(-1);
+      const inputs = new Map(result.toolCalls.map((c) => [c.id, short && c === last && !c.args.trim() ? undefined : toolInput(c.args)]));
       for (const c of [...result.toolCalls, ...(result.blocks ?? [])]) {
         if (!('args' in c)) continue;
         const own = inputs.get(c.id);
@@ -535,6 +545,19 @@ export class DirectEngine extends LocalEngine {
     }
     assistant.notice('warn', `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.`);
   }
+}
+
+/** Every call gets an id of its own: some servers send none, or the same one twice, and results are told apart by it. */
+function ownIds(result: StreamResult): void {
+  const seen = new Set<string>();
+  const inBlocks = result.blocks?.filter((b) => b.type === 'tool_call') ?? [];
+  result.toolCalls.forEach((c, i) => {
+    if (!c.id || seen.has(c.id)) {
+      c.id = `call_${i}_${Date.now().toString(36)}`;
+      if (inBlocks[i]) inBlocks[i].id = c.id;
+    }
+    seen.add(c.id);
+  });
 }
 
 /** Models known to read pictures: another one would refuse the whole request, and gets the text alone. */

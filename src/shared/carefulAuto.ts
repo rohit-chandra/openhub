@@ -128,6 +128,9 @@ const RUNNERS = new Set('sudo doas env nice ionice timeout gtimeout xargs parall
 type Command = string[];
 
 const OPEN_SHELL = '(shell)';
+/** Runs what another command of the line wrote (`curl … | python3`, `sh -c "$(curl …)"`): that matters when it came from the network. */
+const RUNS_OUTPUT = '(runs what it was given)';
+const INTERPRETERS = new Set('python python2 python3 py node bun deno ruby perl php lua'.split(' '));
 const nameOf = (word: string): string => baseCommand(word).replace(/\.(?:cmd|bat|ps1)$/, '');
 
 /** PowerShell's `-EncodedCommand`: UTF-16 in base64. */
@@ -156,7 +159,11 @@ function commandsIn(text: string, depth = 0): Command[] {
     if (!w.length) continue;
     const name = nameOf(w[0]);
     w = [name, ...w.slice(1)];
+    if (w[0].includes('$()') || ((SHELLS.has(name) || name === 'source') && w.some((x) => x.includes('$()')))) out.push([RUNS_OUTPUT]);
+    // `curl … | python3`: no file and no code, only flags.
+    if (INTERPRETERS.has(name) && w.slice(1).every((x) => x.startsWith('-') && !/^--?(?:v|version|h|help)$/i.test(x))) out.push([RUNS_OUTPUT]);
     if (name === 'eval' || name === 'invoke-expression' || name === 'iex') {
+      if (w.length === 1) out.push([RUNS_OUTPUT]);
       out.push(...commandsIn(w.slice(1).join(' '), depth + 1));
       continue;
     }
@@ -167,7 +174,7 @@ function commandsIn(text: string, depth = 0): Command[] {
       // Codex names a command as `bash -lc npm test`: what follows is the command, with its quotes gone.
       else if (at > 0) out.push(...commandsIn(w.slice(at + 1).join(' '), depth + 1));
       // A shell that waits for its commands (`… | sh`, or one Codex types into later): nobody sees them here.
-      else if (w.slice(1).every((x) => /^-[ils]+$/.test(x)) && !/(?<!<)<<(?!<)/.test(text)) out.push([OPEN_SHELL]);
+      else if ((w.slice(1).every((x) => x.startsWith('-') && !/^--(?:version|help)$/.test(x)) || w.slice(1).some((x) => /^-\w*s\w*$/.test(x))) && !/(?<!<)<<(?!<)/.test(text)) out.push([OPEN_SHELL]);
       continue;
     }
     out.push(w);
@@ -219,7 +226,7 @@ const MAIL: Sending = { key: 'mail', text: 'sends mail' };
 const INSTALL: Sending = { key: 'install', text: 'installs a package' };
 const DOWNLOAD: Sending = { key: 'install', text: 'runs a downloaded package' };
 
-const SHELL: Sending = { key: 'shell', text: 'opens a shell that OpenHub cannot see into' };
+const SHELL: Sending = { key: 'shell', text: 'runs commands that OpenHub cannot see' };
 
 const READING = /^(?:GET|HEAD|OPTIONS)$/i;
 /** A value the shell puts in: what `$(cat .env)` holds goes along with the address. */
@@ -296,7 +303,7 @@ function hub(w: string[]): Sending | undefined {
   return { key: 'hub', text };
 }
 
-const LOCAL_PACKAGE = /^(?:\.{1,2}(?:[\\/]|$|\[)|[\\/~]|[A-Za-z]:[\\/]|file:|link:|workspace:)|\.(?:whl|tgz|tar\.gz)$/;
+const LOCAL_PACKAGE = /^(?:\.{1,2}(?:[\\/]|$|\[)|[\\/~]|[A-Za-z]:[\\/]|file:|link:|workspace:)|^(?!.*:\/\/).*\.(?:whl|tgz|tar\.gz)$/;
 const names = (w: readonly string[], valued: RegExp): boolean => plain(w, valued).some((x) => !LOCAL_PACKAGE.test(x));
 const NODE_VALUED = /^(?:-w|--workspace|--prefix|--registry|--filter|-F|--dir|-C|--cwd|--tag|--loglevel)$/;
 const PIP_VALUED = /^(?:-r|--requirement|-c|--constraint|-e|--editable|-t|--target|-i|--index-url|--extra-index-url|-f|--find-links|--prefix|--root|--python|-p|--group|-G|--extra)$/;
@@ -445,7 +452,9 @@ export function commandSends(command: string, options: CarefulOptions = {}): Sen
   if (/^\s*apply_patch\b/.test(command)) return [];
   // Longer than anyone writes by hand: it is not read to its end, so it counts as one that sends.
   if (command.length > MAX_LINE) return [OUT];
-  return distinct(commandsIn(command).flatMap((w) => SENDS.get(w[0])?.(w, options, command) ?? (unnamed(w) ? OUT : [])));
+  const all = commandsIn(command);
+  const fetched = all.some((w) => w[0] === RUNS_OUTPUT) && all.some((w) => READS.has(w[0]) && to(w));
+  return distinct([...(fetched ? [SHELL] : []), ...all.flatMap((w) => SENDS.get(w[0])?.(w, options, command) ?? (unnamed(w) ? OUT : []))]);
 }
 
 /* ----------------------------------------------------------------- reading */

@@ -12,7 +12,7 @@ import { ASK_USER_TOOL } from '../../shared/questions';
 import type { EngineCapabilities, McpServerInfo, ModelRef, PromptInput, ProviderInfo, ToolImage } from '../../shared/types';
 import { DEFAULT_SYSTEM_PROMPT } from '../direct/engine';
 import { isContextOverflow } from '../direct/context';
-import { LEFT_OUT, LongChat, READ_EARLIER, SUMMARIZED, TOO_LONG } from '../direct/longChat';
+import { LEFT_OUT, LongChat, READ_EARLIER, SUMMARIZED, TOO_LONG, askForSummary } from '../direct/longChat';
 import { callCost, copilotModelDetails, readUsagePart } from './copilot';
 import type { ReportedUsage } from './copilot';
 import type { ToolSpec, WireBlock, WireMessage } from '../direct/wire';
@@ -196,12 +196,17 @@ export class VscodeLmEngine extends LocalEngine {
     // A conversation that no longer fits: long outputs are shortened, then the beginning is summarized.
     let told = false;
     const long = new LongChat(wire, session.meta, {
-      ask: async (request) => {
-        if (signal.aborted) return undefined;
-        const said = await this.suggestTitle(session.info.id, { model: input.model, text: request, maxTokens: 4000 }, signal).catch((err) => void this.ctx.log.warn(`[vscode-lm] the earlier messages could not be summarized: ${err instanceof Error ? err.message : String(err)}`));
-        if (said?.usage) assistant.addUsage(said.usage);
-        return said?.text;
-      },
+      ask: (request) =>
+        askForSummary(
+          async () => {
+            const said = await this.suggestTitle(session.info.id, { model: input.model, text: request, maxTokens: 4000 }, signal);
+            if (said?.usage) assistant.addUsage(said.usage);
+            return said;
+          },
+          signal,
+          (why) => this.ctx.log.warn(`[vscode-lm] the earlier messages could not be summarized: ${why}`),
+        ),
+      stopped: () => signal.aborted,
       told: (what) => {
         if ('summary' in what) assistant.notice('info', SUMMARIZED, what.summary);
         else if (!told) assistant.notice('info', LEFT_OUT);

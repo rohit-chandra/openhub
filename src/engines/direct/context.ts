@@ -41,14 +41,14 @@ export function isContextOverflow(err: unknown): boolean {
 }
 
 /**
- * Indexes where a turn starts: a user message with something the user said. A user message
- * holding only tool results belongs to the turn before it and must never be separated from
- * the tool calls it answers.
+ * Indexes where a turn starts: a user message with something the user said. One with tool results
+ * belongs to the turn before it, also when a message sent meanwhile or a picture is with them, and
+ * must never be separated from the tool calls it answers.
  */
 export function turnStarts(messages: WireMessage[]): number[] {
   const out: number[] = [];
   messages.forEach((m, i) => {
-    if (m.role === 'user' && m.blocks.some((b) => b.type === 'text' || b.type === 'image' || b.type === 'document')) out.push(i);
+    if (m.role === 'user' && !m.blocks.some((b) => b.type === 'tool_result') && m.blocks.some((b) => b.type === 'text' || b.type === 'image' || b.type === 'document')) out.push(i);
   });
   return out;
 }
@@ -62,4 +62,41 @@ export function startForBudget(messages: WireMessage[], budget: number, from = 0
   if (starts.length === 0) return from;
   for (const i of starts) if (estimateTokens(messages.slice(i)) <= budget) return i;
   return starts[starts.length - 1];
+}
+
+const NO_RESULT = 'This call has no result: the reply was stopped before it ended.';
+
+/**
+ * The transcript as every provider takes it, whatever a stopped or cut reply left in it: each tool
+ * call has a result and each result its call, and no answer is empty (a model that was cut off
+ * while it was still thinking). Also for conversations saved before this existed.
+ */
+export function mended(messages: WireMessage[]): WireMessage[] {
+  const out: WireMessage[] = [];
+  let open = new Map<string, string>();
+  const close = (m?: WireMessage) => {
+    const answered = new Set(m?.blocks.flatMap((b) => (b.type === 'tool_result' ? [b.id] : [])));
+    const missing = [...open].flatMap(([id, name]) => (answered.has(id) ? [] : [{ type: 'tool_result' as const, id, name, text: NO_RESULT, isError: true }]));
+    const known = open;
+    open = new Map();
+    if (!m) {
+      if (missing.length) out.push({ role: 'user', blocks: missing });
+      return;
+    }
+    const blocks = m.blocks.filter((b) => b.type !== 'tool_result' || known.has(b.id));
+    if (!missing.length && blocks.length === m.blocks.length) out.push(m);
+    else if (missing.length || blocks.length) out.push({ ...m, blocks: [...missing, ...blocks] });
+  };
+  for (const m of messages) {
+    if (m.role === 'user') {
+      close(m);
+      continue;
+    }
+    if (!m.blocks.some((b) => b.type === 'tool_call' || (b.type === 'text' && b.text.trim()))) continue;
+    if (open.size) close();
+    out.push(m);
+    open = new Map(m.blocks.flatMap((b) => (b.type === 'tool_call' ? [[b.id, b.name] as const] : [])));
+  }
+  if (open.size) close();
+  return out;
 }
