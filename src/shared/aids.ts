@@ -1,8 +1,9 @@
 /**
  * The helpers around an agent, in one part of the view state: the project's checks after a change, the editor's checks after edits, the
- * automatic reviewer, noticing circles and weakened checks, OpenHub's own tools, the project card, memory, skill suggestions and "Think hard, then
+ * automatic reviewer, noticing circles, weakened checks and claims that do not hold, OpenHub's own tools, the project card, memory, skill suggestions and "Think hard, then
  * work fast". Pure; no `vscode`, no Node.
  */
+import type { ClaimAction, ClaimView } from './claimCheck';
 import type { AppAction, AppView } from './appSettings';
 import { NO_WORK } from './doneChecks';
 import type { WorkAction, WorkState } from './doneChecks';
@@ -18,13 +19,14 @@ import type { EngineId } from './types';
 import type { WeakView } from './weakened';
 
 /** The switches, each a setting. */
-export type AidSwitch = 'checkWork' | 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'skills' | 'lessons' | 'learn' | 'code' | 'app' | 'openhub' | 'card';
+export type AidSwitch = 'checkWork' | 'editorChecks' | 'reviewer' | 'circles' | 'weakened' | 'claims' | 'skills' | 'lessons' | 'learn' | 'code' | 'app' | 'openhub' | 'card';
 export const AID_SETTINGS: Record<AidSwitch, string> = {
   checkWork: 'agentHelpers.checkWork',
   editorChecks: 'agentHelpers.editorChecks',
   reviewer: 'agentHelpers.reviewer',
   circles: 'agentHelpers.circles',
   weakened: 'agentHelpers.weakenedChecks',
+  claims: 'agentHelpers.claims',
   skills: 'agentHelpers.skillSuggestions',
   lessons: 'agentHelpers.lessons',
   learn: 'agentHelpers.learn',
@@ -61,6 +63,8 @@ export interface AidsState {
   check: CheckView | undefined;
   circle: CircleView | undefined;
   weak: WeakView | undefined;
+  /** The reply says that a check passed, and the steps do not bear it out. */
+  claim: ClaimView | undefined;
   lessons: LessonsState;
   /** Learning from what the user undoes, denies and picks. */
   learn: LearnState;
@@ -74,11 +78,12 @@ export interface AidsState {
 }
 
 export const NO_AIDS: AidsState = {
-  on: { checkWork: false, editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, learn: true, code: true, app: true, openhub: true, card: true },
+  on: { checkWork: false, editorChecks: true, reviewer: true, circles: true, weakened: true, claims: true, skills: true, lessons: true, learn: true, code: true, app: true, openhub: true, card: true },
   work: NO_WORK,
   check: undefined,
   circle: undefined,
   weak: undefined,
+  claim: undefined,
   lessons: NO_LESSONS,
   learn: NO_LEARN,
   app: {},
@@ -96,6 +101,7 @@ export type AidsAction =
   | { kind: 'weakRestore' }
   | { kind: 'weakSkip' }
   | WorkAction
+  | ClaimAction
   | LessonsAction
   | LearnAction
   | AppAction

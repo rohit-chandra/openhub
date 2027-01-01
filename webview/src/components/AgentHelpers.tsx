@@ -79,6 +79,7 @@ const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature
   { name: 'reviewer', label: 'Review larger changes', hint: 'From 3 files or 80 lines, on a low-cost model' },
   { name: 'circles', label: 'Notice going in circles', hint: 'The same failure again and again' },
   { name: 'weakened', label: 'Notice weakened checks', hint: 'Skipped tests, lint rules switched off, looser settings', tag: 'weakenedChecks' },
+  { name: 'claims', label: 'Check what the agent claims', hint: 'It says tests pass, and none ran', tag: 'claims' },
   { name: 'code', label: 'Find and rename like an editor', hint: 'Two tools from your language extensions' },
   { name: 'app', label: 'Let agents see your app', hint: 'A picture and the errors of a local page, without your sign-ins' },
   { name: 'openhub', label: 'Change OpenHub by asking', hint: 'Settings, model and memory. What matters waits for your click', tag: 'askOpenHub' },
@@ -88,7 +89,7 @@ const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature
 export function AgentHelpersSheet({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const a = s.aids;
   // Seen once the sheet closes: its rows are read, not clicked.
-  useEffect(() => () => (['checkWork', 'skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub', 'codeRules', 'learn'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
+  useEffect(() => () => (['checkWork', 'skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub', 'codeRules', 'learn', 'claims'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
   return (
     <Sheet title="Agent helpers" onClose={onClose}>
       <ul class="list helper-list">

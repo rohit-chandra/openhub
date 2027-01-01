@@ -6,6 +6,7 @@ import { AID_SETTINGS, NO_AIDS } from '../shared/aids';
 import type { AidSwitch, AidsAction, AidsState } from '../shared/aids';
 import { noteText } from '../shared/agentNote';
 import { CIRCLES_ADVICE, DISCUSS_MESSAGE, goingInCircles } from '../shared/circles';
+import { editedFiles } from '../shared/editedFiles';
 import { MIX_BUILD, MIX_CHECK, MIX_PLAN_LINE, mixLevels, planIsReady, withoutMixLine } from '../shared/effortMix';
 import type { MixPhase } from '../shared/effortMix';
 import { smallModel } from '../shared/smallModel';
@@ -15,6 +16,7 @@ import type { ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInp
 import type { TurnChanges } from '../shared/changes';
 import { AgentTools } from './agentTools';
 import { AppTool } from './appTool';
+import { Claims } from './claims';
 import type { AppToolHost } from './appTool';
 import type { AgentToolsHost } from './agentTools';
 import { DoneChecks } from './doneChecks';
@@ -136,6 +138,7 @@ export class AgentAids {
   readonly newer: NewerModels;
   readonly app: AppTool;
   readonly weak: WeakChecks;
+  readonly claims: Claims;
   readonly skills: SkillOffers;
   /** Tool calls of this turn that were looked at. */
   private seen = new Set<string>();
@@ -180,10 +183,27 @@ export class AgentAids {
       open: () => c.open(),
       folder: () => c.open().folder ?? c.tools.cwd(),
       may: () => c.tools.trusted() && !c.readOnly() && !c.goal(),
+      trusted: () => c.tools.trusted(),
       waiting: (since) => c.waiting(since),
       shellPath: () => c.shellPath(),
       env: () => c.tools.env(),
       checked: (t) => c.checkedOutput(t),
+      followUp: (t) => c.followUp(t),
+      notify: (t) => c.notify(t),
+    });
+    this.claims = new Claims({
+      log: c.log,
+      enabled: () => this.on('claims'),
+      view: () => c.view().claim,
+      show: (claim) => {
+        if (this.disposed) return;
+        // One thing to click at a time: what is wrong goes before an offer.
+        if (claim && c.view().work.view?.status === 'offer') c.set({ claim, work: { ...c.view().work, view: undefined } });
+        else c.set({ claim });
+      },
+      open: () => c.open(),
+      waiting: () => c.waiting(0),
+      done: this.done,
       followUp: (t) => c.followUp(t),
       notify: (t) => c.notify(t),
     });
@@ -367,6 +387,7 @@ export class AgentAids {
   configChanged(): void {
     this.c.set({ on: this.switches() });
     if (!this.on('checkWork')) this.done.stop();
+    if (!this.on('claims')) this.claims.close();
     void this.prepare().catch(() => undefined);
   }
 
@@ -408,6 +429,10 @@ export class AgentAids {
         return this.weak.restore();
       case 'weakSkip':
         return this.weak.skip();
+      case 'claimRun':
+        return this.claims.run();
+      case 'claimClose':
+        return this.claims.close();
       case 'cardOpen':
         void this.lessons.look().catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
         void this.skills.refresh().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
@@ -483,6 +508,7 @@ export class AgentAids {
     this.seen.clear();
     this.checks.turnStarted(how.own);
     this.done.sending(how.own);
+    this.claims.sending();
     let out = input;
     if (!how.own) {
       this.circlesTold.clear();
@@ -628,10 +654,12 @@ export class AgentAids {
         const { lessons, skills, learn } = this.c.view();
         if (lessons.offer || skills.offer || learn.skill || !here()) return undefined;
         this.learning.offerHabit(engine, sessionId);
-        return this.c.view().learn.habit ? undefined : this.done.offer();
+        return this.c.view().learn.habit || this.c.view().claim ? undefined : this.done.offer();
       })
       .catch((err) => this.c.log.warn(`Checks after a change: ${errorMessage(err)}`));
     if ((await this.done.check()) !== 'over') return;
+    // The project's own checks say more than the steps do.
+    if (here() && (!this.c.view().work.view || this.c.view().work.view?.status === 'offer')) await this.claims.turnEnded(engine, sessionId).catch((err) => this.c.log.warn(`Claims: ${errorMessage(err)}`));
     const large = this.large;
     this.large = undefined;
     if (!large || !here() || !this.on('reviewer') || this.c.overBudget()) return;
@@ -653,15 +681,4 @@ export class AgentAids {
 /** The files the edit steps of these messages changed. */
 function editedIn(messages: readonly ChatMessage[]): string[] {
   return messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool' && p.status === 'completed' && stepKind(p.tool) === 'edit' ? editedFiles(p.input, stepTarget(p, 'edit').full) : [])));
-}
-
-/** The files an edit step changed: Codex and `apply_patch` name several in one. */
-function editedFiles(input: unknown, target: string): string[] {
-  const out = new Set<string>();
-  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-  if (Array.isArray(i.changes)) for (const c of i.changes as { path?: unknown }[]) if (typeof c?.path === 'string') out.add(c.path);
-  const patch = [i.patch, i.patchText, i.input].find((x) => typeof x === 'string' && x.includes('*** ')) as string | undefined;
-  if (patch) for (const m of patch.matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) out.add(m[1].trim());
-  if (!out.size && target) for (const f of target.split(/,\s+/)) out.add(f);
-  return [...out];
 }

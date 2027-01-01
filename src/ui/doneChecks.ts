@@ -6,6 +6,7 @@ import type { ShellHandle } from '../core/shell';
 import type { KeyValueStore } from '../core/usageLedger';
 import { isServerCommand } from '../shared/background';
 import { WORK_COMMAND_CHARS, checksWork, failNote, failTitle, isCode, manyFailed, notRunTitle, offerTitle, passedTitle, runningTitle, slowTitle, usefulOutput } from '../shared/doneChecks';
+import type { OwnRun } from '../shared/claimCheck';
 import type { FailedCheck, WorkAction, WorkCommand, WorkKind, WorkState, WorkView } from '../shared/doneChecks';
 import { dayOf } from '../shared/noticeRules';
 import { checkable } from '../shared/projectCard';
@@ -40,6 +41,8 @@ export interface DoneChecksHost {
   folder(): string | undefined;
   /** The workspace is trusted, and the chat may change files. */
   may(): boolean;
+  /** The workspace is trusted: a command the user asks for may run. */
+  trusted(): boolean;
   /** Something goes first: a message in the queue, or an agent or a command of the turn that still works. */
   waiting(since: number): boolean;
   shellPath(): string | undefined;
@@ -65,6 +68,8 @@ export class DoneChecks {
   /** Since the user's last message. `due`: code was changed and not checked yet. */
   private round: { engine: EngineId; sessionId: string; since: number; due: boolean; tries: number; failed: FailedCheck[] } | undefined;
   private since = 0;
+  /** What ran here lately, for what a reply claims about it. */
+  private ran: (OwnRun & { chat: string })[] = [];
   private run: { ctl: AbortController; handle?: ShellHandle; gone?: boolean } | undefined;
   /** The tests shorten these. */
   limitMs = 10 * 60_000;
@@ -215,30 +220,47 @@ export class DoneChecks {
     if (files.some(isCode)) this.round.due = true;
   }
 
-  /** Run the picked commands when code was changed. */
-  async check(): Promise<Outcome> {
+  /** The project's own command for a check, as its files name it now. */
+  async commandFor(kind: WorkKind): Promise<WorkCommand | undefined> {
+    return this.c.trusted() ? (await this.refresh()).find((x) => x.kind === kind) : undefined;
+  }
+
+  ranIn(engine: EngineId, sessionId: string): OwnRun[] {
+    return this.ran.filter((x) => x.chat === `${engine}:${sessionId}`);
+  }
+
+  /** The user had this command run (`claims.ts`): nothing goes to the agent by itself. */
+  async runNow(command: WorkCommand): Promise<void> {
+    const { engine, sessionId, busy } = this.c.open();
+    if (!sessionId || busy || this.run || !this.c.trusted()) return;
+    if (this.round?.engine !== engine || this.round.sessionId !== sessionId) this.round = { engine, sessionId, since: this.since, due: false, tries: 0, failed: [] };
+    await this.check(command);
+  }
+
+  /** Run the picked commands when code was changed; `asked`: the one the user wants, whatever was changed. */
+  async check(asked?: WorkCommand): Promise<Outcome> {
     const r = this.round;
-    if (!r?.due || this.run || !this.c.enabled() || !this.c.may()) return 'over';
+    if (!r || this.run || (!asked && (!r.due || !this.c.enabled() || !this.c.may()))) return 'over';
     const run: NonNullable<DoneChecks['run']> = (this.run = { ctl: new AbortController() });
     const signal = run.ctl.signal;
     const left = (): Outcome => (run.gone ? 'gone' : 'over');
     const base = { engine: r.engine, sessionId: r.sessionId };
-    const show = (view: Omit<WorkView, 'engine' | 'sessionId'> | undefined) => this.c.show({ view: view && { ...base, ...view } });
+    const show = (view: Omit<WorkView, 'engine' | 'sessionId'> | undefined) => this.c.show({ view: view && { ...base, ...view, ...(asked ? { asked: true } : {}) } });
     const failed: FailedCheck[] = [];
     let odd = '';
     let said = '';
     const began = Date.now();
     let commands: WorkCommand[];
     try {
-      while (this.c.waiting(r.since)) {
+      while (!asked && this.c.waiting(r.since)) {
         await pause(this.pollMs, signal);
         if (signal.aborted) return left();
       }
-      commands = (await this.refresh()).filter((x) => x.on);
+      commands = asked ? [asked] : (await this.refresh()).filter((x) => x.on);
       const cwd = this.c.folder();
       if (signal.aborted) return left();
       if (!commands.length || !cwd || !this.here()) return 'over';
-      r.due = false;
+      if (!asked) r.due = false;
       for (const x of commands) {
         show({ status: 'running', title: runningTitle(x), startedAt: Date.now() });
         const done = await this.one(x.command, cwd, run);
@@ -254,7 +276,8 @@ export class DoneChecks {
         said += `${said ? '\n\n' : ''}$ ${x.command}\n${usefulOutput(output, 6000) || '(no output)'}`;
         if (done.slow) odd ||= slowTitle(x, Math.max(1, Math.round(this.limitMs / 60_000)));
         else if (notStarted(done)) odd ||= notRunTitle(x);
-        else if (done.code !== 0) failed.push({ command: x.command, kind: x.kind, code: done.code, output });
+        else this.noteRan(r, x, done.code === 0);
+        if (!done.slow && !notStarted(done) && done.code !== 0) failed.push({ command: x.command, kind: x.kind, code: done.code, output });
         this.c.log.info(`Checks after a change: ${x.kind} ${done.slow ? 'took too long' : `exit ${done.code}`}`);
       }
     } finally {
@@ -267,10 +290,14 @@ export class DoneChecks {
       return 'over';
     }
     const first = r.tries === 0;
-    if (first && (await this.tell(r))) return 'sent';
+    if (first && !asked && (await this.tell(r))) return 'sent';
     if (this.round !== r || !this.here()) return 'gone';
-    show({ status: 'failed', title: failTitle(failed, !first), tries: r.tries, many: manyFailed(failed), output: said });
+    show({ status: 'failed', title: failTitle(failed, !first && !asked), tries: r.tries, many: manyFailed(failed), output: said });
     return 'over';
+  }
+
+  private noteRan(r: NonNullable<DoneChecks['round']>, x: WorkCommand, passed: boolean): void {
+    if (x.kind !== 'own') this.ran = [...this.ran, { chat: `${r.engine}:${r.sessionId}`, kind: x.kind, command: x.command, at: Date.now(), passed }].slice(-50);
   }
 
   /** Hand the failure to the agent; its answer is checked again, whatever it changes. */
@@ -279,7 +306,7 @@ export class DoneChecks {
     r.tries++;
     r.due = true;
     this.c.show({ view: undefined });
-    const sent = await this.c.followUp(failNote(r.failed, r.tries > 1)).catch(() => false);
+    const sent = await this.c.followUp(failNote(r.failed, r.tries > 1, !this.c.enabled())).catch(() => false);
     if (sent) return true;
     r.tries--;
     r.due = false;
