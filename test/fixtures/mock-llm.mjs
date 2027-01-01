@@ -380,6 +380,14 @@ export function createMockLlm({ delayMs = 2 } = {}) {
         ev('response.function_call_arguments.delta', { item_id: item.id, output_index: 0, delta: pl.args });
         ev('response.function_call_arguments.done', { item_id: item.id, output_index: 0, arguments: pl.args });
         ev('response.output_item.done', { output_index: 0, item });
+        // Codex gets one call a reply, unless the message asks for all of them with `[[all]]`.
+        if (lastUserText(input).includes('[[all]]'))
+          pl.calls.slice(1).forEach((c, i) => {
+            const more = { type: 'function_call', id: `fc_${c.id}`, call_id: `call_${c.id}`, name: c.name, arguments: c.args, status: 'completed' };
+            ev('response.output_item.added', { output_index: i + 1, item: { ...more, arguments: '', status: 'in_progress' } });
+            ev('response.function_call_arguments.done', { item_id: more.id, output_index: i + 1, arguments: c.args });
+            ev('response.output_item.done', { output_index: i + 1, item: more });
+          });
       } else {
         if (pl.think) {
           const text = 'Thinking about it...';

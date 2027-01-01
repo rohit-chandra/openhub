@@ -132,6 +132,8 @@ describe('DoneChecks', () => {
       checked: async (t) => t.replaceAll('hunter2', '[secret]'),
       followUp: async (t) => (sent.push(t), true),
       notify: () => undefined,
+      stronger: () => undefined,
+      ended: () => undefined,
       ...over,
     });
     made.push(d);

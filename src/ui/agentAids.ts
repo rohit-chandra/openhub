@@ -9,6 +9,7 @@ import { CIRCLES_ADVICE, DISCUSS_MESSAGE, goingInCircles } from '../shared/circl
 import { MIX_BUILD, MIX_CHECK, MIX_PLAN_LINE, mixLevels, planIsReady, withoutMixLine } from '../shared/effortMix';
 import type { MixPhase } from '../shared/effortMix';
 import { smallModel } from '../shared/smallModel';
+import type { Paid } from '../shared/stronger';
 import { stepKind, stepTarget } from '../shared/steps';
 import { splitTurn } from '../shared/turns';
 import type { ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, TokenUsage } from '../shared/types';
@@ -28,6 +29,7 @@ import type { NoticeMemory } from './noticeMemory';
 import { ProjectCards } from './projectCards';
 import { SkillOffers } from './skillOffers';
 import type { SkillOffersHost } from './skillOffers';
+import { StrongerModels } from './stronger';
 import { WeakChecks } from './weakChecks';
 
 const MIX_KEY = 'effortMix';
@@ -83,6 +85,10 @@ export interface AidsHost {
   /** The user pressed a button that sends this. */
   send(text: string): Promise<void>;
   abort(): Promise<void>;
+  /** A message of the user's waits in the open chat's queue. */
+  queued(): boolean;
+  /** How the open chat's provider is paid. */
+  paid(): Paid;
   /** The chat may not change files now (plan mode, a read-only sandbox). */
   readOnly(): boolean;
   /** A goal runs in the open chat: it drives the rounds itself. */
@@ -130,6 +136,7 @@ export class AgentAids {
   readonly tools: AgentTools;
   readonly checks: EditorChecks;
   readonly done: DoneChecks;
+  readonly stronger: StrongerModels;
   readonly cards: ProjectCards;
   readonly lessons: Lessons;
   readonly learning: Learning;
@@ -185,6 +192,24 @@ export class AgentAids {
       env: () => c.tools.env(),
       checked: (t) => c.checkedOutput(t),
       followUp: (t) => c.followUp(t),
+      notify: (t) => c.notify(t),
+      stronger: (commands) => this.stronger.forChecks(commands),
+      ended: (passed, commands) => this.stronger.checksEnded(passed, commands),
+    });
+    this.stronger = new StrongerModels({
+      log: c.log,
+      state: c.state,
+      open: () => ({ ...c.open(), effort: c.effort() }),
+      models: () => c.openModels(),
+      paid: () => c.paid(),
+      blocked: () => c.queued() || c.goal() || c.overBudget(),
+      show: (patch) => !this.disposed && c.set(patch),
+      setModel: (m) => c.setModel(m),
+      setEffort: (e) => c.setEffort(e),
+      abort: () => c.abort(),
+      checked: (t) => c.checkedOutput(t),
+      followUp: (t) => c.followUp(t),
+      handChecks: (note) => this.done.handOver(note),
       notify: (t) => c.notify(t),
     });
     this.cards = new ProjectCards({
@@ -404,6 +429,17 @@ export class AgentAids {
         this.c.set({ circle: undefined });
         if (this.c.open().busy) await this.c.abort();
         return this.c.send(DISCUSS_MESSAGE);
+      case 'strongerNo':
+        // × on the card of the trouble: gone as always, and no stronger model in this chat.
+        if (this.c.view().circle) await this.handle({ kind: 'circleCarryOn' });
+        else if (this.c.view().work.view?.status === 'failed') await this.done.handle({ kind: 'workClose' });
+        return this.stronger.handle(action);
+      case 'strongerTry':
+        // The same trouble is told again when the stronger model runs into it too.
+        this.circlesTold.clear();
+        return this.stronger.handle(action);
+      case 'strongerBack':
+        return this.stronger.handle(action);
       case 'weakRestore':
         return this.weak.restore();
       case 'weakSkip':
@@ -483,6 +519,7 @@ export class AgentAids {
     this.seen.clear();
     this.checks.turnStarted(how.own);
     this.done.sending(how.own);
+    await this.stronger.sending(how.own);
     let out = input;
     if (!how.own) {
       this.circlesTold.clear();
@@ -562,7 +599,8 @@ export class AgentAids {
     }
     if (this.circlesTold.has(circle.key)) return;
     this.circlesTold.add(circle.key);
-    const show = (told: boolean) => this.c.set({ circle: { engine, sessionId, title: circle.title, detail: circle.detail, told } });
+    const offer = this.stronger.forCircle(circle);
+    const show = (told: boolean) => this.c.set({ circle: { engine, sessionId, title: circle.title, detail: circle.detail, told, ...(offer ? { offer } : {}) } });
     show(false);
     this.c.log.info(`Going in circles: ${circle.title} (${circle.detail})`);
     void this.c
@@ -573,7 +611,10 @@ export class AgentAids {
 
   /** The open chat's reply ended. `changes` resolves once what it changed is known. */
   async turnEnded(engine: EngineId, sessionId: string, how: { stopped: boolean; error: string | undefined }, changes: Promise<void>): Promise<void> {
-    if (this.c.view().circle) this.c.set({ circle: undefined });
+    // The agent gave up on it: the stronger model can still try.
+    const { circle } = this.c.view();
+    if (circle && (!circle.offer || how.stopped || how.error)) this.c.set({ circle: undefined });
+    this.stronger.turnEnded();
     const mix = this.mix;
     // Only this turn's: the user's next message may have begun a plan of its own meanwhile.
     const over = () => this.mix === mix && this.setMix(undefined);
@@ -586,6 +627,7 @@ export class AgentAids {
       this.done.reset();
       this.large = undefined;
       over();
+      this.stronger.settle();
       return;
     }
     await changes.catch(() => undefined);
@@ -631,7 +673,10 @@ export class AgentAids {
         return this.c.view().learn.habit ? undefined : this.done.offer();
       })
       .catch((err) => this.c.log.warn(`Checks after a change: ${errorMessage(err)}`));
-    if ((await this.done.check()) !== 'over') return;
+    const outcome = await this.done.check();
+    if (outcome === 'sent') return;
+    this.stronger.settle();
+    if (outcome !== 'over') return;
     const large = this.large;
     this.large = undefined;
     if (!large || !here() || !this.on('reviewer') || this.c.overBudget()) return;

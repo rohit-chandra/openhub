@@ -193,10 +193,12 @@ export function SmallLine(p: SmallLineProps) {
   const [open, setOpen] = useState(false);
   return (
     <div class={`small-line ${p.cls ?? ''}`} aria-label={p.label} role={roleOf(p) ?? 'region'} {...p.data}>
-      <span class="small-line-text">
-        {p.icon}
-        {p.text}
-      </span>
+      {(p.icon || p.text) && (
+        <span class="small-line-text">
+          {p.icon}
+          {p.text}
+        </span>
+      )}
       {p.main && <Link a={p.main} main />}
       {(p.links ?? []).map((l) => l && <Link key={l.label} a={l} />)}
       {p.more && (

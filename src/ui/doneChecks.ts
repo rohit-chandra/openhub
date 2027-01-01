@@ -5,10 +5,11 @@ import { runShell } from '../core/shell';
 import type { ShellHandle } from '../core/shell';
 import type { KeyValueStore } from '../core/usageLedger';
 import { isServerCommand } from '../shared/background';
-import { WORK_COMMAND_CHARS, checksWork, failNote, failTitle, isCode, manyFailed, notRunTitle, offerTitle, passedTitle, runningTitle, slowTitle, usefulOutput } from '../shared/doneChecks';
+import { WORK_COMMAND_CHARS, checksWork, failNote, failTitle, isCode, manyFailed, notRunTitle, offerTitle, passedTitle, runningTitle, slowTitle, takeOverText, usefulOutput } from '../shared/doneChecks';
 import type { FailedCheck, WorkAction, WorkCommand, WorkKind, WorkState, WorkView } from '../shared/doneChecks';
 import { dayOf } from '../shared/noticeRules';
 import { checkable } from '../shared/projectCard';
+import type { StrongerOffer } from '../shared/stronger';
 import type { EngineId } from '../shared/types';
 import type { NoticeMemory } from './noticeMemory';
 
@@ -50,6 +51,10 @@ export interface DoneChecksHost {
   /** Send a message of OpenHub's own; false when something else goes first. */
   followUp(text: string): Promise<boolean>;
   notify(text: string): void;
+  /** They fail again after the agent's try: whether a stronger model could go on. */
+  stronger(commands: string[]): StrongerOffer | undefined;
+  /** The checks came to an end, all of them passed or not. */
+  ended(passed: boolean, commands: string[]): void;
 }
 
 /** What came of a check: the agent was told, nothing more is to be done, or the chat went on without it. */
@@ -262,6 +267,7 @@ export class DoneChecks {
     }
     const ms = Date.now() - began;
     r.failed = failed;
+    if (failed.length || !odd) this.c.ended(!failed.length, commands.map((x) => x.command));
     if (!failed.length) {
       show(odd ? { status: 'odd', title: odd, output: said } : { status: 'passed', title: passedTitle(commands), ms, output: said });
       return 'over';
@@ -269,17 +275,17 @@ export class DoneChecks {
     const first = r.tries === 0;
     if (first && (await this.tell(r))) return 'sent';
     if (this.round !== r || !this.here()) return 'gone';
-    show({ status: 'failed', title: failTitle(failed, !first), tries: r.tries, many: manyFailed(failed), output: said });
+    show({ status: 'failed', title: failTitle(failed, !first), tries: r.tries, many: manyFailed(failed), output: said, ...(first ? {} : { offer: this.c.stronger(failed.map((x) => x.command)) }) });
     return 'over';
   }
 
   /** Hand the failure to the agent; its answer is checked again, whatever it changes. */
-  private async tell(r: NonNullable<DoneChecks['round']>): Promise<boolean> {
+  private async tell(r: NonNullable<DoneChecks['round']>, note = (again: boolean) => failNote(r.failed, again)): Promise<boolean> {
     const was = this.c.view().view;
     r.tries++;
     r.due = true;
     this.c.show({ view: undefined });
-    const sent = await this.c.followUp(failNote(r.failed, r.tries > 1)).catch(() => false);
+    const sent = await this.c.followUp(note(r.tries > 1)).catch(() => false);
     if (sent) return true;
     r.tries--;
     r.due = false;
@@ -291,6 +297,14 @@ export class DoneChecks {
     const r = this.round;
     if (!r || this.c.view().view?.status !== 'failed' || !r.failed.length || !this.here()) return;
     if (!(await this.tell(r))) this.c.notify('Not sent: another message or a question goes first. Try again after it.');
+  }
+
+  /** A stronger model takes over: it gets the failure with a note of its own, and its work is checked like the agent's. */
+  async handOver(note: (title: string, what: string) => string): Promise<boolean> {
+    const r = this.round;
+    if (!r?.failed.length || !this.here()) return false;
+    const { tries } = r;
+    return this.tell(r, () => note(failTitle(r.failed, true), takeOverText(r.failed, tries)));
   }
 
   /** One command to its end; undefined when the check was stopped. */

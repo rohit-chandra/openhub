@@ -1003,6 +1003,12 @@ export class ChatController {
       goal: () => this.state.workflow.goal?.status === 'running',
       turns: () => this.state.changes.turns,
       overBudget: () => this.workflow.overBudget(),
+      queued: () => this.state.scheduled.some((m) => m.queued && m.engine === this.state.engine && m.sessionId === this.state.sessionId),
+      paid: () => {
+        const { engine, model, providers } = this.state;
+        const provider = providers.find((p) => p.id === model?.providerId);
+        return { kind: this.workflow.billingOf(engine, model?.providerId ?? ''), plan: planName(engine, provider), local: provider?.local };
+      },
       review: (turnId, through, model) => this.tools.opinion.auto(turnId, through, model),
       models: async (id) => (id === this.state.engine && this.state.providers.length ? this.state.providers : ((await this.engines.get(id)?.listProviders()) ?? [])).flatMap((p) => p.models),
       problems: host.codeIntel,
@@ -5688,6 +5694,13 @@ function avatarStyle(value: string): AvatarStyle {
 
 /** More than the picker lists: a model that was picked once does not get its NEW tag back after a few others. */
 const MAX_RECENT_MODELS = 20;
+
+/** The plan a subscription sign-in belongs to, as the user knows it. */
+function planName(engine: EngineId, provider: ProviderInfo | undefined): string {
+  if (engine === 'claude-code') return 'Claude plan';
+  if (engine === 'codex' || provider?.id === 'openai') return 'ChatGPT plan';
+  return provider ? `${provider.name} plan` : 'plan';
+}
 
 const NO_EFFORT = 'This model has no effort setting. For a model that has one, an effort button appears next to the model name.';
 
