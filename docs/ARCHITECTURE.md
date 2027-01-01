@@ -303,13 +303,27 @@ Every agent of a turn gets a name and one of nine looks from `nameAgents` (`src/
 
 A turn is over when its agents are. An engine may call the session idle while agents of the turn work on in the background, and wake the model when they report. `ChatController` does not pass that idle on while `agentsAtWork` (`src/shared/subagents.ts`) finds a call of the latest turn that still runs with its agent (`waitingForAgents`): the view state stays busy, so the turn is not folded and gets no footer in between. It ends when the last agent has reported and no new reply has started within `agentReportMs`, when the user stops it, or when the session has not been heard from for `agentQuietMs`. Claude Code needs none of this: its process reports background tasks itself (`TurnEndTracker`).
 
-## Long conversations in Direct BYOK
+## Long conversations in Direct BYOK and Copilot
 
-`src/engines/direct/context.ts` keeps a request inside the model's context window. The whole transcript stays in `session.meta.wire`; `session.meta.wireStart` is where sending starts. When a provider rejects a request as too long (`isContextOverflow`), `dropOldestTurns` moves the start forward by whole turns, so a tool call is never separated from its result, and the request is sent again. `opencodeHub.direct.maxContextTokens` applies a budget before sending instead.
+`LongChat` (`src/engines/direct/longChat.ts`) keeps a request inside the model's context window for the two engines where OpenHub holds the transcript. The whole transcript stays in `session.meta.wire`; what is sent is made from it, `session.meta.wireStart` (where sending starts) and `session.meta.longChat` (ids of shortened outputs, and the summary).
+
+1. Long outputs of earlier tool calls are sent shortened, the newest ones last. The model can read one again with `read_earlier_output`, a tool that is offered once something was shortened.
+2. When that is not enough, the earliest whole turns become a summary that the same model writes in one request without tools (`summaryRequest`, through `suggestTitle`). It is put before the first message that is still sent, and shown in the chat as a notice with `detail`. If it fails, those turns are left out without one.
+
+It happens before sending when the limit is known (`opencodeHub.direct.maxContextTokens`, the context length a local model was loaded with, Copilot's `maxInputTokens`), and otherwise when the provider refuses a request as too long (`isContextOverflow`). Room is made in one go, to 70% of what fits, and what was shortened stays so: the start of every request is then the same as before, which the prompt cache needs.
+
+## What can go wrong on the wire (Direct BYOK)
+
+- **A broken tool call** (`toolArgs.ts`): input that is no JSON object, or that stops where the connection did, is never run. The step says so, the model gets an error result and sends the call again; three rounds of nothing else end the reply.
+- **A reply cut off**: a stream without a finish reason, `[DONE]`, `message_stop` or `done` sets `StreamResult.cut`, and the message gets `cutBy`, which the chat shows with **Continue** (`continueReply`). An OpenAI-compatible server that never says it is done is not called cut (`saysDone`).
+- **A busy provider** (`retry.ts`): 408, 429, 502, 503, 504, 529 and a connection that dropped are asked again, twice at most, only while nothing of the reply has arrived, after the time the provider names. Longer than 30 seconds, or a used-up quota, is an error at once.
+- **What a model wrote for itself** (`kept.ts`): thinking and signatures are kept in the transcript with the address and model that wrote them (`by`), and sent back to that one only. DeepSeek and Kimi want `reasoning_content` with each tool call, Gemini `extra_content.google.thought_signature`, Claude its thinking blocks in their order, OpenRouter `reasoning_details`. A refusal teaches `learnFill` what to fill in or leave out for that model in this window.
+
+`test/e2e/directFaults.test.ts` plays all of this with `scriptedLlm`, a server that answers each request with the next entry of a script.
 
 `src/engines/direct/anthropicRequest.ts` holds what an Anthropic request carries besides the conversation: the marks for the prompt cache (at most four; see *Prompt caching*), `max_tokens` for each model (`modelOutputLimit`), and `repair`, which mends a request that was refused for one of them and remembers the refusal.
 
-For Direct BYOK and Copilot, `McpManager.toolsForTurn()` returns `TurnTools`: the tools of the servers that are ready after at most 1.5 s, and which ones are missing. `refresh()` adds servers that came up late between two requests of the reply. A server that was late or failed is not waited for again until it works. `readsFreely(tool)` is true for a tool the server marks with `readOnlyHint` when the user switched that server's `readOnlyWithoutAsking` on; the engine then skips the card, but not the check for dangerous commands or protected files.
+For Direct BYOK and Copilot, `McpManager.toolsForTurn()` returns `TurnTools`: the tools of the servers that are ready after at most 1.5 s, and which ones are missing. `refresh()` adds servers that came up late between two requests of the reply. Each conversation keeps the order it first had its tools in (`ToolOrder`): a provider's prompt cache starts with them. A server that was late or failed is not waited for again until it works. `readsFreely(tool)` is true for a tool the server marks with `readOnlyHint` when the user switched that server's `readOnlyWithoutAsking` on; the engine then skips the card, but not the check for dangerous commands or protected files.
 
 ## Feedback, diagnostics and context from other sessions
 

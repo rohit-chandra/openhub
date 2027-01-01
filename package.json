@@ -1339,7 +1339,7 @@
           "type": "number",
           "default": 0,
           "minimum": 0,
-          "markdownDescription": "**Direct BYOK:** send at most about this many tokens of earlier conversation with each request. `0` (default) sends the whole conversation and leaves out the oldest messages only when the provider reports that the model's context window is full. Set a number for local servers that cut long prompts without saying so (for example `8000` for an 8k model in Ollama or LM Studio). The newest message is always sent whole."
+          "markdownDescription": "**Direct BYOK:** send at most about this many tokens of earlier conversation with each request. Above it, long outputs are shortened and the earliest messages summarized. `0` (default) does that only when the provider reports that the model's context window is full. Set a number for local servers that cut long prompts without saying so (for example `8000` for an 8k model in Ollama or LM Studio). The newest message is always sent whole."
         },
         "opencodeHub.editor.quickFix": {
           "type": "boolean",

@@ -2088,7 +2088,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.dictation.byok.provider`, `.baseUrl`, `.model` | `openai`, `""`, `""` | The speech service for your own key: `openai`, `groq` or `custom` (with its endpoint); empty model: the provider's default. The key is in Secret Storage |
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
-| `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
+| `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request, in tokens. Above it, earlier messages are summarized. `0` waits until the provider says the context window is full |
 | `opencodeHub.secrets.check` | `true` | Check messages for tokens, keys and passwords before they are sent (see [Tokens and passwords in messages](#tokens-and-passwords-in-messages)) |
 | `opencodeHub.secrets.checkPictures` | `true` | Read attached pictures for secrets and cover them (see [Secrets in pictures](#secrets-in-pictures)) |
 | `opencodeHub.secrets.checkOutput` | `true` | Check what agents read before the model gets it (see [What agents read](#what-agents-read)) |
@@ -2164,7 +2164,8 @@ A custom provider looks like this:
 - Desktop notifications need VS Code on the same machine as your screen (or WSL); clicking one does not bring VS Code forward, so switch to VS Code yourself, where the badges point to the session. Sound plays only once you have clicked in the chat since it loaded.
 - Send later needs VS Code open with the chat loaded at that time. The model cannot schedule a follow-up by itself; you schedule messages.
 - The context ring is not shown for Codex, and a reply's "in" adds up every model call of the turn.
-- Direct BYOK keeps a long conversation going by leaving the oldest turns out of the request once the provider reports that the context window is full (the chat tells you when that starts). It does not summarize them. Local servers that cut long prompts silently need `opencodeHub.direct.maxContextTokens`.
+- With Direct BYOK and Copilot, a conversation that outgrows the model's context window goes on: long outputs of earlier steps are sent shortened (the model can read one again in full), and when that is not enough the same model summarizes the earliest messages. A line says **Earlier messages were summarized**; **Show** opens the summary. The summary is one extra request, counted in the chat's usage. What you see and what is saved stays whole. If the summary fails, the oldest messages are left out, and the chat says so. Local servers that cut long prompts silently need a context length under **Local models**, or `opencodeHub.direct.maxContextTokens`.
+- Direct BYOK asks a busy provider again, twice at most, and says **Groq is busy, trying again** meanwhile. When the connection breaks in the middle of a reply, the chat says **The reply was cut off**, and **Continue** asks for the rest. A tool call that arrives incomplete is not run; the model sends it again.
 - A new session does not remember earlier ones on its own. Use `/context` to bring one in, or keep lasting instructions in the files your engine reads (`AGENTS.md`, `CLAUDE.md`).
 - Sharing, undo and compaction are available where the engine has them (opencode has all three).
 - A side question on OpenCode 1, Codex, Copilot or Direct BYOK sends a copy of the conversation (the newest 80,000 characters), so it costs about as much as a message in a long chat, and a very long conversation is cut from the start.
