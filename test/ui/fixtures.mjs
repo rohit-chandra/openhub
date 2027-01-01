@@ -133,6 +133,7 @@ export const base = {
   notices: {},
   elsewhere: { sessions: [], closed: [], copied: undefined },
   localModels: { state: 'idle', machine: undefined, runtimes: [], models: [], busy: undefined, error: undefined, remote: undefined },
+  modelLoading: undefined,
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

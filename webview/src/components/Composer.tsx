@@ -67,6 +67,10 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
   const composing = useRef(false);
   // Reset while rendering, not in an effect: an effect of the empty box can run after the next message's first key.
   if (!text) composing.current = false;
+  // Another model chosen halfway: a local one is loaded with the next key.
+  const writtenTo = useRef(s.model);
+  if (s.engine === 'direct' && (writtenTo.current?.modelId !== s.model?.modelId || writtenTo.current?.providerId !== s.model?.providerId)) composing.current = false;
+  writtenTo.current = s.model;
   const [popup, setPopup] = useState<Popup>();
   /** The goal popup was closed for this text with Cancel (it opens again once the text changes). */
   const [goalClosed, setGoalClosed] = useState<string | undefined>();
@@ -512,6 +516,8 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
     ? [billedBy, ownAuth.label].filter(Boolean).join(' · ')
     : [providerInfo?.signIn, providerInfo?.account].filter(Boolean).join(' · ') || (providerInfo?.connected ? 'Connected (the engine does not say how)' : undefined);
   const modelName = modelInfo?.name ?? s.model?.modelId ?? (modelsPending ? 'Loading models…' : 'Choose model');
+  // A model of this computer that is loaded while the message is written (`src/engines/direct/warmUp.ts`).
+  const gettingReady = s.engine === 'direct' && !!s.modelLoading && s.modelLoading.providerId === s.model?.providerId && s.modelLoading.modelId === s.model.modelId;
   const attention = menuNeedsAttention(s);
   // `/goal` in the box opens the goal popup (board 4b); the text after it is the goal.
   const goalGiven = goalText(text);
@@ -521,6 +527,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
   return (
     <div class="composer">
       <FilePreview />
+      <Say text={gettingReady ? `${modelName} is getting ready.` : undefined} again={60_000} />
       {popup && !(goalShown && popup.kind === 'slash') && (
         <div class="popup" id="oh-complete" role="listbox" aria-label={popup.kind === 'slash' ? 'Commands' : 'Files'}>
           {popup.kind === 'slash'
@@ -764,7 +771,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
             class={`model-chip ${menu === 'model' ? 'on' : ''} ${s.effort && isCostlyEffort(s.effort) ? 'costly' : ''}`}
             aria-haspopup="dialog"
             aria-expanded={menu === 'model'}
-            aria-label={`Model: ${modelName}${source?.provider ? ` from ${providerLabel || source.provider}` : ''}${effortId ? `, effort ${effortLabel(effortId)}` : ''}. Engine: ${ENGINE_LABELS[s.engine]}${engineStatus ? `, ${engineStatus.state}` : ''}`}
+            aria-label={`Model: ${modelName}${source?.provider ? ` from ${providerLabel || source.provider}` : ''}${effortId ? `, effort ${effortLabel(effortId)}` : ''}${gettingReady ? ', getting ready' : ''}. Engine: ${ENGINE_LABELS[s.engine]}${engineStatus ? `, ${engineStatus.state}` : ''}`}
             aria-describedby={source ? 'model-card' : undefined}
             title={s.model ? undefined : modelsPending ? `Loading the models of ${ENGINE_LABELS[s.engine]}…` : 'Choose a model'}
             onClick={() => toggleMenu('model')}
@@ -779,6 +786,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
               </span>
             )}
             {efforts.length > 0 && (mixed || effortId) && <span class="chip-effort">{mixed ? 'Mixed' : effortShortLabel(effortId!)}</span>}
+            {gettingReady && <span class="chip-loading">getting ready</span>}
             {source && s.model && (
               <span class="model-card" id="model-card" role="tooltip">
                 <span class="card-row">

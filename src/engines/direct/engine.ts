@@ -22,6 +22,7 @@ import type { Attachment, EffortLevel, EngineCapabilities, McpServerInfo, ModelI
 import { dropOldestTurns, isContextOverflow, startForBudget } from './context';
 import { streamOllama } from './ollama';
 import { loadLocalModel } from '../../core/localRuntimes';
+import { LocalWarmUp } from './warmUp';
 import { resolveProvider, secretKeyFor } from './presets';
 import type { ProviderConfig } from './presets';
 
@@ -220,9 +221,15 @@ export class DirectEngine extends LocalEngine {
   }
 
   /** The user is writing: start servers that are not running (again), so the message finds them ready. */
-  async prepare(): Promise<void> {
+  async prepare(_sessionId?: string, input?: Pick<PromptInput, 'model'>): Promise<void> {
     void this.mcp.sync();
+    const model = input?.model;
+    const p = model && this.providers().find((x) => x.id === model.providerId);
+    if (p) this.warmUp.start(p.id, { baseUrl: p.baseUrl, apiKey: await this.apiKey(p) }, model.modelId, this.localContext(p.id, model.modelId));
   }
+
+  /** Loads a model of this computer while the message to it is written. */
+  readonly warmUp = new LocalWarmUp({ log: this.ctx.log, config: (k, f) => this.ctx.config(k, f), env: () => this.ctx.env ?? process.env, loading: (model) => this.emit({ type: 'model.loading', model }) });
 
   private missingServers = new MissingNotices();
 
@@ -322,6 +329,8 @@ export class DirectEngine extends LocalEngine {
     const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
     const context = this.localContext(provider.id, input.model.modelId);
     const stream: typeof streamOpenAi = provider.type === 'anthropic' ? streamAnthropic : provider.id === 'ollama' && context ? (req, on) => streamOllama({ ...req, context }, on) : streamOpenAi;
+    if (provider.id === 'lmstudio') await this.warmUp.settled(provider.id, input.model.modelId, signal);
+    if (signal.aborted) return;
     // LM Studio unloads a model that is not used for a while, and would load it with its own default.
     if (provider.id === 'lmstudio' && context) {
       await loadLocalModel('lmstudio', { baseUrl: provider.baseUrl, apiKey }, input.model.modelId, context).catch((err) => this.ctx.log.warn(`LM Studio could not load ${input.model!.modelId} with ${context} tokens of context: ${err instanceof Error ? err.message : String(err)}`));

@@ -52,6 +52,10 @@
 .input-row:is([data-tight='2'], [data-tight='3'], [data-tight='4'], [data-tight='5'], [data-tight='6']) .options-btn > .pill-text {
   display: none;
 }
+/* "getting ready" goes before anything that can be clicked does; the model's label still says it. */
+.input-row:is([data-tight='2'], [data-tight='3'], [data-tight='4'], [data-tight='5'], [data-tight='6']) .chip-loading {
+  display: none;
+}
 /* The mic gives way first (its shortcut works on), then the context ring, then the sub-agents. */
 .input-row:is([data-tight='3'], [data-tight='4'], [data-tight='5'], [data-tight='6']) .mic-anchor,
 .input-row:is([data-tight='4'], [data-tight='5'], [data-tight='6']) .context-meter,
