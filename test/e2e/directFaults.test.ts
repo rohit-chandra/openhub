@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import * as path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DirectEngine } from '../../src/engines/direct/engine';
@@ -147,7 +148,7 @@ describe('Direct BYOK engine against a provider that stumbles', () => {
     });
 
     it('is noticed when a gateway closes the line politely, but not at a server that never says it is done', async () => {
-      const quiet = (res: import('node:http').ServerResponse) => {
+      const quiet = (res: ServerResponse) => {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         res.end('data: {"choices":[{"index":0,"delta":{"content":"Half"}}]}\n\n');
       };
