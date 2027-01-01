@@ -35,6 +35,8 @@ export interface SmallCardProps {
   tone?: 'warn' | 'bad' | 'quiet';
   pending?: boolean;
   primary?: CardAction;
+  /** A second thing to do, as a link beside the button. */
+  also?: CardAction;
   links?: (CardAction | false | undefined)[];
   close?: { on(): void; title?: string };
   note?: ComponentChildren;
@@ -73,7 +75,7 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-const Link = ({ a, main }: { a: CardAction; main?: boolean }) => (
+export const Link = ({ a, main }: { a: CardAction; main?: boolean }) => (
   <button type="button" class={`small-link ${main ? 'main' : ''}`} title={a.title} disabled={a.disabled} onClick={a.on}>
     {a.label}
   </button>
@@ -160,6 +162,7 @@ function Card(p: SmallCardProps) {
               {p.primary.label}
             </button>
           )}
+          {p.also && <Link a={p.also} />}
           {p.close && (
             <button type="button" class="icon-btn small-close" aria-label="Dismiss" title={p.close.title ?? 'Dismiss'} onClick={p.close.on}>
               <IconClose size={12} />

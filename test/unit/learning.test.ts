@@ -201,6 +201,7 @@ describe('Learning', () => {
       reasonGiven: () => undefined,
       setup: { textOf: async () => undefined, saveOwn: async () => Promise.reject(new Error('no')) },
       versions: new SkillVersions(undefined),
+      tests: { tidy: async () => undefined, shown: undefined } as unknown as LearningHost['tests'],
       own: () => [],
       editSkill: async () => undefined,
       skillsChanged: async () => undefined,

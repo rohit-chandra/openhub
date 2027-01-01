@@ -27,6 +27,8 @@ import { Lessons } from './lessons';
 import type { NoticeMemory } from './noticeMemory';
 import { ProjectCards } from './projectCards';
 import { SkillOffers } from './skillOffers';
+import { SkillTests } from './skillTest';
+import type { SkillTestHost } from './skillTest';
 import type { SkillOffersHost } from './skillOffers';
 import { WeakChecks } from './weakChecks';
 
@@ -108,6 +110,8 @@ export interface AidsHost {
   openPanel(name?: 'skillDraft' | 'helpers' | 'none'): void;
   notices: NoticeMemory;
   setup: SkillOffersHost['setup'];
+  /** What testing a skill needs of the chat. */
+  skillTest: Omit<SkillTestHost, 'log' | 'state' | 'storageDir' | 'engine' | 'config' | 'cwd' | 'trusted' | 'readOnly' | 'show'>;
   /** The user's own skills changed: the "/" list is made again. */
   commandsChanged(): void;
   recordUsage(engine: EngineId, sessionId: string, model: ModelRef, usage: TokenUsage): void;
@@ -133,6 +137,7 @@ export class AgentAids {
   readonly cards: ProjectCards;
   readonly lessons: Lessons;
   readonly learning: Learning;
+  readonly tests: SkillTests;
   readonly newer: NewerModels;
   readonly app: AppTool;
   readonly weak: WeakChecks;
@@ -244,6 +249,18 @@ export class AgentAids {
       rulesChanged: () => c.rulesChanged(),
     });
     const versions = new SkillVersions(c.storageDir);
+    this.tests = new SkillTests({
+      ...c.skillTest,
+      log: c.log,
+      state: c.state,
+      storageDir: c.storageDir,
+      engine: (id) => c.engine(id),
+      config: (k, f) => c.config(k, f),
+      cwd: () => c.tools.cwd(),
+      trusted: () => c.tools.trusted(),
+      readOnly: () => c.readOnly(),
+      show: (test) => !this.disposed && c.set({ learn: { ...c.view().learn, test } }),
+    });
     this.learning = new Learning({
       log: c.log,
       state: c.state,
@@ -262,6 +279,7 @@ export class AgentAids {
       reasonGiven: () => this.lessons.noteSign('reason'),
       setup: c.setup,
       versions,
+      tests: this.tests,
       own: () => c.view().skills.own,
       editSkill: (id, steps) => this.skills.edit(id, steps),
       skillsChanged: () => this.skills.readOwn(),
@@ -377,6 +395,7 @@ export class AgentAids {
     this.cards.dispose();
     this.lessons.dispose();
     this.learning.dispose();
+    this.tests.dispose();
     this.app.dispose();
     this.skills.dispose();
   }
@@ -455,6 +474,11 @@ export class AgentAids {
       case 'denyWhy':
       case 'denyClose':
       case 'skillLineAdd':
+      case 'skillTest':
+      case 'skillTestStop':
+      case 'skillTestAdd':
+      case 'skillTestLeave':
+      case 'skillTestBeside':
       case 'skillLineEdit':
       case 'skillLineRemember':
       case 'skillLineNo':

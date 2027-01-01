@@ -53,3 +53,17 @@
 .small-line.learn-start {
   margin: 0 64px 8px 14px;
 }
+
+/* A line for an own skill, tested first (components/SkillTest.tsx): the comparison's card. */
+.skill-test-steps code {
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.skill-test-foot {
+  padding-top: 6px;
+}
+@media (max-width: 340px) {
+  .skill-test .compare-engine {
+    display: none;
+  }
+}

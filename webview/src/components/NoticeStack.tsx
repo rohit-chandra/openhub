@@ -6,7 +6,7 @@ import { IconChevron, IconClose } from '../icons';
 import { notices, onNotices } from '../notices';
 import type { Notice } from '../notices';
 import { send } from '../store';
-import { CardRest, NoticeSaid, roleOf } from './SmallCard';
+import { CardRest, Link, NoticeSaid, roleOf } from './SmallCard';
 import type { SmallCardProps } from './SmallCard';
 import '../styles/notices.css';
 
@@ -110,6 +110,7 @@ export function NoticeLine({ card: p, more }: { card: SmallCardProps; more?: Com
             {p.primary.label}
           </button>
         )}
+        {p.also && <Link a={p.also} />}
         {more}
         {folds && (
           <button type="button" class="small-fold" aria-expanded={open} aria-label={open ? 'Hide details' : 'Show details'} title={open ? 'Hide details' : 'Show details'} onClick={toggle}>
