@@ -25,6 +25,7 @@ import type { PlanDoc } from './plan';
 import type { WorkflowAction, WorkflowState } from './workflow';
 import type { MarkAction, SessionMark } from './sessionStates';
 import type { NoticesView } from './noticeRules';
+import type { YourNameView } from './yourName';
 import type { OutputChoice, SecretDecision, SecretsView } from './vault';
 import type { BackgroundState } from './turnStatus';
 import type { DictationAction, DictationView, VoiceEvent } from './voice';
@@ -117,6 +118,8 @@ export interface ViewState {
   providerColors: boolean;
   /** `opencodeHub.chat.livingStart`: the start screen shows the time of day and the day's weather (`src/shared/startScene.ts`). */
   livingStart: boolean;
+  /** The name in the start screen's greeting, and whether to ask for it (`src/shared/yourName.ts`). */
+  yourName: YourNameView;
   /** VS Code's window is the active one: the start screen moves only then. */
   windowFocused: boolean;
   /** `opencodeHub.winterLook`: Agent Smith's winter outfit and moves, on the days of `src/shared/winter.ts`. */
@@ -342,6 +345,8 @@ export type WebviewToHost =
   | { type: 'backgroundStopAll' }
   /** "Living start screen" in the `/` menu. */
   | { type: 'livingStart'; on: boolean }
+  /** What to call the user: a name (empty for none), the question closed, or `edit` for VS Code's own input box. */
+  | { type: 'yourName'; name?: string; skip?: boolean; edit?: boolean }
   /** "Winter outfit" in the `/` menu. */
   | { type: 'winterLook'; on: boolean }
   /** Weather in the `/` menu. Without `engine` for all of them; an engine without `pick` follows the others again. */

@@ -2163,6 +2163,16 @@ Once, up to January 8, 2027: fireworks over the greeting, and a wish from Agent 
 <img src="images/features/new-year.png" alt="Fireworks above the words Happy New Year on the start screen, and Agent Smith saying: Happy 2027! Let’s build something good.">
 
 </td>
+<td width="50%" valign="top">
+
+#### It knows your name
+<sub>Since v0.61.1 · <a href="GUIDE.md#your-name">In the guide</a></sub>
+
+The start screen asks once what to call you. Without an answer it goes by your Claude account, then git, or greets you without a name. It stays on your computer.
+
+<img src="images/features/your-name.png" alt="The start screen with Happy New Year, Rohit! and the question What should OpenHub call you?">
+
+</td>
 </tr>
 </table>
 

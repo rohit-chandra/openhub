@@ -68,6 +68,7 @@ const EMPTY: ViewState = {
   providerColors: true,
   // Not before the setting has arrived: with the switch off, nothing of it is even loaded.
   livingStart: false,
+  yourName: { ask: false },
   windowFocused: true,
   winterLook: true,
   weather: DEFAULT_WEATHER,

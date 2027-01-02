@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FunctionComponent } from 'preact';
 import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
@@ -27,6 +27,7 @@ import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
 import { SecretCheckPanel, UncheckedAsks } from './components/SecretCheck';
 import { EnvNoticeLine, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
 import { Roamer } from './components/Roamer';
+import { CallYou } from './components/CallYou';
 import { DictationCard, DictationOffer, DictationSheet } from './components/Dictation';
 import { GitSheet } from './components/GitAttribution';
 import { AgentSetupOffer, AgentSetupSheet } from './components/AgentSetup';
@@ -43,7 +44,7 @@ import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
 import { BudgetPopupHost, WorkflowCards } from './components/Workflow';
 import { shortAge } from './format';
-import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useDue, useStore, useTick } from './hooks';
+import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useDue, useStore, useTick, useTightTitle } from './hooks';
 import { IconAgent, IconAwake, IconBranch, IconChevron, IconClock, IconClose, IconHistory, IconHourglass, IconKey, IconPlus, IconUser } from './icons';
 import type { AttentionItem } from '../../src/shared/attention';
 import type { ViewState } from '../../src/shared/protocol';
@@ -272,7 +273,10 @@ export function App() {
   const front = busy ? commandInFront(s.messages, s.capabilities.background) : undefined;
   const frontCard = useDue(front?.startedAt && front.startedAt + CARD_AFTER_MS);
   const winterDays = useWinter(s.winterLook);
-  const start = useStart(s.livingStart && empty && !s.peek, s.weather, s.engine);
+  const start = useStart(s.livingStart && empty && !s.peek, s.weather, s.engine, s.yourName.name);
+  const title = useRef<HTMLHeadingElement>(null);
+  const heading = start?.greeting.text ?? 'OpenHub';
+  useTightTitle(title, empty ? heading : '');
   const snowing = !!start && !start.still && start.scene.weather === 'snow';
   /** Snow asks for the hat at any time of the year: his snowballs are made with the mittens. An outfit he was given goes before it. */
   const winter = !s.avatar.outfit && (winterDays || (s.winterLook && snowing));
@@ -394,14 +398,14 @@ export function App() {
         {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} memes={s.avatar.memes === true} cheer={() => setCheering(true)} />}
         {empty ? (
           <div class="welcome">
-            <div class="brand-mark">
+            <div class={`brand-mark ${start && s.yourName.name ? 'named' : ''}`}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">
                 <path d="M12 3a9 9 0 0 1 9 9" stroke="#D97757" />
                 <path d="M21 12a9 9 0 0 1-9 9" stroke="#E8C547" />
                 <path d="M12 21a9 9 0 0 1-8-13" stroke="#22d3ee" />
               </svg>
               <span class="moon-slot" aria-hidden="true" />
-              <h1>{start?.greeting.text ?? 'OpenHub'}</h1>
+              <h1 ref={title}>{heading}</h1>
             </div>
             {!s.trusted ? (
               <SmallCard label="Workspace not trusted" tone="warn" title="Workspace not trusted" note="Agents can read files and run tools here, so chat is off." primary={{ label: 'Trust…', title: 'Opens VS Code’s own page for it', on: () => send({ type: 'hostPage', page: 'trust' }) }} />
@@ -415,8 +419,15 @@ export function App() {
                 {need && <SetupCard s={s} need={need} />}
                 <EnvNoticeLine />
                 <Recent s={s} onShowAll={showSessions} />
-                <DictationOffer s={s} />
-                <AgentSetupOffer s={s} />
+                {/* One thing at a time: the offers wait for the answer. */}
+                {start && !need && s.yourName.ask ? (
+                  <CallYou found={s.yourName.name} />
+                ) : (
+                  <>
+                    <DictationOffer s={s} />
+                    <AgentSetupOffer s={s} />
+                  </>
+                )}
               </>
             )}
           </div>

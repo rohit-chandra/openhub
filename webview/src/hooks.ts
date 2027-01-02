@@ -479,3 +479,22 @@ export function useFitRow(row: { current: HTMLElement | null }): void {
     return () => (size.disconnect(), content.disconnect());
   }, []);
 }
+
+/** A title over several lines is as wide as its longest one, so that the logo beside it stays beside the words. CSS cannot do that. */
+export function useTightTitle(title: { current: HTMLElement | null }, text: string): void {
+  useLayoutEffect(() => {
+    const el = title.current;
+    const room = el?.parentElement;
+    if (!el || !room) return;
+    const fit = () => {
+      el.style.width = '';
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      if (words.getClientRects().length > 1) el.style.width = `${Math.ceil(words.getBoundingClientRect().width) + 1}px`;
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, [text]);
+}

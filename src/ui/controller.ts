@@ -127,6 +127,7 @@ import { SecretGate, VaultBroker } from './secrets';
 import { SecretKeeper } from './secretKeeper';
 import { McpDesk } from './mcpDesk';
 import { NoticeMemory } from './noticeMemory';
+import { YourName } from './yourName';
 import type { OutputCheck } from '../core/outputCheck';
 import type { PictureCheck } from '../core/pictureCheck';
 import { DRAFT_MASK } from '../shared/secretScan';
@@ -192,6 +193,8 @@ export interface ControllerHost {
   readClipboard(): Promise<string>;
   /** Storage shared by every window (saved secrets' names and sites); the workspace's `state` when absent. */
   globalState?: KeyValueStore;
+  /** `user.name` of git in this folder; absent in a host without git. */
+  gitUser?(): Promise<string | undefined>;
   /** Which values of `globalState` VS Code's Settings Sync takes to the user's other computers; none by default. */
   syncKeys(keys: string[]): void;
   insertIntoEditor(text: string): Promise<void>;
@@ -395,6 +398,8 @@ export class ChatController {
   readonly gate: SecretGate;
   /** What was closed with ×, and the day's one offer. */
   private readonly noticeMemory: NoticeMemory;
+  /** What the start screen calls the user. */
+  private readonly yourName: YourName;
   private readonly mcpDesk: McpDesk;
   /** Attached files and pictures, "mask from now on", and the question when the check cannot run (see `src/ui/secretKeeper.ts`). */
   readonly keeper: SecretKeeper;
@@ -412,6 +417,11 @@ export class ChatController {
 
   constructor(rawEngines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
     this.noticeMemory = new NoticeMemory(host.globalState ?? host.state);
+    this.yourName = new YourName(
+      host.globalState ?? host.state,
+      () => [...[...this.engines.values()].map((e) => async () => e.accountPerson?.()), async () => host.gitUser?.()],
+      () => this.set({ yourName: this.yourName.view() }),
+    );
     this.vault = new Vault(host.secrets, host.globalState ?? host.state, newId('win'));
     const allowed = (host.globalState ?? host.state).get<HashedValues>(NOT_SECRET_KEY);
     if (allowed && typeof allowed.salt === 'string' && Array.isArray(allowed.hashes)) this.allowedValues = allowed;
@@ -630,6 +640,7 @@ export class ChatController {
       liveVisuals: host.config<boolean>('chat.liveVisuals', true) !== false,
       providerColors: host.config<boolean>('chat.providerColors', true) !== false,
       livingStart: host.config<boolean>('chat.livingStart', true) !== false,
+      yourName: this.yourName.view(),
       windowFocused: host.presence().focused,
       winterLook: host.config<boolean>('winterLook', true) !== false,
       weather: this.weatherSetting(),
@@ -1346,6 +1357,7 @@ export class ChatController {
       return;
     }
     this.resetCatalogRetries();
+    if (this.state.livingStart) void this.yourName.look();
     // Which of OpenHub's own tools can work here: known before an engine starts with them.
     if (run === 1) await this.aids.prepare().catch((err) => this.host.log.warn(`Agent tools: ${errorMessage(err)}`));
     if (run === 1) void this.worktrees.refresh();
@@ -2293,7 +2305,8 @@ export class ChatController {
   /** The chat was shown or hidden, or the window gained or lost the focus. */
   presenceChanged(): void {
     const { focused } = this.host.presence();
-    if (focused !== this.state.windowFocused) this.set({ windowFocused: focused });
+    // Answered in another window meanwhile: the name is there too.
+    if (focused !== this.state.windowFocused) this.set({ windowFocused: focused, yourName: this.yourName.view() });
     this.checkSeen();
     this.dictation.presenceChanged(this.host.presence().visible);
     if (this.host.presence().visible) this.elsewhere.changed();
@@ -4593,6 +4606,7 @@ export class ChatController {
   onConfigChanged(providersChanged = true): void {
     if (approvalMode(this.host.config<string>('approvals', 'ask')) !== this.state.approvals) this.tellApprovals();
     this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), backgroundAfter: this.backgroundAfter(), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, liveVisuals: this.host.config<boolean>('chat.liveVisuals', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, livingStart: this.host.config<boolean>('chat.livingStart', true) !== false, weather: this.weatherSetting(), winterLook: this.host.config<boolean>('winterLook', true) !== false, suggestNext: this.host.config<boolean>('suggestNext', false) === true, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    if (this.state.livingStart && this.state.trusted) void this.yourName.look();
     this.aids.newer.check();
     void this.awakeTick();
     this.aids.configChanged();
@@ -5232,6 +5246,13 @@ export class ChatController {
     if (key?.trim()) await this.host.secrets.set(secretKeyFor(id), key.trim());
   }
 
+  /** What the start screen calls the user: the answer to its question, or the row in the `/` menu. */
+  private async callMe(msg: { name?: unknown; skip?: unknown; edit?: unknown }): Promise<void> {
+    if (msg.edit !== true) return msg.skip === true ? this.yourName.skip() : this.yourName.save(msg.name);
+    const name = await this.host.input({ title: 'What should OpenHub call you?', prompt: 'Only for the greeting on the start screen. It stays on this computer. Empty: no name.', value: this.state.yourName.name ?? '', placeholder: 'Your name' });
+    if (name !== undefined) await this.yourName.save(name);
+  }
+
   /** A "NEW" tag was clicked: remember it for every window and drop it from the view. */
   private async seeFeature(id: unknown): Promise<void> {
     if (!isNewFeature(id)) return;
@@ -5318,6 +5339,8 @@ export class ChatController {
         return;
       }
       case 'send':
+        // They start a conversation instead of answering: not asked again.
+        if (this.state.yourName.ask && this.state.livingStart && !this.state.messages.length && !String(msg.text).startsWith('/')) void this.yourName.skip();
         if (!this.handing) this.turnTimer.arrive(true);
         return this.send(msg.text, decisionsOf(msg.secrets)).finally(() => !this.handing && this.turnTimer.leave());
       case 'schedule':
@@ -5615,6 +5638,8 @@ export class ChatController {
       }
       case 'livingStart':
         return this.guard('Could not change the setting', () => this.host.updateConfig('chat.livingStart', msg.on === true)).then(() => undefined);
+      case 'yourName':
+        return this.callMe(msg);
       case 'weather': {
         const id = msg.engine;
         if (typeof msg.random === 'boolean') await this.guard('Could not change the setting', () => this.host.updateConfig('chat.weatherRandom', msg.random));

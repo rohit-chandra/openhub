@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Engine, EngineContext } from './core/engine';
+import { gitUser } from './core/github';
 import { newId } from './core/ids';
 import { TerminalRuns } from './core/terminalRuns';
 import { BulkChanges } from './core/bulkChanges';
@@ -411,6 +412,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     copy: async (text) => vscode.env.clipboard.writeText(text),
     readClipboard: async () => vscode.env.clipboard.readText(),
     globalState,
+    gitUser: () => gitUser(cwd()),
     syncKeys: (keys) => context.globalState.setKeysForSync(keys),
     insertIntoEditor: async (text) => {
       const editor = vscode.window.activeTextEditor;

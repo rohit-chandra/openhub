@@ -65,6 +65,7 @@ export const base = {
   liveVisuals: true,
   providerColors: true,
   livingStart: false,
+  yourName: { ask: false },
   windowFocused: true,
   winterLook: false,
   weather: { all: 'snow', engines: {}, random: false },

@@ -527,6 +527,7 @@ One at a time and never while you type; **Personalize → Moves** in the `/` men
 - **Other network requests** happen only when you ask for them: to GitHub, when you add an issue or pull request as context or click **Install** in agent setup (it downloads the pinned skill); to a site you saved a secret for, when an agent asks and your approval rules allow it; and to the MCP servers you set up, when you click **Measure** in *What is slowing my replies*. Agents can look at your running web app on this computer; other hosts are refused unless you allow them.
 - **Skill suggestions keep the words of your requests on your computer** for 30 days, without file names, numbers and links, to notice what repeats. Switch them off in **/ → Agent helpers**.
 - **Your memory stays on your computer**, in VS Code's state and as a copy in `~/.openhub/memory`, unless you switch on its sync; VS Code's Settings Sync then stores it with your Microsoft or GitHub account. Erasing takes a text out of every copy on this computer.
+- **The name in the greeting** is what you tell OpenHub, or the first name of your Claude account or git. It stays on this computer and is never put into a prompt.
 - **Engines start without your secret variables.**
 - **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that. Pointing at the mic only gets the speech model ready; it does not record.
 - **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote. Live visuals and designs run in sealed frames with no network, files or access to the chat, and designs have no scripts at all; `opencodeHub.chat.liveVisuals` turns live visuals off.
@@ -541,7 +542,7 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
-| **v0.61** | Happy New Year! The first time you open the start screen, fireworks go up over the greeting and Agent Smith wishes you a good 2027. The greeting stays until January 8. |
+| **v0.61** | Happy New Year! The first time you open the start screen, fireworks go up over the greeting and Agent Smith wishes you a good 2027. The greeting stays until January 8. And it knows your name: it asks once what to call you. |
 | **v0.60** | The agent says the tests pass, but none ran? One line tells you. Stuck on the same error? Let a stronger model try, with one click. After reading a web page, Auto asks before it sends anything. Long chats with your own keys go on with a summary, and a dropped connection no longer looks like a finished answer. |
 | **v0.59** | When a newer version of your model comes out, OpenHub tells you in one line. Switch with a click and keep your effort, or stay. Nothing changes by itself. |
 | **v0.58** | Pull requests that show the change: with the new recommended skill **pr-showcase** your agent puts before and after side by side, as a picture or a GIF, draws an animated diagram when the order matters, and says how risky the merge is. |
