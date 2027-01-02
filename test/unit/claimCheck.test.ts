@@ -62,6 +62,9 @@ describe('a claim against the steps', () => {
     expect(why(run('npm test 2>&1 | tail -5', '      Tests  2 failed | 212 passed (214)')), 'the pipe hid the exit code').toBe('failed');
     expect(why(tool('shell', { input: { command: 'npm test' }, status: 'error', error: 'x\n(exit code 1)' })), 'as Codex says it').toBe('failed');
     expect(look([user(), bot(broke("/bin/bash -lc 'npm test'"), say(PASS))])!.detail).toContain('Ran   npm test: failed');
+    const pwsh = '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command \'npm test\'';
+    expect(look([user(), bot(broke(pwsh), say(PASS))])!.detail).toContain('Ran   npm test: failed');
+    expect(why(run(pwsh, '214 passed'), edit())).toBe('stale');
   });
   it('OpenCode 1 reports a failed command as completed, with its exit code beside the output', () => {
     const part = (exit: number) => mapPart({ id: 'x', type: 'tool', tool: 'bash', callID: 'c', state: { status: 'completed', input: { command: 'npm test' }, output: 'no count here', metadata: { exit } } } as never)!;

@@ -184,7 +184,8 @@ describe.each(EVERY_ENGINE.filter((e) => e.id !== 'direct'))('careful Auto: $nam
 
   it.skipIf(skip)('sees it in a chain and a shell of its own, and "Allow in this chat" is for that kind and that chat', async () => {
     await readPage();
-    const hidden = process.platform === 'win32' ? `cmd /c "${CURL} -s -d three ${web.url}/up"` : `true && sh -c '${CURL} -s -d three ${web.url}/up'`;
+    // Claude Code runs Git Bash on Windows, which takes `/c` for the drive.
+    const hidden = process.platform === 'win32' ? `cmd ${e.id === 'claude-code' ? '//c' : '/c'} "${CURL} -s -d three ${web.url}/up"` : `true && sh -c '${CURL} -s -d three ${web.url}/up'`;
     expect((await c.say(`send ${shell(hidden)}`))?.careful).toBeDefined();
     await c.answer('once');
     expect(web.got).toEqual(['three']);

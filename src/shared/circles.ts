@@ -30,7 +30,7 @@ export function commandFailed(p: ToolPart): boolean {
 }
 
 /** Codex names a command with the shell it runs in: `/bin/bash -lc 'npm test'`, `"C:\\…\\pwsh.exe" -Command 'npm test'`. */
-function withoutShell(c: string): string {
+export function withoutShell(c: string): string {
   const m = /^(?:"[^"]*"|\S+?)(?<=[\\/]?(?:(?:ba|z|da|k)?sh|pwsh|powershell)(?:\.exe)?"?)(?: -No\w+)* (?:-l?c|-Command) (['"]?)([^]+)\1$/i.exec(c.trim());
   return m && (!m[1] || !m[2].includes(m[1])) ? m[2] : c;
 }

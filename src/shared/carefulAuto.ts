@@ -169,7 +169,7 @@ function commandsIn(text: string, depth = 0): Command[] {
     }
     if (SHELLS.has(name)) {
       const coded = name === 'pwsh' || name === 'powershell' ? w.findIndex((x, i) => i > 0 && /^-e(?:c|nc\w*)?$/i.test(x)) : -1;
-      const at = w.findIndex((x, i) => i > 0 && /^(?:-\w*c|\/c|\/k|-command)$/i.test(x));
+      const at = w.findIndex((x, i) => i > 0 && /^(?:-\w*c|\/\/?[ck]|-command)$/i.test(x));
       if (coded > 0) out.push(...commandsIn(decoded(w[coded + 1] ?? '') ?? '', depth + 1));
       // Codex names a command as `bash -lc npm test`: what follows is the command, with its quotes gone.
       else if (at > 0) out.push(...commandsIn(w.slice(at + 1).join(' '), depth + 1));
