@@ -93,6 +93,7 @@ writeFileSync(
     'opencodeHub.opencode.path': opencodeBin ?? '/nonexistent/opencode',
     'opencodeHub.claudeCode.path': '/nonexistent/claude',
     'opencodeHub.codex.path': '/nonexistent/codex',
+    'opencodeHub.grok.path': '/nonexistent/grok',
     'security.workspace.trust.enabled': false,
   }),
 );

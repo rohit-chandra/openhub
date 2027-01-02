@@ -44,7 +44,6 @@ describe('Grok', () => {
   it('a command that went behind the reply stays finished there, whatever it prints later', () => {
     const { t, tools } = writer();
     t.handle('session/update', update({ sessionUpdate: 'tool_call', toolCallId: 'c', rawInput: { command: 'serve' }, _meta: tool('run_terminal_command') }));
-    t.handle('session/update', update({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'in_progress', _meta: tool('run_terminal_command') }));
     expect([...t.commands]).toEqual(['c']);
     t.handle('session/update', update({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'completed' }));
     t.handle('session/update', update({ sessionUpdate: 'tool_call_update', toolCallId: 'c', content: [], rawOutput: { type: 'Bash' } }));

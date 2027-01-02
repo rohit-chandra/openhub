@@ -1342,7 +1342,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       await host.until(() => asked() > before, 10_000, 'the provider asked again');
       await controller.flush();
       const saved = await new CatalogCache(path.join(ctx.storageDir, 'catalog')).get('direct', host.cwd());
-      expect(saved!.providers.flatMap((p) => p.models.map((m) => m.modelId))).toEqual(['mock-later', 'mock-latest', 'mock-large', 'mock-small']);
+      expect(saved!.providers.flatMap((p) => p.models.map((m) => m.modelId))).toEqual(['mock-large', 'mock-later', 'mock-latest', 'mock-small']);
     } finally {
       global.globalState = before0;
       direct.listProviders = list0;

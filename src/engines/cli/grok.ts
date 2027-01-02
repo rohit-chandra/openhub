@@ -32,6 +32,8 @@ import { GrokTranslator, grokAsk, grokTasks, grokUsage } from './grokStream';
 /** How long a stopped reply may take to wind down before its process is ended instead. */
 /** How long Grok may take to begin its own word about a command that ended. */
 const WAKE_MS = 3000;
+/** How long a command may take to start before it counts as one that cannot be moved. */
+const START_MS = 4000;
 /** How often the files with the output of background commands are read. */
 const OUTPUT_MS = 2000;
 const CANCEL_MS = 3000;
@@ -401,7 +403,9 @@ export class GrokEngine extends LocalEngine {
 
   /** Open the chat's conversation in the process: the one it has, a copy of the one it was forked from, or a new one. */
   private async openSession(server: GrokServer, session: StoredSession): Promise<string> {
-    const cwd = this.cwdOf(session) ?? this.ctx.storageDir;
+    // By its real name: in a folder opened through a link Grok 1.0.122 says that it put the files back and changes none.
+    const named = this.cwdOf(session) ?? this.ctx.storageDir;
+    const cwd = await fs.realpath(named).catch(() => named);
     // Ask and Auto are OpenHub's: whatever the user's own Grok is set to, it asks here.
     const mode = { yoloMode: false, autoMode: false };
     const common = { cwd, mcpServers: this.mcpServers() };
@@ -624,8 +628,9 @@ export class GrokEngine extends LocalEngine {
       const held = this.held.has(sessionId);
       if (!held) await this.openSession(server, session);
       try {
-        const r = await server.request<{ success?: boolean; error?: string | null; conflicts?: unknown[] }>('_x.ai/rewind/execute', { sessionId: grokId, targetPromptIndex: at, mode: 'files_only', force: true }, 120_000);
+        const r = await server.request<{ success?: boolean; error?: string | null; conflicts?: unknown[]; reverted_files?: unknown[] }>('_x.ai/rewind/execute', { sessionId: grokId, targetPromptIndex: at, mode: 'files_only', force: true }, 120_000);
         if (!r.success) throw new EngineError(`Grok could not rewind the files.${r.error ? ` ${r.error}` : ''}`);
+        if (Array.isArray(r.reverted_files) && !r.reverted_files.length && !r.conflicts?.length) return { note: 'No file was put back: Grok recorded no edit of its own since that message.' };
         return r.conflicts?.length ? { note: `${r.conflicts.length} ${r.conflicts.length === 1 ? 'file was' : 'files were'} changed since by something else, and put back too.` } : {};
       } finally {
         if (!held) await this.closeSession(server, grokId);
@@ -761,11 +766,20 @@ export class GrokEngine extends LocalEngine {
     return moved.some(Boolean);
   }
 
-  private move(at: { server: GrokServer; translator: GrokTranslator }, callId: string): Promise<boolean> {
-    return at.server.request('_x.ai/terminal/background', { sessionId: at.translator.session, terminalId: callId }, 10_000).then(
-      () => true,
-      () => false,
-    );
+  private async move(at: { server: GrokServer; translator: GrokTranslator }, callId: string): Promise<boolean> {
+    const ask = () =>
+      at.server.request('_x.ai/terminal/background', { sessionId: at.translator.session, terminalId: callId }, 10_000).then(
+        () => true,
+        () => false,
+      );
+    // The chat shows a command as soon as the model asks for it; Grok takes a moment to start it.
+    const until = Date.now() + START_MS;
+    while (at.translator.commands.has(callId)) {
+      if (await ask()) return true;
+      if (Date.now() > until) break;
+      await new Promise<void>((r) => void setTimeout(r, 200));
+    }
+    return false;
   }
 
   /** Grok ends only what runs behind a reply: so the command goes there first. */

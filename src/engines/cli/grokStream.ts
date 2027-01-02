@@ -183,7 +183,7 @@ export class GrokTranslator {
     if (status !== 'running') {
       this.over.add(callId);
       this.commands.delete(callId);
-    } else if (known?.tool === 'bash' && u.status === 'in_progress') this.commands.add(callId);
+    } else if (known?.tool === 'bash') this.commands.add(callId);
     const first = !this.out.hasTool(callId);
     if (first && known?.tool === 'agent') this.starting.push({ callId, description: str(input?.description) });
     // Until it runs, the update's text is the call's description, not its output.

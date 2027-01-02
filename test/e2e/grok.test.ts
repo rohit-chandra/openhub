@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { OutputCheck } from '../../src/core/outputCheck';
@@ -31,9 +31,13 @@ describe.skipIf(!bin)('Grok (real CLI + mock model)', () => {
     }
   });
 
-  async function start(settings: Record<string, unknown> = {}, same?: TestContext) {
+  async function start(settings: Record<string, unknown> = {}, same?: TestContext, linked = false) {
     const ctx = same ?? makeContext({ settings: { approvals: 'auto', ...settings } });
     const { project, home } = same ? { project: ctx.cwd()!, home: ctx.env!.GROK_HOME! } : await setUpGrok(ctx, port);
+    if (linked) {
+      symlinkSync(project, `${project}-link`);
+      Object.assign(ctx, { cwd: () => `${project}-link` });
+    }
     const engine = new GrokEngine(ctx);
     const events: EngineEvent[] = [];
     engine.onEvent((e) => events.push(e));
@@ -185,8 +189,9 @@ describe.skipIf(!bin)('Grok (real CLI + mock model)', () => {
     expect(textOf(await t.say(s.id, 'still there?'))).toContain('still there?');
   });
 
-  it('rewinds files to before a message, and forks from one', async () => {
-    const t = await start();
+  // A link needs a right of its own on Windows.
+  it.each(process.platform === 'win32' ? [false] : [false, true])('rewinds files to before a message, and forks from one (folder opened through a link: %s)', async (linked) => {
+    const t = await start({}, undefined, linked);
     const s = await t.engine.createSession();
     await t.say(s.id, 'zero');
     await t.say(s.id, call('write', { file_path: t.file('r.txt'), content: 'v1' }));
