@@ -132,7 +132,11 @@ export async function runExam(o: Options): Promise<Result[]> {
       await close();
       await tools.close();
       ctx.cleanup();
-      rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      try {
+        rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      } catch {
+        /* Windows holds a folder a little longer: it stays in the temporary folder, and the result counts */
+      }
     }
     const spent = proxy.calls.slice(from);
     return { task: task.id, round, ...r, answer: answer.slice(0, 2000), input: spent.reduce((n, c) => n + c.input, 0), output: spent.reduce((n, c) => n + c.output, 0), ms: Date.now() - start };

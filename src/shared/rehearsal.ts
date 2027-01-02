@@ -5,6 +5,7 @@
  * refused too. Pure; no `vscode`, no Node.
  */
 import { baseCommand, commandSegments, commandWords, withoutWrappers } from './commandGuard';
+import { withoutShell } from './circles';
 import { testRunner } from './testRuns';
 
 export interface RehearsalPlace {
@@ -363,7 +364,8 @@ export interface Step {
 }
 
 /** The commands in a line that matter for comparing two runs: not those that only look. */
-export function stepsOf(command: string, end?: Step['end']): Step[] {
+export function stepsOf(whole: string, end?: Step['end']): Step[] {
+  const command = withoutShell(whole);
   let line: string;
   try {
     line = unfold(command).line;

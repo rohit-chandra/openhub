@@ -26,6 +26,8 @@ const DIST = path.resolve('dist');
 const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 for (const e of EVERY_ENGINE) {
+  /** Where it is not offered yet (`SkillTests.why`). */
+  const notHere = process.platform === 'win32' && e.id !== 'claude-code';
   describe.skipIf(!e.bin || !existsSync(path.join(DIST, 'outputHook.js')))(`testing a line for a skill: ${e.name}`, () => {
     let mock: LearnMock;
     let r: Awaited<ReturnType<(typeof EVERY_ENGINE)[number]['make']>>;
@@ -119,7 +121,7 @@ for (const e of EVERY_ENGINE) {
       expect(copies()).toEqual([]);
     }, 200_000);
 
-    it.skipIf(e.id === 'direct')('runs the task with and without the line in copies, sends nothing, leaves nothing, and keeps the line when asked', async () => {
+    it.skipIf(e.id === 'direct' || notHere)('runs the task with and without the line in copies, sends nothing, leaves nothing, and keeps the line when asked', async () => {
       const s = await offered(`1.9.0 ${gitStep('git tag v1.9.0')} ${gitStep('git push origin HEAD --tags')}`);
       expect(s, s.noTest).toMatchObject({ test: true });
       // Whatever the first run sent is taken back, so that a push of the test would be seen.
@@ -181,7 +183,7 @@ for (const e of EVERY_ENGINE) {
       expect(onDisk()).toBe(before.skill);
     }, 400_000);
 
-    it.skipIf(e.id === 'direct')('can be stopped, and leaving the skill changes nothing', async () => {
+    it.skipIf(e.id === 'direct' || notHere)('can be stopped, and leaving the skill changes nothing', async () => {
       const wait = "node -e \"setTimeout(()=>{},60000)\"";
       const s = await offered('2.0.0', `Wait for the tests. ${shell(wait)}`);
       expect(s.test).toBe(true);
@@ -220,7 +222,7 @@ for (const e of EVERY_ENGINE) {
     it.skipIf(e.id === 'direct')('offers no test while OpenHub does not see what the engine runs', async () => {
       checking = false;
       try {
-        expect((await offered('3.0.0')).noTest).toContain('could not keep a test from sending something');
+        expect((await offered('3.0.0')).noTest).toContain(notHere ? 'with Claude Code only' : 'could not keep a test from sending something');
         await act({ kind: 'skillTest' });
         expect(aids().learn.test).toBeUndefined();
         expect(copies()).toEqual([]);

@@ -107,6 +107,8 @@ export class SkillTests {
   why(engine: EngineId): string | undefined {
     const name = ENGINE_LABELS[engine];
     if (engine === 'direct' || engine === 'vscode-lm') return `${name} does not work in copies of a project, so the line cannot be tested here.`;
+    // Not seen to work there yet: opencode keeps a copy's folder open or is too slow to begin in it, and the project's own tests failed under Codex (not looked into).
+    if (process.platform === 'win32' && engine !== 'claude-code') return `On Windows a line can be tested with Claude Code only. In WSL it works with ${name} too.`;
     if (!this.c.trusted() || !this.c.storageDir) return 'The line cannot be tested in this window.';
     if (!this.c.repository()) return 'Testing the line needs a git repository with a commit.';
     if (this.c.readOnly()) return 'This chat may not change files, so the line cannot be tested here.';

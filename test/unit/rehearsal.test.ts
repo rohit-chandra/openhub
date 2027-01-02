@@ -62,6 +62,7 @@ describe('what may run in a rehearsal', () => {
 describe('what two runs did', () => {
   const side = (key: 'with' | 'without', commands: [string, ('refused' | 'failed')?][], ms: number, cost?: number): SkillTestSide => ({ key, status: 'done', startedAt: 0, endedAt: ms, cost, text: 'x', steps: commands.flatMap(([c, e]) => stepsOf(c, e)) });
   it('keeps the commands that matter', () => {
+    expect(stepsOf('"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command \'npm test\'').map((s) => s.label)).toEqual(['npm test']);
     const l = (c: string) => stepsOf(c).map((s) => s.label);
     expect(l('cd x && npm test 2>&1 | tail -5')).toEqual(['npm test']);
     expect(l('npm ci && npm run build && git add -A && git commit -m "a; b" && git tag v1.4.1 && git push --tags')).toEqual(['npm run build', 'git commit', 'git tag v1.4.1', 'git push']);
