@@ -1855,6 +1855,8 @@ At night the moon stands in its real phase for the date of your computer (worked
 
 All of it comes from the clock and the calendar of your computer: no location, no weather service, no network. Agent Smith brings what fits: a coffee in the morning, an umbrella in the rain, a lantern late at night. Now and then he says a dry or a kind line, at most six a day and none twice until he has used them all up. The lines come with the extension; no model writes them.
 
+**Happy New Year.** From January 1 to 8, 2027 the greeting says so, in every weather. The first time you see the start screen in those days, fireworks go up above it for about eight seconds, and Agent Smith jumps and wishes you a good 2027. This happens once on a computer, not in every window; a message you send takes the fireworks away. From January 9 the usual greeting is back.
+
 When you send a message the snow on the box breaks and falls out of the view; within about a second everything is gone and nothing of it runs. On a slow computer it draws fewer flakes, drops and leaves, step by step, and at last holds still. It also holds still while another window is active, while a panel is open, and after three minutes without a touch. With *reduce motion* or a high contrast theme there is only the greeting. Without WebGL 2 a plainer snow falls, and rain is only clouds.
 
 **Living start screen** under **Personalize** in the `/` menu (`opencodeHub.chat.livingStart`) switches all of it off and brings the name back. **Remarks** (`opencodeHub.avatar.remarks`) keeps him quiet. **Meme lines** below it (`opencodeHub.avatar.memes`), off at first, adds a pack for people who are online too much; the six a day count for all lines together.

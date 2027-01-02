@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_WEATHER, EACH_WEEK, ENGINE_WEATHER_KEYS, SUN, WEATHERS, greetingOf, isSouth, isWeather, keepsSnowAway, moonPhase, sceneFor, sceneOf, sunAt, weatherFor } from '../../src/shared/startScene';
+import { DEFAULT_WEATHER, EACH_WEEK, ENGINE_WEATHER_KEYS, SUN, WEATHERS, greetingOf, inNewYear, isSouth, isWeather, keepsSnowAway, moonPhase, sceneFor, sceneOf, sunAt, weatherFor } from '../../src/shared/startScene';
 import type { Scene, WeatherSetting } from '../../src/shared/startScene';
 import { LIGHT, MS } from '../../webview/src/start/storm';
 import { Pace } from '../../webview/src/start/pace';
@@ -379,4 +379,12 @@ describe('what the falling snow may cost', () => {
     run(p, 16.7, 400, at + 3_600_000);
     expect(p.level).toBe(0);
   });
+});
+
+it('wishes a happy new year from January 1 to 8, 2027, in every weather, and keeps what he holds', () => {
+  const said = (now: number, over: Partial<Scene> = {}) => greetingOf(now, scene(over));
+  expect([at(2026, 12, 31, 23, 59), at(2027, 1, 1, 0), at(2027, 1, 8, 23, 59), at(2027, 1, 9, 0), at(2028, 1, 1, 0)].map(inNewYear)).toEqual([false, true, true, false, false]);
+  for (const weather of ['clear', 'snow', 'rain', 'wind'] as const) for (const picked of [true, undefined]) expect(said(at(2027, 1, 3, 9), { weather, picked }).text).toBe('Happy New Year!');
+  expect(said(at(2027, 1, 3, 9), { weather: 'rain' })).toMatchObject({ time: 'morning', hold: 'umbrella' });
+  expect(said(at(2027, 1, 9, 0)).text).toBe('Hello, night owl');
 });

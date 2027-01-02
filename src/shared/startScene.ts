@@ -144,8 +144,15 @@ export function sunAt(now: number): { f: number; dark: number } {
   return { f, dark: up ? clamp(-Math.sin(Math.PI * f) * 3, 0, 1) : clamp(Math.min(Math.abs(f), Math.abs(f - 1)) * 9.35, 0, 1) };
 }
 
+/** January 1 to 8, 2027, by the computer's clock: the start screen wishes a happy new year. */
+export const inNewYear = (now: number): boolean => now >= new Date(2027, 0, 1).getTime() && now < new Date(2027, 0, 9).getTime();
+
 /** The words in place of the name on the start screen, and what he holds. */
 export function greetingOf(now: number, scene: Scene): Greeting {
+  const greeting = ofTheDay(now, scene);
+  return inNewYear(now) ? { ...greeting, text: 'Happy New Year!' } : greeting;
+}
+function ofTheDay(now: number, scene: Scene): Greeting {
   const h = new Date(now).getHours();
   const time: TimeOfDay = h >= 22 || h < DAY_STARTS ? 'owl' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
   const night = sunAt(now).dark > 0.4;

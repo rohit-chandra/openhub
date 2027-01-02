@@ -168,6 +168,35 @@ describe.skipIf(!possible)('the living start screen', () => {
         chat.onConfigChanged(false);
         await expect.poll(scene, { timeout: 5000 }).toEqual({ h1: 'OpenHub', layers: 0 });
       });
+
+      // The engine has no part in it: one is enough.
+      it.runIf(e.id === 'direct')('wishes a happy new year with fireworks once, by its title until January 8, and never again', async () => {
+        Object.assign(rig.ctx.settings, { 'chat.livingStart': true, 'chat.weatherRandom': false, 'chat.weather': 'rain' });
+        chat.onConfigChanged(false);
+        const visit = async (day: number, hour = 20) => {
+          await page.evaluateOnNewDocument((ms) => {
+            const from = performance.now();
+            Date.now = () => ms + performance.now() - from;
+          }, new Date(2027, 0, day, hour).getTime());
+          await page.reload();
+          await page.waitForSelector('.sky', { timeout: 30_000 });
+        };
+        await visit(2);
+        await page.waitForSelector('.fireworks', { timeout: 20_000 });
+        expect((await scene()).h1).toBe('Happy New Year!');
+        await expect.poll(() => chat.viewState.newFeatures.includes('newYear2027')).toBe(false);
+        // The window is opened again: the title stays, the fireworks do not come back.
+        await page.reload();
+        await page.waitForSelector('.sky', { timeout: 30_000 });
+        await new Promise((r) => setTimeout(r, 3000));
+        expect(await page.$('.fireworks')).toBeNull();
+        expect((await scene()).h1).toBe('Happy New Year!');
+        await visit(8, 23);
+        expect((await scene()).h1).toBe('Happy New Year!');
+        await visit(9, 0);
+        expect((await scene()).h1).toBe('Hello, night owl');
+        expect(errors).toEqual([]);
+      });
     });
   }
 });

@@ -2152,6 +2152,18 @@ Put the chat in the side bar on either side, or open it as a full editor tab you
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Happy New Year
+<sub>Since v0.61 · <a href="GUIDE.md#living-start-screen">In the guide</a></sub>
+
+Once, up to January 8, 2027: fireworks over the greeting, and a wish from Agent Smith.
+
+<img src="images/features/new-year.png" alt="Fireworks above the words Happy New Year on the start screen, and Agent Smith saying: Happy 2027! Let’s build something good.">
+
+</td>
+</tr>
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>

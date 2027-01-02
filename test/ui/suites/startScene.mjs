@@ -3,7 +3,7 @@
 import { narrow } from '../narrow.mjs';
 
 /** Days with these scenes, from src/shared/startScene.ts (its unit test holds the rules). */
-const DAY = { snow: '2027-01-01', rain: '2026-12-29', storm: '2026-12-27', aurora: '2026-12-26', clear: '2026-12-30', wind: '2027-01-04' };
+const DAY = { snow: '2027-01-13', rain: '2026-12-29', storm: '2026-12-27', aurora: '2026-12-26', clear: '2026-12-30', wind: '2027-01-23' };
 
 /** The page starts here, before every day above: he sleeps after the jump, on whatever day the tests run. */
 const BEFORE = '2026-12-01T12:00:00';

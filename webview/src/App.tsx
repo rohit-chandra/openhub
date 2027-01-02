@@ -185,7 +185,15 @@ export function App() {
   useTick(busy || s.loading, 300);
   const [, settle] = useState(0);
   const info = deriveMood(s);
-  const { mood, work } = info;
+  const { work } = info;
+  /** He jumps and throws confetti for a few seconds: the new year's wish on the start screen. */
+  const [cheering, setCheering] = useState(false);
+  useEffect(() => {
+    if (!cheering) return;
+    const t = setTimeout(() => setCheering(false), 3600);
+    return () => clearTimeout(t);
+  }, [cheering]);
+  const mood = cheering && !busy ? 'excited' : info.mood;
   // What is going on, said in one line above the message box, and only while there is something to say.
   // The last chat is on screen while the engine starts: the top bar says so, and the line keeps quiet.
   const startingUp = s.loading && s.trusted && s.messages.length > 0 && s.activity === 'idle';
@@ -383,7 +391,7 @@ export function App() {
       </header>
 
       <div class="body">
-        {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} memes={s.avatar.memes === true} />}
+        {s.livingStart && <StartScene start={start} covered={panel !== 'none' || !!detail} focused={s.windowFocused} talks={s.avatar.enabled && s.avatar.remarks !== false} memes={s.avatar.memes === true} cheer={() => setCheering(true)} />}
         {empty ? (
           <div class="welcome">
             <div class="brand-mark">

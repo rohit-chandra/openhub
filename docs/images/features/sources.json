@@ -516,6 +516,11 @@
     "from": 0.18,
     "to": 1
   },
+  "new-year": {
+    "screenshot": "new-year-dark-420",
+    "from": 0,
+    "to": 1
+  },
   "next-message": {
     "screenshot": "calm-options",
     "from": 0.55,
