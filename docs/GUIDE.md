@@ -1849,6 +1849,17 @@ At night the moon stands in its real phase for the date of your computer (worked
 
 `/` → **Personalize → Weather** has a row for **All engines** and one for each engine. An engine says **Same** until you give it a weather of its own, for example snow with Claude Code and northern lights with Codex; switch the engine, and the sky changes with it. **Random**, off at first, draws another weather each day (a day runs from 5 AM to 5 AM): two days of every week with a thunderstorm, two with northern lights after dark, snow only in the [winter season](#winter-look) and always at Christmas. Your picks are greyed out meanwhile and come back when you switch it off. You can also ask any agent: "make it windy in Codex".
 
+##### Your name
+
+The greeting calls you by name: *Good evening, Rohit*. The first time, the start screen asks what OpenHub should call you, with the name it found filled in; Enter or **Save** keeps it. Close the question with ×, or just send a message, and it is not asked again. Then the name comes from, in this order:
+
+1. the account Claude Code is signed in with (the display name in its `.claude.json`),
+2. `user.name` of git in your project.
+
+Only the first name is used, and only when it looks like a person's: with `rchandra92`, `Dev Team` or nothing there, the greeting has no name. Codex, opencode and API keys tell OpenHub no name. The greeting is the same in every engine.
+
+To change it, open `/` → **Personalize → Your name**; empty it for a greeting without a name. What you type is kept in VS Code's storage on this computer. It is not a setting, and OpenHub never puts it into a prompt. Titles about the weather (with **Random**) stay without a name.
+
 **He plays in the snow.** Once enough of it lies there, and at most every 45 seconds, Agent Smith makes a snow angel, builds a snowman from the snow he stands in, or throws a snowball that lands in the drift again. Break the snow under his snowman or his angel, drop him on them, or send a message, and they fall with it, behind the message box. While there is text in the message box he does not start.
 
 **He has moods.** Replies that end well cheer him up and failures get him down, and both fade by half in ten minutes. On the start screen it shows now and then: he hums, stands with his hands on his hips, or sighs; after a minute and a half of nothing he is bored. He learns only that a reply ended, that a tool worked or failed, and that you clicked him, and it is forgotten when the chat is reloaded.

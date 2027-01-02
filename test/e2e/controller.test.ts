@@ -547,6 +547,38 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'setModel', model: { providerId: 'mock', modelId: 'mock-small' } });
   });
 
+  it('asks once what to call the user, and keeps the name for every window', async () => {
+    const windows: ChatController[] = [];
+    const open = async (git?: string, from = host.state) => {
+      const h = new FakeHost(ctx);
+      h.state = from;
+      h.gitName = git;
+      const c = new ChatController(new Map([['opencode', engines.get('opencode')!]]), new UsageLedger(new MemoryStore()), h);
+      windows.push(c);
+      return { h, c };
+    };
+    const a = await open('Grace Hopper', new MemoryStore());
+    a.c.onConfigChanged(false);
+    await expect.poll(() => a.c.viewState.yourName).toEqual({ name: 'Grace', ask: true });
+    await a.c.handleMessage({ type: 'yourName', skip: true });
+    expect(a.c.viewState.yourName).toEqual({ name: 'Grace', ask: false });
+    // The row in the / menu: VS Code's input box. Escape changes nothing.
+    a.h.inputs = [undefined, '  Captain\n Zed '];
+    await a.c.handleMessage({ type: 'yourName', edit: true });
+    expect(a.c.viewState.yourName.name).toBe('Grace');
+    await a.c.handleMessage({ type: 'yourName', edit: true });
+    expect(a.c.viewState.yourName.name).toBe('Captain Zed');
+    const b = await open('Somebody Else', a.h.state);
+    expect(b.c.viewState.yourName).toEqual({ name: 'Captain Zed', ask: false });
+    // Emptied: no name, and nothing is looked up in its place.
+    await b.c.handleMessage({ type: 'yourName', name: '' });
+    b.c.onConfigChanged(false);
+    expect(b.c.viewState.yourName).toEqual({ ask: false });
+    // It is no setting, so an agent does not find it among them.
+    expect(JSON.stringify(ctx.settings)).not.toMatch(/Captain|Grace/);
+    for (const w of windows) w.dispose();
+  });
+
   it('/avatar toggles the companion and writes the setting', async () => {
     expect(host.view!.avatar).toMatchObject({ enabled: true, style: 'buddy', moves: 'all', remarks: true, memes: false, outfitEach: false });
     await controller.handleMessage({ type: 'send', text: '/avatar off' });

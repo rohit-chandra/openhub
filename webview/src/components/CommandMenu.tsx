@@ -251,6 +251,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       rows: [
         { id: 'living-start', label: 'Living start screen', hint: 'Sky and greeting', title: 'Sun, moon, stars and weather behind the start screen, from your computer’s clock alone. Gone as soon as you send a message.', on: s.livingStart, keep: true, tag: 'livingStart', run: () => (seenFeature('livingStart', s.newFeatures), send({ type: 'livingStart', on: !s.livingStart })) },
         { id: 'weather', label: 'Weather', hint: s.livingStart ? undefined : 'Needs the living start screen', disabled: !s.livingStart, value: s.livingStart ? weatherNow : undefined, more: true, keep: true, run: () => void (s.livingStart && (setQuery(''), setView('weather'))) },
+        { id: 'your-name', label: 'Your name', hint: s.livingStart ? 'In the greeting' : 'Needs the living start screen', title: 'What the start screen calls you. It stays on this computer.', disabled: !s.livingStart, value: s.livingStart ? (s.yourName.name ?? 'None') : undefined, more: true, run: done(() => send({ type: 'yourName', edit: true })) },
       ],
     },
     ...(s.avatar.enabled

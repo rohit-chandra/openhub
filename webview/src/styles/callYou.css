@@ -1,0 +1,49 @@
+/* The start screen's one question (components/CallYou.tsx), as quiet as the lines under it. */
+.call-you {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px 9px;
+  margin: 2px 0;
+  font-size: 0.92em;
+  color: var(--oh-muted);
+}
+.call-you-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.call-you input {
+  box-sizing: border-box;
+  width: 118px;
+  height: 24px;
+  padding: 0 7px;
+  font: inherit;
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  background: var(--vscode-input-background, transparent);
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 5px;
+}
+.call-you input:focus {
+  outline: none;
+  border-color: var(--oh-accent);
+}
+.call-you .btn.small {
+  height: 24px;
+  padding: 0 10px;
+}
+.call-you .small-close {
+  color: var(--oh-muted);
+}
+/* The title can hold a long name: it breaks rather than leave the panel, and into lines of one length. */
+.brand-mark h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+@media (max-width: 350px) {
+  .welcome .brand-mark.named h1 {
+    font-size: 1.42em;
+  }
+}

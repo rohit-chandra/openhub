@@ -1,5 +1,6 @@
 import type { EngineId } from './types';
 import { inWinter } from './winter';
+import { withName } from './yourName';
 
 /**
  * What the start screen shows: the weather the user picked, for all engines or for one, or with Random
@@ -147,10 +148,10 @@ export function sunAt(now: number): { f: number; dark: number } {
 /** January 1 to 8, 2027, by the computer's clock: the start screen wishes a happy new year. */
 export const inNewYear = (now: number): boolean => now >= new Date(2027, 0, 1).getTime() && now < new Date(2027, 0, 9).getTime();
 
-/** The words in place of the name on the start screen, and what he holds. */
-export function greetingOf(now: number, scene: Scene): Greeting {
+/** The words in place of OpenHub's name on the start screen, with the user's (`name`) in them, and what he holds. */
+export function greetingOf(now: number, scene: Scene, name?: string): Greeting {
   const greeting = ofTheDay(now, scene);
-  return inNewYear(now) ? { ...greeting, text: 'Happy New Year!' } : greeting;
+  return { ...greeting, text: withName(inNewYear(now) ? 'Happy New Year!' : greeting.text, name) };
 }
 function ofTheDay(now: number, scene: Scene): Greeting {
   const h = new Date(now).getHours();

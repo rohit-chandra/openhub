@@ -153,6 +153,14 @@ export async function originRepo(cwd: string | undefined): Promise<{ owner: stri
   return res.code === 0 ? parseGithubRemote(res.stdout.trim()) : undefined;
 }
 
+/** The name git puts on the user's commits in this folder. */
+export async function gitUser(cwd: string | undefined): Promise<string | undefined> {
+  const git = await findExecutable('git');
+  if (!git) return undefined;
+  const res = await runCapture(git, ['config', '--get', 'user.name'], { cwd, timeoutMs: 5_000 });
+  return res.code === 0 ? res.stdout.trim() || undefined : undefined;
+}
+
 /** Whether the `gh` CLI can be used without asking anyone (installed and signed in). */
 export async function ghSignedIn(gh?: string | null): Promise<boolean> {
   const exe = gh === null ? undefined : (gh ?? (await findExecutable('gh')));

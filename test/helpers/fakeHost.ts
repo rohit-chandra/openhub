@@ -70,6 +70,12 @@ export class FakeHost implements ControllerHost {
     this.system = v;
   }
 
+  /** git's `user.name` on the pretend computer. */
+  gitName: string | undefined;
+  async gitUser(): Promise<string | undefined> {
+    return this.gitName;
+  }
+
   constructor(private readonly ctx: TestContext) {}
 
   /** The context's `Safety` when the test made one (`makeContext({ safety: true })`), shared with its engines. */

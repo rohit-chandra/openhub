@@ -43,7 +43,7 @@ export interface StartNow {
   still: boolean;
 }
 /** Today's scene while the start screen is shown and its switch is on; undefined otherwise. */
-export function useStart(on: boolean, weather: WeatherSetting, engine: EngineId): StartNow | undefined {
+export function useStart(on: boolean, weather: WeatherSetting, engine: EngineId, name: string | undefined): StartNow | undefined {
   const [, again] = useState(0);
   useEffect(() => {
     if (!on) return;
@@ -56,7 +56,7 @@ export function useStart(on: boolean, weather: WeatherSetting, engine: EngineId)
   }, [on]);
   if (!on) return undefined;
   const now = Date.now(), scene = sceneFor(now, weather, engine);
-  return { now, scene, greeting: greetingOf(now, scene), still: isStill() };
+  return { now, scene, greeting: greetingOf(now, scene, name), still: isStill() };
 }
 
 let loading: Promise<StartApi> | undefined;

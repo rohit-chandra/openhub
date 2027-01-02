@@ -432,10 +432,19 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   /* ------------------------------------------------------------------- mcp */
 
-  private async mcpDefinitions(): Promise<{ defs: McpDefs; sources: Record<string, string> }> {
+  /** Claude Code's own file with the MCP servers and the account's name. It holds no sign-in. */
+  private userFile(): string {
     const env = this.env();
-    const home = env.HOME ?? env.USERPROFILE ?? os.homedir();
-    const userFile = env.CLAUDE_CONFIG_DIR ? path.join(env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(home, '.claude.json');
+    return path.join(env.CLAUDE_CONFIG_DIR || (env.HOME ?? env.USERPROFILE ?? os.homedir()), '.claude.json');
+  }
+
+  async accountPerson(): Promise<string | undefined> {
+    const name = (await readJsonFile<{ oauthAccount?: { displayName?: unknown } }>(this.userFile()))?.oauthAccount?.displayName;
+    return typeof name === 'string' ? name : undefined;
+  }
+
+  private async mcpDefinitions(): Promise<{ defs: McpDefs; sources: Record<string, string> }> {
+    const userFile = this.userFile();
     const cwd = this.ctx.cwd();
     const user = await readJsonFile<{ mcpServers?: McpDefs; projects?: Record<string, { mcpServers?: McpDefs }> }>(userFile);
     const project = cwd ? await readJsonFile<{ mcpServers?: McpDefs }>(path.join(cwd, '.mcp.json')) : undefined;

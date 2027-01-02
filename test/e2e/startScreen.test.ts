@@ -66,6 +66,7 @@ describe.skipIf(!possible)('the living start screen', () => {
         // The scene of the day first; the user picks one of his own below.
         rig.ctx.settings['chat.weatherRandom'] = true;
         const host = new FakeHost(rig.ctx);
+        host.gitName = 'Grace Hopper';
         chat = new ChatController(new Map<EngineId, Engine>([[e.id, rig.engine]]), new UsageLedger(new MemoryStore()), host);
         page = await browser.newPage();
         await page.setViewport({ width: 700, height: 600 });
@@ -106,6 +107,16 @@ describe.skipIf(!possible)('the living start screen', () => {
         await page.keyboard.press('Enter');
       };
 
+      it('asks once what to call the user, with the name found on this computer filled in', async () => {
+        await page.waitForSelector('#call-you', { timeout: 30_000 });
+        await page.waitForFunction(() => (document.querySelector('#call-you') as HTMLInputElement | null)?.value === 'Grace', { timeout: 10_000 });
+        await page.click('#call-you', { count: 3 });
+        await page.keyboard.type('Captain Zed');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => !document.querySelector('.call-you'), { timeout: 5000 });
+        expect(chat.viewState.yourName).toEqual({ name: 'Captain Zed', ask: false });
+      });
+
       it('is there, goes with the first message, and comes back with a new session', async () => {
         await page.waitForSelector('.sky.rain .weather', { timeout: 30_000 });
         expect((await scene()).h1).toBe('Rainy day');
@@ -117,7 +128,7 @@ describe.skipIf(!possible)('the living start screen', () => {
         // Nothing the scene or his remarks say goes to the model.
         const sent = mock.log.map((l) => JSON.stringify(l.body)).join('\n');
         expect(sent).toContain('Say hello from the start screen');
-        expect(sent).not.toMatch(/Rainy day|umbrella|refactor\.|livingStart/);
+        expect(sent).not.toMatch(/Captain Zed|Hopper|Rainy day|umbrella|refactor\.|livingStart/);
         await expect.poll(scene, { timeout: 5000 }).toEqual({ h1: undefined, layers: 0 });
         await chat.handleMessage({ type: 'newSession' });
         await page.waitForSelector('.sky.rain .weather', { timeout: 20_000 });
@@ -144,7 +155,7 @@ describe.skipIf(!possible)('the living start screen', () => {
         await press(`weather-${e.id}`);
         await press(`pick-${e.id}-windy`, key, 'windy');
         await page.waitForSelector('.sky.wind .weather', { timeout: 20_000 });
-        expect((await scene()).h1).toBe('Good afternoon');
+        expect((await scene()).h1).toBe('Good afternoon, Captain Zed');
         await page.waitForFunction(() => document.querySelector<HTMLCanvasElement>('canvas.oki')?.dataset.wind === 'blows', { timeout: 20_000 });
         expect(chat.viewState.weather).toEqual({ all: 'snow', engines: { [e.id]: 'windy' }, random: false });
         // For all of them: this one keeps its own.
@@ -173,6 +184,7 @@ describe.skipIf(!possible)('the living start screen', () => {
       it.runIf(e.id === 'direct')('wishes a happy new year with fireworks once, by its title until January 8, and never again', async () => {
         Object.assign(rig.ctx.settings, { 'chat.livingStart': true, 'chat.weatherRandom': false, 'chat.weather': 'rain' });
         chat.onConfigChanged(false);
+        await chat.handleMessage({ type: 'yourName', name: 'Captain Zed' });
         const visit = async (day: number, hour = 20) => {
           await page.evaluateOnNewDocument((ms) => {
             const from = performance.now();
@@ -183,18 +195,18 @@ describe.skipIf(!possible)('the living start screen', () => {
         };
         await visit(2);
         await page.waitForSelector('.fireworks', { timeout: 20_000 });
-        expect((await scene()).h1).toBe('Happy New Year!');
+        expect((await scene()).h1).toBe('Happy New Year, Captain Zed!');
         await expect.poll(() => chat.viewState.newFeatures.includes('newYear2027')).toBe(false);
         // The window is opened again: the title stays, the fireworks do not come back.
         await page.reload();
         await page.waitForSelector('.sky', { timeout: 30_000 });
         await new Promise((r) => setTimeout(r, 3000));
         expect(await page.$('.fireworks')).toBeNull();
-        expect((await scene()).h1).toBe('Happy New Year!');
+        expect((await scene()).h1).toBe('Happy New Year, Captain Zed!');
         await visit(8, 23);
-        expect((await scene()).h1).toBe('Happy New Year!');
+        expect((await scene()).h1).toBe('Happy New Year, Captain Zed!');
         await visit(9, 0);
-        expect((await scene()).h1).toBe('Hello, night owl');
+        expect((await scene()).h1).toBe('Hello, Captain Zed');
         expect(errors).toEqual([]);
       });
     });

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.61.1 - 2027-01-01
+
+### Added
+
+- **Your name in the greeting:** *Happy New Year, Rohit!*, and after January 8 *Good evening, Rohit*. The start screen asks once what OpenHub should call you. Close the question, and it uses the first name of your Claude account, or else the one git puts on your commits. When neither looks like a person's name, the greeting has none. Change it, or empty it for no name, with `/` → **Personalize → Your name**. The name stays on this computer and is never put into a prompt.
+
 ## v0.61.0 - 2027-01-01
 
 ### Added
