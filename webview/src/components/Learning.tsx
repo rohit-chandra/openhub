@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AidsAction } from '../../../src/shared/aids';
 import type { DiffLine, LearnState } from '../../../src/shared/learning';
 import type { ViewState } from '../../../src/shared/protocol';
+import { TWO_RUNS } from '../../../src/shared/skillTest';
 import { shortDate } from '../format';
 import { IconCheck, IconChevron, IconTrash } from '../icons';
 import { send, store } from '../store';
 import { NewTag } from './NewTag';
 import { SmallCard, SmallLine } from './SmallCard';
+import { SkillTestCard } from './SkillTest';
 import { Switch } from './Switch';
 import '../styles/learning.css';
 
@@ -84,6 +86,7 @@ export function LearnLine() {
   const denied = here(l.denied);
   const skill = here(l.skill);
   const changed = here(l.changed);
+  const test = here(l.test);
   const habit = here(l.habit);
   const used = here(l.used);
   return (
@@ -101,6 +104,8 @@ export function LearnLine() {
             </>
           }
           primary={{ label: 'Add', title: 'The version before is kept', on: () => act({ kind: 'skillLineAdd' }) }}
+          also={skill.test && { label: 'Test it first', title: TWO_RUNS, on: () => act({ kind: 'skillTest' }) }}
+          note={skill.noTest}
           detail={<Diff d={skill.diff} />}
           links={[
             { label: 'Edit', on: () => act({ kind: 'skillLineEdit' }) },
@@ -109,6 +114,7 @@ export function LearnLine() {
           close={{ title: 'Leave the skill as it is', on: () => act({ kind: 'skillLineNo' }) }}
         />
       )}
+      {test && <SkillTestCard t={test} />}
       {changed && <SmallLine label="Skill changed" icon={<IconCheck size={12} />} data={{ 'data-learn': 'changed' }} text={`/${changed.name} changed, for every engine`} links={[{ label: 'Undo', on: () => act({ kind: 'skillLineUndo' }) }, { label: 'Open skill', on: () => act({ kind: 'skillEdit', id: changed.id }) }]} />}
       {habit && (
         <SmallCard

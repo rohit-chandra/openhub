@@ -188,3 +188,21 @@
   padding-top: 4px;
   border-top: 1px solid var(--oh-border);
 }
+
+/* "Earlier messages were summarized", with the summary under it. */
+.notice.has-detail {
+  display: block;
+}
+.notice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.notice-detail {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.1));
+  overflow-wrap: anywhere;
+}

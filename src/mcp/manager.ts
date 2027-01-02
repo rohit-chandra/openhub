@@ -14,7 +14,7 @@ import { toolImages } from '../core/toolImages';
 import type { EngineId, McpServerInfo, ToolImage } from '../shared/types';
 import type { ToolSpec } from '../engines/direct/wire';
 import { Callback, ServerSignIn } from './oauth';
-import { TurnTools } from './turnTools';
+import { ToolOrder, TurnTools } from './turnTools';
 import type { MissingServer } from './turnTools';
 
 export interface McpServerConfig {
@@ -388,6 +388,8 @@ export class McpManager {
     return [...[...this.connections.values()].flatMap((c) => (c.status === 'connected' ? c.tools : [])), ...this.builtinTools()];
   }
 
+  private readonly toolOrder = new ToolOrder();
+
   /** How long a message waits for a server's first start (the tests shorten it). */
   readyWaitMs = READY_WAIT_MS;
 
@@ -396,7 +398,7 @@ export class McpManager {
    * what is ready after `readyWaitMs`, and at once when the ones missing could not be started
    * last time either, or have kept a message waiting before.
    */
-  async toolsForTurn(): Promise<TurnTools> {
+  async toolsForTurn(sessionId?: string): Promise<TurnTools> {
     let done = false;
     const syncing = this.sync()
       .catch((err) => this.host.log.warn(`MCP servers: ${errorMessage(err)}`))
@@ -412,7 +414,7 @@ export class McpManager {
       clearTimeout(timer);
       for (const c of worthIt) if (c.connecting) c.unwell = true;
     }
-    return new TurnTools(this.readyTools(), () => this.readyTools(), this.missing());
+    return new TurnTools(this.readyTools(), () => this.readyTools(), this.missing(), sessionId ? this.toolOrder.of(sessionId) : undefined);
   }
 
   /** Servers that are switched on but whose tools are not there, and why. */

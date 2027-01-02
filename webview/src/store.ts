@@ -115,6 +115,7 @@ const EMPTY: ViewState = {
   advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
   elsewhere: { sessions: [], closed: [], copied: undefined },
   localModels: NO_LOCAL_MODELS,
+  modelLoading: undefined,
 };
 
 /** A side question as the sheet shows it. */

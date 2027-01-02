@@ -11,6 +11,9 @@ export interface Circle {
   key: string;
   title: string;
   detail: string;
+  /** The command that failed last, and what it printed. */
+  command?: string;
+  output?: string;
 }
 
 const SAME_FAILURES = 3;
@@ -20,13 +23,20 @@ const SAME_FILE_EDITS = 6;
 export function commandFailed(p: ToolPart): boolean {
   if (p.status === 'error') return !/declined|not allowed|denied|rejected|interrupted|aborted|rule stopped this/i.test(p.error ?? '');
   if (p.status !== 'completed') return false;
+  if (p.exitCode !== undefined) return p.exitCode !== 0;
   const out = p.output ?? '';
   const code = /(?:^|\n)\s*(?:exit(?:ed)?(?: with)?(?: code)?|<exit_code>|process exited with code)[:\s]*(\d+)/i.exec(out.slice(0, 300)) ?? /(?:exit(?:ed)?(?: with)?(?: code)?|<exit_code>|command exited with code)[:\s]*(\d+)[^\n]*\s*$/i.exec(out.slice(-300));
   return !!code && Number(code[1]) !== 0;
 }
 
+/** Codex names a command with the shell it runs in: `/bin/bash -lc 'npm test'`, `"C:\\…\\pwsh.exe" -Command 'npm test'`. */
+export function withoutShell(c: string): string {
+  const m = /^(?:"[^"]*"|\S+?)(?<=[\\/]?(?:(?:ba|z|da|k)?sh|pwsh|powershell)(?:\.exe)?"?)(?: -No\w+)* (?:-l?c|-Command) (['"]?)([^]+)\1$/i.exec(c.trim());
+  return m && (!m[1] || !m[2].includes(m[1])) ? m[2] : c;
+}
+
 export const sameCommand = (c: string): string =>
-  c
+  withoutShell(c)
     .replace(/^\s*cd\s+[^&;]+(?:&&|;)\s*/, '')
     .replace(/\s*2>&1/g, '')
     .replace(/\s*\|\s*(?:tail|head|grep|cat)\b.*$/s, '')
@@ -45,6 +55,7 @@ export function goingInCircles(turn: readonly ChatMessage[], folder?: string): C
   let edits = new Map<string, number>();
   let failedBetween = 0;
   let found: Circle | undefined;
+  let last: Pick<Circle, 'command' | 'output'> = {};
   for (const p of steps) {
     const kind = stepKind(p.tool);
     if (kind === 'run') {
@@ -54,6 +65,7 @@ export function goingInCircles(turn: readonly ChatMessage[], folder?: string): C
         const n = (failures.get(command) ?? 0) + 1;
         failures.set(command, n);
         failedBetween++;
+        last = { command, output: p.output || p.error };
         if (n >= SAME_FAILURES) found = { key: `run:${command}`, title: `Same command failed ${n} times`, detail: clip(command, 120) };
       } else if (p.status === 'completed') {
         // It works now: what went before is behind it.
@@ -70,7 +82,7 @@ export function goingInCircles(turn: readonly ChatMessage[], folder?: string): C
       if (n >= SAME_FILE_EDITS && failedBetween >= 2 && !found) found = { key: `edit:${file}`, title: `Same file edited ${n} times`, detail: clip(file, 120) };
     }
   }
-  return found;
+  return found && { ...found, ...last };
 }
 
 export const CIRCLES_ADVICE = 'Stop repeating this. Before another fix, question your first idea: say in two or three sentences what you assumed, what the results show, and which other causes are possible. Check the most likely one by reading or measuring, then go on. If you need something only the user knows, ask.';

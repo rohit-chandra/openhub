@@ -6,15 +6,18 @@ import { AID_SETTINGS, NO_AIDS } from '../shared/aids';
 import type { AidSwitch, AidsAction, AidsState } from '../shared/aids';
 import { noteText } from '../shared/agentNote';
 import { CIRCLES_ADVICE, DISCUSS_MESSAGE, goingInCircles } from '../shared/circles';
+import { editedFiles } from '../shared/editedFiles';
 import { MIX_BUILD, MIX_CHECK, MIX_PLAN_LINE, mixLevels, planIsReady, withoutMixLine } from '../shared/effortMix';
 import type { MixPhase } from '../shared/effortMix';
 import { smallModel } from '../shared/smallModel';
+import type { Paid } from '../shared/stronger';
 import { stepKind, stepTarget } from '../shared/steps';
 import { splitTurn } from '../shared/turns';
 import type { ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, TokenUsage } from '../shared/types';
 import type { TurnChanges } from '../shared/changes';
 import { AgentTools } from './agentTools';
 import { AppTool } from './appTool';
+import { Claims } from './claims';
 import type { AppToolHost } from './appTool';
 import type { AgentToolsHost } from './agentTools';
 import { DoneChecks } from './doneChecks';
@@ -27,7 +30,10 @@ import { Lessons } from './lessons';
 import type { NoticeMemory } from './noticeMemory';
 import { ProjectCards } from './projectCards';
 import { SkillOffers } from './skillOffers';
+import { SkillTests } from './skillTest';
+import type { SkillTestHost } from './skillTest';
 import type { SkillOffersHost } from './skillOffers';
+import { StrongerModels } from './stronger';
 import { WeakChecks } from './weakChecks';
 
 const MIX_KEY = 'effortMix';
@@ -83,6 +89,10 @@ export interface AidsHost {
   /** The user pressed a button that sends this. */
   send(text: string): Promise<void>;
   abort(): Promise<void>;
+  /** A message of the user's waits in the open chat's queue. */
+  queued(): boolean;
+  /** How the open chat's provider is paid. */
+  paid(): Paid;
   /** The chat may not change files now (plan mode, a read-only sandbox). */
   readOnly(): boolean;
   /** A goal runs in the open chat: it drives the rounds itself. */
@@ -108,6 +118,8 @@ export interface AidsHost {
   openPanel(name?: 'skillDraft' | 'helpers' | 'none'): void;
   notices: NoticeMemory;
   setup: SkillOffersHost['setup'];
+  /** What testing a skill needs of the chat. */
+  skillTest: Omit<SkillTestHost, 'log' | 'state' | 'storageDir' | 'engine' | 'config' | 'cwd' | 'trusted' | 'readOnly' | 'show'>;
   /** The user's own skills changed: the "/" list is made again. */
   commandsChanged(): void;
   recordUsage(engine: EngineId, sessionId: string, model: ModelRef, usage: TokenUsage): void;
@@ -130,12 +142,15 @@ export class AgentAids {
   readonly tools: AgentTools;
   readonly checks: EditorChecks;
   readonly done: DoneChecks;
+  readonly stronger: StrongerModels;
   readonly cards: ProjectCards;
   readonly lessons: Lessons;
   readonly learning: Learning;
+  readonly tests: SkillTests;
   readonly newer: NewerModels;
   readonly app: AppTool;
   readonly weak: WeakChecks;
+  readonly claims: Claims;
   readonly skills: SkillOffers;
   /** Tool calls of this turn that were looked at. */
   private seen = new Set<string>();
@@ -180,10 +195,45 @@ export class AgentAids {
       open: () => c.open(),
       folder: () => c.open().folder ?? c.tools.cwd(),
       may: () => c.tools.trusted() && !c.readOnly() && !c.goal(),
+      trusted: () => c.tools.trusted(),
       waiting: (since) => c.waiting(since),
       shellPath: () => c.shellPath(),
       env: () => c.tools.env(),
       checked: (t) => c.checkedOutput(t),
+      followUp: (t) => c.followUp(t),
+      notify: (t) => c.notify(t),
+      stronger: (commands) => this.stronger.forChecks(commands),
+      ended: (passed, commands) => this.stronger.checksEnded(passed, commands),
+    });
+    this.stronger = new StrongerModels({
+      log: c.log,
+      state: c.state,
+      open: () => ({ ...c.open(), effort: c.effort() }),
+      models: () => c.openModels(),
+      paid: () => c.paid(),
+      blocked: () => c.queued() || c.goal() || c.overBudget(),
+      show: (patch) => !this.disposed && c.set(patch),
+      setModel: (m) => c.setModel(m),
+      setEffort: (e) => c.setEffort(e),
+      abort: () => c.abort(),
+      checked: (t) => c.checkedOutput(t),
+      followUp: (t) => c.followUp(t),
+      handChecks: (note) => this.done.handOver(note),
+      notify: (t) => c.notify(t),
+    });
+    this.claims = new Claims({
+      log: c.log,
+      enabled: () => this.on('claims'),
+      view: () => c.view().claim,
+      show: (claim) => {
+        if (this.disposed) return;
+        // One thing to click at a time: what is wrong goes before an offer.
+        if (claim && c.view().work.view?.status === 'offer') c.set({ claim, work: { ...c.view().work, view: undefined } });
+        else c.set({ claim });
+      },
+      open: () => c.open(),
+      waiting: () => c.waiting(0),
+      done: this.done,
       followUp: (t) => c.followUp(t),
       notify: (t) => c.notify(t),
     });
@@ -244,6 +294,18 @@ export class AgentAids {
       rulesChanged: () => c.rulesChanged(),
     });
     const versions = new SkillVersions(c.storageDir);
+    this.tests = new SkillTests({
+      ...c.skillTest,
+      log: c.log,
+      state: c.state,
+      storageDir: c.storageDir,
+      engine: (id) => c.engine(id),
+      config: (k, f) => c.config(k, f),
+      cwd: () => c.tools.cwd(),
+      trusted: () => c.tools.trusted(),
+      readOnly: () => c.readOnly(),
+      show: (test) => !this.disposed && c.set({ learn: { ...c.view().learn, test } }),
+    });
     this.learning = new Learning({
       log: c.log,
       state: c.state,
@@ -262,6 +324,7 @@ export class AgentAids {
       reasonGiven: () => this.lessons.noteSign('reason'),
       setup: c.setup,
       versions,
+      tests: this.tests,
       own: () => c.view().skills.own,
       editSkill: (id, steps) => this.skills.edit(id, steps),
       skillsChanged: () => this.skills.readOwn(),
@@ -367,6 +430,7 @@ export class AgentAids {
   configChanged(): void {
     this.c.set({ on: this.switches() });
     if (!this.on('checkWork')) this.done.stop();
+    if (!this.on('claims')) this.claims.close();
     void this.prepare().catch(() => undefined);
   }
 
@@ -377,6 +441,7 @@ export class AgentAids {
     this.cards.dispose();
     this.lessons.dispose();
     this.learning.dispose();
+    this.tests.dispose();
     this.app.dispose();
     this.skills.dispose();
   }
@@ -404,10 +469,25 @@ export class AgentAids {
         this.c.set({ circle: undefined });
         if (this.c.open().busy) await this.c.abort();
         return this.c.send(DISCUSS_MESSAGE);
+      case 'strongerNo':
+        // × on the card of the trouble: gone as always, and no stronger model in this chat.
+        if (this.c.view().circle) await this.handle({ kind: 'circleCarryOn' });
+        else if (this.c.view().work.view?.status === 'failed') await this.done.handle({ kind: 'workClose' });
+        return this.stronger.handle(action);
+      case 'strongerTry':
+        // The same trouble is told again when the stronger model runs into it too.
+        this.circlesTold.clear();
+        return this.stronger.handle(action);
+      case 'strongerBack':
+        return this.stronger.handle(action);
       case 'weakRestore':
         return this.weak.restore();
       case 'weakSkip':
         return this.weak.skip();
+      case 'claimRun':
+        return this.claims.run();
+      case 'claimClose':
+        return this.claims.close();
       case 'cardOpen':
         void this.lessons.look().catch((err) => this.c.log.warn(`Memory: ${errorMessage(err)}`));
         void this.skills.refresh().catch((err) => this.c.log.warn(`Skill suggestions: ${errorMessage(err)}`));
@@ -455,6 +535,11 @@ export class AgentAids {
       case 'denyWhy':
       case 'denyClose':
       case 'skillLineAdd':
+      case 'skillTest':
+      case 'skillTestStop':
+      case 'skillTestAdd':
+      case 'skillTestLeave':
+      case 'skillTestBeside':
       case 'skillLineEdit':
       case 'skillLineRemember':
       case 'skillLineNo':
@@ -483,6 +568,8 @@ export class AgentAids {
     this.seen.clear();
     this.checks.turnStarted(how.own);
     this.done.sending(how.own);
+    this.claims.sending();
+    await this.stronger.sending(how.own);
     let out = input;
     if (!how.own) {
       this.circlesTold.clear();
@@ -562,7 +649,8 @@ export class AgentAids {
     }
     if (this.circlesTold.has(circle.key)) return;
     this.circlesTold.add(circle.key);
-    const show = (told: boolean) => this.c.set({ circle: { engine, sessionId, title: circle.title, detail: circle.detail, told } });
+    const offer = this.stronger.forCircle(circle);
+    const show = (told: boolean) => this.c.set({ circle: { engine, sessionId, title: circle.title, detail: circle.detail, told, ...(offer ? { offer } : {}) } });
     show(false);
     this.c.log.info(`Going in circles: ${circle.title} (${circle.detail})`);
     void this.c
@@ -573,7 +661,10 @@ export class AgentAids {
 
   /** The open chat's reply ended. `changes` resolves once what it changed is known. */
   async turnEnded(engine: EngineId, sessionId: string, how: { stopped: boolean; error: string | undefined }, changes: Promise<void>): Promise<void> {
-    if (this.c.view().circle) this.c.set({ circle: undefined });
+    // The agent gave up on it: the stronger model can still try.
+    const { circle } = this.c.view();
+    if (circle && (!circle.offer || how.stopped || how.error)) this.c.set({ circle: undefined });
+    this.stronger.turnEnded();
     const mix = this.mix;
     // Only this turn's: the user's next message may have begun a plan of its own meanwhile.
     const over = () => this.mix === mix && this.setMix(undefined);
@@ -586,6 +677,7 @@ export class AgentAids {
       this.done.reset();
       this.large = undefined;
       over();
+      this.stronger.settle();
       return;
     }
     await changes.catch(() => undefined);
@@ -628,10 +720,15 @@ export class AgentAids {
         const { lessons, skills, learn } = this.c.view();
         if (lessons.offer || skills.offer || learn.skill || !here()) return undefined;
         this.learning.offerHabit(engine, sessionId);
-        return this.c.view().learn.habit ? undefined : this.done.offer();
+        return this.c.view().learn.habit || this.c.view().claim ? undefined : this.done.offer();
       })
       .catch((err) => this.c.log.warn(`Checks after a change: ${errorMessage(err)}`));
-    if ((await this.done.check()) !== 'over') return;
+    const outcome = await this.done.check();
+    if (outcome === 'sent') return;
+    this.stronger.settle();
+    if (outcome !== 'over') return;
+    // The project's own checks say more than the steps do.
+    if (here() && (!this.c.view().work.view || this.c.view().work.view?.status === 'offer')) await this.claims.turnEnded(engine, sessionId).catch((err) => this.c.log.warn(`Claims: ${errorMessage(err)}`));
     const large = this.large;
     this.large = undefined;
     if (!large || !here() || !this.on('reviewer') || this.c.overBudget()) return;
@@ -653,15 +750,4 @@ export class AgentAids {
 /** The files the edit steps of these messages changed. */
 function editedIn(messages: readonly ChatMessage[]): string[] {
   return messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool' && p.status === 'completed' && stepKind(p.tool) === 'edit' ? editedFiles(p.input, stepTarget(p, 'edit').full) : [])));
-}
-
-/** The files an edit step changed: Codex and `apply_patch` name several in one. */
-function editedFiles(input: unknown, target: string): string[] {
-  const out = new Set<string>();
-  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-  if (Array.isArray(i.changes)) for (const c of i.changes as { path?: unknown }[]) if (typeof c?.path === 'string') out.add(c.path);
-  const patch = [i.patch, i.patchText, i.input].find((x) => typeof x === 'string' && x.includes('*** ')) as string | undefined;
-  if (patch) for (const m of patch.matchAll(/^\*\*\* (?:Add|Update) File: (.+)$/gm)) out.add(m[1].trim());
-  if (!out.size && target) for (const f of target.split(/,\s+/)) out.add(f);
-  return [...out];
 }

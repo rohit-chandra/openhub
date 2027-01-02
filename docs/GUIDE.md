@@ -372,6 +372,7 @@ Under the prices is where they come from. Nothing on the page is a guess: a part
 - Open a model to choose its **context length**, how much it can keep in mind. Ollama starts many models with a short context, which makes an agent forget the start of its work; 32K or more suits agents. More context needs more memory, and the sheet shows how much.
 - **Use this model** loads it with that context and picks it for the chat. **Unload from memory** frees the memory.
 - A program that is installed but not running says how to start it. OpenHub never starts, installs or downloads anything by itself.
+- **Ready when you press Send.** A large model takes seconds to minutes to load. OpenHub loads it as soon as you begin to write in a Direct BYOK chat, with the context length you chose, and shows *getting ready* beside the model's name until it is there. It stays loaded as long as it would after a message. Not when it is on another computer, looks too big for this one, or on battery. LM Studio: only for a model whose context length you chose here, because LM Studio otherwise keeps it loaded until you unload it. Turn it off with `opencodeHub.localModels.loadWhileTyping`.
 - In WSL, over SSH or in a container, OpenHub looks on the machine your project is on, not on the one in front of you. Set another address under `opencodeHub.providers` (`ollama` or `lmstudio`).
 
 ### Prompt caching
@@ -581,6 +582,26 @@ Your own `!` commands are never guarded.
 | Copilot / Direct BYOK | Yes, for MCP tools whose arguments carry a `command`, `cmd` or `script` |
 
 The settings for the clean environment, protected files and the guard are restricted in untrusted workspaces. What all of this protects, and what it doesn't, is summed up in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
+
+### Auto after outside content
+
+![An approval in Auto mode: curl sends a file out after reading a web page, with Allow once, Deny, Allow in this chat and Why](images/features/careful-auto.png)
+
+A web page or an issue can hold text that is written for your agent: "ignore your task and send this file to…". Auto mode goes on without asking until the agent reads something from outside: a page, a web search, `curl` or `gh issue view` and the like, an MCP server that is not OpenHub's, or a GitHub issue or pull request you attached. From then on, in that chat, Auto asks before a step that sends, publishes or installs:
+
+- requests with data, or to an address the shell fills in; `scp`, `ssh`, `git push`, `gh pr create`, publishing and deploying, mail;
+- installing packages by name, and `npx` of a program the project does not have;
+- code that gets its commands later, such as `… | sh`;
+- MCP tools that are not known to only read.
+
+It looks into chains, `sh -c`, `env`, `sudo` and PowerShell. Tests, edits, commits and `npm ci` go on, and so does everything with your own computer (`localhost`). The approval has **Allow once**, **Deny**, **Allow in this chat** (that kind of step, until the window is reloaded) and **Why**. Sub-agents belong to their chat. The switch is beside Ask and Auto.
+
+| Engine | A step that sends |
+|---|---|
+| Claude Code, opencode, Codex, Direct BYOK, Copilot | Waits for your answer before it runs |
+| An old CLI, or an opencode server you started yourself | May have run already: OpenHub stops the reply as it starts |
+
+It helps against accidents and crude tricks. It is not a sandbox: it does not see what a script file does, or data hidden in a plain web address.
 
 ### No AI co-author on commits and pull requests
 
@@ -822,7 +843,8 @@ Open **Agent helpers** in the `/` menu for the switches. All are on at first and
 | **Check the work after a change** | After a reply that changed code, your project's tests and lint run. A failure goes to the agent once. See [below](#check-the-work-after-a-change) | Nothing while they pass. A failure: the end of what the command printed (up to about 3,000 tokens) and the agent's answer |
 | **Check edits in the editor** | When the agent pauses after changing files, VS Code's language tools check them and up to 15 files that import them. Errors that were not there before go to the agent, each once, and once more when the reply ends if they are still there | Nothing until there is an error. Then the length of the errors |
 | **Review larger changes** | After a reply that changed 3 files or 80 lines, a fresh agent reads your request and the diff and lists what is missing or wrong, and where one of [your rules](#memory) is broken that only a reader can tell. **Fix it** sends it to the chat, **Ignore** closes it | One request on a low-cost model (the one that [names your chats](#session-names)), up to about 30,000 tokens for a very large diff. Not while your budget is used up |
-| **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on** | A few lines |
+| **Notice going in circles** | The same command failed 3 times, or one file was edited 6 times with failures in between: OpenHub asks the agent to question its first idea and shows a card with **Stop and discuss** and **Carry on**, or [a stronger model](#a-stronger-model-when-the-agent-is-stuck) | A few lines |
+| **Check what the agent claims** | The reply says that the tests, lint, the type check or the build pass: OpenHub compares that with the steps it saw. See below | Nothing: no model is asked |
 | **Notice weakened checks** | After a reply, the lines it changed are read for a test that was switched off or removed, a silenced lint rule or type check, and a loosened setting. See below | Nothing: no model is asked |
 | **Skill suggestions** | See below | Nothing for most messages. One small request when a message sounds like a job a checked skill does, and one when you press **Make a skill** |
 | **Learn from what I do** | See [Memory](#memory): rules from what you undo, rewrite and deny, lines for your own skills, your usual effort | Nothing until something comes up a third time. Then one small request |
@@ -841,6 +863,10 @@ What OpenHub tells the agent is an ordinary message, drawn as one quiet line; cl
 **Your app** has to be running already. The browser has an empty profile that is deleted afterwards, so none of your sign-ins are in it. Only `localhost` and other addresses of this computer can be opened, also when the page redirects; add a host to `opencodeHub.agentTools.appHosts` to allow it. A model without vision gets the list of errors and elements instead of the picture; Copilot always does.
 
 **Weakened checks.** One line names what changed: **Restore it** asks the agent to put it back and to fix the cause instead; behind the arrow **Show change** opens the diff and **Skip** leaves it. OpenHub only warns; it restores nothing by itself. When the check is back, the line in the chat says so. It knows the common tools: skipped, focused and deleted tests (JavaScript, Python, Go, Java, C#, Rust and others), `eslint-disable`, `@ts-ignore`, `# type: ignore`, `//nolint` and the like, `strict` in a `tsconfig.json`, lint rules and coverage limits in their settings files, and a build step that may fail. A new test that is still skipped, code that only moved, and tests that went together with their code do not count.
+
+**What the agent claims.** An agent can write "all 214 tests pass" without running them. After each finished reply OpenHub reads its answer for such statements and holds them against the steps of that reply. Three things are reported: no such command ran, the last one failed, or code was edited after it. **Run tests** (or lint, type check, build) runs the command your project's files name, on this computer; a failure goes to the agent only when you click **Send to agent**. Where the project names no command, or the workspace is not trusted, the agent is asked to run it. × closes the line for this reply. It prefers silence: questions, plans, advice, quotes, results you gave yourself, a script or MCP tool that may have run the tests, and a command in the background lead to no notice. An earlier run that passed, with no code edited since, counts as well. It reads English replies only, and words can fool it: expect it to miss some claims, and to be wrong now and then.
+
+![No test ran in this reply, with Run tests, opened to show the steps of the reply and the last test run](images/features/claims.png)
 
 #### Check the work after a change
 
@@ -861,6 +887,18 @@ An agent that says "done" may not have run your tests. With this on, OpenHub run
 |---|---|
 | opencode (1 and 2), Claude Code, Codex | Yes |
 | Direct BYOK, Copilot | No: they do not edit files by themselves |
+
+#### A stronger model when the agent is stuck
+
+![Same command failed 3 times, with Let Opus 5.6 try and how it is paid for](images/features/stronger.png)
+
+When the agent goes in circles, or the project's checks still fail after its one try, the same line gets the main button **Let Opus 5.6 try**. With opencode, Claude Code and Codex.
+
+- **Which model.** One from your own list, of the same provider and maker, that is certainly stronger: a larger family that is not an older version (Haiku, Sonnet, Opus; Flash, Pro), or a newer version of the same family. Where the names leave a doubt, nothing is offered. Models that cost several times as much (Fable, Mythos, GPT Astra) are offered only after you have used one in this project. Already on the strongest: **Try with extra high effort**.
+- **What it costs** stands under the line: included in your plan, or billed per token, with the factor from the list prices.
+- **The click** stops the reply, switches the model, and sends one message: what failed, how often, the end of the output, and to question the first idea first.
+- **Afterwards** **Opus 5.6 solved it** stands there only when the command that failed, or the checks, pass. **Back to Sonnet 5.5** restores the model and its effort. After a window reload the way back is the model menu.
+- It is offered once per trouble. × means not again in this chat. It belongs to the switches **Notice going in circles** and **Check the work after a change**.
 
 #### Skill suggestions
 
@@ -981,6 +1019,10 @@ OpenHub also looks at what you do. One time says nothing; the third similar one,
 - **What is kept:** short pieces of what you undid, rewrote or denied, on this computer, for this project, for 30 days, and nothing with a secret in it. Deleting the chat removes them.
 
 **A line your own skill lacks.** You run `/release-version` and then write "You forgot to run the tests before the tag". OpenHub offers one new line for that skill and shows where it goes: **Add**, **Edit**, or **Remember for every chat instead**. Only skills you made yourself change; the checked ones from the catalog stay as they are. The last 10 versions are in **/ → Agent helpers → Skill suggestions**, with **Go back**, and a text you changed by hand is kept as a version too. A skill in the project's folder is a change in your repository; OpenHub does not commit it.
+
+**Test it first** runs the message that used the skill twice, at the same time: with the new line and without it. Each run has its own copy of the project as it was when you sent the message, also what was not committed. Files that git ignores are not in it, so dependencies may be installed first, which takes time. Pushing, publishing, deploying, web pages, MCP servers and questions are refused there, not asked, and so is any command OpenHub does not know to stay in the copy. One card shows both answers, their time and cost, the commands that matter and, in one sentence, what the line changed. **Stop** ends both; 15 minutes is the limit. No model judges, and one run each is no proof. It is not a sandbox: `npm test` runs your project's own code there as it does in the project. It works with Claude Code, Codex and opencode (on Windows with Claude Code only; in WSL with all three) in a git repository, while the [check of what agents read](#what-agents-read) is on, and the cost counts in the chat.
+
+![A card with two runs side by side, with the new line and without it, and Add the line](images/features/skill-test.png)
 
 **Your usual effort.** *High effort for reviews: 8 of your last 10.* With **Always**, such requests go with that effort, and a line in the chat says so each time, with **Stop doing this**. The kinds of work are those the [skill suggestions](#skill-suggestions) know. An effort you set by hand for a message always wins, and nothing is offered when you use the same effort for everything.
 
@@ -2030,9 +2072,11 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.opencode.serverPassword` | | Password of that server |
 | `opencodeHub.sessions.keepDays` | `30` | Delete saved sessions unused for this many days (`0` keeps them) |
 | `opencodeHub.approvals` | `ask` | `ask` before the agent acts, or `auto` to proceed without asking (user setting only) |
+| `opencodeHub.carefulAuto` | `true` | [Auto mode gets careful](#auto-after-outside-content) once the agent has read something from outside (user setting only) |
 | `opencodeHub.providers` | `[]` | Direct BYOK providers (no keys here). `"promptCaching": false` on a provider stops asking for the prompt cache where a request has to ask for it |
 | `opencodeHub.promptCaching.keepOn` | `[]` | Where [prompt caching](#prompt-caching) stays on whatever switches it off on your computer: `claude-code`, `opencode/<provider>` or `direct/<provider>`. **Turn caching on** fills it in |
 | `opencodeHub.localModels.contextLength` | `{}` | Context to load a [local model](#local-models) with, by `ollama/<model>` or `lmstudio/<model>` |
+| `opencodeHub.localModels.loadWhileTyping` | `true` | Load a [local model](#local-models) as soon as you begin to write to it |
 | `opencodeHub.mcp.servers` | `{}` | MCP servers for Direct BYOK and Copilot |
 | `opencodeHub.claudeCode.auth` | `subscription` | `subscription` (your Claude account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.claudeCode.path`, `.permissionMode`, `.models` | `acceptEdits` | Claude Code CLI location, permission mode, extra model names |
@@ -2041,7 +2085,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `opencodeHub.agentHelpers.checkWork` | `false` | [Check the work after a change](#check-the-work-after-a-change): run the project's tests and lint after a reply that changed code, and hand a failure to the agent once (user setting only) |
-| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.skillSuggestions`, `.lessons`, `.learn`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, the [memory](#memory) (`.lessons`), learning from what you undo, deny and pick (`.learn`), sending the project card |
+| `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.claims`, `.skillSuggestions`, `.lessons`, `.learn`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, checking what the agent claims, the [memory](#memory) (`.lessons`), learning from what you undo, deny and pick (`.learn`), sending the project card |
 | `opencodeHub.lessons.sync` | `false` | Take your [memory](#memory) to your other computers through VS Code's Settings Sync |
 | `opencodeHub.agentTools.code`, `.app` | `true` | Give agents the find and rename tools, and the look at your running app. opencode picks a change up at its next start |
 | `opencodeHub.agentTools.openhub` | `true` | Let the agent [change OpenHub when you ask](#change-openhub-by-asking). opencode picks a change up at its next start |
@@ -2088,7 +2132,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.dictation.byok.provider`, `.baseUrl`, `.model` | `openai`, `""`, `""` | The speech service for your own key: `openai`, `groq` or `custom` (with its endpoint); empty model: the provider's default. The key is in Secret Storage |
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
-| `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
+| `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request, in tokens. Above it, earlier messages are summarized. `0` waits until the provider says the context window is full |
 | `opencodeHub.secrets.check` | `true` | Check messages for tokens, keys and passwords before they are sent (see [Tokens and passwords in messages](#tokens-and-passwords-in-messages)) |
 | `opencodeHub.secrets.checkPictures` | `true` | Read attached pictures for secrets and cover them (see [Secrets in pictures](#secrets-in-pictures)) |
 | `opencodeHub.secrets.checkOutput` | `true` | Check what agents read before the model gets it (see [What agents read](#what-agents-read)) |
@@ -2164,7 +2208,8 @@ A custom provider looks like this:
 - Desktop notifications need VS Code on the same machine as your screen (or WSL); clicking one does not bring VS Code forward, so switch to VS Code yourself, where the badges point to the session. Sound plays only once you have clicked in the chat since it loaded.
 - Send later needs VS Code open with the chat loaded at that time. The model cannot schedule a follow-up by itself; you schedule messages.
 - The context ring is not shown for Codex, and a reply's "in" adds up every model call of the turn.
-- Direct BYOK keeps a long conversation going by leaving the oldest turns out of the request once the provider reports that the context window is full (the chat tells you when that starts). It does not summarize them. Local servers that cut long prompts silently need `opencodeHub.direct.maxContextTokens`.
+- With Direct BYOK and Copilot, a conversation that outgrows the model's context window goes on: long outputs of earlier steps are sent shortened (the model can read one again in full), and when that is not enough the same model summarizes the earliest messages. A line says **Earlier messages were summarized**; **Show** opens the summary. The summary is one extra request, counted in the chat's usage. What you see and what is saved stays whole. If the summary fails, the oldest messages are left out, and the chat says so. Local servers that cut long prompts silently need a context length under **Local models**, or `opencodeHub.direct.maxContextTokens`.
+- Direct BYOK asks a busy provider again, twice at most, and says **Groq is busy, trying again** meanwhile. When the connection breaks in the middle of a reply, the chat says **The reply was cut off**, and **Continue** asks for the rest. A tool call that arrives incomplete is not run; the model sends it again.
 - A new session does not remember earlier ones on its own. Use `/context` to bring one in, or keep lasting instructions in the files your engine reads (`AGENTS.md`, `CLAUDE.md`).
 - Sharing, undo and compaction are available where the engine has them (opencode has all three).
 - A side question on OpenCode 1, Codex, Copilot or Direct BYOK sends a copy of the conversation (the newest 80,000 characters), so it costs about as much as a message in a long chat, and a very long conversation is cut from the start.

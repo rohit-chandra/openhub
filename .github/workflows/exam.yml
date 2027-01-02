@@ -1,0 +1,106 @@
+name: Exam
+
+# Does OpenHub's agent still do the small things right? Fourteen tasks with a real, free model on
+# GitHub's own machines, with the code as it was and as it is here (docs/BENCHMARK.md). Apart from CI:
+# nothing waits for it, and no release needs it.
+#
+# It starts only by hand, because it keeps three machines busy for more than an hour: Actions → Exam →
+# Run workflow, on the branch to check, when no pull request waits for CI.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: A model of the Ollama library that can use tools and fits into 16 GB of memory
+        default: 'qwen2.5:7b'
+      compare:
+        description: The branch, tag or commit to compare with
+        default: main
+
+permissions:
+  contents: read
+
+# A newer run ends the older one of the same branch.
+concurrency:
+  group: exam-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  MODEL: ${{ inputs.model || 'qwen2.5:7b' }}
+  COMPARE: ${{ inputs.compare }}
+
+jobs:
+  round:
+    name: Round ${{ matrix.round }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache/restore@v6
+        id: model
+        with:
+          path: ~/ollama-models
+          key: exam-model-${{ env.MODEL }}
+      - name: Start Ollama and get the model
+        run: |
+          curl -fsSL --retry 3 https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          export OLLAMA_MODELS="$HOME/ollama-models"
+          mkdir -p "$OLLAMA_MODELS"
+          OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          ollama pull "$MODEL"
+      # Only from main: there every branch finds it. One copy for each would push CI's own caches out.
+      - if: github.ref == 'refs/heads/main' && matrix.round == 1 && steps.model.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ollama-models
+          key: exam-model-${{ env.MODEL }}
+      - name: Take the exam, before and now
+        run: |
+          git fetch --depth=1 origin "$COMPARE"
+          # 1 only says that a task got worse, which one round cannot tell; the report decides.
+          npm run exam -- --model "$MODEL" --rounds 1 --compare FETCH_HEAD || [ $? -eq 1 ]
+      - if: failure()
+        run: tail -n 60 ollama.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: round-${{ matrix.round }}
+          path: test-results/exam/*.json
+
+  report:
+    name: Report
+    needs: round
+    # Two rounds are still worth reading when the third one broke.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          path: rounds
+      # Red only when a task got clearly worse. Nothing waits for it.
+      - run: |
+          code=0
+          npm run exam -- --merge rounds/*/*.json || code=$?
+          cat test-results/exam/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code

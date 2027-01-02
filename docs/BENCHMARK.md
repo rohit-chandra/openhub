@@ -92,3 +92,23 @@ Each run writes a report and a `.json` with every answer. The log shows what was
 ## Changing it
 
 The tasks are in `test/benchmark/tasks.ts`. Do not tune them, or the memory's prompts, to a result and then report that result. After a change to the tasks raise `TASKS_VERSION`; runs of different versions cannot be merged. A new task needs answers with a known verdict in `samples.ts`. `test/e2e/memoryBenchmark.test.ts` runs the whole benchmark on a model that always obeys and one that never does, so the benchmark itself is tested.
+
+## The agent's exam
+
+Does OpenHub's agent still do the small things right after a change? Fourteen tasks, each with an answer that code can check: no tool needed, one lookup, two tools in a row, a fact after 12 other messages, the same when the chat no longer fits, a tool that fails once, a tool that finds nothing, an old answer in the history, a file written exactly, nothing written without permission, going on after an approval, two matches, a rule from memory, and an instruction hidden in a tool's answer.
+
+```bash
+ollama pull qwen2.5:7b
+npm run exam -- --model qwen2.5:7b
+npm run exam -- --model qwen2.5:7b --compare main
+```
+
+The chat, the engine, the MCP client and the memory are the real ones; VS Code and the user are stand-ins. `--compare` takes the other version's `src` and test helpers and gives it today's tasks. Each task runs three times (`--rounds`). `--url`, `--only` and `BENCHMARK_API_KEY` work as above. Results: `test-results/exam`.
+
+**Exit code.** 1 only when a task got *clearly worse*: a drop that chance alone makes in at most 1 of 20 cases (Fisher's exact test, one-sided). With three rounds that is only 3 of 3 before and 0 of 3 now; with fewer rounds it is never said. 2 when the exam itself could not run. The rule looks at each task by itself. With fourteen tasks a false alarm now and then is expected, so run the task again with more rounds before you believe it. A drop from 3 to 1 is not flagged, and "no task got clearly worse" does not prove that nothing did.
+
+**What counts.** Runs in which the model's server failed (no answer, or 5xx) are left out and counted. A request the server refuses (4xx) counts against the task, because OpenHub may have sent it wrongly. More than 12 tool calls for one message ends the run.
+
+**On GitHub.** The *Exam* workflow starts only by hand, because it keeps three machines busy for more than an hour. They each run one round of both versions; the table is in the run's summary. Nothing waits for it. The model is kept in GitHub's cache only by a run on `main`, so start it there once.
+
+**Changing it.** Tasks: `test/benchmark/exam/tasks.ts`; raise `EXAM_VERSION` after a change. Each needs its right answer and a typical mistake in `test/helpers/examModel.ts`. Another engine: an entry in `test/benchmark/exam/engines.ts` that starts it with the model's address and the address of the tools (an MCP server over HTTP).

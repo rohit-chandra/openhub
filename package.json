@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.59.4",
+  "version": "0.60.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -73,6 +73,7 @@
         "opencodeHub.protectedFiles.enabled",
         "opencodeHub.protectedFiles.patterns",
         "opencodeHub.commandGuard.enabled",
+        "opencodeHub.carefulAuto",
         "opencodeHub.commandGuard.extraPatterns",
         "opencodeHub.git.attributionPatterns",
         "opencodeHub.git.secretCheckBeforePush",
@@ -838,6 +839,11 @@
           "default": true,
           "markdownDescription": "Check every command an agent wants to run against a list of destructive or leaking ones (delete outside the project, force push, `reset --hard`, `clean -fdx`, `DROP TABLE`, `curl | sh`, `chmod -R 777`, printing the environment, reading protected files). A match is asked about on a red card with no \"Always allow\", in Auto mode too. Codex does not ask first: its reply is stopped when such a command starts."
         },
+        "opencodeHub.carefulAuto": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Auto mode gets careful after outside content. Once the agent has read a web page, a GitHub issue or an answer of an MCP server in a chat, Auto mode asks before a command that uploads, posts, pushes, publishes or installs a package, and before an MCP tool that is not known to only read. Everything else goes on without asking. Text from outside can hold hidden orders for the agent; this helps against accidents and crude tricks. It is not a sandbox: it does not see into scripts, and an address the agent opens can carry data too. Claude Code, opencode, Codex, Direct BYOK and Copilot wait for your answer before the step runs. With a CLI too old for OpenHub's hooks, or an opencode server you started yourself, a command can only be stopped as it starts."
+        },
         "opencodeHub.commandGuard.extraPatterns": {
           "type": "array",
           "items": {
@@ -1025,6 +1031,11 @@
             "minimum": 512
           },
           "markdownDescription": "How many tokens of context to load a local model with, by `ollama/<model>` or `lmstudio/<model>`. Easiest to set under **Local models** in the `/` menu. A model without an entry is loaded the way Ollama or LM Studio does it."
+        },
+        "opencodeHub.localModels.loadWhileTyping": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "In a Direct BYOK chat with a model of Ollama or LM Studio on this computer: load the model as soon as you begin to write, so the reply does not wait for it after Send. Not on battery, and not when the model looks too big for the computer. LM Studio: only for a model whose context length you chose under **Local models**."
         },
         "opencodeHub.avatar.enabled": {
           "type": "boolean",
@@ -1339,7 +1350,7 @@
           "type": "number",
           "default": 0,
           "minimum": 0,
-          "markdownDescription": "**Direct BYOK:** send at most about this many tokens of earlier conversation with each request. `0` (default) sends the whole conversation and leaves out the oldest messages only when the provider reports that the model's context window is full. Set a number for local servers that cut long prompts without saying so (for example `8000` for an 8k model in Ollama or LM Studio). The newest message is always sent whole."
+          "markdownDescription": "**Direct BYOK:** send at most about this many tokens of earlier conversation with each request. Above it, long outputs are shortened and the earliest messages summarized. `0` (default) does that only when the provider reports that the model's context window is full. Set a number for local servers that cut long prompts without saying so (for example `8000` for an 8k model in Ollama or LM Studio). The newest message is always sent whole."
         },
         "opencodeHub.editor.quickFix": {
           "type": "boolean",
@@ -1445,6 +1456,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "After a reply, read the lines it changed for checks made weaker (a test switched off or removed, a lint rule or type check silenced, a setting loosened) and show a card. No model is asked, nothing is blocked, and nothing is restored without your click."
+        },
+        "opencodeHub.agentHelpers.claims": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After a reply that says tests, lint, the type check or the build passed or were run, compare that with the steps of the reply, and show a card when none ran, the last one failed, or code was changed after it. It reads the words of the reply (English only), asks no model, blocks nothing, and runs something only when you click."
         },
         "opencodeHub.agentHelpers.lessons": {
           "type": "boolean",
@@ -1773,6 +1789,7 @@
     "test:ui": "node test/ui/run.mjs",
     "test:integration": "node test/integration/run.mjs",
     "benchmark:memory": "node scripts/benchmark-memory.mjs",
+    "exam": "node scripts/exam.mjs",
     "build:voice": "node voice/scripts/build.mjs",
     "test:voice:e2e": "node voice/scripts/build.mjs && vitest run --config voice/vitest.e2e.config.mts",
     "package:voice": "node voice/scripts/package.mjs",

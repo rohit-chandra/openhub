@@ -6,6 +6,7 @@
  */
 import { cleanLesson } from './lessons';
 import { sameTask } from './repeats';
+import type { SkillTestView } from './skillTest';
 import { readDiff } from './weakened';
 import type { EngineId, ModelRef } from './types';
 
@@ -302,7 +303,9 @@ export interface LearnState {
   /** The user just denied this command: they can say why. */
   denied?: At & { command: string };
   /** A line their own skill lacks. */
-  skill?: At & { id: string; name: string; line: string; diff: DiffLine[] };
+  skill?: At & { id: string; name: string; line: string; diff: DiffLine[]; /** It can be tested first; otherwise why not. */ test?: true; noTest?: string };
+  /** The line is tested, or was, and the user has not decided yet (`skillTest.ts`). */
+  test?: SkillTestView;
   /** The skill was changed, until the next message. */
   changed?: At & { id: string; name: string };
   habit?: At & { job: string; title: string; effort: string };
@@ -325,6 +328,11 @@ export type LearnAction =
   | { kind: 'skillLineRemember' }
   | { kind: 'skillLineNo' }
   | { kind: 'skillLineUndo' }
+  | { kind: 'skillTest' }
+  | { kind: 'skillTestStop' }
+  | { kind: 'skillTestAdd' }
+  | { kind: 'skillTestLeave' }
+  | { kind: 'skillTestBeside' }
   | { kind: 'skillBack'; id: string; at: number }
   | { kind: 'habitYes' }
   | { kind: 'habitLater' }

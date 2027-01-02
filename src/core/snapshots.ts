@@ -54,6 +54,11 @@ export class Snapshots {
     return path.join(storageDir, 'snapshots', key);
   }
 
+  /** OpenHub's repository with the snapshots: only to be read from elsewhere. */
+  get repository(): string {
+    return this.dir;
+  }
+
   get cwd(): string {
     return this.options.cwd;
   }

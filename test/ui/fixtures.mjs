@@ -114,7 +114,7 @@ export const base = {
       direct: { level: 'blocked', note: 'Through MCP tools, refused', allowOnce: true },
       codex: { level: 'none', note: "Codex doesn't ask OpenHub. Keep its sandbox on.", allowOnce: false },
     },
-    guardOn: true, stops: [], codexInfoSeen: false, codexSandbox: 'workspace-write',
+    guardOn: true, careful: true, stops: [], codexInfoSeen: false, codexSandbox: 'workspace-write',
   },
   dictation: {
     addon: 'absent', addonError: undefined,
@@ -126,13 +126,14 @@ export const base = {
   git: { mode: 'off', workspaceScoped: false, checkPullRequests: true, secretCheckBeforePush: true, outside: false, removed: 0, userPatterns: [], notes: [] },
   agentSetup: { offer: false, scope: 'user', hasProject: true, engines: [], installed: [], found: [], tools: {} },
   replyTools: { run: { depth: 'normal', time: 'none', tests: 'agent', keep: false }, prompt: undefined, promptOffer: undefined, opinions: [], backup: { target: undefined, cards: [] } },
-  aids: { on: { checkWork: false, editorChecks: true, reviewer: true, circles: true, weakened: true, skills: true, lessons: true, learn: true, code: true, app: true, openhub: true, card: true }, appWhy: undefined, work: { view: undefined, commands: [{ command: 'npm test', kind: 'Test', on: true }, { command: 'npm run lint', kind: 'Lint', on: true }], error: undefined }, check: undefined, circle: undefined, weak: undefined, app: {}, learn: { habits: [] }, lessons: { list: [], waiting: [], removed: [], nudge: false, met: undefined, offer: undefined, saved: undefined, sync: false, share: undefined, others: 0 }, skills: { offer: undefined, installing: false, done: undefined, tasks: [], own: [], draft: undefined }, mix: false, mixRun: undefined, project: { card: undefined } },
+  aids: { on: { checkWork: false, editorChecks: true, reviewer: true, circles: true, weakened: true, claims: true, skills: true, lessons: true, learn: true, code: true, app: true, openhub: true, card: true }, appWhy: undefined, work: { view: undefined, commands: [{ command: 'npm test', kind: 'Test', on: true }, { command: 'npm run lint', kind: 'Lint', on: true }], error: undefined }, check: undefined, circle: undefined, claim: undefined, stronger: undefined, weak: undefined, app: {}, learn: { habits: [] }, lessons: { list: [], waiting: [], removed: [], nudge: false, met: undefined, offer: undefined, saved: undefined, sync: false, share: undefined, others: 0 }, skills: { offer: undefined, installing: false, done: undefined, tasks: [], own: [], draft: undefined }, mix: false, mixRun: undefined, project: { card: undefined } },
   workspaceChanges: undefined,
   menuUse: {},
   advice: { cacheOff: undefined, signInSnoozedUntil: undefined },
   notices: {},
   elsewhere: { sessions: [], closed: [], copied: undefined },
   localModels: { state: 'idle', machine: undefined, runtimes: [], models: [], busy: undefined, error: undefined, remote: undefined },
+  modelLoading: undefined,
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

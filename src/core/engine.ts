@@ -219,6 +219,8 @@ export interface Engine {
   skillsChanged?(): Promise<void>;
   /** A rule of the user's stops commands now, or none does any more: an engine that was started without its hooks gets them (opencode). */
   rulesChanged?(): Promise<void>;
+  /** The chat a hook's call belongs to, for an engine whose CLI names conversations by ids of its own. */
+  sessionOf?(cliSession: string): Promise<string | undefined>;
   /** Run an engine-defined slash command. */
   runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void>;
   abort(sessionId: string): Promise<void>;

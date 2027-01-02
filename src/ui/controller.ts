@@ -139,6 +139,7 @@ import type { SecretDecision, SecretsView, VaultAsk } from '../shared/vault';
 import { NO_SECRETS, VAULT_SERVER, VAULT_TOOLS } from '../shared/vault';
 import type { DiffSide } from './changeTracker';
 import { Safety } from '../core/safety';
+import { CarefulKeeper } from './carefulKeeper';
 import { GuardKeeper } from './guardKeeper';
 import { GUARD_DEFAULT } from '../shared/guard';
 import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PermissionReply, PermissionRequest, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
@@ -672,6 +673,7 @@ export class ChatController {
       advice: this.advice.initial(),
       elsewhere: NOTHING_ELSEWHERE,
       localModels: NO_LOCAL_MODELS,
+      modelLoading: undefined,
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
       git: this.git.initial(),
       workspaceChanges: undefined,
@@ -739,11 +741,28 @@ export class ChatController {
 
   /** The clean environment, protected files and the command guard (see `guardKeeper.ts`). */
   readonly guardKeeper!: GuardKeeper;
+  /** Auto mode after outside content (see `carefulKeeper.ts`). */
+  readonly careful!: CarefulKeeper;
 
   private makeGuard(host: ControllerHost): void {
     const safety = host.safety ?? new Safety({ log: host.log, config: (k, f) => host.config(k, f), state: host.state, cwd: () => host.cwd() });
+    const careful = new CarefulKeeper({
+      log: host.log,
+      state: host.state,
+      engines: this.engines,
+      config: (k, f) => host.config(k, f),
+      auto: () => this.state.approvals === 'auto' || approvalMode(host.config<string>('approvals', 'ask')) === 'auto',
+      open: () => this.state,
+      cwd: () => host.cwd(),
+      rootOf: (engine, sessionId) => this.attention.rootOf(engine, sessionId),
+      servers: (engine) => (engine === this.state.engine ? this.state.mcp.map((m) => m.name) : []),
+      ask: (engine, request, signal) => this.askOwn(engine, request, signal),
+    });
+    (this as { careful: CarefulKeeper }).careful = careful;
     (this as { guardKeeper: GuardKeeper }).guardKeeper = new GuardKeeper({
       log: host.log,
+      careful,
+      holds: (engine) => !!host.outputs?.holds(engine),
       memory: this.noticeMemory,
       safety,
       engines: this.engines,
@@ -762,7 +781,7 @@ export class ChatController {
 
   /** Settings of the guard changed (environment, protected files, command guard, Codex's sandbox). */
   onGuardConfigChanged(): void {
-    this.guardKeeper.refresh();
+    this.guardKeeper.carefulChanged();
   }
 
   /**
@@ -1003,6 +1022,12 @@ export class ChatController {
       goal: () => this.state.workflow.goal?.status === 'running',
       turns: () => this.state.changes.turns,
       overBudget: () => this.workflow.overBudget(),
+      queued: () => this.state.scheduled.some((m) => m.queued && m.engine === this.state.engine && m.sessionId === this.state.sessionId),
+      paid: () => {
+        const { engine, model, providers } = this.state;
+        const provider = providers.find((p) => p.id === model?.providerId);
+        return { kind: this.workflow.billingOf(engine, model?.providerId ?? ''), plan: planName(engine, provider), local: provider?.local };
+      },
       review: (turnId, through, model) => this.tools.opinion.auto(turnId, through, model),
       models: async (id) => (id === this.state.engine && this.state.providers.length ? this.state.providers : ((await this.engines.get(id)?.listProviders()) ?? [])).flatMap((p) => p.models),
       problems: host.codeIntel,
@@ -1021,6 +1046,19 @@ export class ChatController {
       openPanel: (name) => this.openPanel(name ?? 'helpers'),
       notices: this.noticeMemory,
       setup: this.agentSetup,
+      skillTest: {
+        env: host.agentSystem?.env,
+        git: host.gitPaths?.()?.git,
+        outputs: host.outputs,
+        repository: () => this.worktrees.state.available,
+        input: () => ({ model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()), modelName: this.currentModel()?.name ?? this.state.model?.modelId ?? '' }),
+        baseline: (turnId) => this.changeTracker.baseline(turnId),
+        rehearseIn: (dirs) => this.worktrees.rehearseIn(dirs),
+        guarded: (engine, request) => this.guardKeeper.permission(engine, request),
+        budgetGate: () => this.workflow.budgetGate(),
+        recordUsage: (engine, sessionId, messageId, model, usage) => this.ledger.record({ engine, sessionId, messageId, model, usage, sessionTitle: this.titleOf(engine, sessionId) }),
+        beside: (run, reveal) => host.showCompare(run, reveal),
+      },
       commandsChanged: () => this.set({ commands: this.withOwnSkills(this.state.commands.filter((c) => c.source !== 'builtin' && !this.ownListed.has(c.name))) }),
       recordUsage: (engine, sessionId, model, usage) => this.ledger.record({ engine, sessionId, messageId: newId('card'), model, usage, sessionTitle: this.titleOf(engine, sessionId) ?? 'Project card' }),
     });
@@ -1082,32 +1120,38 @@ export class ChatController {
   }
 
   /** Approval cards of OpenHub's own tools, shown like the engine's: by request id. */
-  private toolAsks = new Map<string, (yes: boolean) => void>();
+  private toolAsks = new Map<string, (reply: PermissionReply) => void>();
 
   private askTool(caller: VaultCaller, title: string, detail: string, signal: AbortSignal): Promise<boolean> {
     const engine = caller.engine;
     // The local tool server does not know the session: it is the one that is working.
     const sessionId = caller.sessionId ?? (engine === this.state.engine && this.state.activity !== 'idle' ? this.state.sessionId : undefined) ?? this.state.attention.find((i) => i.engine === engine && i.kind === 'working')?.sessionId;
-    if (!sessionId || signal.aborted) return Promise.resolve(false);
+    if (!sessionId) return Promise.resolve(false);
+    return this.askOwn(engine, { sessionId, kind: 'edit', title, detail }, signal).then((reply) => reply !== 'reject');
+  }
+
+  /** An approval OpenHub asks for itself. Taken back (a no) when the signal goes. */
+  private askOwn(engine: EngineId, request: Omit<PermissionRequest, 'id'>, signal: AbortSignal): Promise<PermissionReply> {
+    if (signal.aborted) return Promise.resolve('reject');
     const id = newId('ask');
     return new Promise((resolve) => {
-      const done = (yes: boolean) => {
+      const done = (reply: PermissionReply) => {
         if (!this.toolAsks.delete(id)) return;
         signal.removeEventListener('abort', stop);
-        this.onEngineEvent(engine, { type: 'permission.resolved', sessionId, requestId: id });
-        resolve(yes);
+        this.onEngineEvent(engine, { type: 'permission.resolved', sessionId: request.sessionId, requestId: id });
+        resolve(reply);
       };
-      const stop = () => done(false);
+      const stop = () => done('reject');
       signal.addEventListener('abort', stop, { once: true });
       this.toolAsks.set(id, done);
-      this.onEngineEvent(engine, { type: 'permission.asked', request: { id, sessionId, kind: 'edit', title, detail } });
+      this.onEngineEvent(engine, { type: 'permission.asked', request: { ...request, id } });
     });
   }
 
   /** The user's answer goes to the engine that asked, or to OpenHub's own tool. */
   private async replyTo(engine: Engine | undefined, sessionId: string, requestId: string, reply: PermissionReply): Promise<void> {
     const own = this.toolAsks.get(requestId);
-    if (own) return own(reply !== 'reject');
+    if (own) return own(reply);
     await engine?.replyPermission?.(sessionId, requestId, reply);
   }
 
@@ -1402,6 +1446,7 @@ export class ChatController {
     this.disposed = true;
     this.mcpDesk.dispose();
     this.keeper.drop();
+    this.careful.drop();
     this.marks.dispose();
     this.namer.dispose();
     this.elsewhere.dispose();
@@ -1813,8 +1858,9 @@ export class ChatController {
     let failed = false;
     const sessions = await engine.listSessions().catch((e) => ((failed = true), this.host.log.warn(`listSessions: ${errorMessage(e)}`), []));
     if (engine !== this.engine) return;
-    this.set({ sessions });
-    if (!failed) this.copies.saveSessions(engine.id, this.host.cwd(), sessions);
+    const mine = sessions.filter((s) => !this.aids.tests.hides(s.id));
+    this.set({ sessions: mine });
+    if (!failed) this.copies.saveSessions(engine.id, this.host.cwd(), mine);
   }
 
   /** The engine the list of other engines' sessions was read for; undefined until something needs it. */
@@ -1845,7 +1891,7 @@ export class ChatController {
     );
     if (active !== this.state.engine) return;
     this.othersFor = active;
-    this.set({ otherSessions: lists.flat().filter((s) => !s.parentId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300) });
+    this.set({ otherSessions: lists.flat().filter((s) => !s.parentId && !this.aids.tests.hides(s.id)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300) });
   }
 
   /* ---------------------------------------------- sessions of other projects */
@@ -1867,7 +1913,7 @@ export class ChatController {
     const mine = new Set([...this.state.sessions, ...this.state.otherSessions].map((s) => `${s.engine}|${s.id}`));
     const others = lists
       .flat()
-      .filter((s) => !s.parentId && s.directory && !mine.has(`${s.engine}|${s.id}`) && !(here && sameFolder(s.directory, here)))
+      .filter((s) => !s.parentId && s.directory && !this.aids.tests.hides(s.id) && !mine.has(`${s.engine}|${s.id}`) && !(here && sameFolder(s.directory, here)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, 2000);
     this.set({ allSessions: others });
@@ -2403,6 +2449,8 @@ export class ChatController {
   }
 
   private onEngineEvent(engineId: EngineId, event: EngineEvent): void {
+    // The runs of a skill's test are in no list, and nobody is asked about them.
+    if (this.aids?.tests.onEvent(engineId, event)) return;
     // Comparisons and worktree sessions follow their sessions whichever one is on screen.
     if (event.type === 'session.status' && event.activity === 'idle') {
       this.comparer.onEvent(engineId, event);
@@ -2417,6 +2465,8 @@ export class ChatController {
       this.sessionBorn.delete(`${engineId}|${event.sessionId}`);
       this.tasks.forget(engineId, event.sessionId);
     }
+    // Also from an engine the user has left: it says when the loading is over.
+    if (event.type === 'model.loading') return this.set({ modelLoading: event.model });
     if (event.type === 'usage') {
       const title = engineId === this.state.engine ? this.state.sessions.find((s) => s.id === event.sessionId)?.title : undefined;
       if (this.copiedByFork(engineId, event.sessionId, event.createdAt)) return;
@@ -2459,7 +2509,7 @@ export class ChatController {
     }
     this.guardKeeper.event(engineId, event);
     // Auto mode: approve right away, for any engine and session (engines that ask in-process do this themselves).
-    if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger && !event.request.outside) {
+    if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger && !event.request.outside && !event.request.careful) {
       const engine = this.engines.get(engineId);
       this.host.log.info(`Auto-approved: ${event.request.title}`);
       void this.replyTo(engine, event.request.sessionId, event.request.id, 'once').catch((e) => this.host.log.warn(`auto-approve: ${errorMessage(e)}`));
@@ -2891,6 +2941,7 @@ export class ChatController {
 
   /** Where the files sent with a message are, for a click on them later: opencode keeps their text, not their place. */
   private rememberSent(sessionId: string, attachments: Attachment[]): void {
+    this.careful.attached(this.state.engine, sessionId, attachments);
     const files = attachments.filter((a) => a.fileType && a.path);
     if (!files.length) return;
     const all = { ...this.host.state.get<Record<string, string>>('sentFiles') };
@@ -4019,6 +4070,7 @@ export class ChatController {
     if (!this.state.sessionId) return;
     if (this.state.activity !== 'idle') this.stopRequested = true;
     this.keeper.drop(this.state.engine, this.state.sessionId);
+    this.careful.drop(this.state.engine, this.state.sessionId);
     const waiting = this.waitingForAgents === this.state.sessionId;
     await this.guard('Could not stop', () => this.engine.abort(this.state.sessionId!));
     // Only agents were left of the turn, and the engine said idle long ago: it will not say it again.
@@ -5024,11 +5076,17 @@ export class ChatController {
     await this.host.updateConfig('approvals', mode);
     if (changed) this.tellApprovals();
     if (mode === 'auto') {
-      // What Auto mode would ask about too goes on waiting: a dangerous command, and one that leaves Codex's sandbox.
-      const waiting = this.state.permissions.filter((p) => !p.danger && !p.outside);
+      // What Auto mode would ask about too goes on waiting: a dangerous command, one that leaves Codex's sandbox, and one that sends something after outside content.
+      const now = this.state.permissions.map((p) => {
+        // On the request itself too, which the attention list keeps.
+        const careful = p.danger || p.outside ? p.careful : this.careful.flag(this.state.engine, p, true);
+        return careful ? { ...Object.assign(p, { careful }) } : p;
+      });
+      const waiting = now.filter((p) => !p.danger && !p.outside && !p.careful);
+      this.set({ permissions: now });
       for (const p of waiting) this.attention.resolve(p.id);
       if (waiting.length) {
-        this.set({ permissions: this.state.permissions.filter((p) => !waiting.includes(p)) });
+        this.set({ permissions: now.filter((p) => !waiting.includes(p)) });
         this.attentionChanged();
       }
       for (const p of waiting) await this.guard('Could not approve', async () => this.replyTo(this.engine, p.sessionId, p.id, 'once'));
@@ -5439,7 +5497,10 @@ export class ChatController {
         this.attention.resolve(req.id);
         this.attentionChanged();
         this.set({ permissions: this.state.permissions.filter((p) => p.id !== msg.requestId) });
-        await this.guard('Could not answer the permission request', () => this.replyTo(this.engine, req.sessionId, req.id, msg.reply));
+        // "Allow in this chat" is about this kind of step only, so the engine hears "once".
+        if (req.careful && msg.reply === 'always') this.careful.always(this.state.engine, req);
+        if (req.danger && msg.reply === 'once') this.careful.allow(this.state.engine, req.sessionId, req.callId, commandOf(req.kind, req.detail));
+        await this.guard('Could not answer the permission request', () => this.replyTo(this.engine, req.sessionId, req.id, req.careful && msg.reply === 'always' && !this.toolAsks.has(req.id) ? 'once' : msg.reply));
         if (msg.reply === 'reject') this.noteDenied(this.state.engine, req);
         return;
       }
@@ -5504,6 +5565,8 @@ export class ChatController {
       case 'sessionMark':
         if (typeof msg.sessionId !== 'string' || !this.engines.has(msg.engine)) return;
         return this.marks.act(msg.engine, msg.sessionId, msg.action);
+      case 'continueReply':
+        return this.state.messages.at(-1)?.cutBy ? this.send(CONTINUE_TEXT) : undefined;
       case 'resumeTurn':
         return this.resumeTurn(msg.action);
       case 'setFileLinks':
@@ -5688,6 +5751,13 @@ function avatarStyle(value: string): AvatarStyle {
 
 /** More than the picker lists: a model that was picked once does not get its NEW tag back after a few others. */
 const MAX_RECENT_MODELS = 20;
+
+/** The plan a subscription sign-in belongs to, as the user knows it. */
+function planName(engine: EngineId, provider: ProviderInfo | undefined): string {
+  if (engine === 'claude-code') return 'Claude plan';
+  if (engine === 'codex' || provider?.id === 'openai') return 'ChatGPT plan';
+  return provider ? `${provider.name} plan` : 'plan';
+}
 
 const NO_EFFORT = 'This model has no effort setting. For a model that has one, an effort button appears next to the model name.';
 

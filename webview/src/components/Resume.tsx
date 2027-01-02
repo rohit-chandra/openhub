@@ -66,3 +66,44 @@ export function ResumeCard({ busy }: { busy: boolean }) {
     />
   );
 }
+
+/** Cut replies the user said no to, in this window. */
+const left = new Set<string>();
+
+/** The last message of the open conversation, when its connection ended before it did. */
+function cutReply(): { id: string; by: string } | undefined {
+  const last = store.state.messages.at(-1);
+  return last?.role === 'assistant' && last.cutBy && !left.has(last.id) ? { id: last.id, by: last.cutBy } : undefined;
+}
+
+/** Over the message box when the connection to the provider broke in the middle of an answer: without it half an answer looks like a whole one. */
+export function CutCard({ busy }: { busy: boolean }) {
+  const [cut, setCut] = useState(cutReply);
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const next = cutReply();
+        setCut((now) => (now?.id === next?.id ? now : next));
+      }),
+    [],
+  );
+  if (!cut || busy) return null;
+  const close = () => {
+    left.add(cut.id);
+    setCut(undefined);
+  };
+  return (
+    <SmallCard
+      notice="broke"
+      keep
+      label="The reply was cut off"
+      tone="warn"
+      cls="cut-card"
+      id={`cut-${cut.id}`}
+      title="The reply was cut off"
+      note={`The connection to ${cut.by} ended before it was complete.`}
+      primary={{ label: 'Continue', title: 'Ask for the rest', on: () => send({ type: 'continueReply' }) }}
+      close={{ on: close }}
+    />
+  );
+}

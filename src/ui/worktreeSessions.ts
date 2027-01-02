@@ -65,8 +65,15 @@ export class WorktreeSessions {
     this.view = { ...this.view, ...patch, list: list.filter((w) => !w.state) };
     this.host.changed(this.view);
     // opencode lists and streams sessions per folder: tell every engine which folders there are.
-    const dirs = this.view.list.map((w) => w.path);
+    const dirs = [...this.view.list.map((w) => w.path), ...this.rehearsals];
     for (const e of this.host.engines.values()) e.useDirectories?.(dirs);
+  }
+
+  /** Copies of the project in which a skill is tested now (`skillTest.ts`): the engines follow their sessions too. */
+  private rehearsals: string[] = [];
+  rehearseIn(directories: string[]): void {
+    this.rehearsals = directories;
+    this.publish();
   }
 
   /** Whether worktrees can be made here; called when the chat starts. */

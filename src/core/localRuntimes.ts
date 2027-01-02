@@ -60,11 +60,11 @@ interface Show {
 /** What `/api/show` said, by the model's digest: it only changes with the model. */
 const shown = new Map<string, Show>();
 
-async function ollamaModels(at: RuntimeAddress): Promise<LocalModel[]> {
+async function ollamaModels(at: RuntimeAddress, only?: string): Promise<LocalModel[]> {
   const [tags, ps] = await Promise.all([ask<{ models?: Record<string, unknown>[] }>(at, '/api/tags'), ask<{ models?: Record<string, unknown>[] }>(at, '/api/ps').catch(() => ({ models: [] }))]);
   const running = new Map((ps.models ?? []).map((m) => [str(m.name) ?? str(m.model) ?? '', m]));
   // Cloud models are listed too, without weights on this computer.
-  const list = (tags.models ?? []).filter((m) => !m.remote_host && !m.remote_model);
+  const list = (tags.models ?? []).filter((m) => !m.remote_host && !m.remote_model && (!only || [only, `${only}:latest`].includes(str(m.name) ?? str(m.model) ?? '')));
   const models = await Promise.all(
     list.map(async (m): Promise<LocalModel | undefined> => {
       const id = str(m.name) ?? str(m.model);
@@ -122,10 +122,10 @@ async function installed(id: LocalRuntimeId, env: NodeJS.ProcessEnv, home: strin
   return false;
 }
 
-/** One runtime and the models it has. Never throws. */
-export async function inspectRuntime(id: LocalRuntimeId, at: RuntimeAddress, env: NodeJS.ProcessEnv = process.env, home = os.homedir()): Promise<{ runtime: LocalRuntime; models: LocalModel[] }> {
+/** One runtime and the models it has, or `only` that one. Never throws. */
+export async function inspectRuntime(id: LocalRuntimeId, at: RuntimeAddress, env: NodeJS.ProcessEnv = process.env, home = os.homedir(), only?: string): Promise<{ runtime: LocalRuntime; models: LocalModel[] }> {
   try {
-    const models = await (id === 'ollama' ? ollamaModels(at) : lmStudioModels(at));
+    const models = await (id === 'ollama' ? ollamaModels(at, only) : lmStudioModels(at).then((l) => l.filter((m) => !only || m.id === only)));
     return { runtime: { id, state: 'running' }, models: models.sort((a, b) => Number(b.loaded) - Number(a.loaded) || a.sizeBytes - b.sizeBytes) };
   } catch (err) {
     if (err instanceof RuntimeError) {

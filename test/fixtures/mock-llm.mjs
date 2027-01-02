@@ -17,12 +17,15 @@
 //   - If the last user text contains `[[slow]]` all three streams pause 150 ms per text chunk.
 //   - A model whose name contains `-notools` rejects requests that carry tools, and one whose name
 //     contains `-noeffort` rejects a reasoning effort, both with HTTP 400.
+//   - A request to shorten the beginning of a conversation is answered with a fixed summary.
 //   - A request for a session's name (an engine's own, or the extension's `titleRequest`) is answered
 //     with "Mock session title"; `titles` on the returned object changes that per test.
 //   - The extension's "Suggested next" request is answered with a fixed task; `nextTasks` changes that.
 //   - The extension's question whether a correction is a lesson is answered with none; `lessons` changes that.
 //   - Whether a catalog skill fits is answered with no, and a skill's draft with a fixed one; `skills` changes both.
 //   - Codex's own reviewer (`approvals_reviewer=auto_review`) asks whether a step may leave the sandbox: answered with yes; `reviews` changes that.
+//   - `script` on the returned object: while it holds entries, each answer to the chat (a request with tools) is the
+//     next one: its tool markers are run, else its text is the reply. So an agent can work in steps and then say anything.
 //   - A model named `<anything>-ctx<N>` has a context window of N tokens (4 characters each):
 //     larger requests get HTTP 400 with the provider's usual "too long" error.
 import http from 'node:http';
@@ -120,6 +123,8 @@ function plan(body, messages, toolNames) {
   if (/Assess the exact planned action below/.test(text)) return { kind: 'text', text: JSON.stringify({ outcome: 'allow', risk_level: 'low', user_authorization: 'high', rationale: 'The user asked for it.' }), review: true };
   // The extension's "Suggested next" request (`nextTaskRequest`): answered with `nextTasks.reply`.
   if (/^\s*You suggest the next task\./.test(text)) return { kind: 'text', text: 'Fix the same rounding in the CSV invoice export', next: true };
+  // The beginning of a conversation that outgrew the window (`summaryRequest`).
+  if (/^\s*You shorten the beginning of a conversation/.test(text)) return { kind: 'text', text: '**Goal**: the mock summary of what was said before.' };
   // Whether a correction holds for later (`lessonRequest`): answered with `lessons.reply`, by default that it does not.
   if (/^\s*You decide whether a message teaches a coding agent/.test(text)) return { kind: 'text', text: '{"lesson": ""}', lesson: true };
   // How rules can be held against code (`checkRequest`): answered with `lessons.checks`, by default that none is about code.
@@ -172,7 +177,8 @@ function readBody(req) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createMockLlm({ delayMs = 2 } = {}) {
+/** `everyCall`: several markers become several calls on `/responses` too, where only the first counts otherwise. */
+export function createMockLlm({ delayMs = 2, everyCall = false } = {}) {
   /** Token counts of every reply. `cached` is part of `prompt`; 0 plays a provider that reads nothing from its cache. */
   const counts = { ...USAGE };
   /** Requests received by this instance (path, auth headers, parsed body). */
@@ -196,6 +202,8 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   const learn = { did: undefined, line: undefined, requests: [] };
   /** Questions of Codex's reviewer: `reply` (`{ outcome: 'deny', rationale }`, or a function of the question's text) and each one received. */
   const reviews = { reply: undefined, requests: [] };
+  /** The next answers to the chat itself, in order (see the head of this file). */
+  const script = [];
   /** Applies `titles` to a planned reply. True when the request was answered here (it failed). */
   async function titleReply(pl, messages, body, res) {
     if (pl.review) {
@@ -230,6 +238,12 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       learn.requests.push({ kind: pl.learn, text: lastUserText(messages) });
       if (typeof learn[pl.learn] === 'string') pl.text = learn[pl.learn];
       return false;
+    }
+    if (!pl.title && script.length && body.tools?.length) {
+      const next = script.shift();
+      const calls = toolMarkers(next).map((c, i) => ({ name: c.name, args: c.args, n: i + 1, id: `mock${++callSeq}` }));
+      delete pl.calls;
+      Object.assign(pl, calls.length ? { kind: 'tool', name: calls[0].name, args: calls[0].args, calls } : { kind: 'text', text: next });
     }
     if (!pl.title) return false;
     const info = { text: lastUserText(messages), model: body.model };
@@ -380,6 +394,14 @@ export function createMockLlm({ delayMs = 2 } = {}) {
         ev('response.function_call_arguments.delta', { item_id: item.id, output_index: 0, delta: pl.args });
         ev('response.function_call_arguments.done', { item_id: item.id, output_index: 0, arguments: pl.args });
         ev('response.output_item.done', { output_index: 0, item });
+        // Codex gets one call a reply, unless the message (`[[all]]`) or the test (`everyCall`) asks for all of them.
+        if (everyCall || lastUserText(input).includes('[[all]]'))
+          pl.calls.slice(1).forEach((c, i) => {
+            const more = { type: 'function_call', id: `fc_${c.id}`, call_id: `call_${c.id}`, name: c.name, arguments: c.args, status: 'completed' };
+            ev('response.output_item.added', { output_index: i + 1, item: { ...more, arguments: '', status: 'in_progress' } });
+            ev('response.function_call_arguments.done', { item_id: more.id, output_index: i + 1, arguments: c.args });
+            ev('response.output_item.done', { output_index: i + 1, item: more });
+          });
       } else {
         if (pl.think) {
           const text = 'Thinking about it...';
@@ -415,6 +437,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     skills,
     learn,
     reviews,
+    script,
     counts,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),

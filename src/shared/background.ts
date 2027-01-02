@@ -60,7 +60,7 @@ export function markTitle(tasks: readonly EndedTask[]): string {
 }
 
 /** A shell command split into the simple commands it is made of, without `cd`, variables and wrappers. */
-function simpleCommands(command: string): string[] {
+export function simpleCommands(command: string): string[] {
   return command
     .replace(/\\\r?\n/g, ' ')
     .split(/&&|\|\||;|\n|\|/)

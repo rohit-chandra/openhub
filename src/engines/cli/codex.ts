@@ -622,7 +622,7 @@ export class CodexEngine extends LocalEngine {
   /** After a reply: when commands ran, their hooks must have called. The next message then asks Stop or Continue. */
   private noteSilence(turn: Turn, heardBefore: number): void {
     const check = this.ctx.outputs;
-    if (!check?.on || check.coverageOf('codex')?.level === 'none') return;
+    if (!check?.hooked || (check.on && check.coverageOf('codex')?.level === 'none')) return;
     if (check.heard > heardBefore) {
       this.silent = false;
       return;
@@ -1071,6 +1071,11 @@ export class CodexEngine extends LocalEngine {
   private async reviewer(): Promise<string | undefined> {
     const mode = approvalMode(this.ctx.config<string>('approvals', 'ask'));
     return reviewerFor(mode, mode === 'auto' ? await this.ownSetting('approvals_reviewer') : undefined, this.version);
+  }
+
+  /** A sub-agent of Codex has a conversation of its own: it belongs to the reply that started it. */
+  override async sessionOf(threadId: string): Promise<string | undefined> {
+    return [...this.active].find(([, a]) => a.translator.has(threadId))?.[0] ?? super.sessionOf(threadId);
   }
 
   /** A request of Codex, asked in the chat of the reply it belongs to. */

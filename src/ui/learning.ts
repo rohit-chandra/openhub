@@ -10,11 +10,12 @@ import type { Did, LearnAction, LearnState, ModelUse } from '../shared/learning'
 import type { LessonOffer } from '../shared/lessons';
 import { dayOf } from '../shared/noticeRules';
 import { jobOf } from '../shared/skillJobs';
-import { OWN_PREFIX, STEPS_CHARS } from '../shared/skillOffers';
+import { OWN_PREFIX, STEPS_CHARS, skillFilesOf } from '../shared/skillOffers';
 import type { OwnSkillView } from '../shared/skillOffers';
 import type { ChatMessage, EngineId, ModelInfo, ModelRef, TokenUsage } from '../shared/types';
 import type { AgentSetup } from './agentSetup';
 import type { NoticeMemory } from './noticeMemory';
+import type { SkillTestSubject, SkillTests } from './skillTest';
 
 /** This project's: what was undone, rewritten and denied in the last 30 days. */
 const DID_KEY = 'learn.did';
@@ -29,6 +30,15 @@ const SKILL_ASKS = 3;
 interface Habit {
   effort: string;
   at: number;
+}
+
+interface SkillLine {
+  id: string;
+  md: string;
+  steps: string;
+  line: string;
+  message: string;
+  test: SkillTestSubject;
 }
 
 export interface LearningHost {
@@ -51,6 +61,8 @@ export interface LearningHost {
   reasonGiven(): void;
   setup: Pick<AgentSetup, 'textOf' | 'saveOwn'>;
   versions: SkillVersions;
+  /** "Test it first". */
+  tests: SkillTests;
   own(): readonly OwnSkillView[];
   editSkill(id: string, steps: string): Promise<void>;
   skillsChanged(): Promise<void>;
@@ -66,7 +78,7 @@ export class Learning {
   private readonly asked = new Map<string, number>();
   /** The user set the effort by hand for the message they are writing: it wins over what is usual. */
   private byHand = false;
-  private line: { id: string; md: string; steps: string; line: string; message: string } | undefined;
+  private line: SkillLine | undefined;
   private undo: { id: string; steps: string; when: string } | undefined;
 
   constructor(private readonly c: LearningHost) {}
@@ -77,6 +89,7 @@ export class Learning {
 
   start(): void {
     this.c.show({ habits: this.habitViews() });
+    void this.c.tests.tidy().catch((err) => this.c.log.warn(`Skill test: ${errorMessage(err)}`));
   }
 
   private async question(text: string, system: string): Promise<string | undefined> {
@@ -137,6 +150,8 @@ export class Learning {
 
   /** A chat was deleted: what was noticed in it goes too. */
   async forgetSession(engine: EngineId, sessionId: string): Promise<void> {
+    const t = this.c.tests.shown;
+    if (t?.engine === engine && t.sessionId === sessionId) void this.c.tests.close();
     const list = readDid(this.c.state.get(DID_KEY), Date.now());
     const left = list.filter((d) => d.chat !== `${engine}:${sessionId}`);
     if (left.length !== list.length) await this.c.state.update(DID_KEY, left);
@@ -164,8 +179,20 @@ export class Learning {
     const next = withSkillLine(steps, found);
     const open = this.c.open();
     if (next.length > STEPS_CHARS || (await this.c.masked(found.line)) !== found.line || open.engine !== engine || open.sessionId !== sessionId) return false;
-    this.line = { id: own.id, md: s.md, steps: next, line: found.line, message: text };
-    this.c.show({ skill: { engine, sessionId, id: own.id, name: own.name, line: found.line, diff: skillDiff(steps, next, found.line) } });
+    const test: SkillTestSubject = {
+      skillId: own.id,
+      name: own.name,
+      line: found.line,
+      folder: s.item.folder,
+      without: { md: s.md, steps },
+      with: { md: skillFilesOf({ ...s.text, steps: next }, s.md)[0].text, steps: next },
+      question: withoutMixLine(textOf(before)).trim(),
+      turnId: before.id,
+      at: before.createdAt,
+    };
+    this.line = { id: own.id, md: s.md, steps: next, line: found.line, message: text, test };
+    const noTest = this.c.tests.why(engine);
+    this.c.show({ skill: { engine, sessionId, id: own.id, name: own.name, line: found.line, diff: skillDiff(steps, next, found.line), ...(noTest ? { noTest } : { test: true }) } });
     return true;
   }
 
@@ -179,9 +206,7 @@ export class Learning {
     await this.c.skillsChanged();
   }
 
-  private async addLine(): Promise<void> {
-    const l = this.line;
-    const v = this.c.view().skill;
+  private async addLine(l: Omit<SkillLine, 'message' | 'test'> | undefined, v: { engine: EngineId; sessionId: string; name: string } | undefined): Promise<void> {
     if (!l || !v) return;
     const now = await this.c.setup.textOf(l.id);
     this.c.show({ skill: undefined });
@@ -279,7 +304,30 @@ export class Learning {
         return this.c.say(text);
       }
       case 'skillLineAdd':
-        return this.addLine();
+        return this.addLine(this.line, v.skill);
+      case 'skillTest': {
+        const at = v.skill;
+        const l = this.line;
+        if (at && l && !this.c.tests.running) {
+          // Said on the line itself, which stays.
+          const why = this.c.tests.why(at.engine);
+          if (why) throw new Error(why);
+          this.c.show({ skill: undefined });
+          return this.c.tests.start(l.test, at);
+        }
+        return v.test && this.c.tests.again();
+      }
+      case 'skillTestStop':
+        return this.c.tests.stop();
+      case 'skillTestBeside':
+        return this.c.tests.openBeside();
+      case 'skillTestLeave':
+        return void (await this.c.tests.close());
+      case 'skillTestAdd': {
+        const s = this.c.tests.subjectNow;
+        const at = await this.c.tests.close();
+        return this.addLine(s && { id: s.skillId, md: s.without.md, steps: s.with.steps, line: s.line }, at);
+      }
       case 'skillLineEdit': {
         const l = this.line;
         this.c.show({ skill: undefined });

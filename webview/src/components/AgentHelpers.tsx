@@ -16,6 +16,8 @@ import { NewTag, seenFeature } from './NewTag';
 import { Sheet } from './Panels';
 import { SkillsList } from './SkillOffer';
 import { SmallCard } from './SmallCard';
+import type { SmallCardProps } from './SmallCard';
+import { withOffer } from './Stronger';
 import { Switch } from './Switch';
 import { WorkRow } from './WorkCheck';
 import '../styles/replyTools.css';
@@ -55,23 +57,29 @@ export function CircleCard() {
     return c && c.engine === store.state.engine && c.sessionId === store.state.sessionId ? c : undefined;
   };
   const [c, setC] = useState(pick);
-  useEffect(() => store.subscribe(() => setC(pick())), []);
+  const [busy, setBusy] = useState(store.state.activity !== 'idle');
+  // The card with a stronger model goes by the chosen model too.
+  const [, setModel] = useState(store.state.model);
+  useEffect(() => store.subscribe(() => (setC(pick()), setBusy(store.state.activity !== 'idle'), setModel(store.state.model))), []);
   if (!c) return null;
-  const carryOn = () => act({ kind: 'circleCarryOn' });
-  return (
-    <SmallCard
-      notice="warn"
-      label="The agent may be going in circles"
-      tone="warn"
-      data={{ 'data-circle': c.told ? 'told' : 'seen' }}
-      title={c.title}
-      code={c.detail}
-      primary={{ label: 'Discuss', soft: true, title: 'Stops the reply and asks the agent what it tried and what else could be the cause', on: () => act({ kind: 'circleDiscuss' }) }}
-      links={[{ label: 'Carry on', on: carryOn }]}
-      detail={c.told ? 'It may be chasing the wrong idea. OpenHub asked it to question its first idea before another fix.' : 'It may be chasing the wrong idea.'}
-      close={{ title: 'Close, and do not say this again in this reply', on: carryOn }}
-    />
-  );
+  const carryOn = { label: 'Carry on', on: () => act({ kind: 'circleCarryOn' }) };
+  const discuss = { title: 'Stops the reply and asks the agent what it tried and what else could be the cause', on: () => act({ kind: 'circleDiscuss' }) };
+  const why = c.told ? 'It may be chasing the wrong idea. OpenHub asked it to question its first idea before another fix.' : 'It may be chasing the wrong idea.';
+  const card: SmallCardProps = {
+    notice: 'warn',
+    label: 'The agent may be going in circles',
+    tone: 'warn',
+    data: { 'data-circle': c.told ? 'told' : 'seen' },
+    title: c.title,
+    code: c.detail,
+    primary: { label: 'Discuss', soft: true, ...discuss },
+    links: [carryOn],
+    detail: why,
+    close: { title: 'Close, and do not say this again in this reply', on: carryOn.on },
+  };
+  // The reply may have ended meanwhile: then there is nothing to stop or to carry on.
+  const links = busy ? [{ label: 'Stop and discuss', ...discuss }, carryOn] : [{ label: 'Discuss', ...discuss }];
+  return <SmallCard {...withOffer(card, c.offer, links, <><code>{c.detail}</code> {why}</>)} />;
 }
 
 const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature }[] = [
@@ -79,6 +87,7 @@ const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature
   { name: 'reviewer', label: 'Review larger changes', hint: 'From 3 files or 80 lines, on a low-cost model' },
   { name: 'circles', label: 'Notice going in circles', hint: 'The same failure again and again' },
   { name: 'weakened', label: 'Notice weakened checks', hint: 'Skipped tests, lint rules switched off, looser settings', tag: 'weakenedChecks' },
+  { name: 'claims', label: 'Check what the agent claims', hint: 'It says tests pass, and none ran', tag: 'claims' },
   { name: 'code', label: 'Find and rename like an editor', hint: 'Two tools from your language extensions' },
   { name: 'app', label: 'Let agents see your app', hint: 'A picture and the errors of a local page, without your sign-ins' },
   { name: 'openhub', label: 'Change OpenHub by asking', hint: 'Settings, model and memory. What matters waits for your click', tag: 'askOpenHub' },
@@ -88,7 +97,7 @@ const SWITCHES: { name: AidSwitch; label: string; hint: string; tag?: NewFeature
 export function AgentHelpersSheet({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const a = s.aids;
   // Seen once the sheet closes: its rows are read, not clicked.
-  useEffect(() => () => (['checkWork', 'skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub', 'codeRules', 'learn'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
+  useEffect(() => () => (['checkWork', 'skillSuggestions', 'memory', 'weakenedChecks', 'askOpenHub', 'codeRules', 'learn', 'claims'] as const).forEach((id) => seenFeature(id, store.state.newFeatures)), []);
   return (
     <Sheet title="Agent helpers" onClose={onClose}>
       <ul class="list helper-list">

@@ -19,9 +19,14 @@ import { toEffortLevels } from '../../shared/effort';
 import { ASK_USER_TOOL } from '../../shared/questions';
 import { totalTokens } from '../../shared/types';
 import type { Attachment, EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo, ToolImage } from '../../shared/types';
-import { dropOldestTurns, isContextOverflow, startForBudget } from './context';
+import { isContextOverflow } from './context';
+import { learnFill, replyBlocks, writer } from './kept';
+import { LEFT_OUT, LongChat, READ_EARLIER, SUMMARIZED, TOO_LONG, askForSummary } from './longChat';
 import { streamOllama } from './ollama';
+import { ProviderError, busyText, pause, waitBefore } from './retry';
+import { BROKEN_CALL, BROKEN_CALL_ANSWER, BROKEN_STOP, MAX_BROKEN_ROUNDS, toolInput } from './toolArgs';
 import { loadLocalModel } from '../../core/localRuntimes';
+import { LocalWarmUp } from './warmUp';
 import { resolveProvider, secretKeyFor } from './presets';
 import type { ProviderConfig } from './presets';
 
@@ -220,9 +225,15 @@ export class DirectEngine extends LocalEngine {
   }
 
   /** The user is writing: start servers that are not running (again), so the message finds them ready. */
-  async prepare(): Promise<void> {
+  async prepare(_sessionId?: string, input?: Pick<PromptInput, 'model'>): Promise<void> {
     void this.mcp.sync();
+    const model = input?.model;
+    const p = model && this.providers().find((x) => x.id === model.providerId);
+    if (p) this.warmUp.start(p.id, { baseUrl: p.baseUrl, apiKey: await this.apiKey(p) }, model.modelId, this.localContext(p.id, model.modelId));
   }
+
+  /** Loads a model of this computer while the message to it is written. */
+  readonly warmUp = new LocalWarmUp({ log: this.ctx.log, config: (k, f) => this.ctx.config(k, f), env: () => this.ctx.env ?? process.env, loading: (model) => this.emit({ type: 'model.loading', model }) });
 
   private missingServers = new MissingNotices();
 
@@ -273,18 +284,19 @@ export class DirectEngine extends LocalEngine {
     if (!provider) return undefined;
     const apiKey = await this.apiKey(provider);
     if (!apiKey && !provider.keyless) return undefined;
-    const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
-    const result = await stream(
-      // The request text carries its own instruction, so there is no system prompt. A name needs few tokens.
-      { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: model.modelId, messages: [{ role: 'user', blocks: [{ type: 'text', text: request.text }] }], maxTokens: request.maxTokens ?? 256, signal },
-      { onText: () => undefined, onReasoning: () => undefined },
-    );
+    const said = await this.oneRequest(provider, apiKey, model, request.text, request.maxTokens ?? 256, signal);
+    return { text: said.text, ...(said.usage ? { usage: said.usage } : {}) };
+  }
+
+  /** One request with nothing but its own text (which carries its instruction, so there is no system prompt), priced the way a reply is. */
+  private async oneRequest(provider: ReturnType<typeof resolveProvider>, apiKey: string | undefined, model: ModelRef, text: string, maxTokens: number, signal: AbortSignal | undefined, stream: typeof streamOpenAi = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi) {
+    const result = await stream({ baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: model.modelId, messages: [{ role: 'user', blocks: [{ type: 'text', text }] }], maxTokens, signal }, { onText: () => undefined, onReasoning: () => undefined });
     const usage = result.usage;
-    if (totalTokens(usage) === 0) return { text: result.text };
-    // Priced the way a reply is: the provider's own figure, the prices in settings, then the list price.
+    if (totalTokens(usage) === 0) return { text: result.text, cut: result.cut };
+    // The provider's own figure, the prices in settings, then the list price.
     let cost = usage.cost || estimateCost(usage, provider.pricing?.[model.modelId]);
     if (!cost && this.ctx.config<boolean>('usage.estimateCost', true)) cost = estimateCost(usage, this.listPricing(model));
-    return { text: result.text, usage: { ...usage, cost } };
+    return { text: result.text, cut: result.cut, usage: { ...usage, cost } };
   }
 
   protected async runTurn(turn: Turn): Promise<void> {
@@ -310,18 +322,19 @@ export class DirectEngine extends LocalEngine {
     // Installed skills (listed before the tools, so the `skill` tool is offered when there are some).
     const skills = await this.ctx.skillsPrompt?.(this.cwdOf(turn.session)).catch(() => undefined);
     // The MCP servers that are ready; one that is still starting joins between two requests.
-    const mcpTools = await this.mcp.toolsForTurn();
+    const mcpTools = await this.mcp.toolsForTurn(session.info.id);
     const missing = this.missingServers.text(session.info.id, mcpTools.missing);
     if (missing) assistant.notice('warn', missing);
     const modelKey = `${provider.id}/${input.model.modelId}`;
     // The model may ask clarifying questions through a tool of ours, unless it turned out not to take tools.
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
-    const offered = (): ToolSpec[] => (askUser ? [...mcpTools.list, ASK_USER_TOOL] : mcpTools.list);
     let effort = input.effort && !this.noEffort.has(modelKey) ? input.effort : undefined;
     const cwd = this.cwdOf(turn.session);
     const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
     const context = this.localContext(provider.id, input.model.modelId);
     const stream: typeof streamOpenAi = provider.type === 'anthropic' ? streamAnthropic : provider.id === 'ollama' && context ? (req, on) => streamOllama({ ...req, context }, on) : streamOpenAi;
+    if (provider.id === 'lmstudio') await this.warmUp.settled(provider.id, input.model.modelId, signal);
+    if (signal.aborted) return;
     // LM Studio unloads a model that is not used for a while, and would load it with its own default.
     if (provider.id === 'lmstudio' && context) {
       await loadLocalModel('lmstudio', { baseUrl: provider.baseUrl, apiKey }, input.model.modelId, context).catch((err) => this.ctx.log.warn(`LM Studio could not load ${input.model!.modelId} with ${context} tokens of context: ${err instanceof Error ? err.message : String(err)}`));
@@ -331,36 +344,73 @@ export class DirectEngine extends LocalEngine {
     // On for every provider. One that refuses the marks gets the request again without them.
     const cache = provider.promptCaching !== false || this.cacheAlways(provider.id);
 
-    // Where sending starts. Older turns stay in the saved conversation and on screen; they are
-    // only left out of the request once the model's context window is full.
-    let start = Math.min(Math.max(0, Number(session.meta.wireStart) || 0), wire.length - 1);
+    // A conversation that no longer fits: long outputs are shortened, then the beginning is summarized.
     let told = false;
-    const leftOut = (next: number) => {
-      start = next;
-      session.meta.wireStart = next;
-      if (!told) assistant.notice('info', 'This conversation no longer fits in the model\'s context window, so the oldest messages were left out of the request. Start a new session (/new) for a fresh context.');
-      told = true;
-    };
-    const budget = Math.floor(this.ctx.config<number>('direct.maxContextTokens', 0));
-    if (budget > 0) {
-      const fit = startForBudget(wire, budget, start);
-      if (fit > start) leftOut(fit);
-    }
+    const long = new LongChat(wire, session.meta, {
+      ask: (request) =>
+        askForSummary(
+          async () => {
+            // The way the conversation itself goes: a local model keeps the length it was loaded with.
+            const said = await this.oneRequest(provider, apiKey, input.model!, request, 4000, signal, stream);
+            if (said.usage) assistant.addUsage(said.usage);
+            return said;
+          },
+          signal,
+          (why) => this.ctx.log.warn(`Direct BYOK: the earlier messages could not be summarized: ${why}`),
+        ),
+      stopped: () => signal.aborted,
+      told: (what) => {
+        if ('summary' in what) assistant.notice('info', SUMMARIZED, what.summary);
+        else if (!told) assistant.notice('info', LEFT_OUT);
+        told = true;
+      },
+    });
+    const offered = (): ToolSpec[] => [...mcpTools.list, ...(long.reads ? [READ_EARLIER] : []), ...(askUser ? [ASK_USER_TOOL] : [])];
+    /** What fits, where it is known: the user's own limit, or the length a local model was loaded with (Ollama cuts the rest off without a word). */
+    const limit = Math.floor(this.ctx.config<number>('direct.maxContextTokens', 0)) || undefined;
+    const room = () => limit ?? (context ? Math.max(256, Math.floor(context * 0.85) - Math.ceil((system.length + JSON.stringify(offered()).length) / 4)) : undefined);
+    let broken = 0;
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       for (const name of mcpTools.refresh()) this.ctx.log.info(`MCP server "${name}" is ready now: its tools are in this reply from here on.`);
+      const fits = room();
+      if (fits && long.size > fits) await long.makeRoom(fits, false);
+      if (signal.aborted) return;
       let result: StreamResult;
-      for (;;) {
+      for (let tried = 0; ; ) {
+        let received = false;
         try {
           result = await stream(
-            { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: input.model.modelId, system, messages: start ? wire.slice(start) : wire, tools: offered().length ? offered() : undefined, effort, cache, signal },
-            { onText: (d) => assistant.text(d), onReasoning: (d) => assistant.reasoning(d) },
+            { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: input.model.modelId, system, messages: long.messages, tools: offered().length ? offered() : undefined, effort, cache, signal },
+            {
+              onText: (d) => {
+                received = true;
+                assistant.text(d);
+              },
+              onReasoning: (d) => {
+                received = true;
+                assistant.reasoning(d);
+              },
+            },
           );
+          if (result.cut && !received && !result.toolCalls.length) throw new ProviderError(`The connection to ${provider.name} ended before the reply began.`, 0, 0);
           break;
         } catch (err) {
           if (signal.aborted) throw err;
           const message = err instanceof Error ? err.message : String(err);
           if (!isContextOverflow(err)) {
+            const wait = received ? undefined : waitBefore(err, tried);
+            if (wait !== undefined) {
+              tried++;
+              this.ctx.log.info(`Direct BYOK: ${modelKey}, try ${tried + 1} in ${Math.round(wait)} ms (${message})`);
+              this.emit({ type: 'session.status', sessionId: session.info.id, activity: 'retry', detail: busyText(provider.name, err) });
+              await pause(wait, signal);
+              if (signal.aborted) return;
+              this.emit({ type: 'session.status', sessionId: session.info.id, activity: 'busy' });
+              continue;
+            }
+            // DeepSeek and Kimi want the thinking of every step back, Gemini its signature: also for steps another model made.
+            if (isRejectedRequest(err) && learnFill(writer(provider.baseUrl, input.model.modelId), message)) continue;
             // Not every model takes tools or an effort level, and a BYOK endpoint does not say which
             // do. Send the request again without the part it refused, and remember that for the model.
             if (askUser && mcpTools.list.length === 0 && isRejectedRequest(err) && /tool|function/i.test(message)) {
@@ -378,10 +428,11 @@ export class DirectEngine extends LocalEngine {
             }
             throw err;
           }
-          const next = dropOldestTurns(wire, start);
-          if (next === start) throw new Error(`${err instanceof Error ? err.message : String(err)} Your last message (with its attachments and tool results) is larger than the model's context window on its own. Attach less, or pick a model with a larger window.`, { cause: err });
-          this.ctx.log.info(`Direct BYOK: context window full for ${input.model.modelId}, leaving out messages before #${next}`);
-          leftOut(next);
+          const size = long.size;
+          const roomier = await long.makeRoom(Math.min(size, fits ?? size));
+          if (signal.aborted) return;
+          if (!roomier) throw new Error(`${message} ${TOO_LONG}`, { cause: err });
+          this.ctx.log.info(`Direct BYOK: context window full for ${input.model.modelId}: about ${size} tokens, now ${long.size}`);
         }
       }
       const usage = result.usage;
@@ -390,11 +441,23 @@ export class DirectEngine extends LocalEngine {
 
       if (result.stopReason === 'max_tokens' || result.stopReason === 'length') assistant.notice('warn', 'The reply was cut off: it reached the most tokens this model may write in one answer. Send "continue" for the rest.');
 
-      const reply: WireBlock[] = [];
-      if (result.text) reply.push({ type: 'text', text: result.text });
-      for (const c of result.toolCalls) reply.push({ type: 'tool_call', id: c.id, name: c.name, args: c.args });
+      // What a call says it wants, before anything of it is kept: one that came in pieces is never run.
+      const short = result.cut || result.stopReason === 'length' || result.stopReason === 'max_tokens';
+      ownIds(result);
+      const last = result.toolCalls.at(-1);
+      const inputs = new Map(result.toolCalls.map((c) => [c.id, short && c === last && !c.args.trim() ? undefined : toolInput(c.args)]));
+      for (const c of [...result.toolCalls, ...(result.blocks ?? [])]) {
+        if (!('args' in c)) continue;
+        const own = inputs.get(c.id);
+        if (!own || !c.args.trim().startsWith('{')) c.args = JSON.stringify(own ?? {});
+      }
+      const reply = replyBlocks(writer(provider.baseUrl, input.model.modelId), result);
       if (reply.length) wire.push({ role: 'assistant', blocks: reply });
       if (result.toolCalls.length === 0) {
+        if (result.cut && !signal.aborted) {
+          assistant.message.cutBy = provider.name;
+          return;
+        }
         // The user handed the agent a message while it was answering: answer that too, in this turn.
         if (!this.hasSteering(session.info.id)) return;
         wire.push({ role: 'user', blocks: await steerBlocks(this.landSteering(turn)) });
@@ -408,18 +471,23 @@ export class DirectEngine extends LocalEngine {
       for (const call of result.toolCalls) {
         const tool = mcpTools.get(call.name);
         const asking = askUser && call.name === ASK_USER_TOOL.name;
-        const label = asking ? 'Question' : tool ? `${tool.server} › ${tool.tool}` : call.name;
-        let args: unknown = {};
-        try {
-          args = call.args ? JSON.parse(call.args) : {};
-        } catch {
-          /* handled below */
-        }
+        const label = asking ? 'Question' : call.name === READ_EARLIER.name ? 'Read an earlier output' : tool ? `${tool.server} › ${tool.tool}` : call.name;
+        const args = inputs.get(call.id) ?? {};
         assistant.tool(call.id, { tool: label, status: 'pending', input: args });
         const done = (textOut: string, isError: boolean, images?: ToolImage[]) => {
           assistant.tool(call.id, isError ? { status: 'error', error: textOut } : { status: 'completed', output: textOut, images });
           results.push({ type: 'tool_result', id: call.id, name: call.name, text: textOut, isError });
         };
+        if (!inputs.get(call.id)) {
+          assistant.tool(call.id, { status: 'error', error: BROKEN_CALL });
+          results.push({ type: 'tool_result', id: call.id, name: call.name, text: result.stopReason === 'length' || result.stopReason === 'max_tokens' ? `${BROKEN_CALL_ANSWER} Your answer reached its length limit: put less into one call.` : BROKEN_CALL_ANSWER, isError: true });
+          continue;
+        }
+        if (call.name === READ_EARLIER.name && long.reads) {
+          const page = long.read(args);
+          done(page.text, page.isError);
+          continue;
+        }
         if (asking) {
           assistant.tool(call.id, { status: 'running' });
           const answer = await this.runAskUser(session.info.id, args, signal);
@@ -449,8 +517,8 @@ export class DirectEngine extends LocalEngine {
           if (reply === 'always' && !dangerous) this.allowed.add(tool.name);
         }
         // The secret check of what the agent reads: a placeholder in the call, and later the answer.
-        const checked = { engine: 'direct' as const, session: session.info.id, tool: tool.name, input: args, cwd: this.cwdOf(session) };
-        const before = await this.ctx.outputs?.before(checked);
+        const checked = { engine: 'direct' as const, session: session.info.id, tool: tool.name, input: args, cwd: this.cwdOf(session), id: call.id, readOnly: !!tool.readOnly };
+        const before = await this.ctx.outputs?.before(checked, signal);
         if (signal.aborted) return;
         if (before?.deny) {
           done(before.deny, true);
@@ -472,9 +540,24 @@ export class DirectEngine extends LocalEngine {
       const steered = this.hasSteering(session.info.id) ? await steerBlocks(this.landSteering(turn)) : [];
       wire.push({ role: 'user', blocks: [...results, ...pictures, ...steered] });
       assistant.breakText();
+      broken = [...inputs.values()].some(Boolean) ? 0 : broken + 1;
+      if (broken >= MAX_BROKEN_ROUNDS) throw new Error(BROKEN_STOP);
     }
     assistant.notice('warn', `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.`);
   }
+}
+
+/** Every call gets an id of its own: some servers send none, or the same one twice, and results are told apart by it. */
+function ownIds(result: StreamResult): void {
+  const seen = new Set<string>();
+  const inBlocks = result.blocks?.filter((b) => b.type === 'tool_call') ?? [];
+  result.toolCalls.forEach((c, i) => {
+    if (!c.id || seen.has(c.id)) {
+      c.id = `call_${i}_${Date.now().toString(36)}`;
+      if (inBlocks[i]) inBlocks[i].id = c.id;
+    }
+    seen.add(c.id);
+  });
 }
 
 /** Models known to read pictures: another one would refuse the whole request, and gets the text alone. */

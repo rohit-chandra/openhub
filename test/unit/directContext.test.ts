@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropOldestTurns, estimateTokens, isContextOverflow, startForBudget, turnStarts } from '../../src/engines/direct/context';
+import { estimateTokens, isContextOverflow, mended, startForBudget, turnStarts } from '../../src/engines/direct/context';
 import type { WireMessage } from '../../src/engines/direct/wire';
 
 const user = (text: string): WireMessage => ({ role: 'user', blocks: [{ type: 'text', text }] });
@@ -20,6 +20,8 @@ describe('Direct BYOK context window', () => {
       'Chat request failed (413): Request too large for model.',
       'Chat request failed (400): Prompt contains 40000 tokens, too large for model with 32768 maximum context length.',
       'context_length_exceeded',
+      'Message exceeds token limit.',
+      'Request Failed: 400 {"error":{"message":"prompt token count of 140000 exceeds the limit of 128000","code":"model_max_prompt_tokens_exceeded"}}',
     ]) expect(isContextOverflow(new Error(message)), message).toBe(true);
     for (const message of ['Chat request failed (401): Incorrect API key provided.', 'Chat request failed (429): Rate limit reached for requests.', 'Chat request failed (404): The model `x` does not exist.', 'Chat request failed (500): mock failure.', 'fetch failed']) expect(isContextOverflow(new Error(message)), message).toBe(false);
     expect(isContextOverflow(undefined)).toBe(false);
@@ -37,6 +39,9 @@ describe('Direct BYOK context window', () => {
   it('starts turns at what the user said, never at tool results', () => {
     const wire = [user('a'), call('c1'), result('c1', 'r'), reply('b'), user('c'), reply('d')];
     expect(turnStarts(wire)).toEqual([0, 4]);
+    // A message handed over while the tool ran stands with its result.
+    const steered: WireMessage = { role: 'user', blocks: [...result('c1', 'r').blocks, { type: 'text', text: 'and hurry' }] };
+    expect(turnStarts([user('a'), call('c1'), steered, reply('b')])).toEqual([0]);
   });
 
   it('cuts at a turn boundary so tool calls keep their results', () => {
@@ -48,15 +53,17 @@ describe('Direct BYOK context window', () => {
     // Nothing fits: still send the newest turn whole rather than nothing.
     expect(startForBudget(wire, 1)).toBe(8);
     expect(startForBudget(wire, 100_000, 6)).toBe(6);
+  });
 
-    const first = dropOldestTurns(wire, 0);
-    expect(first).toBeGreaterThan(0);
-    expect(turnStarts(wire)).toContain(first);
-    // Keeps dropping whole turns until only the newest one is left, then stops.
-    let at = first;
-    for (let i = 0; i < 10; i++) at = dropOldestTurns(wire, at);
-    expect(at).toBe(8);
-    expect(dropOldestTurns(wire, 8)).toBe(8);
-    expect(dropOldestTurns([user('only')], 0)).toBe(0);
+  it('mends what a provider would refuse, and leaves a whole conversation as it is', () => {
+    const whole = [user('a'), call('c1'), result('c1', 'r'), reply('b')];
+    expect(mended(whole)).toEqual(whole);
+    const empty: WireMessage = { role: 'assistant', blocks: [{ type: 'thinking', by: 'x', thinking: { form: 'text', text: 'hm' } }] };
+    expect(mended([user('a'), empty, user('b')])).toEqual([user('a'), user('b')]);
+    const roles = (m: WireMessage[]) => m.map((x) => x.blocks.map((b) => b.type).join('+'));
+    expect(roles(mended([user('a'), call('c1'), user('b')]))).toEqual(['text', 'tool_call', 'tool_result+text']);
+    expect(roles(mended([user('a'), call('c1'), call('c2'), result('c2', 'r')]))).toEqual(['text', 'tool_call', 'tool_result', 'tool_call', 'tool_result']);
+    expect(roles(mended([result('c0', 'r'), reply('b'), user('c')]))).toEqual(['text', 'text']);
+    expect(roles(mended([user('a'), call('c1')]))).toEqual(['text', 'tool_call', 'tool_result']);
   });
 });

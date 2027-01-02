@@ -55,6 +55,21 @@ describe('MCP servers and a message that is sent', () => {
     expect(turn.refresh()).toEqual([]);
   }, 30_000);
 
+  it('keeps the tools of a conversation in the order it had them, whichever server comes up first', async () => {
+    const fast = { a: ready, late: slow(1000) };
+    const m = manager({ late: fast.late, a: fast.a });
+    m.readyWaitMs = 100;
+    await expect.poll(() => (void m.sync(), m.list().find((s) => s.name === 'a')?.status), { timeout: 10_000 }).toBe('connected');
+    const first = await m.toolsForTurn('chat');
+    expect(servers(first.list)).toEqual(['a']);
+    await expect.poll(() => first.refresh(), { timeout: 10_000 }).toEqual(['late']);
+    const names = first.list.map((t) => t.name);
+    expect(servers(first.list)).toEqual(['a', 'late']);
+    // The settings name `late` first, and a new conversation gets them so; this one keeps its own.
+    expect((await m.toolsForTurn('chat')).list.map((t) => t.name)).toEqual(names);
+    expect(servers((await m.toolsForTurn('another')).list)).toEqual(['late', 'a']);
+  }, 30_000);
+
   it('names a server that cannot start', async () => {
     const m = manager({ broken: { command: path.resolve('no-such-program') } });
     const turn = await m.toolsForTurn();

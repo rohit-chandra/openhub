@@ -26,8 +26,9 @@ function useCompare(): ViewState['compare'] {
 const act = (run: CompareRun, action: CompareAction, side?: CompareSide['key']) => send({ type: 'compareAction', runId: run.id, action, ...(side ? { side } : {}) });
 
 /** "Claude Code · plan mode", "Codex · read-only", "Codex · worktree" */
-function modeLabel(s: CompareSide): string {
+function modeLabel(s: CompareSide, kind?: CompareRun['kind']): string {
   const engine = ENGINE_LABELS[s.engine];
+  if (kind === 'skill') return 'copy of your project';
   if (s.mode === 'session') return engine;
   if (s.mode === 'branched') return `${engine} · read-only`;
   if (s.mode === 'copy') return `${engine} · read-only copy`;
@@ -324,7 +325,7 @@ export function CompareTabView() {
           <section key={s.key} class={`compare-col ${s.status} ${run.kept === s.key ? 'kept' : ''}`} data-side={s.key} aria-label={s.name}>
             <header class="compare-col-head">
               <div class="compare-name">{s.name}</div>
-              <div class="compare-engine">{modeLabel(s)}</div>
+              <div class="compare-engine">{modeLabel(s, run.kind)}</div>
               <div class="compare-stats">
                 {[stats(s), s.tokens ? `${(s.tokens / 1000).toFixed(1)}k tokens` : ''].filter(Boolean).join(' · ')}
               </div>
@@ -336,12 +337,12 @@ export function CompareTabView() {
                 <button type="button" class="btn small primary" disabled={s.status !== 'done' || run.kept === s.key} onClick={() => act(run, 'keep', s.key)}>
                   {run.kept === s.key ? 'Kept' : `Continue with ${short(s.name)}`}
                 </button>
-              ) : (
+              ) : run.kind === 'skill' ? null : (
                 <button type="button" class="btn small" disabled={s.status !== 'done'} onClick={() => act(run, 'review', s.key)}>
                   Review changes
                 </button>
               )}
-              <button type="button" class="btn small quiet" disabled={!s.text} onClick={() => act(run, 'copy', s.key)}>
+              <button type="button" class="btn small quiet" disabled={!s.text} onClick={() => (run.kind === 'skill' ? send({ type: 'copy', text: s.text! }) : act(run, 'copy', s.key))}>
                 <IconCopy size={12} /> Copy
               </button>
               <span class="spacer" />
@@ -352,7 +353,7 @@ export function CompareTabView() {
       </div>
       <div class="compare-status">
         <Say wait={400} text={[verdict.faster && `Faster: ${verdict.faster}`, verdict.cheaper && `Cheaper: ${verdict.cheaper}`].filter(Boolean).join('. ')} />
-        <span>OpenHub · comparing {run.sides.length} models</span>
+        <span>{run.kind === 'skill' ? 'OpenHub · testing a line for a skill' : `OpenHub · comparing ${run.sides.length} models`}</span>
         {verdict.total !== undefined && <span>Total {costLabel(verdict.total)}</span>}
         <span class="spacer" />
         <span>{[verdict.faster && `Faster: ${verdict.faster}`, verdict.cheaper && `Cheaper: ${verdict.cheaper}`, verdict.readMore && `Read more: ${verdict.readMore}`].filter(Boolean).join(' · ')}</span>

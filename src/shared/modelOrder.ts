@@ -68,7 +68,7 @@ export function modelVersion(model: Pick<ModelInfo, 'modelId' | 'resolvedId' | '
   return { line, version, date, tier };
 }
 
-function compareVersions(a: number[], b: number[]): number {
+export function compareVersions(a: number[], b: number[]): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const d = (a[i] ?? 0) - (b[i] ?? 0);
     if (d) return d;

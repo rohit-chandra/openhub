@@ -100,8 +100,12 @@ export function mapPart(p: OcPart): Part | undefined {
       const st = p.state ?? {};
       const status = st.status === 'completed' ? 'completed' : st.status === 'error' ? 'error' : st.status === 'running' ? 'running' : 'pending';
       const part: ToolPart = { id: p.id, type: 'tool', tool: p.tool ?? 'tool', callId: p.callID ?? p.id, status, title: st.title, input: st.input, output: typeof st.output === 'string' ? clip(st.output) : undefined, error: st.error, startedAt: st.time?.start, endedAt: st.time?.end };
+      // OpenCode 1 calls a command that failed completed, and says its exit code beside the output only.
+      const exit = st.metadata?.exit;
+      if (p.tool === 'bash' && status === 'completed' && typeof exit === 'number' && exit !== 0) part.output = `${part.output?.trimEnd() ?? ''}\n(exit code ${exit})`.trim();
       const images = status === 'completed' ? toolImages.fromContent(st.attachments) : undefined;
       if (images) part.images = images;
+      if (status === 'completed' && typeof st.metadata?.exit === 'number') part.exitCode = st.metadata.exit;
       if (p.tool === 'task') part.sub = taskAgent(st.input, st.metadata, status);
       return part;
     }

@@ -257,6 +257,8 @@ export interface ToolPart {
   input?: unknown;
   output?: string;
   error?: string;
+  /** What a command ended with, from an engine whose output does not say it (OpenCode 1). */
+  exitCode?: number;
   /** When the call started and ended (epoch ms), when the engine can tell. */
   startedAt?: number;
   endedAt?: number;
@@ -279,7 +281,8 @@ export type Part =
   | { id: string; type: 'reasoning'; text: string }
   | ToolPart
   | { id: string; type: 'file'; filename: string; mime: string; url?: string }
-  | { id: string; type: 'notice'; level: 'info' | 'warn' | 'error'; text: string };
+  /** `detail`: Markdown that Show opens under the line. */
+  | { id: string; type: 'notice'; level: 'info' | 'warn' | 'error'; text: string; detail?: string };
 
 export interface ChatMessage {
   id: string;
@@ -302,6 +305,8 @@ export interface ChatMessage {
   /** Model calls this reply took, when the engine reports them. */
   calls?: number;
   error?: string;
+  /** The connection to this provider ended before the reply did. */
+  cutBy?: string;
   /** A user message the engine holds a restore point for (see `EngineCapabilities.checkpointed`). */
   checkpoint?: boolean;
   /** A command the user ran with `!` (a message of the extension's own, never sent to the model). */
@@ -413,6 +418,16 @@ export interface PermissionRequest {
   outside?: { reason?: string; sandboxed?: boolean };
   /** Set by the chat when the command guard flags the command: drawn in red, never auto-approved. */
   danger?: CommandDanger;
+  /** Auto mode, after the agent read something from outside: this step would send, publish or install. Only the user answers it (`carefulAuto.ts`). */
+  careful?: CarefulAsk;
+}
+
+/** Why a step waits although Auto mode is on. */
+export interface CarefulAsk {
+  /** Behind the command: "sends data out, after reading a web page". */
+  short: string;
+  /** What was read, in one sentence. Hosts and tools only. */
+  why: string;
 }
 
 /** One file of an edit that waits: the whole new text, some replacements, or a diff in the unified format. */
@@ -581,6 +596,8 @@ export type EngineEvent =
   | { type: 'usage'; sessionId: string; messageId: string; model: ModelRef; usage: TokenUsage; createdAt?: number }
   | { type: 'mcp.changed' }
   | { type: 'catalog.changed' }
+  /** A model of this computer is being loaded while the user writes; without `model`: it is done. */
+  | { type: 'model.loading'; model?: ModelRef }
   | { type: 'error'; sessionId?: string; message: string }
   /** Messages handed over with `steer` that the turn ended before reading: the chat sends them next instead. */
   | { type: 'steer.returned'; sessionId: string; ids: string[] }

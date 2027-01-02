@@ -11,6 +11,8 @@ import type { ProjectSwitches } from '../../shared/promptSize';
 import { ASK_USER_TOOL } from '../../shared/questions';
 import type { EngineCapabilities, McpServerInfo, ModelRef, PromptInput, ProviderInfo, ToolImage } from '../../shared/types';
 import { DEFAULT_SYSTEM_PROMPT } from '../direct/engine';
+import { isContextOverflow } from '../direct/context';
+import { LEFT_OUT, LongChat, READ_EARLIER, SUMMARIZED, TOO_LONG, askForSummary } from '../direct/longChat';
 import { callCost, copilotModelDetails, readUsagePart } from './copilot';
 import type { ReportedUsage } from './copilot';
 import type { ToolSpec, WireBlock, WireMessage } from '../direct/wire';
@@ -182,15 +184,38 @@ export class VscodeLmEngine extends LocalEngine {
     // Installed skills (listed before the tools, so the `skill` tool is offered when there are some).
     const skills = await this.ctx.skillsPrompt?.(this.cwdOf(turn.session)).catch(() => undefined);
     // The MCP servers that are ready; one that is still starting joins between two requests.
-    const mcpTools = await this.mcp.toolsForTurn();
+    const mcpTools = await this.mcp.toolsForTurn(session.info.id);
     const missing = this.missingServers.text(session.info.id, mcpTools.missing);
     if (missing) assistant.notice('warn', missing);
     // The model may ask clarifying questions through a tool of ours, unless it turned out not to take tools.
     const modelKey = `${input.model.providerId}/${input.model.modelId}`;
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
-    const offered = (): ToolSpec[] => (askUser ? [...mcpTools.list, ASK_USER_TOOL] : mcpTools.list);
     const cwd = this.cwdOf(turn.session);
     const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
+
+    // A conversation that no longer fits: long outputs are shortened, then the beginning is summarized.
+    let told = false;
+    const long = new LongChat(wire, session.meta, {
+      ask: (request) =>
+        askForSummary(
+          async () => {
+            const said = await this.suggestTitle(session.info.id, { model: input.model, text: request, maxTokens: 4000 }, signal);
+            if (said?.usage) assistant.addUsage(said.usage);
+            return said;
+          },
+          signal,
+          (why) => this.ctx.log.warn(`[vscode-lm] the earlier messages could not be summarized: ${why}`),
+        ),
+      stopped: () => signal.aborted,
+      told: (what) => {
+        if ('summary' in what) assistant.notice('info', SUMMARIZED, what.summary);
+        else if (!told) assistant.notice('info', LEFT_OUT);
+        told = true;
+      },
+    });
+    const offered = (): ToolSpec[] => [...mcpTools.list, ...(long.reads ? [READ_EARLIER] : []), ...(askUser ? [ASK_USER_TOOL] : [])];
+    /** VS Code says how much each model takes; the count here is an estimate, so a tenth stays free. */
+    const room = () => (model.maxInputTokens > 0 ? Math.max(256, Math.floor(model.maxInputTokens * 0.9) - Math.ceil((system.length + JSON.stringify(offered()).length) / 4)) : undefined);
 
     const cts = new this.vs.CancellationTokenSource();
     const onAbort = () => cts.cancel();
@@ -198,7 +223,9 @@ export class VscodeLmEngine extends LocalEngine {
     try {
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
         for (const name of mcpTools.refresh()) this.ctx.log.info(`MCP server "${name}" is ready now: its tools are in this reply from here on.`);
-        const messages = this.toLmMessages(system, wire);
+        const fits = room();
+        if (fits && long.size > fits) await long.makeRoom(fits, false);
+        if (signal.aborted) return;
         let replyText = '';
         let reported: ReportedUsage | undefined;
         const calls: { id: string; name: string; input: object }[] = [];
@@ -207,7 +234,7 @@ export class VscodeLmEngine extends LocalEngine {
           try {
             const tools = offered();
             const response = await model.sendRequest(
-              messages,
+              this.toLmMessages(system, long.messages),
               {
                 justification: 'OpenHub sends your chat messages to the model you selected.',
                 tools: tools.length ? tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) : undefined,
@@ -231,6 +258,14 @@ export class VscodeLmEngine extends LocalEngine {
             // offered: send it again without, and remember that for the model.
             // Consent, quota and "model gone" are about the account, not the tools: those go to the user as they are.
             const code = (err as { code?: string } | null)?.code;
+            if (!signal.aborted && !received && isContextOverflow(err)) {
+              const size = long.size;
+              const roomier = await long.makeRoom(Math.min(size, fits ?? size));
+              if (signal.aborted) return;
+              if (!roomier) throw new Error(`${err instanceof Error ? err.message : String(err)} ${TOO_LONG}`, { cause: err });
+              this.ctx.log.info(`[vscode-lm] context window full for ${modelKey}: about ${size} tokens, now ${long.size}`);
+              continue;
+            }
             if (signal.aborted || received || !askUser || mcpTools.list.length > 0 || code === 'NoPermissions' || code === 'Blocked' || code === 'NotFound') throw err;
             askUser = false;
             this.noTools.add(modelKey);
@@ -248,7 +283,7 @@ export class VscodeLmEngine extends LocalEngine {
           // No usage in the response (an older VS Code, or another extension's model): count with the
           // model's own tokenizer. That sees neither the prompt cache nor thinking, so it is an estimate.
           this.ctx.log.info(`[vscode-lm] ${modelKey}: no usage in the response; tokens are estimated with the model's tokenizer`);
-          const promptText = wire.map((m) => m.blocks.map((b) => ('text' in b ? b.text : 'args' in b ? b.args : '')).join('\n')).join('\n');
+          const promptText = long.messages.map((m) => m.blocks.map((b) => ('text' in b ? b.text : 'args' in b ? b.args : '')).join('\n')).join('\n');
           const outText = [replyText, ...calls.map((c) => JSON.stringify(c.input ?? {}))].filter(Boolean).join('\n');
           const [inTok, outTok] = await Promise.all([model.countTokens(system + '\n' + promptText, cts.token).then(Number, () => 0), model.countTokens(outText || ' ', cts.token).then(Number, () => 0)]);
           const usage = { input: inTok, output: outTok, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
@@ -272,12 +307,17 @@ export class VscodeLmEngine extends LocalEngine {
         for (const call of calls) {
           const tool = mcpTools.get(call.name);
           const asking = askUser && call.name === ASK_USER_TOOL.name;
-          const label = asking ? 'Question' : tool ? `${tool.server} › ${tool.tool}` : call.name;
+          const label = asking ? 'Question' : call.name === READ_EARLIER.name ? 'Read an earlier output' : tool ? `${tool.server} › ${tool.tool}` : call.name;
           assistant.tool(call.id, { tool: label, status: 'pending', input: call.input });
           const done = (out: string, isError: boolean, images?: ToolImage[]) => {
             assistant.tool(call.id, isError ? { status: 'error', error: out } : { status: 'completed', output: out, images });
             results.push({ type: 'tool_result', id: call.id, name: call.name, text: out, isError });
           };
+          if (call.name === READ_EARLIER.name && long.reads) {
+            const page = long.read(call.input as Record<string, unknown>);
+            done(page.text, page.isError);
+            continue;
+          }
           if (asking) {
             assistant.tool(call.id, { status: 'running' });
             const answered = await this.runAskUser(session.info.id, call.input, signal);
@@ -307,8 +347,8 @@ export class VscodeLmEngine extends LocalEngine {
             if (answer === 'always' && !dangerous) this.allowed.add(tool.name);
           }
           // The secret check of what the agent reads: a placeholder in the call, and later the answer.
-          const checked = { engine: 'vscode-lm' as const, session: session.info.id, tool: tool.name, input: call.input, cwd: this.cwdOf(session) };
-          const before = await this.ctx.outputs?.before(checked);
+          const checked = { engine: 'vscode-lm' as const, session: session.info.id, tool: tool.name, input: call.input, cwd: this.cwdOf(session), id: call.id, readOnly: !!tool.readOnly };
+          const before = await this.ctx.outputs?.before(checked, signal);
           if (signal.aborted) return;
           if (before?.deny) {
             done(before.deny, true);

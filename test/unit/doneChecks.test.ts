@@ -126,12 +126,15 @@ describe('DoneChecks', () => {
       open: () => ({ engine: 'codex', sessionId: 's1', busy: s.busy }),
       folder: () => dir,
       may: () => true,
+      trusted: () => true,
       waiting: () => s.waiting,
       shellPath: () => undefined,
       env: () => process.env,
       checked: async (t) => t.replaceAll('hunter2', '[secret]'),
       followUp: async (t) => (sent.push(t), true),
       notify: () => undefined,
+      stronger: () => undefined,
+      ended: () => undefined,
       ...over,
     });
     made.push(d);

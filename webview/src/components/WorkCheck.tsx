@@ -10,6 +10,8 @@ import { send, store } from '../store';
 import { NewTag } from './NewTag';
 import { useOffer } from './NoticeStack';
 import { SmallCard, SmallLine } from './SmallCard';
+import type { SmallCardProps } from './SmallCard';
+import { strongerHere, withOffer } from './Stronger';
 import { Switch } from './Switch';
 import '../styles/workCheck.css';
 
@@ -29,27 +31,34 @@ export function DoneLine() {
     return v && v.engine === s.engine && v.sessionId === s.sessionId && s.activity === 'idle' ? v : undefined;
   };
   const [v, setV] = useState(pick);
-  useEffect(() => store.subscribe(() => setV(pick())), []);
+  const [solved, setSolved] = useState(!!strongerHere()?.solved);
+  const [, setModel] = useState(store.state.model);
+  useEffect(() => store.subscribe(() => (setV(pick()), setSolved(!!strongerHere()?.solved), setModel(store.state.model))), []);
   if (!v) return null;
   if (v.status === 'offer') return <Offer v={v} />;
-  if (v.status === 'running') return <Running v={v} />;
-  if (v.status === 'failed')
-    return (
-      <SmallCard
-        notice="warn"
-        keep
-        id={`work:${v.sessionId}`}
-        label="The project's checks fail"
-        tone="warn"
-        data={{ 'data-check': 'failed' }}
-        title={v.title}
-        note={triedText(v)}
-        primary={{ label: v.tries ? 'Try again' : 'Send to agent', soft: true, title: 'Sends what the checks printed to the agent, and checks again after its reply', on: () => act({ kind: 'workAgain' }) }}
-        close={{ title: 'Leave it as it is', on: () => act({ kind: 'workClose' }) }}
-        detail={v.output && <Output text={v.output} />}
-      />
-    );
+  if (v.status === 'running' && !v.asked) return <Running v={v} />;
+  if (v.status === 'failed') {
+    const again = { label: v.tries ? 'Try again' : 'Send to agent', title: v.asked ? 'Sends what it printed to the agent' : 'Sends what the checks printed to the agent, and checks again after its reply', on: () => act({ kind: 'workAgain' }) };
+    const output = v.output && <Output text={v.output} />;
+    const card: SmallCardProps = {
+      notice: 'warn',
+      keep: true,
+      id: `work:${v.sessionId}`,
+      label: "The project's checks fail",
+      tone: 'warn',
+      data: { 'data-check': 'failed' },
+      title: v.title,
+      note: triedText(v),
+      primary: { ...again, soft: true },
+      close: { title: 'Leave it as it is', on: () => act({ kind: 'workClose' }) },
+      detail: output,
+    };
+    return <SmallCard {...withOffer(card, v.offer, [again], <>{triedText(v)}{output}</>)} />;
+  }
   const passed = v.status === 'passed';
+  if (v.asked) return <Asked v={v} />;
+  // "Opus 5.6 solved it" says it already.
+  if (passed && solved) return null;
   return (
     <SmallLine
       key={v.title}
@@ -74,6 +83,29 @@ function Offer({ v }: { v: WorkView }) {
       text={v.title}
       main={{ label: 'Turn on', title: "Runs the project's own commands on this computer after each reply that changed code. A failure goes to the agent once.", on: () => act({ kind: 'workOn' }) }}
       close={{ title: 'Do not offer this again. It stays in Agent helpers.', on: () => act({ kind: 'workNo' }) }}
+    />
+  );
+}
+
+/** The user had it run from the line about what the reply claims: its result stays in that line. */
+function Asked({ v }: { v: WorkView }) {
+  const running = v.status === 'running';
+  useTick(running, 1000);
+  const now = Date.now();
+  const s = Math.max(0, Math.round((now - (v.startedAt ?? now)) / 1000));
+  return (
+    <SmallCard
+      notice="warn"
+      id={`asked:${v.sessionId}`}
+      label="The check you asked for"
+      tone="quiet"
+      pending={running}
+      data={{ 'data-check': v.status }}
+      title={v.title}
+      meta={running ? (s < 60 ? `${s}s` : formatStepMs(s * 1000)) : v.ms ? formatStepMs(v.ms) : undefined}
+      primary={running ? { label: 'Stop', soft: true, on: () => act({ kind: 'workStop' }) } : undefined}
+      close={running ? undefined : { on: () => act({ kind: 'workClose' }) }}
+      detail={v.output && <Output text={v.output} />}
     />
   );
 }

@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.60.0 - 2027-01-01
+
+An agent that is checked, careful and harder to stop. And Direct BYOK got repaired where it broke.
+
+### Added
+
+- **Check what the agent claims.** When a reply says that the tests, lint, the type check or the build pass, OpenHub compares that with the steps it saw. If none ran, the last one failed, or code was edited after it, one line says so, for example *No test ran in this reply*. **Run tests** runs your project's own command and shows the result in the same line. It asks no model. English replies only. Switch: **Agent helpers**.
+- **Auto mode gets careful after outside content.** A web page, a GitHub issue or an MCP server's answer can hold hidden orders for the agent. Once it has read one in a chat, Auto asks before a step that uploads, posts, pushes, publishes or installs, and **Why** says what was read. Everything else goes on without asking. Your own computer (localhost) does not count as outside. Switch: beside Ask and Auto (`opencodeHub.carefulAuto`).
+- **A stronger model when the agent is stuck.** When the same command keeps failing, or your checks still fail after the agent's try, the line offers a stronger model you already have: **Let Opus 5.6 try**. It says how that is paid for. One click hands over what failed, and afterwards one click goes back. Nothing switches without your click. With opencode, Claude Code and Codex.
+- **Long chats go on with Direct BYOK and Copilot.** When a chat outgrows the model's context window, long outputs of earlier steps are shortened, and if that is not enough the same model summarizes the earliest messages: *Earlier messages were summarized*, with **Show**. Before, Direct BYOK left them out, and Copilot ended with an error. The summary is one extra request, counted in the chat's usage.
+- **Test a skill before you keep the change.** When OpenHub offers a line that a skill of yours lacks, **Test it first** stands beside **Add**. It runs your message twice, with the line and without it, each in a copy of the project, and shows what the line changed. Nothing is pushed or published from there. With Claude Code, Codex and opencode, on Windows outside WSL with Claude Code only. It costs two runs.
+- **Local models are ready when you press Send.** In a Direct BYOK chat with a model of Ollama or LM Studio on your computer, OpenHub loads the model as soon as you begin to write, and shows *getting ready* beside its name. Not on battery, and not when it looks too big for your computer. Switch: `opencodeHub.localModels.loadWhileTyping`.
+
+### Fixed
+
+- **Direct BYOK:** a tool call that arrived incomplete ran all the same, with empty input. It is no longer run; the model sends it again.
+- **Direct BYOK:** when the connection broke in the middle of a reply, half an answer looked like a whole one. Now one line says **The reply was cut off**, with **Continue**.
+- **Direct BYOK:** a provider that was busy for a moment ended the reply with an error. It is asked again, twice at most, after the time it names: *Groq is busy, trying again*.
+- **Direct BYOK:** DeepSeek, Kimi, Gemini and Claude want their own thinking, or a signature on it, back after a tool call. It is now sent, so their work with tools goes on instead of failing or starting its thinking over.
+- **Direct BYOK and Copilot:** MCP tools keep their order within a chat, so a server that starts late no longer makes the provider read the whole chat again at full price.
+- **OpenCode 1:** it reports a command that failed as completed. OpenHub now reads the exit code and shows it, so *Notice going in circles* works there too.
+
 ## v0.59.4 - 2026-12-30
 
 ### Fixed

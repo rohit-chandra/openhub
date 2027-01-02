@@ -216,6 +216,8 @@ export interface ViewState {
   elsewhere: ElsewhereView;
   /** The "Local models" sheet (see `src/shared/localModels.ts`). */
   localModels: LocalModelsView;
+  /** The model that is being loaded while the user writes to it (`src/engines/direct/warmUp.ts`). */
+  modelLoading: ModelRef | undefined;
 }
 
 /** `added` and `removed` are lines; absent when not every file could be counted. */
@@ -448,6 +450,8 @@ export type WebviewToHost =
   /** A History row's star, hold and done (and back), or Dismiss on the card after a reload. */
   | { type: 'sessionMark'; engine: EngineId; sessionId: string; action: MarkAction }
   /** The card under a turn a reload cut off: Continue, Try again from the start, or Dismiss. */
+  /** Go on with a reply whose connection broke (`ChatMessage.cutBy`). */
+  | { type: 'continueReply' }
   | { type: 'resumeTurn'; action: 'continue' | 'retry' | 'dismiss' }
   /** "Open file links" in the / menu. */
   | { type: 'setFileLinks'; mode: FileLinkMode }
