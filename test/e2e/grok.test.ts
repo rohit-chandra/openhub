@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { OutputCheck } from '../../src/core/outputCheck';
@@ -157,7 +157,7 @@ describe.skipIf(!bin)('Grok (real CLI + mock model)', () => {
     });
     expect(textOf(await t.say(s.id, call('ask_user_question', { questions: [{ question: 'Which colour?', options: [{ label: 'Red', description: 'r' }, { label: 'Blue', description: 'b' }], multiSelect: false }] })))).toContain('"Which colour?"="Blue"');
     await t.say(s.id, call('enter_plan_mode', {}));
-    const dir = path.join(t.home, 'sessions', encodeURIComponent(t.project));
+    const dir = path.join(t.home, 'sessions', encodeURIComponent(realpathSync.native(t.project)));
     const plan = path.join(dir, readdirSync(dir)[0], 'plan.md');
     await t.say(s.id, call('write', { file_path: plan, content: '# Plan\n1. Do it' }));
     expect(textOf(await t.say(s.id, call('exit_plan_mode', {})))).toContain('Add tests');
