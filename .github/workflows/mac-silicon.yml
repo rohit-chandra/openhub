@@ -93,7 +93,7 @@ jobs:
       - run: npm ci
       - name: Install the CLIs under test
         run: |
-          node scripts/install-clis.mjs opencode-ai=opencode @anthropic-ai/claude-code=claude @openai/codex=codex
+          node scripts/install-clis.mjs opencode-ai=opencode @anthropic-ai/claude-code=claude @openai/codex=codex @xai-official/grok=grok
           node scripts/install-clis.mjs --prefix "$RUNNER_TEMP/opencode2" @opencode/cli=opencode2
           echo "OPENCODE2_BIN=$RUNNER_TEMP/opencode2/node_modules/.bin/opencode2" >> "$GITHUB_ENV"
       - run: npm run build

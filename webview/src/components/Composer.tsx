@@ -508,7 +508,7 @@ export function Composer({ s, agents, waiting, teamRuns, openModels, onOpenPanel
   // Which engine, and which provider for engines that reach several, the model runs through.
   const source = s.model ? modelSource(s.engine, providerInfo?.name ?? s.model.providerId) : undefined;
   // Claude Code and Codex list themselves as the provider; the card names the company behind them.
-  const providerLabel = s.engine === 'claude-code' ? 'Anthropic' : s.engine === 'codex' ? 'OpenAI' : providerInfo?.name ?? s.model?.providerId ?? '';
+  const providerLabel = s.engine === 'claude-code' ? 'Anthropic' : s.engine === 'codex' ? 'OpenAI' : s.engine === 'grok' ? 'xAI' : providerInfo?.name ?? s.model?.providerId ?? '';
   // The account the requests go to: the CLI's own sign-in (Claude Code, Codex), else the provider's stored login.
   const ownAuth = s.auth?.engine === s.engine ? s.auth : undefined;
   const billedBy = ownAuth ? ((ownAuth.billing ?? ownAuth.mode) === 'apiKey' ? 'API key' : 'Subscription sign-in') : undefined;

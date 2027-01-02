@@ -169,6 +169,7 @@ export class OpencodeEngine implements Engine {
         return later();
       }
       this.server = server;
+      this.modelsAskedAt = Date.now();
       this.client = new OpencodeClient(this.server.connection);
       if (osOfExe(this.server.exe)) {
         this.ctx.log.warn(`${this.server.exe} is the Windows opencode, started from Linux (WSL). Attached files are sent as their content, but its tools see this folder through Windows. Install opencode inside WSL (npm i -g opencode-ai) for it to work on this folder properly.`);
@@ -833,6 +834,36 @@ export class OpencodeEngine implements Engine {
   }
 
   /* ------------------------------------------------------------- catalog */
+
+  /** Minimum time between two looks at opencode's catalogue, which its maker refreshes hourly too. */
+  modelRecheckMs = 60 * 60_000;
+  private modelsAskedAt = 0;
+  /** Models the program knew and the server did not; each is a reason to start again once. */
+  private readonly newModels = new Set<string>();
+
+  /**
+   * A running server keeps the catalogue it started with, and a reload of its instance does not
+   * change that: a model that came out since is not in `config/providers`, however often it is
+   * asked. So the program is asked for a fresh list, and when that has a model the server lacks,
+   * the server starts again as soon as nothing runs on it.
+   */
+  refreshModels(): void {
+    const server = this.server;
+    // OpenCode 2 reads its catalogue live. A server that was just started has the current one.
+    if (!server?.freshModels || this.v2 || Date.now() - this.modelsAskedAt < this.modelRecheckMs) return;
+    this.modelsAskedAt = Date.now();
+    void (async () => {
+      const fresh = await server.freshModels!();
+      if (!fresh.length || this.server !== server) return;
+      const listed = (await this.listProviders()).flatMap((p) => p.models.map((m) => ({ provider: p.id, id: `${p.id}/${m.modelId}` })));
+      const providers = new Set(listed.map((m) => m.provider));
+      const known = new Set(listed.map((m) => m.id));
+      const news = fresh.filter((id) => providers.has(id.slice(0, id.indexOf('/'))) && !known.has(id) && !this.newModels.has(id));
+      if (!news.length) return;
+      for (const id of news) this.newModels.add(id);
+      await this.restartWhenQuiet(`opencode has new models (${news.slice(0, 5).join(', ')}${news.length > 5 ? ', …' : ''}): starting it again so that they are in the list.`);
+    })().catch((err) => this.ctx.log.debug(`Could not ask opencode for new models: ${errorMessage(err)}`));
+  }
 
   async listProviders(): Promise<ProviderInfo[]> {
     if (this.v2) return this.v2.listProviders();

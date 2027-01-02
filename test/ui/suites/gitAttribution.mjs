@@ -72,7 +72,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       await sleep(550);
       assert.deepEqual((await actions(t)).slice(0, 1), [{ kind: 'refresh' }]);
       assert.equal(await t.page.$eval('.git-choice[data-mode="off"]', (el) => el.getAttribute('aria-checked')), 'true');
-      assert.deepEqual(await t.page.$$eval('.git-engines li', (els) => els.map((e) => e.dataset.engine)), ['opencode', 'claude-code', 'codex', 'vscode-lm', 'direct']);
+      assert.deepEqual(await t.page.$$eval('.git-engines li', (els) => els.map((e) => e.dataset.engine)), ['opencode', 'claude-code', 'codex', 'grok', 'vscode-lm', 'direct']);
       assert.match(await t.text('.git-engines li[data-engine="claude-code"]'), /Claude Code · Its own setting \+ hook/);
       assert.match(await t.text('[data-removed]'), /Removed in this workspace: 3 lines/);
       assert.match(await t.text('.git-vscode'), /VS Code’s Git · Add AI co-authorOffOpen setting/);

@@ -1,8 +1,8 @@
 {
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
-  "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.61.1",
+  "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), Grok, GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Learns your rules as you use it. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
+  "version": "0.62.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -29,6 +29,8 @@
     "byok",
     "claude code",
     "codex",
+    "grok",
+    "xai",
     "copilot",
     "mcp",
     "ollama",
@@ -69,6 +71,8 @@
         "opencodeHub.codex.path",
         "opencodeHub.codex.sandbox",
         "opencodeHub.codex.auth",
+        "opencodeHub.grok.path",
+        "opencodeHub.grok.auth",
         "opencodeHub.environment.clean",
         "opencodeHub.protectedFiles.enabled",
         "opencodeHub.protectedFiles.patterns",
@@ -573,6 +577,7 @@
             "direct",
             "claude-code",
             "codex",
+            "grok",
             "vscode-lm"
           ],
           "enumDescriptions": [
@@ -580,6 +585,7 @@
             "Direct BYOK: call OpenAI-compatible or Anthropic APIs with your own keys.",
             "Claude Code CLI (uses your Claude login).",
             "Codex CLI (uses your ChatGPT login).",
+            "Grok CLI (uses your Grok login).",
             "VS Code Language Models (GitHub Copilot and models from other extensions)."
           ],
           "default": "opencode",
@@ -775,6 +781,11 @@
           "default": "",
           "markdownDescription": "Path to the `codex` executable. Leave empty to find it on `PATH`."
         },
+        "opencodeHub.grok.path": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to the `grok` executable. Leave empty to find it on `PATH`."
+        },
         "opencodeHub.codex.auth": {
           "type": "string",
           "enum": [
@@ -787,6 +798,19 @@
           ],
           "default": "subscription",
           "markdownDescription": "How Codex signs in. `subscription` (default) uses your ChatGPT account and ignores `CODEX_API_KEY` in the environment. Use `/login` in the chat to switch."
+        },
+        "opencodeHub.grok.auth": {
+          "type": "string",
+          "enum": [
+            "subscription",
+            "apiKey"
+          ],
+          "enumDescriptions": [
+            "Your Grok account (SuperGrok or X Premium+ plan), signed in with `grok login`. No per-token charges.",
+            "An xAI API key stored in VS Code Secret Storage (billed per token)."
+          ],
+          "default": "subscription",
+          "markdownDescription": "How Grok signs in. `subscription` (default) uses your Grok account and ignores `XAI_API_KEY` in the environment. Use `/login` in the chat to switch."
         },
         "opencodeHub.codex.sandbox": {
           "type": "string",
@@ -899,6 +923,14 @@
           },
           "default": [],
           "markdownDescription": "Extra model names to offer for Codex, after the list the CLI reports for your account. *Add a model by name…* in the model picker adds to this list."
+        },
+        "opencodeHub.grok.models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra model names to offer for Grok, after the list the CLI reports for your account. *Add a model by name…* in the model picker adds to this list."
         },
         "opencodeHub.providers": {
           "type": "array",
@@ -1154,6 +1186,29 @@
           ],
           "default": "same",
           "markdownDescription": "The weather on the start screen while **Codex** is the engine and `#opencodeHub.chat.weatherRandom#` is off. `same`: as in `#opencodeHub.chat.weather#`."
+        },
+        "opencodeHub.chat.engineWeather.grok": {
+          "type": "string",
+          "enum": [
+            "same",
+            "snow",
+            "northern-lights",
+            "windy",
+            "rain",
+            "thunderstorm",
+            "clear"
+          ],
+          "enumDescriptions": [
+            "As set in opencodeHub.chat.weather.",
+            "Snow that gathers on the message box. The default.",
+            "Northern lights, stars and shooting stars.",
+            "Clouds, leaves and lines of air; Agent Smith's scarf and hat blow with the same wind.",
+            "Rain in showers; Agent Smith has an umbrella.",
+            "Rain with lightning now and then.",
+            "Sun by day, the moon in its phase, stars and shooting stars at night."
+          ],
+          "default": "same",
+          "markdownDescription": "The weather on the start screen while **Grok** is the engine and `#opencodeHub.chat.weatherRandom#` is off. `same`: as in `#opencodeHub.chat.weather#`."
         },
         "opencodeHub.chat.engineWeather.copilot": {
           "type": "string",

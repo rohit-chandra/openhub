@@ -143,14 +143,15 @@ export function BlockedStep({ part, short, path }: { part: ToolPart; short: stri
 /** Asks the app to open the Protected files panel. */
 export const OPEN_PROTECTED = 'openhub-open-protected';
 
-const ENGINE_ORDER: EngineId[] = ['claude-code', 'opencode', 'vscode-lm', 'direct', 'codex'];
-const ENGINE_NAMES: Record<EngineId, string> = { 'claude-code': 'Claude Code', opencode: 'opencode', 'vscode-lm': 'Copilot / VS Code', direct: 'Direct BYOK', codex: 'Codex' };
+const ENGINE_ORDER: EngineId[] = ['claude-code', 'opencode', 'vscode-lm', 'direct', 'grok', 'codex'];
+const ENGINE_NAMES: Record<EngineId, string> = { 'claude-code': 'Claude Code', opencode: 'opencode', 'vscode-lm': 'Copilot / VS Code', direct: 'Direct BYOK', grok: 'Grok', codex: 'Codex' };
 /** How the command guard reaches each engine's commands, said plainly in the panel. */
 const GUARD_BY_ENGINE: Record<EngineId, { level: 'blocked' | 'partly'; word: string; note: string }> = {
   'claude-code': { level: 'blocked', word: 'Asks first', note: 'Unless your Claude settings allow Bash: then it is stopped as it starts' },
   opencode: { level: 'partly', word: 'Asks first if opencode asks', note: "opencode runs commands without asking by default; set its bash permission to ask so the guard sees them" },
   'vscode-lm': { level: 'blocked', word: 'Asks first', note: 'MCP tools that run commands' },
   direct: { level: 'blocked', word: 'Asks first', note: 'MCP tools that run commands' },
+  grok: { level: 'blocked', word: 'Asks first', note: 'Read-only commands, mkdir and touch run without asking' },
   codex: { level: 'partly', word: 'Asks first outside its sandbox', note: 'Inside it Codex runs commands without asking; a dangerous one stops the reply, and may already have run' },
 };
 const LEVEL_WORDS = { blocked: 'Blocked', partly: 'Partly', none: "Can't block" } as const;

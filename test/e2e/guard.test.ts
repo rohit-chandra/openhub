@@ -1,10 +1,11 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/core/engine';
 import { UsageLedger } from '../../src/core/usageLedger';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
+import { GrokEngine } from '../../src/engines/cli/grok';
 import { DirectEngine } from '../../src/engines/direct/engine';
 import { secretKeyFor } from '../../src/engines/direct/presets';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
@@ -13,6 +14,7 @@ import type { McpServerConfig } from '../../src/mcp/manager';
 import { blockedFile } from '../../src/shared/guard';
 import type { EngineId, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
+import { setUpGrok } from '../helpers/backgroundRigs';
 import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { FakeHost } from '../helpers/fakeHost';
@@ -34,6 +36,7 @@ const opencodeBin = await findBin('opencode', 'OPENCODE_BIN');
 const opencode2Bin = process.env.OPENCODE2_BIN ? await findBin('opencode2', 'OPENCODE2_BIN') : undefined;
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
+const grokBin = await findBin('grok', 'GROK_BIN');
 
 const windows = process.platform === 'win32';
 const toolsOf = (host: FakeHost): ToolPart[] => (host.view?.messages ?? []).flatMap((m) => m.parts).filter((p): p is ToolPart => p.type === 'tool');
@@ -414,6 +417,55 @@ describe.skipIf(!codexBin)('guard with Codex (real CLI, through the chat)', () =
     await controller.handleMessage({ type: 'guard', guard: { action: 'stopChoice', sessionId: stop.sessionId, choice: 'stopped' } });
     expect(host.view!.guard.stops[0].settled).toBe('stopped');
   }, 150_000);
+});
+
+describe.skipIf(!grokBin)('guard with Grok (real CLI, through the chat)', () => {
+  let mock: Mock;
+  let ctx: TestContext;
+  let host: FakeHost;
+  let controller: ChatController;
+  let engine: GrokEngine;
+  let project: string;
+
+  beforeAll(async () => {
+    mock = createMockLlm();
+    ctx = makeContext({ safety: true });
+    ({ project } = await setUpGrok(ctx, await mock.listen()));
+    Object.assign(ctx.env!, { GITHUB_TOKEN: FAKE_TOKEN });
+    ctx.settings.approvals = 'auto';
+    engine = new GrokEngine(ctx);
+    ({ host, controller } = controllerFor(ctx, 'grok', [['grok', engine]]));
+    await controller.handleMessage({ type: 'ready' });
+    await controller.activate();
+    await until('grok ready', () => host.view?.engines.find((e) => e.engine === 'grok')?.state === 'ready' && !!host.view.model, 60_000);
+  }, 90_000);
+  afterAll(async () => {
+    controller?.dispose();
+    await engine?.dispose();
+    await mock?.close();
+    ctx?.cleanup();
+  });
+  const run = (command: string) => `[[tool!:run_terminal_command ${JSON.stringify({ command, description: 'do it' })}]]`;
+  const ended = () => until('idle', () => host.view?.activity === 'idle' && toolsOf(host).some((t) => t.status !== 'running'), 60_000);
+
+  it('runs commands without GITHUB_TOKEN', async () => {
+    writeFileSync(path.join(project, 'show-env.cjs'), "console.log(process.env.GITHUB_TOKEN ?? ''); console.log('end-of-env');\n");
+    await controller.handleMessage({ type: 'send', text: `env ${run('node show-env.cjs')}` });
+    await ended();
+    expect(toolsOf(host)[0].output).toContain('end-of-env');
+    expect(toolsOf(host)[0].output).not.toContain(FAKE_TOKEN);
+  }, 90_000);
+
+  it('asks about a dangerous command in Auto mode too, and it does not run on Deny', async () => {
+    await controller.handleMessage({ type: 'newSession' });
+    await controller.handleMessage({ type: 'send', text: `push ${run('echo started > ran.txt; git push --force origin main')}` });
+    const ask = await until('the approval', () => host.view?.permissions[0], 60_000);
+    expect(ask.danger).toBeDefined();
+    await controller.handleMessage({ type: 'permissionReply', requestId: ask.id, reply: 'reject' });
+    await ended();
+    expect(existsSync(path.join(project, 'ran.txt'))).toBe(false);
+    expect(host.view!.guard.stops).toEqual([]);
+  }, 90_000);
 });
 
 describe('guard with Direct BYOK (MCP tools run by OpenHub)', () => {

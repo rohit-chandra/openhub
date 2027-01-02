@@ -46,7 +46,7 @@ async function chatWith(e: (typeof EVERY_ENGINE)[number], way: Way, env: NodeJS.
   const port = await listen(
     http.createServer((req, res) => {
       req.resume();
-      if (req.method !== 'POST') return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"data":[]}');
+      if (req.method !== 'POST') return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: e.id === 'grok' ? [{ id: 'mock-small', object: 'model' }] : [] }));
       if (way === 'certificate') return void res.writeHead(307, { location: `https://127.0.0.1:${securePort}${req.url}` }).end();
       const [status, openai, type, anthropic] = way === 'model' ? ([404, 'The model `gpt-9` does not exist or you do not have access to it.', 'not_found_error', 'model: claude-x-9'] as const) : ([403, 'Project `proj_1` does not have access to model `gpt-9`', 'permission_error', 'Your API key does not have permission to use the specified resource.'] as const);
       const body = /messages/.test(req.url!) ? { type: 'error', error: { type, message: anthropic } } : { error: { message: openai, type: 'invalid_request_error', param: null, code: 'model_not_found' } };

@@ -51,6 +51,7 @@ export interface McpTargets {
   opencode?: { configDir: string; major: number };
   claude?: { exe: string };
   codex?: { exe: string; home: string };
+  grok?: { exe: string };
   /** The `opencodeHub.mcp.servers` setting (Direct BYOK and Copilot). */
   settings?: { read(): Record<string, unknown>; write(value: Record<string, unknown>): Promise<void> };
   /** Environment for the CLIs (`claude mcp`, `codex mcp`). */
@@ -226,6 +227,23 @@ export async function removeFromCodex(name: string, exe: string, codexHome: stri
   return res.code === 0;
 }
 
+/* -------------------------------------------------------------------- Grok */
+
+export async function addToGrok(s: ResolvedServer, exe: string, env?: NodeJS.ProcessEnv): Promise<McpAddResult> {
+  const where = 'grok mcp (user)';
+  const list = await runCapture(exe, ['mcp', 'list', '--json'], { env, timeoutMs: 30_000 }).catch(() => undefined);
+  if (new RegExp(`"name":\\s*${JSON.stringify(s.name)}`).test(list?.stdout ?? '')) return { engine: 'grok', ok: true, state: 'present', where };
+  // `${NAME}` is filled by Grok when it starts the server: no value is written down.
+  const args = ['mcp', 'add', '--scope', 'user', ...Object.entries(s.headers ?? {}).flatMap(([k, v]) => ['--header', `${k}: ${v}`]), ...(s.envVars ?? []).flatMap((n) => ['--env', `${n}=\${${n}}`])];
+  const res = await runCapture(exe, s.transport === 'http' ? [...args, '--transport', 'http', s.name, s.url ?? ''] : [...args, s.name, '--', s.command ?? '', ...(s.args ?? [])], { env, timeoutMs: 30_000 });
+  if (res.code === 0) return { engine: 'grok', ok: true, state: 'added', where };
+  return { engine: 'grok', ok: false, state: 'failed', where, error: (res.stderr || res.stdout).trim().split('\n').pop() || `grok mcp add ended with ${res.code}` };
+}
+
+export async function removeFromGrok(name: string, exe: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
+  return (await runCapture(exe, ['mcp', 'remove', '--scope', 'user', name], { env, timeoutMs: 30_000 })).code === 0;
+}
+
 /* --------------------------------------------- Direct BYOK and Copilot */
 
 export function settingsEntry(s: ResolvedServer): Record<string, unknown> {
@@ -246,6 +264,7 @@ export async function addEverywhere(s: ResolvedServer, t: McpTargets): Promise<M
   if (t.opencode) await guard('opencode', () => addToOpencode(s, t.opencode!.configDir, t.opencode!.major));
   if (t.claude) await guard('claude-code', () => addToClaude(s, t.claude!.exe, t.env));
   if (t.codex) await guard('codex', () => addToCodex(s, t.codex!.exe, t.codex!.home, t.env));
+  if (t.grok) await guard('grok', () => addToGrok(s, t.grok!.exe, t.env));
   if (t.settings)
     await guard('settings', async () => {
       const current = t.settings!.read();

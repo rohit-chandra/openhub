@@ -6,6 +6,7 @@ import type { Engine } from '../../src/core/engine';
 import { UsageLedger } from '../../src/core/usageLedger';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
+import { GrokEngine } from '../../src/engines/cli/grok';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { DirectEngine } from '../../src/engines/direct/engine';
 import { secretKeyFor } from '../../src/engines/direct/presets';
@@ -13,6 +14,7 @@ import { McpManager } from '../../src/mcp/manager';
 import { ATTRIBUTION_INSTRUCTION } from '../../src/shared/gitAttribution';
 import type { EngineId, ModelRef } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
+import { setUpGrok } from '../helpers/backgroundRigs';
 import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { FakeHost } from '../helpers/fakeHost';
@@ -31,6 +33,7 @@ const opencodeBin = await findBin('opencode', 'OPENCODE_BIN');
 const opencode2Bin = process.env.OPENCODE2_BIN ? await findBin('opencode2', 'OPENCODE2_BIN') : undefined;
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
+const grokBin = await findBin('grok', 'GROK_BIN');
 
 const TRAILER = 'Co-Authored-By: Claude <noreply@anthropic.com>';
 const COMMIT = `git -c user.name=T -c user.email=t@example.com commit -q --allow-empty -m Agent-commit -m "Co-authored-by: Priya Raman <priya@example.com>" -m "${TRAILER}"`;
@@ -254,6 +257,34 @@ describe.skipIf(!codexBin)('no AI co-author with Codex (real CLI)', () => {
     expect(told(mock, again)).toBe(false);
     ctx.settings['git.aiAttribution'] = 'off';
   }, 300_000);
+});
+
+describe.skipIf(!grokBin)('no AI co-author with Grok (real CLI)', () => {
+  it('removes the trailer and tells the model, and does neither when on', async () => {
+    const mock: Mock = createMockLlm();
+    const ctx = makeContext({ safety: true });
+    const { project } = await setUpGrok(ctx, await mock.listen());
+    gitInit(project);
+    const engine = new GrokEngine(ctx);
+    try {
+      expect((await engine.start()).state).toBe('ready');
+      const marker = `[[tool:run_terminal_command ${JSON.stringify({ command: COMMIT, description: 'commit' })}]]`;
+      const model = { providerId: 'grok', modelId: 'mock-small' };
+      await runTurn(engine, marker, model);
+      expect(lastCommit(project)).toContain('Agent-commit');
+      expect(lastCommit(project)).not.toContain(TRAILER);
+      expect(told(mock, 0)).toBe(true);
+      ctx.settings['git.aiAttribution'] = 'on';
+      const again = mock.log.length;
+      await runTurn(engine, marker, model);
+      expect(lastCommit(project)).toContain(TRAILER);
+      expect(told(mock, again)).toBe(false);
+    } finally {
+      await engine.dispose();
+      await mock.close();
+      ctx.cleanup();
+    }
+  }, 120_000);
 });
 
 /**

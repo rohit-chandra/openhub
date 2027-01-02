@@ -326,7 +326,7 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     await menuRow(t, 'secretCheck');
     await t.page.waitForSelector('.check-group');
     await sleep(500);
-    assert.deepEqual(await t.page.$$eval('.engine-protection .level', (els) => els.map((e) => e.textContent)), ['Checked', 'Not checked', 'Partly', 'Not started yet', 'Not started yet']);
+    assert.deepEqual(await t.page.$$eval('.engine-protection .level', (els) => els.map((e) => e.textContent)), ['Checked', 'Not checked', 'Partly', 'Not started yet', 'Not started yet', 'Not started yet']);
     await t.shot('s-secret-check-panel');
     await t.clearPosted();
     await t.page.$$eval('.check-group input', (els) => els[1].click());

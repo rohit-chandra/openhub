@@ -6,11 +6,13 @@ import { KnownSecrets } from '../../src/core/knownSecrets';
 import { OutputCheck } from '../../src/core/outputCheck';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
+import { GrokEngine } from '../../src/engines/cli/grok';
 import { CodexServer } from '../../src/engines/cli/codexServer';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { PLACEHOLDER, STOPPED_COMMAND, STOPPED_UNCHECKED, placeholdersIn } from '../../src/shared/secretOutput';
 import type { ToolPart } from '../../src/shared/types';
 import type { OutputChoice } from '../../src/shared/vault';
+import { setUpGrok } from '../helpers/backgroundRigs';
 import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { cachePluginPackage, makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
@@ -31,6 +33,7 @@ const CONFIG = `host: db.internal\npassword: ${PASSWORD}\nport: 5432\n`;
 
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
+const grokBin = await findBin('grok', 'GROK_BIN');
 const opencodeBin = await findBin('opencode', 'OPENCODE_BIN');
 const opencode2Bin = await findBin('opencode2', 'OPENCODE2_BIN');
 
@@ -179,6 +182,28 @@ const rigs: [string, boolean, () => Promise<Rig>][] = [
         engine, mock, side, project,
         model: { providerId: 'codex', modelId: 'mock-small' },
         shell: (cmd) => tool('exec_command', { cmd, yield_time_ms: 20_000 }),
+        close: async () => (await engine.dispose(), side.check.dispose(), await mock.close(), ctx.cleanup()),
+      };
+    },
+  ],
+  [
+    'Grok',
+    !!grokBin,
+    async () => {
+      const mock: Mock = createMockLlm();
+      const ctx = makeContext();
+      const { project } = await setUpGrok(ctx, await mock.listen());
+      ctx.storageDir = path.join(ctx.dir, 'R&D files (1)', 'storage');
+      const side = checkSide(ctx, () => project);
+      const engine = new GrokEngine(ctx);
+      expect((await engine.start()).state).toBe('ready');
+      return {
+        engine, mock, side, project,
+        model: { providerId: 'grok', modelId: 'mock-small' },
+        shell: (command) => tool('run_terminal_command', { command, description: 'run it' }),
+        read: (file) => tool('read_file', { target_file: file }),
+        write: (file, content) => tool('write', { file_path: file, content }),
+        edit: (file, from, to) => tool('search_replace', { file_path: file, old_string: from, new_string: to }),
         close: async () => (await engine.dispose(), side.check.dispose(), await mock.close(), ctx.cleanup()),
       };
     },

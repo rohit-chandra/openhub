@@ -72,7 +72,7 @@ function parse(line: string): Record<string, unknown> | undefined {
   }
 }
 
-const titleOf = (text: string): string => {
+export const titleOf = (text: string): string => {
   const one = text.replace(/\s+/g, ' ').trim();
   return one.length > TITLE_CHARS ? `${one.slice(0, TITLE_CHARS - 1)}…` : one;
 };
@@ -90,7 +90,7 @@ export function samePath(a: string, b: string, platform: NodeJS.Platform = proce
  * The spellings of the project folder a CLI may have written down: as VS Code has it, and with
  * links and short names resolved (macOS `/var` → `/private/var`, Windows `RUNNER~1`).
  */
-async function spellings(cwd: string): Promise<string[]> {
+export async function spellings(cwd: string): Promise<string[]> {
   const out = [cwd];
   try {
     // The promise API resolves through the operating system, which also expands Windows short names.
@@ -236,7 +236,7 @@ const PIECE_BYTES = 1024 * 1024;
  * between: a long conversation must not freeze it. Returns the byte after the last whole line
  * (a line still being written is read next time).
  */
-async function eachLine(file: string, from: number, take: (line: string) => void): Promise<number> {
+export async function eachLine(file: string, from: number, take: (line: string) => void): Promise<number> {
   const fh = await fs.open(file, 'r');
   const pause = slicer();
   try {
@@ -278,7 +278,7 @@ const resultText = (content: unknown): string => {
 };
 
 /** Collects what a transcript says into the messages the chat shows: one reply per question. */
-class Conversation {
+export class Conversation {
   readonly messages: ChatMessage[] = [];
   private reply: ChatMessage | undefined;
   private tools = new Map<string, ToolPart>();

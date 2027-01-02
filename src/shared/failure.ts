@@ -15,6 +15,9 @@ const NO_MODEL =
 /** The variable that names a certificate file, tried with each real CLI: Codex does not read Node's. */
 export const certificateVariable = (engine: EngineId): string => (engine === 'codex' ? 'CODEX_CA_CERTIFICATE' : 'NODE_EXTRA_CA_CERTS');
 
+/** Trying again does not help. */
+export const isCertificateProblem = (error: string): boolean => EXPIRED.test(error) || OTHER_ADDRESS.test(error) || UNTRUSTED.test(error) || /invalid peer certificate/i.test(error);
+
 export const isModelProblem = (error: string): boolean => NO_MODEL.test(error);
 
 function plain(engine: EngineId, error: string): string | undefined {

@@ -2,9 +2,9 @@
 // every engine, on the start screen and in a chat. `UI_ONLY="setup card"` runs them. Screenshots: `su-`.
 export default async function ({ test, open, sleep, assert, fixtures }) {
   const { base, conversation } = fixtures;
-  const NPM = { 'claude-code': 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex', opencode: 'npm install -g @opencode/cli' };
-  const LOGIN = { 'claude-code': 'claude auth login --claudeai', codex: 'codex login', opencode: 'opencode auth login' };
-  const NAME = { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'opencode' };
+  const NPM = { 'claude-code': 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex', opencode: 'npm install -g @opencode/cli', grok: 'npm install -g @xai-official/grok' };
+  const LOGIN = { 'claude-code': 'claude auth login --claudeai', codex: 'codex login', opencode: 'opencode auth login', grok: 'grok login' };
+  const NAME = { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'opencode', grok: 'Grok' };
   const on = (engine, status, more = {}) => ({ ...base, engine, engines: base.engines.map((e) => (e.engine === engine ? { engine, state: 'ready', ...status } : e)), auth: undefined, ...more });
   const auth = (engine, a) => ({ auth: { engine, mode: 'subscription', signedIn: false, ...a }, setup: { loginCommand: LOGIN[engine] } });
   const down = (more) => ({ state: 'unavailable', detail: 'It did not start.', ...more });
@@ -25,7 +25,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     assert.deepEqual({ cut: r.cut, covered: r.covered, wide: r.wide }, { cut: false, covered: [], wide: false }, `${what} at ${width}`);
   };
 
-  for (const engine of ['claude-code', 'codex', 'opencode'])
+  for (const engine of ['claude-code', 'codex', 'opencode', 'grok'])
     await test(`setup card: ${NAME[engine]} is not installed: its exact command, Install and Copy`, async () => {
       for (const [theme, width] of [['dark', 400], ['light', 270], ['dark', 760]]) {
         const t = await open(theme, width, 640);
@@ -56,7 +56,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       }
     });
 
-  for (const engine of ['claude-code', 'codex'])
+  for (const engine of ['claude-code', 'codex', 'grok'])
     await test(`setup card: sign in to ${NAME[engine]} with the exact command, at the start and in a chat`, async () => {
       for (const [theme, width, start] of [['dark', 400, true], ['light', 400, false], ['dark', 270, false], ['light', 760, false]]) {
         const t = await open(theme, width, 700);
@@ -65,7 +65,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
         await t.page.waitForSelector('[data-setup="signIn"]');
         assert.equal(await t.text('.setup-card .small-title'), `Sign in to ${NAME[engine]}`);
         assert.equal(await t.text('.setup-card code'), LOGIN[engine]);
-        assert.deepEqual(await buttons(t), ['Sign in', ...(engine === 'codex' ? ['Device code'] : []), 'Use an API key']);
+        assert.deepEqual(await buttons(t), ['Sign in', ...(engine === 'codex' || engine === 'grok' ? ['Device code'] : []), 'Use an API key']);
         await sleep(1200);
         await good(t, width, 'sign in');
         if (!start) {

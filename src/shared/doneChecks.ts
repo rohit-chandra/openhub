@@ -60,8 +60,8 @@ export type WorkAction =
   | { kind: 'workRemove'; command: string };
 
 /** The engines that edit files themselves. Direct BYOK and Copilot do not. */
-export const WORK_ENGINES: readonly EngineId[] = ['opencode', 'claude-code', 'codex'];
-export const WORK_ENGINES_TEXT = 'For opencode, Claude Code and Codex';
+export const WORK_ENGINES: readonly EngineId[] = ['opencode', 'claude-code', 'codex', 'grok'];
+export const WORK_ENGINES_TEXT = 'For opencode, Claude Code, Codex and Grok';
 export const checksWork = (engine: EngineId): boolean => WORK_ENGINES.includes(engine);
 
 /** The one offer a day goes by this. */

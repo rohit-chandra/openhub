@@ -172,6 +172,8 @@ export function signInVars(engine: EngineId, env: NodeJS.ProcessEnv, mode?: 'sub
   } else if (engine === 'codex') {
     const why = 'Codex signs in with it';
     if (mode === 'apiKey') for (const k of ['CODEX_API_KEY', 'OPENAI_API_KEY']) if (has(k)) out[k] = why;
+  } else if (engine === 'grok') {
+    if (mode === 'apiKey' && has('XAI_API_KEY')) out.XAI_API_KEY = 'Grok signs in with it';
   } else if (engine === 'opencode') {
     for (const k of Object.keys(env)) {
       if (!has(k)) continue;

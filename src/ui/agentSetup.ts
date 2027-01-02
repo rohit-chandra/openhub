@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { CATALOG } from '../core/harnessCatalog';
-import { addEverywhere, removeFromClaude, removeFromCodex, removeFromOpencode, resolveServer } from '../core/mcpInstall';
+import { addEverywhere, removeFromClaude, removeFromCodex, removeFromGrok, removeFromOpencode, resolveServer } from '../core/mcpInstall';
 import type { McpAddResult, McpTargets } from '../core/mcpInstall';
 import { findExecutable, runCapture } from '../core/process';
 import { folderChecksum, readFolder } from '../core/skillArchive';
@@ -183,7 +183,7 @@ export class AgentSetup {
   private async exe(name: string): Promise<string | undefined> {
     if (this.exes.has(name)) return this.exes.get(name);
     const sys = this.system;
-    const configured = name === 'opencode' ? this.c.host.config<string>('opencode.path', '') : name === 'claude' ? this.c.host.config<string>('claudeCode.path', '') : name === 'codex' ? this.c.host.config<string>('codex.path', '') : '';
+    const configured = name === 'opencode' ? this.c.host.config<string>('opencode.path', '') : name === 'claude' ? this.c.host.config<string>('claudeCode.path', '') : name === 'codex' ? this.c.host.config<string>('codex.path', '') : name === 'grok' ? this.c.host.config<string>('grok.path', '') : '';
     const found = sys ? await findExecutable(name, configured, sys.env, sys.home, sys.platform).catch(() => undefined) : undefined;
     this.exes.set(name, found);
     return found;
@@ -192,7 +192,7 @@ export class AgentSetup {
   /** Which engines are installed (opencode, Claude Code and Codex on PATH; Copilot models; a Direct provider). */
   async engines(): Promise<EngineReach[]> {
     const sys = this.system;
-    const [oc, claude, codex] = await Promise.all([this.exe('opencode'), this.exe('claude'), this.exe('codex')]);
+    const [oc, claude, codex, grok] = await Promise.all([this.exe('opencode'), this.exe('claude'), this.exe('codex'), this.exe('grok')]);
     let version: string | undefined;
     if (oc) {
       const out = await runCapture(oc, ['--version'], { env: sys?.env, timeoutMs: 15_000 }).catch(() => undefined);
@@ -204,6 +204,7 @@ export class AgentSetup {
       { engine: 'opencode', found: !!oc, version },
       { engine: 'claude-code', found: !!claude },
       { engine: 'codex', found: !!codex },
+      { engine: 'grok', found: !!grok },
       { engine: 'vscode-lm', found: copilot },
       { engine: 'direct', found: direct },
     ];
@@ -226,6 +227,7 @@ export class AgentSetup {
         if (reach.has('opencode')) sees.push('opencode');
         if (reach.has('claude-code') && (await inst.claudeSees(item.folder, item.scope))) sees.push('claude-code');
         if (reach.has('codex')) sees.push('codex');
+        if (reach.has('grok')) sees.push('grok');
         if (reach.has('vscode-lm')) sees.push('vscode-lm');
         if (reach.has('direct')) sees.push('direct');
         installed.push({ id: item.id, kind: 'skill', name: item.name, publisher: entry?.publisher ?? (isOwnSkill(item.id) ? 'You' : ''), scope: item.scope, checksum: item.checksum, folder: item.folder, engines: sees, update: !!entry?.source.checksum && entry.source.checksum !== item.checksum, problem: await inst.intact(item, isOwnSkill(item.id)) });
@@ -370,12 +372,13 @@ export class AgentSetup {
     const sys = this.system!;
     const has = (e: EngineId) => engines.find((x) => x.engine === e);
     const oc = has('opencode');
-    const [claude, codex] = await Promise.all([this.exe('claude'), this.exe('codex')]);
+    const [claude, codex, grok] = await Promise.all([this.exe('claude'), this.exe('codex'), this.exe('grok')]);
     return {
       env: sys.env,
       opencode: oc?.found ? { configDir: path.join(sys.env.XDG_CONFIG_HOME || path.join(sys.home, '.config'), 'opencode'), major: Number(oc.version ?? 1) || 1 } : undefined,
       claude: claude ? { exe: claude } : undefined,
       codex: codex ? { exe: codex, home: sys.env.CODEX_HOME || path.join(sys.home, '.codex') } : undefined,
+      grok: grok ? { exe: grok } : undefined,
       settings:
         has('direct')?.found || has('vscode-lm')?.found
           ? {
@@ -409,6 +412,7 @@ export class AgentSetup {
     if (item.engines.opencode && t.opencode) await removeFromOpencode(item.name, t.opencode.configDir, t.opencode.major);
     if (item.engines['claude-code'] && t.claude) await removeFromClaude(item.name, t.claude.exe, sys.env);
     if (item.engines.codex && t.codex) await removeFromCodex(item.name, t.codex.exe, t.codex.home, sys.env);
+    if (item.engines.grok && t.grok) await removeFromGrok(item.name, t.grok.exe, sys.env);
     if (item.engines.direct || item.engines['vscode-lm']) {
       const current = { ...this.c.host.config<Record<string, unknown>>('mcp.servers', {}) };
       if (current[item.name]) {

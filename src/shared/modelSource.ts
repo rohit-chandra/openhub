@@ -6,6 +6,7 @@ export const ENGINE_SHORT: Record<EngineId, string> = {
   direct: 'Direct',
   'claude-code': 'Claude Code',
   codex: 'Codex',
+  grok: 'Grok',
   'vscode-lm': 'Copilot',
 };
 
@@ -41,7 +42,7 @@ export function shortProviderName(name: string): string {
  * - opencode or Direct with no provider name falls back to the engine.
  */
 export function modelSource(engine: EngineId, providerName: string | undefined): { provider?: string; engine?: string } {
-  if (engine === 'claude-code' || engine === 'codex') return {};
+  if (engine === 'claude-code' || engine === 'codex' || engine === 'grok') return {};
   if (engine === 'vscode-lm') return { provider: ENGINE_SHORT[engine] };
   const name = providerName?.trim();
   if (!name) return { provider: ENGINE_SHORT[engine] };

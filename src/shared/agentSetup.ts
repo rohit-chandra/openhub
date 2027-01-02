@@ -273,6 +273,7 @@ export const ENGINE_SKILLS: Record<EngineId, string> = {
   opencode: 'reads ~/.agents/skills itself',
   'claude-code': 'reads ~/.claude/skills: OpenHub links each skill there',
   codex: 'reads ~/.agents/skills itself',
+  grok: 'reads ~/.agents/skills itself',
   'vscode-lm': 'loaded by OpenHub',
   direct: 'loaded by OpenHub',
 };

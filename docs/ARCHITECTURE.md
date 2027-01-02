@@ -6,9 +6,9 @@ How OpenHub is built, for people who want to change it. For what it does, see th
 
 ## The idea
 
-- **One chat, five engines.** The chat never knows which engine answers. Each engine turns what its backend says into the same few events.
+- **One chat, six engines.** The chat never knows which engine answers. Each engine turns what its backend says into the same few events.
 - **No server of ours.** OpenHub talks to the programs, plans and keys you already have, and to nobody else.
-- **Your agent, not a copy of it.** opencode, Claude Code and Codex run as themselves, with their own settings, tools and sessions. Direct BYOK and Copilot are the two engines where OpenHub runs the loop.
+- **Your agent, not a copy of it.** opencode, Claude Code, Codex and Grok run as themselves, with their own settings, tools and sessions. Direct BYOK and Copilot are the two engines where OpenHub runs the loop.
 - **Nothing leaves unchecked.** Every text for a model passes one place that takes secrets out.
 - **It runs without an editor.** Only one file touches VS Code, so the tests drive the real chat, controller and engines from the command line.
 
@@ -31,18 +31,18 @@ How OpenHub is built, for people who want to change it. For what it does, see th
 
 The other agents that a CLI starts, its own MCP servers and its own login stay with the CLI. opencode edits files and runs commands in your project the same way as the two next to it.
 
-## Five engines, one interface
+## Six engines, one interface
 
 Everything outside `src/engines` is shared. An engine implements `Engine` (`src/core/engine.ts`) and emits the types of `src/shared/types.ts`; the chat and the usage numbers never see anything else.
 
-| | opencode | Claude Code | Codex | Direct BYOK | Copilot |
-|---|---|---|---|---|---|
-| Talks to | `opencode serve`, versions 1 and 2 | `claude -p`, one process per chat | `codex app-server`, one for all | OpenAI-style or Anthropic API | `vscode.lm` |
-| Over | HTTP and an event stream | JSON lines on stdin and stdout | JSON-RPC | HTTPS and an event stream | VS Code's API |
-| Is sent | The new message | The new message | The new message | The whole chat | The whole chat |
-| Edits files, runs commands | Yes | Yes | Yes | No, MCP tools only | No, MCP tools only |
-| Keeps the session | opencode | The CLI, copied by OpenHub | The CLI, copied by OpenHub | OpenHub | OpenHub |
-| Pays with | What opencode is signed in to | Your Claude plan or a key | Your ChatGPT plan or a key | Your key, or a local model | Your Copilot plan |
+| | opencode | Claude Code | Codex | Grok | Direct BYOK | Copilot |
+|---|---|---|---|---|---|---|
+| Talks to | `opencode serve`, versions 1 and 2 | `claude -p`, one process per chat | `codex app-server`, one for all | `grok agent stdio`, one for all | OpenAI-style or Anthropic API | `vscode.lm` |
+| Over | HTTP and an event stream | JSON lines on stdin and stdout | JSON-RPC | JSON-RPC (Agent Client Protocol) | HTTPS and an event stream | VS Code's API |
+| Is sent | The new message | The new message | The new message | The new message | The whole chat | The whole chat |
+| Edits files, runs commands | Yes | Yes | Yes | Yes | No, MCP tools only | No, MCP tools only |
+| Keeps the session | opencode | The CLI, copied by OpenHub | The CLI, copied by OpenHub | The CLI, copied by OpenHub | OpenHub | OpenHub |
+| Pays with | What opencode is signed in to | Your Claude plan or a key | Your ChatGPT plan or a key | Your SuperGrok or X Premium+ plan or a key | Your key, or a local model | Your Copilot plan |
 
 ## From a message to a finished reply
 
@@ -147,6 +147,7 @@ All engines implement `Engine` and emit the same `EngineEvent`s.
 | Direct BYOK | `src/engines/direct/` | `fetch` to `/chat/completions` or `/v1/messages`, SSE streaming, a tool loop over MCP tools |
 | Claude Code | `src/engines/cli/claudeCode.ts`, `claudeProcess.ts` | One `claude -p --input-format stream-json --output-format stream-json` process kept open per session; each message is one more line on its stdin. `--resume` when a new process has to continue the conversation (see *Claude Code: one process per session*) |
 | Codex | `src/engines/cli/codex.ts` | One kept `codex app-server` (`codexServer.ts`), a thread loaded per reply; `codex exec --json` per turn as the fallback (see *Codex: one app-server*) |
+| Grok | `src/engines/cli/grok.ts` | One kept `grok agent --no-leader stdio` (`grokServer.ts`), a conversation opened per reply (see *Grok: one agent process*) |
 | Copilot | `src/engines/vscodeLm/` | `vscode.lm` chat models, with a tool loop over MCP tools |
 
 The last four extend `LocalEngine` (`src/core/localEngine.ts`), which stores sessions as JSON files in the extension's global storage, scoped per workspace.
@@ -202,6 +203,25 @@ In print mode the CLI connects its MCP servers before it answers, so a process p
 - **Cost.** `total_cost_usd` counts up over the replies of one process, and over the whole conversation after `--resume`. A reply in a reused process is charged the difference to the process's last result (`ClaudeProcess.lastCost`), a reply in a new one the difference to what the session had reached (`claudeCostTotal`).
 - **Started ahead.** The webview posts `composing` once per message, at its first character (not for a slash command), and the controller calls the optional `Engine.prepare(sessionId, { model, effort })`. Claude Code starts the session's process then (`prepare` in `claudeCode.ts`), resuming when the session has a conversation. A chat that has no session yet gets a spare, kept in the pool under a reserved id and handed to the first message of a new session with `ClaudeProcessPool.adopt`, provided its `LaunchSpec` is the one that message needs (otherwise it is stopped). The CLI connects its MCP servers while it waits for the first line on stdin and calls no model. A message sent while a start is under way waits for it (`preparing`) and never starts a second process. `ClaudeProcess.cliSessionId` starts out as the id given to `--resume`, because a process that has not been written to has reported nothing yet.
 - **Lifetime.** A process is stopped after 10 minutes without a reply, at most 3 are kept (the one used longest ago goes first; with little memory left, `src/core/freeMemory.ts`, one is kept, for 2 minutes), and `dispose()`, deleting the session and restarting the engine stop them. An idle process is stopped by closing its stdin, which lets it exit by itself; one that does not, or that is answering, is killed with `killTree`. A process that dies fails the reply it was writing with the same error as before, and the next message starts a new one.
+
+## Grok: one agent process
+
+`GrokEngine` talks the [Agent Client Protocol](https://agentclientprotocol.com) to one `grok agent --no-leader stdio` per window, plus Grok's own methods (`_x.ai/…`). The process is kept for ten minutes after the last reply and replaced when its fingerprint (`grokKey`: executable, arguments, environment) changes. What each file does: `grokServer.ts` the process, `grokStream.ts` updates to parts and usage, `grokTools.ts` (shared) Grok's tool names as OpenHub's, `grokHistory.ts` the sessions on disk (`$GROK_HOME` or `~/.grok`).
+
+- **A reply** is `session/new` or `session/resume`, the model and effort (`session/set_config_option`), `session/prompt`, `session/close`. Closing ends the commands it left in the background, so a conversation with one stays open until it is done. MCP servers connect anew with each opening, and a message that is faster than they are is answered without their tools: `GrokServer.mcpReady` waits for `_x.ai/mcp_initialized`, five seconds at most.
+- **Approvals** are `session/request_permission`. OpenHub opens every conversation with Grok's own Auto modes off, answers in Auto mode itself, and remembers **Always** itself, because Grok's would cover every command.
+- **Secrets, protected files and rules** go through Grok's hooks, as HTTP hooks to OpenHub's own local address (`/grok` in `outputCheck.ts`), in a plugin folder passed to this process only. Nothing is written to the user's Grok settings. Grok goes on when a hook cannot be reached.
+- **Steering** is `_x.ai/interject`, **rewind** `_x.ai/rewind/execute`, **fork** `_x.ai/session/fork`.
+- **Models** are `_x.ai/models/list` after `_x.ai/models/refresh`, because a running Grok answers from its copy. Grok also says by itself when the list changed (`_x.ai/models/update`).
+- **Trust.** Grok ignores a project's `AGENTS.md`, skills and MCP servers until its own screen was told to trust the folder. An engine starts only in a workspace the user trusted in VS Code, so the process gets `GROK_FOLDER_TRUST=0`; Grok's own list of trusted folders is not touched.
+- **Commands behind a reply** go there with `_x.ai/terminal/background` and end with `_x.ai/task/kill`; Stop on a command in front does both. Grok answers by itself when one ends, as a reply of its own; about one the user stopped it is kept quiet, and the next message tells it.
+- Grok's model calls for its own dashboard (`GROK_TURN_SUMMARY`, `GROK_SESSION_RECAP`) are off, unless the user's environment says otherwise.
+
+## New models, without an update
+
+Every list comes from the engine and is asked for again when the model picker opens, when the window comes back after a while, and after a reply (`recheckModels`). A running opencode 1 keeps the catalogue it started with, even through `instance/dispose`. So `OpencodeEngine.refreshModels` asks the program for a fresh one (`opencode models --refresh`, once an hour at most) and starts the server again, when nothing runs on it, only if that has a model the server lacks.
+
+The order is by release date (`src/shared/modelOrder.ts`). A model that came out after the release of OpenHub has no date in the shipped table. A higher version takes its place by its number; the first of a new line has none to go by, so `src/core/modelsSeen.ts` remembers which undated models were in each list, and one that turns up later counts as released that day. The first look at a list, a list of this computer's models, names the user typed in, and more than five strangers at once do not count as news.
 
 ## Codex: one app-server
 

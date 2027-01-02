@@ -18,6 +18,7 @@ import { QueuedState } from './core/queuedState';
 import { UsageLedger, folderScopedState } from './core/usageLedger';
 import { ClaudeCodeEngine } from './engines/cli/claudeCode';
 import { CodexEngine } from './engines/cli/codex';
+import { GrokEngine } from './engines/cli/grok';
 import { DirectEngine } from './engines/direct/engine';
 import { OpencodeEngine } from './engines/opencode/engine';
 import { VscodeLmEngine } from './engines/vscodeLm/engine';
@@ -225,6 +226,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     ['direct', new DirectEngine(engineContext, mcp)],
     ['claude-code', new ClaudeCodeEngine(engineContext)],
     ['codex', new CodexEngine(engineContext)],
+    ['grok', new GrokEngine(engineContext)],
     ['vscode-lm', new VscodeLmEngine(engineContext, vscode, mcp)],
   ]);
 
@@ -879,8 +881,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     if (affects(`${SECTION}.backup`)) controller.tools.backup.publish();
     if (affects(`${SECTION}.dictation`)) void controller.dictation.configChanged();
     if (['environment', 'protectedFiles', 'commandGuard', 'carefulAuto', 'codex.sandbox'].some((k) => affects(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
-    if (affects(`${SECTION}.claudeCode.auth`) || affects(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
-    if (affects(`${SECTION}.claudeCode.models`) || affects(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
+    if (affects(`${SECTION}.claudeCode.auth`) || affects(`${SECTION}.codex.auth`) || affects(`${SECTION}.grok.auth`)) controller.onAuthConfigChanged();
+    if (affects(`${SECTION}.claudeCode.models`) || affects(`${SECTION}.codex.models`) || affects(`${SECTION}.grok.models`)) controller.onModelsConfigChanged();
   };
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, view, { webviewOptions: { retainContextWhenHidden: true } }),

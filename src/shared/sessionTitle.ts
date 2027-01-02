@@ -88,7 +88,7 @@ function wordsOf(text: string): string[] {
 const GREETING_WORDS = new Set([
   'hi', 'hii', 'hello', 'helo', 'hey', 'heya', 'hiya', 'yo', 'howdy', 'sup', 'hola', 'bonjour', 'hallo', 'ciao', 'namaste', 'salut', 'greetings',
   'there', 'everyone', 'all', 'again', 'good', 'morning', 'afternoon', 'evening', 'day', 'gm',
-  'claude', 'codex', 'copilot', 'opencode', 'chatgpt', 'gpt', 'gemini', 'assistant', 'bot', 'buddy', 'friend', 'mate', 'man', 'dude',
+  'claude', 'codex', 'grok', 'copilot', 'opencode', 'chatgpt', 'gpt', 'gemini', 'assistant', 'bot', 'buddy', 'friend', 'mate', 'man', 'dude',
   'how', 'are', 'you', 'doing', 'is', 'it', 'going', 'whats', "what's", 'what’s', 'up', 'wassup',
   'test', 'testing', 'ping', 'yolo', 'ok', 'okay', 'thanks', 'thank', 'thx', 'lol', 'hmm', 'please', 'a', 'the', 'this', 'just', '1', '2', '3', '123',
 ]);
@@ -116,7 +116,7 @@ function normalize(text: string): string {
     .replace(/[.!?。！？]+$/, '');
 }
 
-const DEFAULT_TITLES = /^(?:new session(?:\s*[-–—:]\s*.*)?|new chat|new conversation|untitled(?: session)?|session|claude code session|codex session|child session(?:\s*[-–—:]\s*.*)?)$/i;
+const DEFAULT_TITLES = /^(?:new session(?:\s*[-–—:]\s*.*)?|new chat|new conversation|untitled(?: session)?|session|claude code session|codex session|grok session|child session(?:\s*[-–—:]\s*.*)?)$/i;
 
 /**
  * Whether a session's name is only a placeholder: an engine's default ("New session",

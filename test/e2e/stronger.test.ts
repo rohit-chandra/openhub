@@ -40,7 +40,8 @@ const end = Date.now() + (fs.existsSync(at('patient')) ? 8000 : 0);
 const EDIT = "require('fs').writeFileSync('pay.js', 'module.exports = ' + process.argv[2] + ';\\n');\n";
 const SLOW = "require('fs').writeFileSync(require('path').join(require('fs').readFileSync('lab.txt', 'utf8').trim(), 'slow'), '');\nsetTimeout(() => {}, 60000);\n";
 
-for (const e of EVERY_ENGINE.filter((x) => x.id !== 'direct')) {
+// Grok's list has no two models that differ in strength by their names.
+for (const e of EVERY_ENGINE.filter((x) => x.id !== 'direct' && x.id !== 'grok')) {
   describe.skipIf(!e.bin)(`a stronger model for a stuck agent: ${e.name} (real CLI + mock model)`, () => {
     const weak = e.id === 'codex' ? 'gpt-6-luna' : 'claude-sonnet-5-5';
     const strong = e.id === 'codex' ? 'gpt-6.2-sol' : 'claude-opus-5-6';

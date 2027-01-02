@@ -16,13 +16,14 @@ import type { FormRequest } from './elicitation';
 import type { EndedTask } from './background';
 import type { BackgroundTask } from './turnStatus';
 
-export type EngineId = 'opencode' | 'direct' | 'claude-code' | 'codex' | 'vscode-lm';
+export type EngineId = 'opencode' | 'direct' | 'claude-code' | 'codex' | 'grok' | 'vscode-lm';
 
 export const ENGINE_LABELS: Record<EngineId, string> = {
   opencode: 'opencode',
   direct: 'Direct BYOK',
   'claude-code': 'Claude Code',
   codex: 'Codex (ChatGPT)',
+  grok: 'Grok (xAI)',
   'vscode-lm': 'Copilot / VS Code models',
 };
 
@@ -85,6 +86,10 @@ export interface ModelInfo extends ModelRef {
   unlisted?: boolean;
   /** When it came out, as `yyyy-mm-dd`, when known: said by the engine, or from the catalogue that ships with OpenHub. */
   releasedAt?: string;
+  /** No one says when it came out: the day it turned up in a list that was known before (`src/core/modelsSeen.ts`). */
+  firstSeenAt?: string;
+  /** The user added it by name. */
+  own?: boolean;
   contextWindow?: number;
   supportsImages?: boolean;
   supportsTools?: boolean;

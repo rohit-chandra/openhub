@@ -29,6 +29,11 @@ export interface RunningServer {
   vault?: boolean;
   /** Started with OpenHub's plugin for the secret check; its id. */
   check?: string;
+  /**
+   * The models a server started now would offer, as `provider/model`: the program fetches its
+   * catalogue again, which a running server does not use. Only for a server of ours.
+   */
+  freshModels?(): Promise<string[]>;
   stop(): void;
   onExit(listener: (reason: string) => void): void;
 }
@@ -187,6 +192,10 @@ async function launch(ctx: EngineContext, directory: string, options: StartOptio
   return {
     connection,
     owned: true,
+    freshModels: async () => {
+      const r = await runCapture(exe, ['models', '--refresh'], { cwd: directory, env, timeoutMs: 60_000 });
+      return r.code === 0 ? r.stdout.split(/\r?\n/).filter((l) => /^[\w.@-]+\/\S+$/.test(l.trim())).map((l) => l.trim()) : [];
+    },
     exe,
     version,
     api,

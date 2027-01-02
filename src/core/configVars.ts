@@ -28,6 +28,12 @@ export async function configVars(engine: EngineId, env: NodeJS.ProcessEnv, cwd: 
     const text = await read([path.join(env.CODEX_HOME || path.join(home, '.codex'), 'config.toml')]);
     add(all(text, /(?:env_key|bearer_token_env_var)\s*=\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/g), "Codex's config uses it");
     for (const list of all(text, /env_vars\s*=\s*\[([^\]]*)\]/g)) add(all(list, /["']([A-Za-z_][A-Za-z0-9_]*)["']/g), "Codex's config uses it");
+  } else if (engine === 'grok') {
+    const files = [path.join(env.GROK_HOME || path.join(home, '.grok'), 'config.toml')];
+    if (cwd) files.push(path.join(cwd, '.grok', 'config.toml'));
+    const text = await read(files);
+    add(all(text, /(?:env_key|bearer_token_env_var)\s*=\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/g), "Grok's config uses it");
+    add(all(text, /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^}]*)?\}/g), "Grok's config uses it");
   } else if (engine === 'claude-code') {
     const claudeDir = env.CLAUDE_CONFIG_DIR || path.join(home, '.claude');
     const files = [path.join(claudeDir, 'settings.json')];

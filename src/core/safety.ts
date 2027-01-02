@@ -240,6 +240,7 @@ export class Safety {
     if (!this.protectedPatterns().length) return { level: 'none', note: 'No patterns', allowOnce: false };
     switch (engine) {
       case 'claude-code':
+      case 'grok':
         return { level: 'blocked', note: 'Its file tools are refused', allowOnce: false };
       case 'opencode':
         return this.noted.get('opencode') ?? { level: 'blocked', note: 'Its file tools are refused', allowOnce: true };

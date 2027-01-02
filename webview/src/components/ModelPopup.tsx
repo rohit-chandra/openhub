@@ -91,7 +91,7 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
         <span class="model-name">
           {m.name}
           {isNew(m, used) && (
-            <span class="new-tag" title={m.releasedAt ? `Came out ${releaseDay(m.releasedAt)}` : 'Newer than the models of this line you have used'}>
+            <span class="new-tag" title={m.releasedAt ? `Came out ${releaseDay(m.releasedAt)}` : m.firstSeenAt ? `In the list since ${releaseDay(m.firstSeenAt)}` : 'Newer than the models of this line you have used'}>
               NEW
             </span>
           )}
@@ -186,9 +186,9 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
               </section>
             ))}
             {more && hidden > 0 && <p class="pop-foot">{hidden} more not shown. Type to search.</p>}
-            {more && (s.engine === 'claude-code' || s.engine === 'codex') && (
+            {more && (s.engine === 'claude-code' || s.engine === 'codex' || s.engine === 'grok') && (
               <div class="pop-foot add-model">
-                <span>{s.engine === 'claude-code' ? 'The models Claude Code reports for your account and every other Claude version, newest first.' : 'This is the list Codex reports for your account.'} Missing one?</span>
+                <span>{s.engine === 'claude-code' ? 'The models Claude Code reports for your account and every other Claude version, newest first.' : `This is the list ${ENGINE_LABELS[s.engine].replace(/ \(.*/, '')} reports for your account.`} Missing one?</span>
                 <button type="button" class="btn small" data-nav onClick={() => (send({ type: 'addModel' }), onClose())}>
                   Add a model by name…
                 </button>

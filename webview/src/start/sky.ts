@@ -29,10 +29,10 @@ export function moon(p: number, paper: boolean, size = 66): HTMLCanvasElement {
       // White, with its seas and craters only just showing; the relief stays a little stronger where day meets night.
       const flat = 0.95 + (albedo - 0.62) * 0.33, light = clamp((2 * mu0) / (mu0 + mu + 1e-4), 0, 1.06), calm = clamp((2 * Math.max(0, plain)) / (Math.max(0, plain) + Z + 1e-4), 0, 1);
       const v = Math.min(1, flat * (0.62 * calm + 0.38 * light) * soft * (0.92 + 0.08 * Z)) ** 0.78 + ash * 0.6;
-      // The unlit part is as dark as the sky around it, and hides the glow behind.
-      const on = clamp(v * 5, 0, 1), sky = paper ? [70, 78, 104] : [25, 28, 48];
+      // The unlit part is about as dark as the sky around it, and solid: a shooting star, the glow or a cloud behind the moon does not show through it.
+      const on = clamp(v * 5, 0, 1), sky = paper ? [109, 115, 136] : [25, 27, 43];
       q[i] = sky[0] * (1 - on) + 253 * Math.min(1, v * 1.01); q[i + 1] = sky[1] * (1 - on) + 253 * Math.min(1, v * 1.01); q[i + 2] = sky[2] * (1 - on) + 255 * Math.min(1, v * 1.01);
-      q[i + 3] = 255 * edge * (on + (1 - on) * 0.78);
+      q[i + 3] = 255 * edge;
     }
     if (south) { const t = document.createElement('canvas'); t.width = t.height = N; t.getContext('2d')!.putImageData(px, 0, 0); g.clearRect(0, 0, N, N); g.translate(N, N); g.rotate(Math.PI); g.drawImage(t, 0, 0); } else g.putImageData(px, 0, 0);
   };

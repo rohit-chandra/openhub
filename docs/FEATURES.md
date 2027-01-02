@@ -32,12 +32,12 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 <tr>
 <td width="50%" valign="top">
 
-#### Five engines, one chat
+#### Six engines, one chat
 <sub>Since v0.1 · <a href="GUIDE.md#engines">In the guide</a></sub>
 
-Pick **opencode**, **Claude Code**, **Codex (ChatGPT)**, **Copilot / VS Code models** or **Direct BYOK** from the model popup. Each shows its version and whether it is ready; switching opens that engine's own sessions; the commands and the shortcuts stay the same.
+Pick **opencode**, **Claude Code**, **Codex (ChatGPT)**, **Grok (xAI)**, **Copilot / VS Code models** or **Direct BYOK** from the model popup. Each shows its version and whether it is ready; switching opens that engine's own sessions; the commands and the shortcuts stay the same.
 
-<img src="images/features/engine-menu.png" alt="The engine list in the model popup: opencode, Claude Code, Codex, Copilot and Direct BYOK, each with its version or status">
+<img src="images/features/engine-menu.png" alt="The engine list in the model popup: opencode, Claude Code, Codex, Grok, Copilot and Direct BYOK, each with its version or status">
 
 </td>
 <td width="50%" valign="top">
@@ -45,7 +45,7 @@ Pick **opencode**, **Claude Code**, **Codex (ChatGPT)**, **Copilot / VS Code mod
 #### Your subscription first
 <sub>Since v0.3 · <a href="GUIDE.md#step-4-connect-an-engine">In the guide</a></sub>
 
-A small card shows the exact sign-in command with **Copy**, and **Sign in** runs it: your Claude or ChatGPT account first. An API key is the last option, kept in VS Code Secret Storage, and the chat tells you when a key is billing you per token.
+A small card shows the exact sign-in command with **Copy**, and **Sign in** runs it: your Claude, ChatGPT or xAI account first. An API key is the last option, kept in VS Code Secret Storage, and the chat tells you when a key is billing you per token.
 
 <img src="images/features/sign-in.png" alt="A small card: Sign in to Claude Code, the command claude auth login --claudeai with Copy, a Sign in button and Use an API key">
 

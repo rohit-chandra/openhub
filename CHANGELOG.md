@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.62.0 - 2027-01-02
+
+### Added
+
+- **Grok is an engine.** Pick **Grok (xAI)** beside Claude Code and Codex. It runs your own Grok CLI with your xAI account (SuperGrok, X Premium+) or an API key. Approvals, Auto mode, questions, plans, steering, sub-agents, commands in the background, restore points, forks, images, effort levels, saved secrets, the secret check, protected files and your terminal's sessions work as with the other engines. Its colour is Grok's pink. Install: `npm install -g @xai-official/grok`.
+
+### Changed
+
+- **New models come to the top by themselves, in every engine.** A model that comes out after this version of OpenHub, even the first of a line nobody knew, is now first in the list and tagged **NEW** on the day it turns up. Before, one without a known release date could land at the bottom.
+
+### Fixed
+
+- **OpenCode 1:** a model that came out while opencode was running did not show until VS Code was started again. OpenHub now asks for opencode's fresh list when you look at the models, and starts opencode again, when nothing runs, if there is a new one.
+- **Start screen:** the dark side of the moon let shooting stars shine through. The moon is solid now.
+
 ## v0.61.1 - 2027-01-01
 
 ### Added

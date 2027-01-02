@@ -26,6 +26,7 @@ import { watchFile } from '../core/watchFile';
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage, withoutStack } from '../core/engine';
 import { withReleaseDates } from '../core/modelDates';
+import { withFirstSeen } from '../core/modelsSeen';
 import { commandOf } from '../shared/commandGuard';
 import { newestFirst, newestModel } from '../shared/modelOrder';
 import { newId } from '../core/ids';
@@ -1850,7 +1851,7 @@ export class ChatController {
     const recentModels = (this.host.state.get<ModelRef[]>(`recentModels.${engineId}`) ?? []).filter(exists).slice(0, MAX_RECENT_MODELS);
     // Lists are shown newest model first (the model picked by default above does not depend on the order they came in).
     // Claude Code's too: an older CLI names the models it knew as current, and newer ones would come after them.
-    providers = providers.map((p) => ({ ...p, models: newestFirst(withReleaseDates(p.models)) }));
+    providers = withFirstSeen(engineId, providers.map((p) => ({ ...p, models: withReleaseDates(p.models) })), this.host.globalState).map((p) => ({ ...p, models: newestFirst(p.models) }));
     this.set({ providers, agents, commands: this.withOwnSkills(commands), model, effort: this.effortFor(engineId, findModel(providers, model)) ?? (usual && resolveEffort(usual.effort, findModel(providers, model))), agent, recentModels });
     this.aids.newer.check();
   }
@@ -4900,14 +4901,14 @@ export class ChatController {
     const status = (await this.refreshAuth()) ?? this.state.auth;
     const mode = account.mode();
     const hasKey = !!(await this.host.secrets.get(account.secretKey));
-    const plan = engine.id === 'claude-code' ? 'Claude Pro or Max plan' : 'ChatGPT Plus, Pro or Team plan';
+    const plan = engine.id === 'claude-code' ? 'Claude Pro or Max plan' : engine.id === 'grok' ? 'SuperGrok or X Premium+ plan' : 'ChatGPT Plus, Pro or Team plan';
     type Action = 'signIn' | 'device' | 'apiKey' | 'useAccount' | 'removeKey' | 'signOut';
     const items: PickItem<Action>[] = [
       { label: `$(sign-in) Sign in with your ${account.accountName} account`, description: mode === 'subscription' && status?.signedIn && status.billing !== 'apiKey' ? 'signed in' : 'recommended', detail: `Uses your ${plan}. No per-token API charges. Opens the browser.`, value: 'signIn' },
     ];
-    if (engine.id === 'codex') items.push({ label: '$(device-mobile) Sign in with a device code', detail: 'For remote, SSH, WSL or container setups where the browser cannot reach this machine.', value: 'device' });
+    if (engine.id === 'codex' || engine.id === 'grok') items.push({ label: '$(device-mobile) Sign in with a device code', detail: 'For remote, SSH, WSL or container setups where the browser cannot reach this machine.', value: 'device' });
     if (mode === 'apiKey') items.push({ label: `$(account) Use my ${account.accountName} account again`, detail: 'Stop using the API key and bill your subscription.', value: 'useAccount' });
-    items.push({ label: `$(key) ${hasKey ? 'Replace the API key' : 'Use an API key instead'}`, description: mode === 'apiKey' ? 'in use' : undefined, detail: `Billed per token by ${engine.id === 'claude-code' ? 'Anthropic' : 'OpenAI'}, usually far more than a subscription. Stored in VS Code Secret Storage.`, value: 'apiKey' });
+    items.push({ label: `$(key) ${hasKey ? 'Replace the API key' : 'Use an API key instead'}`, description: mode === 'apiKey' ? 'in use' : undefined, detail: `Billed per token by ${engine.id === 'claude-code' ? 'Anthropic' : engine.id === 'grok' ? 'xAI' : 'OpenAI'}, usually far more than a subscription. Stored in VS Code Secret Storage.`, value: 'apiKey' });
     if (hasKey) items.push({ label: '$(trash) Remove the stored API key', value: 'removeKey' });
     if (mode === 'subscription' && status?.signedIn) items.push({ label: `$(sign-out) Sign out of ${account.accountName}`, detail: 'Signs the CLI out on this computer (also outside VS Code).', value: 'signOut' });
     const now = status?.signedIn ? status.label ?? 'signed in' : status?.signedIn === false ? 'not signed in' : 'sign-in status unknown';
@@ -5121,10 +5122,10 @@ export class ChatController {
    */
   async addCustomModel(): Promise<void> {
     const engine = this.engine;
-    const setting = engine.id === 'claude-code' ? 'claudeCode.models' : engine.id === 'codex' ? 'codex.models' : undefined;
+    const setting = engine.id === 'claude-code' ? 'claudeCode.models' : engine.id === 'codex' ? 'codex.models' : engine.id === 'grok' ? 'grok.models' : undefined;
     if (!setting) return this.manageProviders();
-    const example = engine.id === 'claude-code' ? 'for example claude-opus-5 or claude-sonnet-4-6' : 'for example gpt-5.1-codex';
-    const typed = await this.host.input({ title: `${ENGINE_LABELS[engine.id]}: add a model by name`, placeholder: `The model id or alias, ${example}`, prompt: `Passed to the ${engine.id === 'claude-code' ? 'claude' : 'codex'} CLI as --model. If your plan does not include it, the reply will say so.` });
+    const example = engine.id === 'claude-code' ? 'for example claude-opus-5 or claude-sonnet-4-6' : engine.id === 'grok' ? 'for example grok-4.6' : 'for example gpt-5.1-codex';
+    const typed = await this.host.input({ title: `${ENGINE_LABELS[engine.id]}: add a model by name`, placeholder: `The model id or alias, ${example}`, prompt: `Passed to the ${engine.id === 'claude-code' ? 'claude' : engine.id === 'grok' ? 'grok' : 'codex'} CLI as its model. If your plan does not include it, the reply will say so.` });
     const id = typed?.trim();
     if (!id) return;
     if (!/^[\w.:[\]/@-]{1,120}$/.test(id)) return this.notify('warn', 'A model name has no spaces: letters, digits, and - . _ : / [ ] only.');
@@ -5183,7 +5184,7 @@ export class ChatController {
   private async manageDirectProviders(): Promise<void> {
     const configured = this.directProviders();
     type Choice = { kind: 'subscription' } | { kind: 'existing'; id: string } | { kind: 'preset'; id: string } | { kind: 'custom'; type: 'openai-compatible' | 'anthropic' };
-    const items: PickItem<Choice>[] = [{ label: '$(sign-in) Use a subscription instead…', description: 'recommended', detail: 'Claude Code (Claude plan), Codex (ChatGPT plan), opencode (ChatGPT, Copilot and more) or Copilot sign in with your plan. No per-token charges.', value: { kind: 'subscription' } }];
+    const items: PickItem<Choice>[] = [{ label: '$(sign-in) Use a subscription instead…', description: 'recommended', detail: 'Claude Code (Claude plan), Codex (ChatGPT plan), Grok (SuperGrok plan), opencode (ChatGPT, Copilot and more) or Copilot sign in with your plan. No per-token charges.', value: { kind: 'subscription' } }];
     for (const p of configured) {
       const r = resolveProvider(p);
       const hasKey = !!(await this.host.secrets.get(secretKeyFor(p.id)));
@@ -5759,12 +5760,13 @@ function authIdentity(status: AuthStatus): string {
   return `${status.signedIn ? 'in' : 'out'}|${status.billing ?? ''}|${status.label ?? ''}`;
 }
 
-const ENGINE_ORDER: EngineId[] = ['opencode', 'claude-code', 'codex', 'vscode-lm', 'direct'];
+const ENGINE_ORDER: EngineId[] = ['opencode', 'claude-code', 'codex', 'grok', 'vscode-lm', 'direct'];
 
 const ENGINE_DETAILS: Record<EngineId, string> = {
   opencode: 'Sign in with ChatGPT, GitHub Copilot or another plan, or use any opencode provider. Agents, commands, MCP, undo, share',
   'claude-code': 'Your Claude Code CLI, signed in with your Claude plan (Pro / Max). API key optional.',
   codex: 'Your Codex CLI, signed in with your ChatGPT plan (Plus / Pro). API key optional.',
+  grok: 'Your Grok CLI, signed in with your SuperGrok or X Premium+ plan. API key optional.',
   'vscode-lm': 'GitHub Copilot (your Copilot plan) and other models exposed through VS Code',
   direct: 'API keys only, billed per token: OpenAI, Anthropic, OpenRouter, or a local model (Ollama, LM Studio)',
 };
@@ -5781,6 +5783,7 @@ const MAX_RECENT_MODELS = 20;
 function planName(engine: EngineId, provider: ProviderInfo | undefined): string {
   if (engine === 'claude-code') return 'Claude plan';
   if (engine === 'codex' || provider?.id === 'openai') return 'ChatGPT plan';
+  if (engine === 'grok') return 'Grok plan';
   return provider ? `${provider.name} plan` : 'plan';
 }
 

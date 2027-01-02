@@ -297,7 +297,7 @@ export class CodexEngine extends LocalEngine {
     const behindDefault = found.find((m) => m.modelId === (configured ?? this.defaultModelId));
     const models: ModelInfo[] = [{ providerId: 'codex', modelId: 'default', name: current ? `Default (${current})` : 'Default (from ~/.codex/config.toml)', description: configured ? 'The model set in ~/.codex/config.toml' : 'The recommended model for your plan', supportsImages: true, supportsTools: true, efforts: behindDefault?.efforts, defaultEffort: behindDefault?.defaultEffort, ...(behindDefault?.pricing ? { pricing: behindDefault.pricing, pricingSource: behindDefault.pricingSource } : {}) }, ...found];
     for (const id of Array.isArray(extra) ? extra : []) {
-      if (typeof id === 'string' && !models.some((m) => m.modelId === id)) models.push({ providerId: 'codex', modelId: id, name: id, supportsImages: true, supportsTools: true });
+      if (typeof id === 'string' && !models.some((m) => m.modelId === id)) models.push({ providerId: 'codex', modelId: id, name: id, own: true, supportsImages: true, supportsTools: true });
     }
     return [{ id: 'codex', name: 'Codex', connected: true, models }];
   }

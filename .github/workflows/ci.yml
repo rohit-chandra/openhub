@@ -111,7 +111,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install the CLIs under test
-        run: node scripts/install-clis.mjs opencode-ai=opencode @anthropic-ai/claude-code=claude @openai/codex=codex
+        run: node scripts/install-clis.mjs opencode-ai=opencode @anthropic-ai/claude-code=claude @openai/codex=codex @xai-official/grok=grok
       # OpenCode 2 installs the same `opencode` command as OpenCode 1. Both major versions
       # are supported, so it goes into a folder of its own and the tests are told where.
       - name: Install OpenCode 2 next to OpenCode 1

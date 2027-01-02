@@ -27,7 +27,7 @@ const TIERS: [RegExp, number][] = [
   [/(^|[^a-z])(opus|ultra|max|pro|large|heavy|plus|fable|mythos|xl)([^a-z]|$)/, 0],
 ];
 
-type Named = Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name' | 'releasedAt'>;
+type Named = Pick<ModelInfo, 'modelId' | 'resolvedId' | 'name' | 'releasedAt' | 'firstSeenAt'>;
 
 /** "Default", "Auto", "Opus Plan Mode": ways to let the engine choose, not models. They stand after the models. */
 const MODES = new Set(['default', 'auto', 'latest', 'opusplan']);
@@ -82,7 +82,8 @@ export function newestFirst<T extends Named>(models: readonly T[]): T[] {
   const dated = parsed.filter((p) => !p.mode && p.model.releasedAt && p.v.version.length > 0);
   const day = (p: (typeof parsed)[number]): string => {
     if (p.mode) return '';
-    if (p.model.releasedAt) return p.model.releasedAt;
+    const own = p.model.releasedAt ?? p.model.firstSeenAt;
+    if (own) return own;
     if (p.v.version.length === 0) return '';
     // No day known: the day of the newest model of its line that is not newer than it.
     let best = '';
@@ -126,7 +127,7 @@ type Ref = { providerId: string; modelId: string };
 const refKey = (m: Ref) => `${m.providerId}\n${m.modelId}`;
 
 /** A model line and its size: `claude-opus` for every Opus, whatever its version, date or provider's prefix. */
-function family(model: Named): string {
+export function family(model: Named): string {
   const id = (model.resolvedId ?? model.modelId).toLowerCase();
   return (
     id
@@ -158,7 +159,7 @@ export function isEdition(m: Named, all: readonly Named[]): boolean {
  * are left to "More models". `recent`: the one in use and the ones
  * picked lately, where they are not among those.
  */
-export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'name' | 'releasedAt'>>(providers: readonly { models: readonly T[] }[], current: Ref | undefined, recent: readonly Ref[] = [], max = { newest: 4, recent: 2 }): { newest: T[]; recent: T[] } {
+export function shortList<T extends Pick<ModelInfo, 'providerId' | 'modelId' | 'resolvedId' | 'name' | 'releasedAt' | 'firstSeenAt'>>(providers: readonly { models: readonly T[] }[], current: Ref | undefined, recent: readonly Ref[] = [], max = { newest: 4, recent: 2 }): { newest: T[]; recent: T[] } {
   const lists = providers.filter((p) => p.models.length > 0);
   const all = lists.flatMap((p) => p.models);
   const newest: T[] = [];
@@ -232,8 +233,9 @@ const NEW_DAYS = 30;
  */
 export function isNew<T extends Pick<ModelInfo, 'providerId'> & Named>(model: T, used: readonly T[], now = Date.now()): boolean {
   if (isMode(model) || used.some((u) => refKey(u) === refKey(model))) return false;
-  if (model.releasedAt) {
-    const age = now - Date.parse(`${model.releasedAt}T00:00:00Z`);
+  const day = model.releasedAt ?? model.firstSeenAt;
+  if (day) {
+    const age = now - Date.parse(`${day}T00:00:00Z`);
     return age < NEW_DAYS * 86_400_000;
   }
   const v = modelVersion(model);

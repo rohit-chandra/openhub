@@ -14,7 +14,7 @@ import { makeOpencodeProject } from './opencodeProject';
 /** Every engine that runs without an editor, with its real CLI (or the built-in one) on the mock model. */
 const opencodeBin = await findBin('opencode', 'OPENCODE_BIN');
 export const EVERY_ENGINE: { name: string; id: EngineId; bin: string | undefined; make(mock: Mock, port: number): Promise<Omit<Rig, 'shell'> & Partial<Pick<Rig, 'shell'>>> }[] = [
-  ...RIGS.map((r) => ({ name: r.name, bin: r.bin, id: (r.name === 'Claude Code' ? 'claude-code' : r.name === 'Codex' ? 'codex' : 'opencode') as EngineId, make: r.make })),
+  ...RIGS.map((r) => ({ name: r.name, bin: r.bin, id: (r.name === 'Claude Code' ? 'claude-code' : r.name === 'Codex' ? 'codex' : r.name === 'Grok' ? 'grok' : 'opencode') as EngineId, make: r.make })),
   {
     name: 'OpenCode 1',
     id: 'opencode',

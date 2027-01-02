@@ -107,8 +107,8 @@ export class Backup {
     const { model } = this.c.open();
     const set = this.target;
     const target = set && !(set.engine === engine && set.model.providerId === model?.providerId && set.model.modelId === model?.modelId) ? set : undefined;
-    const who = engine === 'claude-code' ? 'Claude' : engine === 'codex' ? 'ChatGPT' : engine === 'vscode-lm' ? 'Copilot' : this.c.providerName(engine, model);
-    const plan = engine === 'vscode-lm' || ((engine === 'claude-code' || engine === 'codex') && this.c.engines.get(engine)?.account?.mode() !== 'apiKey');
+    const who = engine === 'claude-code' ? 'Claude' : engine === 'codex' ? 'ChatGPT' : engine === 'grok' ? 'Grok' : engine === 'vscode-lm' ? 'Copilot' : this.c.providerName(engine, model);
+    const plan = engine === 'vscode-lm' || ((engine === 'claude-code' || engine === 'codex' || engine === 'grok') && this.c.engines.get(engine)?.account?.mode() !== 'apiKey');
     const title = stopped.kind === 'limit' ? `${who} ${plan ? 'plan ' : ''}limit reached` : `${who} is having problems right now`;
     const card: BackupCard = { id: newId('bak'), engine, sessionId, kind: stopped.kind, title, status: 'offer', resetAt: stopped.resetAt, target, ...(target ? { billing: 'checking' as const } : {}) };
     this.put(card);

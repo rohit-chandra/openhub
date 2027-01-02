@@ -32,7 +32,7 @@ interface Chat {
 
 async function open(name: string): Promise<Chat> {
   const rig = RIGS.find((x) => x.name === name)!;
-  const id: EngineId = name === 'Claude Code' ? 'claude-code' : name === 'Codex' ? 'codex' : 'opencode';
+  const id: EngineId = name === 'Claude Code' ? 'claude-code' : name === 'Codex' ? 'codex' : rig.name === 'Grok' ? 'grok' : 'opencode';
   const mock = createMockLlm() as Mock;
   const port = await mock.listen();
   const r = await rig.make(mock, port);

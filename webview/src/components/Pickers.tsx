@@ -8,7 +8,7 @@ import { send } from '../store';
 import { EffortMix } from './AgentHelpers';
 
 // Subscription sign-ins first; API keys (Direct BYOK) last.
-export const ENGINE_ORDER: EngineId[] = ['opencode', 'claude-code', 'codex', 'vscode-lm', 'direct'];
+export const ENGINE_ORDER: EngineId[] = ['opencode', 'claude-code', 'codex', 'grok', 'vscode-lm', 'direct'];
 
 /** The model in use, with what its engine reported about it. */
 export function currentModel(s: ViewState): ModelInfo | undefined {

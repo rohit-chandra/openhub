@@ -199,7 +199,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
     await t.host({ type: 'patch', patch: { engine: 'vscode-lm', model: { providerId: 'copilot', modelId: 'gpt-6.2' } } });
     await t.page.type('textarea', '/go');
     await t.page.waitForSelector('.popup-item.wf-greyed');
-    assert.equal(await t.text('.popup-item.wf-greyed .popup-desc'), "Not with Copilot / VS Code models: they can't edit files or run commands. Use opencode, Claude Code or Codex.");
+    assert.equal(await t.text('.popup-item.wf-greyed .popup-desc'), "Not with Copilot / VS Code models: they can't edit files or run commands. Use opencode, Claude Code, Codex or Grok.");
     await sleep(550);
     await t.shot('w-4b-goal-copilot');
     await t.page.keyboard.press('Enter');
