@@ -87,7 +87,7 @@ export function dayLabel(ts: number): string {
 export function billingKind(engine: EngineId, providerId: string, info: { signIn?: string; apiKeyBilling?: boolean } = {}): BillingKind {
   if (engine === 'vscode-lm') return 'requests';
   if (engine === 'direct') return 'billed';
-  if (engine === 'claude-code' || engine === 'codex') return info.apiKeyBilling ? 'billed' : 'subscription';
+  if (engine === 'claude-code' || engine === 'codex' || engine === 'grok') return info.apiKeyBilling ? 'billed' : 'subscription';
   // opencode: what the provider is signed in with.
   if (providerId === 'github-copilot' || providerId.startsWith('github-copilot')) return 'subscription';
   const s = (info.signIn ?? '').toLowerCase();
@@ -172,15 +172,17 @@ function lineOf(row: MonthRow, names?: Record<string, string>): Omit<SpendLine, 
 }
 
 function lineName(row: MonthRow, names?: Record<string, string>): Omit<SpendLine, 'cost' | 'requests' | 'limit' | 'engine'> {
-  const engine = row.engine === 'codex' ? 'Codex' : ENGINE_LABELS[row.engine];
+  const engine = row.engine === 'codex' ? 'Codex' : row.engine === 'grok' ? 'Grok' : ENGINE_LABELS[row.engine];
   if (row.billing === 'requests') return { key: `requests|${row.engine}`, name: 'GitHub Copilot', via: 'VS Code models', billing: row.billing, providerId: row.providerId };
   if (row.billing === 'subscription') {
     if (row.engine === 'claude-code') return { key: 'sub|claude-code', name: 'Claude account', via: engine, billing: row.billing, providerId: row.providerId };
     if (row.engine === 'codex') return { key: 'sub|codex', name: 'ChatGPT account', via: engine, billing: row.billing, providerId: row.providerId };
+    if (row.engine === 'grok') return { key: 'sub|grok', name: 'Grok account', via: engine, billing: row.billing, providerId: row.providerId };
     return { key: `sub|${row.engine}|${row.providerId}`, name: providerName(row.providerId, names), via: engine, billing: row.billing, providerId: row.providerId };
   }
   if (row.engine === 'claude-code') return { key: 'billed|claude-code', name: 'Anthropic', via: `${engine} · API key`, billing: row.billing, providerId: 'anthropic' };
   if (row.engine === 'codex') return { key: 'billed|codex', name: 'OpenAI', via: `${engine} · API key`, billing: row.billing, providerId: 'openai' };
+  if (row.engine === 'grok') return { key: 'billed|grok', name: 'xAI', via: `${engine} · API key`, billing: row.billing, providerId: 'xai' };
   return { key: `billed|${row.engine}|${row.providerId}`, name: providerName(row.providerId, names), via: engine, billing: row.billing, providerId: row.providerId };
 }
 

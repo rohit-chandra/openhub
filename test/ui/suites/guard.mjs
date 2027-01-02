@@ -127,6 +127,7 @@ export default async function ({ test, open, sleep, slashMenu, assert, fixtures 
       'opencode · BlockedIts file tools are refused',
       'Copilot / VS Code · BlockedThrough MCP tools, refused',
       'Direct BYOK · BlockedThrough MCP tools, refused',
+      'Grok · BlockedIts file tools are refused',
       "Codex · Can't blockCodex doesn't ask OpenHub. Keep its sandbox on.",
     ]);
     assert.match(await t.text('.guard-engines li[data-engine="opencode"]'), /opencode runs commands without asking by default/);

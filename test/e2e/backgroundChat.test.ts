@@ -23,7 +23,7 @@ for (const rig of RIGS) {
     let host: FakeHost;
     let chat: ChatController;
     let node: ReturnType<typeof makeScripts>;
-    const id = rig.name === 'Claude Code' ? 'claude-code' : rig.name === 'Codex' ? 'codex' : 'opencode';
+    const id = rig.name === 'Claude Code' ? 'claude-code' : rig.name === 'Codex' ? 'codex' : rig.name === 'Grok' ? 'grok' : 'opencode';
     const say = (text: string) => chat.handleMessage({ type: 'send', text });
     const words = (v: ViewState) => v.messages.map((m) => `${m.role}:${splitPreviewPrompt(m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')).text}`).join('\n');
     const idle = (what = 'the reply to end') => host.until((v) => v.activity === 'idle', 60_000, what);

@@ -43,7 +43,7 @@ export function billingLine(target: BackupTarget, billing: BackupCard['billing']
     case 'requests':
       return 'Counts against your GitHub Copilot plan';
     case 'subscription':
-      return target.engine === 'codex' ? 'Included in your ChatGPT plan' : target.engine === 'claude-code' ? 'Included in your Claude plan' : 'Included in the plan you signed in with';
+      return target.engine === 'codex' ? 'Included in your ChatGPT plan' : target.engine === 'claude-code' ? 'Included in your Claude plan' : target.engine === 'grok' ? 'Included in your Grok plan' : 'Included in the plan you signed in with';
     case 'unknown':
       return 'OpenHub could not tell how this model is billed';
     default:

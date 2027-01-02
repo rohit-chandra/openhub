@@ -44,7 +44,7 @@ export interface WeatherSetting {
 }
 export const DEFAULT_WEATHER: WeatherSetting = { all: 'snow', engines: {}, random: false };
 /** The setting of each engine, `opencodeHub.chat.engineWeather.<key>`: a pick, or `same`. */
-export const ENGINE_WEATHER_KEYS: Record<EngineId, string> = { opencode: 'opencode', direct: 'direct', 'claude-code': 'claudeCode', codex: 'codex', 'vscode-lm': 'copilot' };
+export const ENGINE_WEATHER_KEYS: Record<EngineId, string> = { opencode: 'opencode', direct: 'direct', 'claude-code': 'claudeCode', codex: 'codex', grok: 'grok', 'vscode-lm': 'copilot' };
 export const isWeather = (v: unknown): v is WeatherPick => typeof v === 'string' && (WEATHERS as readonly string[]).includes(v);
 export const weatherFor = (w: WeatherSetting, engine: EngineId): WeatherPick => w.engines[engine] ?? w.all;
 

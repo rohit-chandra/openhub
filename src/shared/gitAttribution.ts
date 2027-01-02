@@ -19,7 +19,7 @@ export function attributionMode(value: unknown): AttributionMode {
 }
 
 /** AI tools whose lines are removed. Lower case; one alternative of a regex group each. */
-export const AI_TOOLS = ['claude', 'anthropic', 'codex', 'openai', 'chatgpt', 'opencode', 'copilot', 'cursor', 'gemini', 'google ai', 'sisyphus', 'aider', 'devin', 'windsurf', 'amp'] as const;
+export const AI_TOOLS = ['claude', 'anthropic', 'codex', 'openai', 'chatgpt', 'grok', 'xai', 'opencode', 'copilot', 'cursor', 'gemini', 'google ai', 'sisyphus', 'aider', 'devin', 'windsurf', 'amp'] as const;
 
 const TOOLS = `(${AI_TOOLS.join('|')})`;
 /** Words that may follow a tool's name in a co-author's name: models, versions, "Code", "Agent", "[bot]". */

@@ -7,7 +7,7 @@ export const BUILTIN_COMMANDS: SlashCommand[] = [
   { name: 'model', description: 'Choose the model', source: 'builtin', argumentHint: '[name]' },
   { name: 'effort', description: 'How hard the model thinks: low, medium, high… (when the model has the setting)', source: 'builtin', argumentHint: '[level|default]' },
   { name: 'agent', description: 'Choose the agent', source: 'builtin', argumentHint: '[name]' },
-  { name: 'engine', description: 'Switch engine (opencode, BYOK, Claude Code, Codex, Copilot)', source: 'builtin', argumentHint: '[name]' },
+  { name: 'engine', description: 'Switch engine (opencode, BYOK, Claude Code, Codex, Grok, Copilot)', source: 'builtin', argumentHint: '[name]' },
   { name: 'mcp', description: 'Show MCP servers and toggle them', source: 'builtin' },
   { name: 'usage', description: 'Show token usage for this session and overall', source: 'builtin' },
   { name: 'attach', description: 'Attach files to the next message', source: 'builtin' },

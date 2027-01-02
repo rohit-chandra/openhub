@@ -266,10 +266,10 @@ export const CONTINUE_TEXT = 'Continue where you left off. Your last step may ha
 
 /** Engines that keep a half-finished turn in their own history, so it can be continued. */
 export function keepsPartialTurn(engine: EngineId): boolean {
-  return engine === 'opencode' || engine === 'claude-code' || engine === 'codex';
+  return engine === 'opencode' || engine === 'claude-code' || engine === 'codex' || engine === 'grok';
 }
 
-const SHORT: Record<EngineId, string> = { opencode: 'opencode', 'claude-code': 'Claude Code', codex: 'Codex', direct: 'Direct BYOK', 'vscode-lm': 'Copilot / VS Code models' };
+const SHORT: Record<EngineId, string> = { opencode: 'opencode', 'claude-code': 'Claude Code', codex: 'Codex', grok: 'Grok', direct: 'Direct BYOK', 'vscode-lm': 'Copilot / VS Code models' };
 
 /** The line of the card under a turn a reload cut off. */
 export function stoppedLine(engine: EngineId, files: number | undefined): string {

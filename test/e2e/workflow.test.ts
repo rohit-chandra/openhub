@@ -205,7 +205,7 @@ describe('workflow: budget, debugger and test context (ChatController + Direct B
     const { host, controller, mock } = await setup();
     const requests = mock.log.length;
     await controller.handleMessage({ type: 'workflow', action: { kind: 'goalStart', text: 'Make the tests pass', check: 'node -e "process.exit(1)"', maxRounds: 3, maxCost: 1 } });
-    expect(host.view!.notice?.text).toBe("Not with Direct BYOK: it can't edit files or run commands. Use opencode, Claude Code or Codex.");
+    expect(host.view!.notice?.text).toBe("Not with Direct BYOK: it can't edit files or run commands. Use opencode, Claude Code, Codex or Grok.");
     expect(host.view!.workflow.goal).toBeUndefined();
     expect(mock.log.length).toBe(requests);
   });

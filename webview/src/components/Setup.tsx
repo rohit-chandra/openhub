@@ -8,7 +8,7 @@ import { SmallCard, SmallLine } from './SmallCard';
 
 export const needOf = (s: ViewState): SetupNeed | undefined => setupNeed({ engine: s.engine, status: s.engines.find((e) => e.engine === s.engine), auth: s.auth, providers: s.providers, modelList: s.modelList, setup: s.setup });
 
-const PLAN: Partial<Record<ViewState['engine'], { name: string; vendor: string }>> = { 'claude-code': { name: 'Claude', vendor: 'Anthropic' }, codex: { name: 'ChatGPT', vendor: 'OpenAI' } };
+const PLAN: Partial<Record<ViewState['engine'], { name: string; vendor: string }>> = { 'claude-code': { name: 'Claude', vendor: 'Anthropic' }, codex: { name: 'ChatGPT', vendor: 'OpenAI' }, grok: { name: 'SuperGrok', vendor: 'xAI' } };
 
 /** An engine's own message can be a page long: its beginning, with all of it behind the arrow. */
 const BRIEF = 100;
@@ -23,7 +23,7 @@ const signIn = () => send({ type: 'signIn' });
 export function SetupCard({ s, need, inChat }: { s: ViewState; need: SetupNeed; /** Over the message box of a chat, not on the start screen. */ inChat?: boolean }) {
   const name = ENGINE_SHORT[s.engine];
   const plan = PLAN[s.engine];
-  const device = s.engine === 'codex' && { label: 'Device code', title: 'For remote, SSH, WSL or container setups', on: () => send({ type: 'signIn', deviceCode: true }) };
+  const device = (s.engine === 'codex' || s.engine === 'grok') && { label: 'Device code', title: 'For remote, SSH, WSL or container setups', on: () => send({ type: 'signIn', deviceCode: true }) };
   const card = { label: 'Setup', cls: 'setup-card', data: { 'data-setup': need.kind }, ...(inChat ? { notice: 'broke' as const, keep: true } : {}) };
   switch (need.kind) {
     case 'install':

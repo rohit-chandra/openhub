@@ -41,7 +41,7 @@ export async function run(): Promise<void> {
 
     it('activates and exposes its API', () => {
       assert.ok(api.controller);
-      assert.deepEqual([...api.engines.keys()], ['opencode', 'direct', 'claude-code', 'codex', 'vscode-lm']);
+      assert.deepEqual([...api.engines.keys()], ['opencode', 'direct', 'claude-code', 'codex', 'grok', 'vscode-lm']);
     });
 
     it('registers every contributed command', async () => {

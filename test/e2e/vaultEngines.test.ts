@@ -12,10 +12,12 @@ import { VAULT_TOOLS } from '../../src/shared/vault';
 import { toolImages } from '../../src/core/toolImages';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
+import { GrokEngine } from '../../src/engines/cli/grok';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import type { VaultAsk } from '../../src/shared/vault';
 import type { ToolPart } from '../../src/shared/types';
 import { VaultBroker } from '../../src/ui/secrets';
+import { setUpGrok } from '../helpers/backgroundRigs';
 import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { makeOpencodeProject, makeOpencodeV2Project } from '../helpers/opencodeProject';
@@ -29,6 +31,7 @@ const SCRIPT = path.resolve(__dirname, '../../dist/vaultServer.js');
 const VALUE = 'wkp_' + '8fK2mQ9xTzL4vR7nB1cD6hJ3';
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
+const grokBin = await findBin('grok', 'GROK_BIN');
 const opencodeBin = await findBin('opencode', 'OPENCODE_BIN');
 const opencode2Bin = await findBin('opencode2', 'OPENCODE2_BIN');
 
@@ -225,6 +228,41 @@ describe.skipIf(!codexBin || !existsSync(SCRIPT))('saved secrets with Codex (rea
   });
 
   it('the agent looks at the running app', () => checkLook(ctx, engine, mock, side, 'mcp__openhub_vault.openhub_look_at_app', { providerId: 'codex', modelId: 'mock-small' }));
+});
+
+describe.skipIf(!grokBin || !existsSync(SCRIPT))('saved secrets with Grok (real `grok` + mock API)', () => {
+  it('the agent reads a page with the saved secret, without seeing it', async () => {
+    const mock: Mock = createMockLlm();
+    const ctx = makeContext();
+    const { home } = await setUpGrok(ctx, await mock.listen());
+    const side = await vaultSide(ctx);
+    const engine = new GrokEngine(ctx);
+    try {
+      expect((await engine.start()).state).toBe('ready');
+      const session = await engine.createSession();
+      const rec = record(engine);
+      // Grok tells the model with a message of its own which servers connect and have connected, and the mock answers that: until it has nothing left to say.
+      for (let i = 0; i < 20; i++) {
+        await engine.sendPrompt(session.id, { text: 'hello', attachments: [], model: { providerId: 'grok', modelId: 'mock-small' } });
+        await rec.waitIdle(session.id, 90_000);
+        const last = rec.messages(session.id).at(-1)!.parts.map((p) => (p.type === 'text' ? p.text : '')).join('');
+        if (last.endsWith(': hello')) break;
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      // Grok reaches MCP tools through one tool of its own.
+      const args = { tool_name: 'openhub_vault__openhub_request', tool_input: { url: 'https://wiki.example.com/rest/api/content/48213', method: 'GET', secret: 'wiki-pat' } };
+      await engine.sendPrompt(session.id, { text: `read it [[tool!:use_tool ${JSON.stringify(args)}]]`, attachments: [], model: { providerId: 'grok', modelId: 'mock-small' } });
+      await rec.waitIdle(session.id, 90_000);
+      expect(rec.events.some((e) => e.type === 'permission.asked'), 'OpenHub asks about its own tool itself').toBe(false);
+      const part = rec.messages(session.id).flatMap((m) => m.parts).find((p): p is ToolPart => p.type === 'tool' && /openhub_request$/.test(p.tool));
+      checkSeen(mock, side, part, textUnder(home));
+    } finally {
+      await engine.dispose();
+      side.close();
+      await mock.close();
+      ctx.cleanup();
+    }
+  }, 120_000);
 });
 
 for (const [label, bin, make] of [

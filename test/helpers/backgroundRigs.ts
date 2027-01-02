@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { Engine } from '../../src/core/engine';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
+import { GrokEngine } from '../../src/engines/cli/grok';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import type { ModelRef } from '../../src/shared/types';
 import { findBin, makeContext, sleep } from './context';
@@ -15,14 +16,15 @@ import { trustForClaude } from './otherSide';
 
 function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const k of Object.keys(env)) if (/^(CLAUDE|ANTHROPIC_|OPENAI_|CODEX_)/.test(k)) delete env[k];
+  for (const k of Object.keys(env)) if (/^(CLAUDE|ANTHROPIC_|OPENAI_|CODEX_|GROK_|XAI_)/.test(k)) delete env[k];
   return { ...env, ...extra };
 }
 
-export type Mock = { listen(): Promise<number>; close(): Promise<void>; log: { path: string; body: Record<string, unknown> }[] };
+export type Mock = { listen(): Promise<number>; close(): Promise<void>; /** What its list of models offers. */ models: string[]; log: { path: string; body: Record<string, unknown> }[] };
 
 const claudeBin = await findBin('claude', 'CLAUDE_BIN');
 const codexBin = await findBin('codex', 'CODEX_BIN');
+const grokBin = await findBin('grok', 'GROK_BIN');
 const opencode2Bin = await findBin('opencode2', 'OPENCODE2_BIN');
 
 export const freePort = () =>
@@ -49,6 +51,18 @@ export interface Rig {
   /** The mock's marker for a shell command, as this CLI's tool takes it. */
   shell(command: string, options?: { background?: boolean; waitMs?: number }): string;
   close(): Promise<void>;
+}
+
+/** A project, a home of its own, and the real Grok CLI on the mock model (its API on this computer, with a made-up key). */
+export async function setUpGrok(ctx: TestContext, port: number): Promise<{ project: string; home: string }> {
+  const project = path.join(ctx.dir, 'project');
+  const home = path.join(ctx.dir, 'grok-home');
+  mkdirSync(project, { recursive: true });
+  mkdirSync(home, { recursive: true });
+  Object.assign(ctx, { cwd: () => project, env: cleanEnv({ GROK_HOME: home, GROK_XAI_API_BASE_URL: `http://127.0.0.1:${port}/v1`, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }) });
+  Object.assign(ctx.settings, { 'grok.path': grokBin, 'grok.auth': 'apiKey' });
+  await ctx.secrets.set('opencodeHub.apiKey.grok', ['made', 'up'].join('-'));
+  return { project, home };
 }
 
 export const RIGS: { name: string; bin: string | undefined; moves: boolean; make(mock: Mock, port: number): Promise<Rig> }[] = [
@@ -104,6 +118,18 @@ export const RIGS: { name: string; bin: string | undefined; moves: boolean; make
       await engine.start();
       await ctx.secrets.set(engine.account!.secretKey, 'sk-mock');
       return { engine, ctx, model: { providerId: 'codex', modelId: 'default' }, shell: (command, o) => `[[tool!:exec_command ${JSON.stringify({ cmd: command, yield_time_ms: o?.waitMs ?? (o?.background ? 1000 : 30_000) })}]]`, close: async () => (await engine.dispose(), ctx.cleanup()) };
+    },
+  },
+  {
+    name: 'Grok',
+    bin: grokBin,
+    moves: true,
+    async make(_mock, port) {
+      const ctx = makeContext({ settings: { approvals: 'auto' } });
+      await setUpGrok(ctx, port);
+      const engine = new GrokEngine(ctx);
+      await engine.start();
+      return { engine, ctx, model: { providerId: 'grok', modelId: 'mock-small' }, shell: (command, o) => `[[tool!:run_terminal_command ${JSON.stringify({ command, description: 'run it', block_until_ms: o?.waitMs ?? (o?.background ? 0 : 120_000) })}]]`, close: async () => (await engine.dispose(), ctx.cleanup()) };
     },
   },
 ];

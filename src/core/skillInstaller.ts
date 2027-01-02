@@ -364,13 +364,13 @@ export class SkillInstaller {
     const claudeHome = this.env.claudeDir || path.join(home, '.claude');
     const ocConfig = this.env.opencodeConfigDir || path.join(home, '.config', 'opencode');
     const places: { dir: string; where: string; engines: EngineId[] }[] = [
-      { dir: path.join(home, '.agents', 'skills'), where: '~/.agents/skills', engines: ['opencode', 'codex'] },
+      { dir: path.join(home, '.agents', 'skills'), where: '~/.agents/skills', engines: ['opencode', 'codex', 'grok'] },
       { dir: path.join(claudeHome, 'skills'), where: '~/.claude/skills', engines: ['claude-code', 'opencode'] },
       { dir: path.join(ocConfig, 'skills'), where: '~/.config/opencode/skills', engines: ['opencode'] },
       { dir: path.join(ocConfig, 'skill'), where: '~/.config/opencode/skill', engines: ['opencode'] },
     ];
     if (this.env.cwd) {
-      places.push({ dir: path.join(this.env.cwd, '.agents', 'skills'), where: '.agents/skills', engines: ['opencode', 'codex'] });
+      places.push({ dir: path.join(this.env.cwd, '.agents', 'skills'), where: '.agents/skills', engines: ['opencode', 'codex', 'grok'] });
       places.push({ dir: path.join(this.env.cwd, '.claude', 'skills'), where: '.claude/skills', engines: ['claude-code', 'opencode'] });
       places.push({ dir: path.join(this.env.cwd, '.opencode', 'skills'), where: '.opencode/skills', engines: ['opencode'] });
     }

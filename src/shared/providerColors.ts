@@ -73,6 +73,7 @@ const ENGINES: Record<EngineId, string> = {
   opencode: 'opencode',
   'claude-code': 'anthropic',
   codex: 'openai',
+  grok: 'xai',
   'vscode-lm': 'copilot',
   direct: 'direct',
 };
@@ -85,7 +86,7 @@ export function engineBrand(engine: EngineId): ProviderBrand {
 /** The brand of the model in use; the engine's own when the model says nothing about its maker. */
 export function providerBrand(engine: EngineId, model: ModelRef | undefined): ProviderBrand {
   // An engine tied to one vendor wins: Claude Code is Claude whatever alias is picked.
-  const fixed = engine === 'claude-code' || engine === 'codex' ? ENGINES[engine] : undefined;
+  const fixed = engine === 'claude-code' || engine === 'codex' || engine === 'grok' ? ENGINES[engine] : undefined;
   if (fixed) return BRANDS[fixed]!;
   if (model) {
     const id = `${model.providerId}/${model.modelId}`;

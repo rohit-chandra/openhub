@@ -19,6 +19,7 @@ const ENGINES: { id: EngineId; name: string; how: string; note: preact.Component
   { id: 'opencode', name: 'opencode', how: 'Git hook + instruction', note: 'opencode has no setting for this, so the hook removes the line.' },
   { id: 'claude-code', name: 'Claude Code', how: 'Its own setting + hook', note: 'Attribution off for sessions started from OpenHub.' },
   { id: 'codex', name: 'Codex', how: 'Instruction + hook', note: 'Codex has no setting for this yet, so it gets the instruction and the hook removes the line.' },
+  { id: 'grok', name: 'Grok', how: 'Instruction + hook', note: 'Grok gets the instruction and the hook removes the line.' },
   { id: 'vscode-lm', name: 'GitHub Copilot', how: 'Instruction + hook', note: 'OpenHub runs the agent, so it simply never adds the line.' },
   { id: 'direct', name: 'Your own endpoint', how: 'Instruction + hook', note: 'Same as Copilot.' },
 ];

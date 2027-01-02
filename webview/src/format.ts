@@ -72,7 +72,7 @@ export function usageDetail(u: TokenUsage): string {
  */
 export function contextAfter(m: { contextTokens?: number; calls?: number; usage?: TokenUsage }, engine: string): number | undefined {
   if (m.contextTokens) return m.contextTokens;
-  if (!m.usage || engine === 'claude-code' || engine === 'codex') return undefined;
+  if (!m.usage || engine === 'claude-code' || engine === 'codex' || engine === 'grok') return undefined;
   return m.usage.input + m.usage.cacheRead + m.usage.cacheWrite + m.usage.output + m.usage.reasoning;
 }
 

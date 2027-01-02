@@ -47,6 +47,22 @@ export function codexEnv(base: NodeJS.ProcessEnv, mode: AuthMode, storedKey: str
   return env;
 }
 
+/** Variable that makes Grok bill an API key instead of the user's plan. */
+export const GROK_KEY_VARS = ['XAI_API_KEY'] as const;
+
+/** Environment for a Grok run. Throws when API-key mode has no key. */
+export function grokEnv(base: NodeJS.ProcessEnv, mode: AuthMode, storedKey: string | undefined): NodeJS.ProcessEnv {
+  const env = { ...base };
+  if (mode === 'subscription') {
+    for (const k of GROK_KEY_VARS) delete env[k];
+    return env;
+  }
+  const key = storedKey || base.XAI_API_KEY;
+  if (!key) throw new Error('Grok is set to use an API key, but none is stored. Use /login to add one or to sign in with your Grok account.');
+  env.XAI_API_KEY = key;
+  return env;
+}
+
 /** First JSON object in a CLI's output (some CLIs print warnings before it). */
 function firstJson(text: string): Record<string, unknown> | undefined {
   const start = text.indexOf('{');

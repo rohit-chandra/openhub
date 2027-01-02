@@ -129,8 +129,8 @@ export function UncheckedLine() {
 
 /* -------------------------------------------------------------- the panel */
 
-const ORDER: EngineId[] = ['claude-code', 'opencode', 'codex', 'vscode-lm', 'direct'];
-const NAMES: Record<EngineId, string> = { 'claude-code': 'Claude Code', opencode: 'opencode', codex: 'Codex', 'vscode-lm': 'Copilot / VS Code', direct: 'Direct BYOK' };
+const ORDER: EngineId[] = ['claude-code', 'opencode', 'codex', 'grok', 'vscode-lm', 'direct'];
+const NAMES: Record<EngineId, string> = { 'claude-code': 'Claude Code', opencode: 'opencode', codex: 'Codex', grok: 'Grok', 'vscode-lm': 'Copilot / VS Code', direct: 'Direct BYOK' };
 const WORDS = { checked: 'Checked', partly: 'Partly', none: 'Not checked', failed: 'Not working' } as const;
 const COLOURS = { checked: 'blocked', partly: 'partly', none: 'none', failed: 'none' } as const;
 type Change = Omit<Extract<Parameters<typeof send>[0], { type: 'setSecrets' }>, 'type'>;

@@ -1491,7 +1491,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   // Engine and Agent open their list inside the menu; Back (or the left arrow) returns.
   await run('engine');
   await t.page.waitForSelector('.cmd-menu .engine-item');
-  assert.deepEqual(await t.page.$$eval('.cmd-menu [data-row]', (els) => els.map((e) => e.dataset.row)), ['back', 'engine:opencode', 'engine:claude-code', 'engine:codex', 'engine:vscode-lm', 'engine:direct', 'engine:providers']);
+  assert.deepEqual(await t.page.$$eval('.cmd-menu [data-row]', (els) => els.map((e) => e.dataset.row)), ['back', 'engine:opencode', 'engine:claude-code', 'engine:codex', 'engine:grok', 'engine:vscode-lm', 'engine:direct', 'engine:providers']);
   assert.equal(await t.page.$eval('.cmd-menu [data-row="engine:opencode"]', (el) => el.getAttribute('aria-checked')), 'true');
   await t.shot('60c-slash-menu-engines');
   await t.page.keyboard.press('ArrowLeft');
@@ -1720,11 +1720,11 @@ await test('model popup: the newest, More models with search, the engine switche
   assert.equal(await t.text('.engine-switch'), 'opencode');
   await t.page.click('.engine-switch');
   await t.page.waitForSelector('.model-pop .engine-item');
-  assert.deepEqual(await t.page.$$eval('.model-pop .menu-item', (els) => els.map((e) => e.textContent.trim())), ['opencodev1.19.6', 'Claude Codev2.1.328', 'Codex (ChatGPT)not available', 'Copilot / VS Code models', 'Direct BYOKready', 'Sign in, providers and API keys…']);
-  assert.deepEqual(await t.page.$$eval('.model-pop .engine-item .dot', (els) => els.map((e) => e.className.replace('dot ', ''))), ['ready', 'ready', 'unavailable', 'idle', 'ready']);
+  assert.deepEqual(await t.page.$$eval('.model-pop .menu-item', (els) => els.map((e) => e.textContent.trim())), ['opencodev1.19.6', 'Claude Codev2.1.328', 'Codex (ChatGPT)not available', 'Grok (xAI)', 'Copilot / VS Code models', 'Direct BYOKready', 'Sign in, providers and API keys…']);
+  assert.deepEqual(await t.page.$$eval('.model-pop .engine-item .dot', (els) => els.map((e) => e.className.replace('dot ', ''))), ['ready', 'ready', 'unavailable', 'idle', 'idle', 'ready']);
   await t.shot('10-engine-menu-dark');
   await t.clearPosted();
-  await t.page.click('.model-pop .engine-item:nth-of-type(5)');
+  await t.page.click('.model-pop .engine-item:nth-of-type(6)');
   assert.deepEqual(await t.posted('setEngine'), [{ type: 'setEngine', engine: 'direct' }]);
   // Back on the models, so the new engine's list can be picked from at once.
   await t.page.waitForSelector('.model-pop .model-row');

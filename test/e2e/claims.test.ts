@@ -33,6 +33,7 @@ type ScriptMock = Mock & { script: string[] };
 /** A file written with the engine's own edit tool. */
 function write(name: string, file: string, content: string): string {
   if (name === 'Claude Code') return `[[tool!:Write ${JSON.stringify({ file_path: file, content })}]]`;
+  if (name === 'Grok') return `[[tool!:search_replace ${JSON.stringify({ file_path: file, old_string: '', new_string: content })}]]`;
   if (name === 'Codex') return `[[tool!:exec_command ${JSON.stringify({ cmd: `apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: ${path.basename(file)}\n+${content.trim()}\n*** End Patch\nPATCH`, yield_time_ms: 30_000 })}]]`;
   return `[[tool:write ${JSON.stringify({ [name === 'OpenCode 2' ? 'path' : 'filePath']: file, content })}]]`;
 }

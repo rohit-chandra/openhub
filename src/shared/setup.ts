@@ -6,6 +6,7 @@ import type { AuthStatus, EngineId, EngineStatus, ProviderInfo } from './types';
 export const INSTALL_COMMANDS: Partial<Record<EngineId, string>> = {
   'claude-code': 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
+  grok: 'npm install -g @xai-official/grok',
   opencode: 'npm install -g @opencode/cli',
 };
 
@@ -13,6 +14,7 @@ export const INSTALL_COMMANDS: Partial<Record<EngineId, string>> = {
 export const PATH_SETTINGS: Partial<Record<EngineId, string>> = {
   'claude-code': 'opencodeHub.claudeCode.path',
   codex: 'opencodeHub.codex.path',
+  grok: 'opencodeHub.grok.path',
   opencode: 'opencodeHub.opencode.path',
 };
 

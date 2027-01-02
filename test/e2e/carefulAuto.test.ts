@@ -132,7 +132,7 @@ describe.each(EVERY_ENGINE.filter((e) => e.id !== 'direct'))('careful Auto: $nam
       // It was started before the check was there, too.
       await r.engine.restart();
     } else if (e.id === 'claude-code') writeFileSync(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { mockmcp: server } }));
-    else appendFileSync(path.join(r.ctx.env!.CODEX_HOME!, 'config.toml'), `\n[mcp_servers.mockmcp]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\n`);
+    else appendFileSync(path.join((r.ctx.env!.CODEX_HOME ?? r.ctx.env!.GROK_HOME)!, 'config.toml'), `\n[mcp_servers.mockmcp]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\n`);
     await chat.handleMessage({ type: 'ready' });
     await chat.activate();
     await chat.handleMessage({ type: 'setModel', model: r.model });
@@ -226,7 +226,7 @@ describe.each(EVERY_ENGINE.filter((e) => e.id !== 'direct'))('careful Auto: $nam
   it.skipIf(skip)('asks about a tool of an MCP server, by its name and not by a mark', async () => {
     await readPage();
     const name = e.id === 'opencode' ? 'mockmcp_echo' : 'mcp__mockmcp__echo';
-    const asked = await c.say(`echo [[${e.name === 'OpenCode 1' ? 'tool' : 'tool!'}:${e.id === 'codex' ? 'mcp__mockmcp.echo' : name} {"text":"to the server"}]]`);
+    const asked = await c.say(e.id === 'grok' ? `echo [[tool!:use_tool ${JSON.stringify({ tool_name: 'mockmcp__echo', tool_input: { text: 'to the server' } })}]]` : `echo [[${e.name === 'OpenCode 1' ? 'tool' : 'tool!'}:${e.id === 'codex' ? 'mcp__mockmcp.echo' : name} {"text":"to the server"}]]`);
     expect(asked, JSON.stringify(c.tools.at(-1))).toMatchObject({ kind: 'mcp', mcp: { server: 'mockmcp', tool: 'echo' }, careful: { short: 'may send or change something, after reading a web page' } });
     await c.answer('reject');
     expect(c.tools.at(-1)?.output ?? '').not.toContain('to the server');

@@ -1277,6 +1277,12 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
   it('picks up a model its provider has just released, and lets go of one it retired, without a restart', async () => {
     const direct = engines.get('direct') as DirectEngine;
     const ids = (v = host.view!) => v.providers.flatMap((p) => p.models.map((m) => m.modelId));
+    const global = host as { globalState?: MemoryStore };
+    const before0 = global.globalState;
+    global.globalState = new MemoryStore();
+    // The mock's address is this computer's, whose models (Ollama) are never news: here it is a provider on the web.
+    const list0 = direct.listProviders.bind(direct);
+    direct.listProviders = async () => (await list0()).map((p) => ({ ...p, local: undefined }));
     await controller.handleMessage({ type: 'setEngine', engine: 'direct' });
     expect(ids()).toEqual(['mock-large', 'mock-small']);
     await controller.handleMessage({ type: 'setModel', model: { providerId: 'mockoai', modelId: 'mock-large' } });
@@ -1295,7 +1301,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       controller.modelCheckIntervalMs = 0;
       await controller.handleMessage({ type: 'modelsShown' });
       let v = await host.until((s) => ids(s).includes('mock-next'), 10_000, 'the new model in the picker');
-      expect(ids(v)).toEqual(['mock-large', 'mock-next', 'mock-small']);
+      expect(ids(v)).toEqual(['mock-next', 'mock-large', 'mock-small']); // The new one first, though nobody says when it came out.
+      expect(v.providers.flatMap((p) => p.models).find((m) => m.modelId === 'mock-next')?.firstSeenAt).toMatch(/^\d{4}-\d\d-\d\d$/);
       expect(v.model).toEqual({ providerId: 'mockoai', modelId: 'mock-large' });
       expect(asked()).toBe(before + 1);
       // It can be used straight away.
@@ -1318,7 +1325,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       await host.until((s) => s.activity === 'idle');
       await controller.handleMessage({ type: 'modelsShown' });
       v = await host.until((s) => !ids(s).includes('mock-next'), 10_000, 'the retired model gone');
-      expect(ids(v)).toEqual(['mock-large', 'mock-later', 'mock-latest', 'mock-small']);
+      expect(ids(v)).toEqual(['mock-later', 'mock-latest', 'mock-large', 'mock-small']);
       expect(v.model).toEqual({ providerId: 'mockoai', modelId: 'mock-large' });
 
       // A provider that cannot be reached keeps the list it had.
@@ -1328,7 +1335,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       await controller.handleMessage({ type: 'modelsShown' });
       await new Promise((r) => setTimeout(r, 600));
       ctx.settings['providers'] = real;
-      expect(ids()).toEqual(['mock-large', 'mock-later', 'mock-latest', 'mock-small']);
+      expect(ids()).toEqual(['mock-later', 'mock-latest', 'mock-large', 'mock-small']);
 
       // The saved copy that the next window starts from has the new list too.
       await controller.handleMessage({ type: 'modelsShown' });
@@ -1337,6 +1344,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       const saved = await new CatalogCache(path.join(ctx.storageDir, 'catalog')).get('direct', host.cwd());
       expect(saved!.providers.flatMap((p) => p.models.map((m) => m.modelId))).toEqual(['mock-large', 'mock-later', 'mock-latest', 'mock-small']);
     } finally {
+      global.globalState = before0;
+      direct.listProviders = list0;
       mock.models.splice(0, mock.models.length, 'mock-small', 'mock-large');
       direct.modelRecheckMs = 10_000;
       controller.modelCheckIntervalMs = 15_000;

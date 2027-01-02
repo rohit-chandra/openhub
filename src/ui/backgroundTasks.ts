@@ -165,8 +165,8 @@ export class BackgroundTasks {
     // The newest conversations last; the oldest go first.
     const kept = Object.fromEntries([...Object.entries(all).slice(-(MARK_SESSIONS_KEPT - 1)), [key, marks]]);
     void Promise.resolve(this.host.state.update(MARKS_KEY, kept)).catch(() => undefined);
-    // OpenCode reports a task the user stopped as one that could not be found: said plainly with the next message.
-    if (this.host.engine(engine)?.capabilities.background === 'yields' || (engine === 'opencode' && task.stoppedBy === 'you')) this.untold.set(key, [...(this.untold.get(key) ?? []), clean]);
+    // OpenCode reports a task the user stopped as one that could not be found, and Grok is not let report it: said plainly with the next message.
+    if (this.host.engine(engine)?.capabilities.background === 'yields' || ((engine === 'opencode' || engine === 'grok') && task.stoppedBy === 'you')) this.untold.set(key, [...(this.untold.get(key) ?? []), clean]);
     if (open) this.host.set({ backgroundMarks: marks });
   }
 

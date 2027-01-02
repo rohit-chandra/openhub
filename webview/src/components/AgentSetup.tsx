@@ -1065,7 +1065,7 @@ function DetailsView({ s, e, on, toggle, onBack, onClose }: { s: ViewState; e: C
   const a = s.agentSetup;
   const src = e.source;
   const sizeKb = src.bytes ? (src.bytes > 1024 * 1024 ? `${(src.bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(src.bytes / 1024))} KB`) : undefined;
-  const engines = a.engines.length ? a.engines : (['opencode', 'claude-code', 'codex', 'vscode-lm', 'direct'] as EngineId[]).map((engine) => ({ engine, found: true }));
+  const engines = a.engines.length ? a.engines : (['opencode', 'claude-code', 'codex', 'grok', 'vscode-lm', 'direct'] as EngineId[]).map((engine) => ({ engine, found: true }));
   return (
     <Sheet title={e.name} onClose={onClose} onBack={onBack}>
       <div class="as-meta">

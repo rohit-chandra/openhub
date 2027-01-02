@@ -117,7 +117,7 @@ for (const e of EVERY_ENGINE) {
       await chat.handleMessage({ type: 'newSession' });
       const from = await say('Add a street field');
       // Claude Code and Direct BYOK do not read that file: they still get it from OpenHub.
-      const reads = e.id === 'codex' || e.id === 'opencode';
+      const reads = e.id === 'codex' || e.id === 'opencode' || e.id === 'grok';
       expect(since(from, 'Use pnpm, never npm'), 'the model knows it either way').toBeGreaterThan(0);
       expect(since(from, SENT) > 0).toBe(!reads);
     }, 240_000);

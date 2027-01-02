@@ -46,13 +46,13 @@ export interface GoalRun {
 
 /** Engines that can work toward a goal: they edit files and run commands themselves. */
 export function goalSupported(engine: EngineId): boolean {
-  return engine === 'opencode' || engine === 'claude-code' || engine === 'codex';
+  return engine === 'opencode' || engine === 'claude-code' || engine === 'codex' || engine === 'grok';
 }
 
 /** Why `/goal` is greyed out for an engine. */
 export function goalUnsupportedReason(engine: EngineId): string | undefined {
-  if (engine === 'vscode-lm') return "Not with Copilot / VS Code models: they can't edit files or run commands. Use opencode, Claude Code or Codex.";
-  if (engine === 'direct') return "Not with Direct BYOK: it can't edit files or run commands. Use opencode, Claude Code or Codex.";
+  if (engine === 'vscode-lm') return "Not with Copilot / VS Code models: they can't edit files or run commands. Use opencode, Claude Code, Codex or Grok.";
+  if (engine === 'direct') return "Not with Direct BYOK: it can't edit files or run commands. Use opencode, Claude Code, Codex or Grok.";
   return undefined;
 }
 

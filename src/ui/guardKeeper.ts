@@ -85,7 +85,7 @@ export class GuardKeeper {
 
   private fresh(): GuardState {
     const s = this.host.safety;
-    const engines = Object.fromEntries((['opencode', 'claude-code', 'codex', 'vscode-lm', 'direct'] as EngineId[]).map((e) => [e, s.protection(e)])) as GuardState['engines'];
+    const engines = Object.fromEntries((['opencode', 'claude-code', 'codex', 'grok', 'vscode-lm', 'direct'] as EngineId[]).map((e) => [e, s.protection(e)])) as GuardState['engines'];
     return {
       envClean: s.envEnabled(),
       notices: {},
@@ -182,7 +182,7 @@ export class GuardKeeper {
   private watch(engine: EngineId, sessionId: string, part: ToolPart): void {
     // Only for a careful Auto mode, and only while its plugin is not there yet: opencode asks about the rest.
     const bare = !this.host.holds(engine);
-    if (engine !== 'codex' && engine !== 'claude-code' && !(engine === 'opencode' && bare)) return;
+    if (engine !== 'codex' && engine !== 'claude-code' && engine !== 'grok' && !(engine === 'opencode' && bare)) return;
     if (part.status !== 'running' && part.status !== 'pending') {
       const t = this.waits.get(`${sessionId}|${part.callId}`);
       if (t) {

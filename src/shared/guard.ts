@@ -75,6 +75,7 @@ export const GUARD_DEFAULT: GuardState = {
     'claude-code': { level: 'blocked', note: 'Its file tools are refused', allowOnce: false },
     'vscode-lm': { level: 'blocked', note: 'Through MCP tools, refused', allowOnce: true },
     direct: { level: 'blocked', note: 'Through MCP tools, refused', allowOnce: true },
+    grok: { level: 'blocked', note: 'Its file tools are refused', allowOnce: false },
     codex: { level: 'none', note: "Codex doesn't ask OpenHub. Keep its sandbox on.", allowOnce: false },
   },
   guardOn: true,

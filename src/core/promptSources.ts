@@ -71,6 +71,9 @@ export async function instructionFiles(engine: EngineId, cwd: string | undefined
       }
     }
     for (const f of ['AGENTS.override.md', 'AGENTS.md']) if (await add(path.join(codexDir(env), f), true)) break;
+  } else if (engine === 'grok') {
+    for (const dir of cwd ? await upward(cwd) : []) for (const f of ['AGENTS.md', 'CLAUDE.md']) await add(path.join(dir, f), false);
+    await add(path.join(env.GROK_HOME || path.join(homeOf(env), '.grok'), 'AGENTS.md'), true);
   } else if (engine === 'opencode') {
     const dirs = cwd ? await upward(cwd) : [];
     // The first name that exists anywhere on the way up is the one that counts.
@@ -93,6 +96,7 @@ export async function installedSkills(engine: EngineId, cwd: string | undefined,
   const roots: Record<EngineId, string[]> = {
     'claude-code': [...inProject('.claude/skills'), path.join(claudeDir(env), 'skills')],
     codex: [...inProject('.agents/skills'), agents, path.join(codexDir(env), 'skills')],
+    grok: [...inProject('.grok/skills', '.agents/skills'), path.join(home, '.grok', 'skills'), agents],
     opencode: [...inProject('.opencode/skills', '.opencode/skill', '.claude/skills', '.agents/skills'), path.join(opencodeDir(env), 'skills'), path.join(opencodeDir(env), 'skill'), path.join(claudeDir(env), 'skills'), agents],
     // These two get OpenHub's own list (`skillLoader.ts`), which looks in the project folder itself.
     direct: [...(cwd ? [path.join(cwd, '.agents', 'skills')] : []), agents],

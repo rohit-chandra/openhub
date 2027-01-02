@@ -87,7 +87,7 @@ for (const e of ENGINES) {
       return s.got();
     };
     const act = (action: object) => chat.handleMessage({ type: 'aids', action } as never);
-    const app = (args: object) => `Please do it [[tool!:${TOOL[e.id]} ${JSON.stringify(args)}]]`;
+    const app = (args: object) => (e.id === 'grok' ? `Please do it [[tool!:use_tool ${JSON.stringify({ tool_name: 'openhub_vault__openhub_app', tool_input: args })}]]` : `Please do it [[tool!:${TOOL[e.id]} ${JSON.stringify(args)}]]`);
     /** The names of the chips on the user's last message. */
     const chips = () => host.view!.messages.filter((m) => m.role === 'user').pop()!.parts.flatMap((p) => (p.type === 'file' && /memor/.test(p.filename) ? [p.filename] : []));
     const npm = () => r.shell!('npm run mark --silent');

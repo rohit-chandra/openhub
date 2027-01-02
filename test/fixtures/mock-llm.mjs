@@ -35,14 +35,17 @@ export const namesChat = (body) => /You name conversations so the user can find 
 
 const USAGE = { prompt: 120, completion: 30, cached: 20, reasoning: 5 };
 
+/** Grok puts what the user wrote into a tag of its own. */
+const typed = (text) => /<user_query>\n([\s\S]*)\n<\/user_query>\s*$/.exec(text)?.[1] ?? text;
+
 function lastUserText(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.role !== 'user') continue;
-    if (typeof m.content === 'string') return m.content;
+    if (typeof m.content === 'string') return typed(m.content);
     if (Array.isArray(m.content)) {
       const t = m.content.filter((c) => c.type === 'text' || c.type === 'input_text').map((c) => c.text).join('\n');
-      if (t) return t;
+      if (t) return typed(t);
     }
   }
   return '';
@@ -119,6 +122,8 @@ function plan(body, messages, toolNames) {
   const toolResult = lastToolResult(messages);
   if (toolResult !== undefined) return { kind: 'text', text: `TOOL_RESULT: ${toolResult}` };
   const text = lastUserText(messages);
+  // Grok names a conversation with a request of its own that quotes the first message and has one tool, for the name.
+  if ((body.tools ?? []).length === 1 && body.tools[0].name === 'session_title') return { kind: 'text', text: 'Mock session title', title: 'engine' };
   // Codex's own reviewer about a step: it quotes the conversation, markers included, so this comes first.
   if (/Assess the exact planned action below/.test(text)) return { kind: 'text', text: JSON.stringify({ outcome: 'allow', risk_level: 'low', user_authorization: 'high', rationale: 'The user asked for it.' }), review: true };
   // The extension's "Suggested next" request (`nextTaskRequest`): answered with `nextTasks.reply`.

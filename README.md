@@ -133,7 +133,7 @@ One rule on its way through two engines:
 | | |
 |---|---|
 | **You are the judge** | An agent can suggest, never approve. What it read in a web page or a file does not become a memory unless you say so |
-| **One memory, five engines** | Taught in Claude Code, known in Codex, opencode, Copilot and your own API key |
+| **One memory, six engines** | Taught in Claude Code, known in Codex, Grok, opencode, Copilot and your own API key |
 | **Small, however much it knows** | At most about 1,000 tokens in one chat. Choosing among 1,000 memories takes about 10 ms on your computer, without a model |
 | **Rules, not hopes** | A rule about a command is checked in front of the engine, and one about code in every new line, not only written into a prompt |
 | **Hard to lose, easy to erase** | Two copies with checksums and daily backups. Restore what you removed, or erase it from every copy |
@@ -204,7 +204,7 @@ Replies came from a test model that answers at once, so the numbers show what Op
 
 | Area | What shipped |
 |---|---|
-| **Five engines, one chat** | opencode, Claude Code, Codex, Copilot and your own keys since the first release (v0.1); OpenCode 2 (v0.8) |
+| **Six engines, one chat** | opencode, Claude Code, Codex, Copilot and your own keys since the first release (v0.1); OpenCode 2 (v0.8); Grok (v0.62) |
 | **Agents you can follow** | The map of sub-agents (v0.9), their transcripts (v0.14), a design canvas (v0.42) |
 | **Nothing gets lost** | Fork and rewind (v0.15), one history with the terminal (v0.17), a review file by file (v0.26), worktrees and compared models (v0.27) |
 | **Safe by default** | Secrets kept from models (v0.28), only your name on commits (v0.32), a secret check before a push (v0.36) |
@@ -263,6 +263,7 @@ You need one engine. Use the plan you already pay for; an API key is always the 
 | **opencode** (default) | An OpenCode account, ChatGPT Plus or Pro, GitHub Copilot, or API keys | `npm i -g @opencode/cli` (OpenCode 2) or `npm i -g opencode-ai` (OpenCode 1) | Nothing to do after `opencode auth login`. Otherwise `/providers` → **Sign in with a subscription** |
 | **Claude Code** | Claude Pro or Max, or an API key | `npm i -g @anthropic-ai/claude-code` | **Sign in** on the card (`claude auth login --claudeai`) |
 | **Codex** | ChatGPT Plus, Pro or Team, or an API key | `npm i -g @openai/codex` | **Sign in** on the card (`codex login`) |
+| **Grok** (new) | SuperGrok or X Premium+, or an xAI API key | `npm i -g @xai-official/grok` | **Sign in** on the card (`grok login`) |
 | **GitHub Copilot** | Your Copilot plan | The Copilot Chat extension | **Allow** on the first message |
 | **Direct BYOK** | OpenAI, Anthropic, OpenRouter, Gemini, Hugging Face and more with your own key; Ollama and LM Studio with none | Nothing | `/providers`, then paste a key |
 
@@ -542,11 +543,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.62** | Grok is an engine: your own Grok CLI, with SuperGrok, X Premium+ or an API key, beside Claude Code and Codex. And a model that comes out tomorrow is first in the list tomorrow, in every engine. |
 | **v0.61** | Happy New Year! The first time you open the start screen, fireworks go up over the greeting and Agent Smith wishes you a good 2027. The greeting stays until January 8. And it knows your name: it asks once what to call you. |
 | **v0.60** | The agent says the tests pass, but none ran? One line tells you. Stuck on the same error? Let a stronger model try, with one click. After reading a web page, Auto asks before it sends anything. Long chats with your own keys go on with a summary, and a dropped connection no longer looks like a finished answer. |
 | **v0.59** | When a newer version of your model comes out, OpenHub tells you in one line. Switch with a click and keep your effort, or stay. Nothing changes by itself. |
 | **v0.58** | Pull requests that show the change: with the new recommended skill **pr-showcase** your agent puts before and after side by side, as a picture or a GIF, draws an animated diagram when the order matters, and says how risky the merge is. |
-| **v0.57** | OpenHub learns from what you do. Undo the same kind of change in three chats, and it offers a rule. Say why you denied a command, and the agent knows. Your own skills get the line they lack, with a way back. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

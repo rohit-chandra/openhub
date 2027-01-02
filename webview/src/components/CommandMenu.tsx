@@ -92,7 +92,7 @@ function FileLinksRow({ mode }: { mode: FileLinkMode }) {
 }
 
 /** Short names: the row also holds its weather. */
-const WEATHER_ENGINES: Record<EngineId, string> = { opencode: 'opencode', 'claude-code': 'Claude Code', codex: 'Codex', 'vscode-lm': 'Copilot', direct: 'Direct BYOK' };
+const WEATHER_ENGINES: Record<EngineId, string> = { opencode: 'opencode', 'claude-code': 'Claude Code', codex: 'Codex', grok: 'Grok', 'vscode-lm': 'Copilot', direct: 'Direct BYOK' };
 
 /** Whether something behind the `/` button needs the user now (an MCP server that failed or wants a sign-in). */
 export function menuNeedsAttention(s: ViewState): boolean {

@@ -388,7 +388,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const listed = models.length;
     // Models the user added by name come right after the account's own, ahead of the catalogue's.
     for (const id of Array.isArray(extra) ? extra : []) {
-      if (typeof id === 'string' && id.trim() && !models.some((m) => m.modelId === id.trim() || m.resolvedId === id.trim())) models.push({ providerId: 'claude-code', modelId: id.trim(), name: claudeVersions([id.trim()])[0]?.name ?? id.trim(), description: 'Added by you', supportsImages: true, supportsTools: true });
+      if (typeof id === 'string' && id.trim() && !models.some((m) => m.modelId === id.trim() || m.resolvedId === id.trim())) models.push({ providerId: 'claude-code', modelId: id.trim(), name: claudeVersions([id.trim()])[0]?.name ?? id.trim(), description: 'Added by you', own: true, supportsImages: true, supportsTools: true });
     }
     models.push(...moreModels(models, reported));
     if (efforts) for (const m of models.slice(listed)) m.efforts = efforts;

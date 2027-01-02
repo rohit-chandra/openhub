@@ -10,6 +10,7 @@ import type { EngineId } from '../shared/types';
 import type { OutputChoice, OutputCoverage } from '../shared/vault';
 import { FILTER_ENV } from '../filter/state';
 import type { FilterState } from '../filter/state';
+import { grokResultText, grokTool } from '../shared/grokTools';
 import { shPath } from './gitHooks';
 import type { Logger } from './engine';
 
@@ -181,7 +182,12 @@ export class OutputCheck {
     return no ? { deny: no } : answer;
   }
 
+  /** Why a call may not touch what it names, for an engine whose protected files are held by its hooks (Grok). */
+  readonly protects = new Map<EngineId, (call: ToolCall) => Promise<string | undefined>>();
+
   private async checked(call: ToolCall): Promise<CallAnswer> {
+    const kept = await this.protects.get(call.engine)?.(call);
+    if (kept) return { deny: kept };
     const broken = this.rehearsal?.(call) ?? this.host.rule?.(call);
     if (broken) return { deny: broken };
     if (!this.on) return {};
@@ -420,6 +426,7 @@ export class OutputCheck {
       res.on('close', () => !res.writableFinished && gone.abort());
       if (kind === 'claude') return reply(200, await this.claude(body, gone.signal));
       if (kind === 'codex') return reply(200, await this.codex(body, gone.signal));
+      if (kind === 'grok') return reply(200, (await this.grok(body, gone.signal)) ?? {});
       if (kind === 'seen') {
         for (const m of Array.isArray(body.found) ? body.found.map(record) : []) if (str(m.value)) this.remember({ value: str(m.value)!, kind: str(m.kind) ?? 'secret', name: str(m.name) ?? 'secret' });
         return reply(200);
@@ -448,6 +455,23 @@ export class OutputCheck {
     if (hookEventName !== 'PostToolUse') return undefined;
     const r = await this.after(call, b.tool_response);
     return r && { hookSpecificOutput: { hookEventName, updatedToolOutput: r.result } };
+  }
+
+  /** Grok's `PreToolUse` and `PostToolUse` (HTTP hooks, in its Claude-like form). */
+  private async grok(b: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+    const raw = this.hookCall('grok', b);
+    const named = grokTool(raw.tool, raw.input);
+    const call: ToolCall = { ...raw, ...named };
+    const hookEventName = str(b.hook_event_name);
+    if (hookEventName === 'PreToolUse') {
+      const a = await this.before(call, signal);
+      if (a.deny) return { hookSpecificOutput: { hookEventName, permissionDecision: 'deny', permissionDecisionReason: a.deny } };
+      // Only a written file gets another input, and its input is the same under both names.
+      return a.input === undefined ? undefined : { hookSpecificOutput: { hookEventName, updatedInput: a.input } };
+    }
+    if (hookEventName !== 'PostToolUse') return undefined;
+    const r = await this.after(call, grokResultText(b.tool_response));
+    return r && { hookSpecificOutput: { hookEventName, updatedToolOutput: typeof r.result === 'string' ? r.result : JSON.stringify(r.result) } };
   }
 
   /** The shell filter's sh script, for engines whose commands are started through it. */

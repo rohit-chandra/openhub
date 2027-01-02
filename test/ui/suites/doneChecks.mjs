@@ -121,7 +121,7 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
       await t.shot(`dc-08-choose-${width}-${theme}`);
       // The two engines that edit nothing by themselves.
       await t.host({ type: 'patch', patch: { engine: 'direct' } });
-      await t.page.waitForFunction(() => /For opencode, Claude Code and Codex ·/.test(document.querySelector('[data-helper="checkWork"] .helper-row').textContent));
+      await t.page.waitForFunction(() => /For opencode, Claude Code, Codex and Grok ·/.test(document.querySelector('[data-helper="checkWork"] .helper-row').textContent));
       assert.deepEqual(t.consoleErrors, []);
       await t.page.close();
     });

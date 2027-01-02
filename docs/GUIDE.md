@@ -60,11 +60,12 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 | **Direct BYOK** | OpenAI-compatible and Anthropic APIs called directly | Your API keys, kept in VS Code Secret Storage. Local servers (Ollama, LM Studio, vLLM, llama.cpp) need no key |
 | **Claude Code** | Your installed `claude` CLI | Your Claude account (Pro / Max) by default; an Anthropic API key if you choose it |
 | **Codex** | Your installed `codex` CLI | Your ChatGPT account (Plus / Pro / Team) by default; an OpenAI API key if you choose it |
+| **Grok** | Your installed `grok` CLI (Grok Build) | Your xAI account (SuperGrok, X Premium+) by default; an xAI API key if you choose it |
 | **Copilot / VS Code models** | VS Code's Language Model API | Your GitHub Copilot subscription, plus models other extensions register |
 
 The chat takes the colour of the model's maker as its accent, so you always see who you are talking to: **orange for Claude**, green for OpenAI, yellow for opencode's own models, blue for Gemini, pink for Grok, purple for Copilot, cyan for local models and your own endpoints, and so on. A model from a maker the extension does not know yet takes the colour of the engine it runs in, so nothing is left grey. The strip along the top of the chat, the message box, the send button, links, the icons of a reply's steps and the companion all take it. It follows the model, not the route: Claude through Copilot or OpenRouter is still orange. Chosen items, focus outlines and spinners follow it too, and the session history tags each session with its engine in that engine's colour. A step that failed is red whatever the colour. `opencodeHub.chat.providerColors` turns it off.
 
-**Your subscription comes first.** Every engine that can sign in with a plan (opencode, Claude Code, Codex, Copilot) offers that before an API key, which is billed per token and is always the last option. Direct BYOK is for API keys and local models only, so its menu starts by pointing you to the engines that use your plan.
+**Your subscription comes first.** Every engine that can sign in with a plan (opencode, Claude Code, Codex, Grok, Copilot) offers that before an API key, which is billed per token and is always the last option. Direct BYOK is for API keys and local models only, so its menu starts by pointing you to the engines that use your plan.
 
 Switch at any time with `/engine`, with **Engine** in the `/` menu, or with the engine name in the header of the model picker. Each engine keeps its own sessions and model choice per folder, and the history shows all of them (see [Sessions](#sessions)).
 
@@ -212,6 +213,25 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 </details>
 
 <details>
+<summary><b>Grok</b> (xAI)</summary>
+
+1. `npm install -g @xai-official/grok`
+2. In the chat: `/engine`, then **Grok (xAI)**.
+3. A small card shows the sign-in command. Click **Sign in**: a terminal runs `grok login` and your browser opens; sign in with your xAI or X account. On a remote machine (SSH, WSL, a container) use **Device code** instead.
+
+The model picker lists the models xAI offers your account, with *Default* for the one Grok picks, and each model's effort levels. Which plans include Grok Build is up to xAI; the chat shows Grok's own words when yours does not.
+
+The project's `AGENTS.md`, skills and MCP servers count from the start: you trusted the folder in VS Code, so Grok is not asked about it again. Your own list of trusted folders in Grok stays as it is.
+
+Your plan is used, not per-token API billing; `XAI_API_KEY` is hidden from the CLI in this mode. **Use an API key** (or `/login`) switches to a key kept in VS Code Secret Storage.
+
+Grok asks before it edits a file or runs a command that changes something; commands that only read run without asking, and Auto mode answers for you. Sessions you had in the terminal (`grok`) are in the history and go on in the chat.
+
+To use Grok models with your own key and without the CLI, choose **Direct BYOK** and the provider **xAI**.
+
+</details>
+
+<details>
 <summary><b>GitHub Copilot</b> and other VS Code models</summary>
 
 1. Install the GitHub Copilot Chat extension and sign in.
@@ -246,7 +266,7 @@ This engine lists only the models that another installed extension provides. In 
 | *Codex: Reconnecting…* | Codex cannot reach its server and tries again until you press Stop. Check the connection, then the certificate as above |
 | Nothing happens after installing | Run **Developer: Reload Window** |
 | After an update, a new setting is missing in VS Code's settings editor | Run **Developer: Reload Window**. *Restart Extensions* can leave the window with the old list of settings; what you pick in the chat counts all the same |
-| An engine is installed but shows as missing | Type `/doctor`. If the CLI is not found, set its path in settings (`opencodeHub.opencode.path`, `.claudeCode.path`, `.codex.path`) |
+| An engine is installed but shows as missing | Type `/doctor`. If the CLI is not found, set its path in settings (`opencodeHub.opencode.path`, `.claudeCode.path`, `.codex.path`, `.grok.path`) |
 | The first message takes seconds to start, later ones do not | The CLI and its MCP servers start with the first message. See [How soon a reply starts](#how-soon-a-reply-starts) |
 | Anything else | Run **OpenHub: Show Logs**. The log shows how each engine was started and what it answered. `/feedback` reports it to the maintainers |
 
@@ -316,8 +336,8 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 ### Retry and recent models
 
 - When a reply fails, or you stop it, a **Retry** button appears under it. It sends your last message again (attachments are not re-sent).
-- The model picker is a small popup over the model's name. The newest models come first, by the day they were released, on every engine, then the ones you picked lately under **Recently used**. **NEW** marks a model for its first 30 days, until you pick it. **More models** shows the full list by provider in the same order, with each model's release day and a search box. The days come from [models.dev](https://github.com/anomalyco/models.dev) and ship with the extension; a model it does not know yet is placed by its version number.
-- New models appear by themselves. The lists are not built into the extension: they come from the engine each time (the CLI's list for your account, opencode's catalogue, a BYOK provider's `/models`, VS Code's model API). The chat asks again when you open the picker, when it comes back into view after a while and after a reply, so a window left open for days still gets a model released today. With Codex the CLI decides what it lists, and an old CLI may not list the newest models: update the CLI when one is missing.
+- The model picker is a small popup over the model's name. The newest models come first, by the day they were released, on every engine, then the ones you picked lately under **Recently used**. **NEW** marks a model for its first 30 days, until you pick it. **More models** shows the full list by provider in the same order, with each model's release day and a search box. The days come from [models.dev](https://github.com/anomalyco/models.dev) and ship with the extension; a model it does not know yet is placed by its version number, and the first of a new line (say, *Nova 1*) counts as released on the day it turns up in your list.
+- New models appear by themselves. The lists are not built into the extension: they come from the engine each time (the CLI's list for your account, opencode's catalogue, a BYOK provider's `/models`, VS Code's model API). The chat asks again when you open the picker, when it comes back into view after a while and after a reply, so a window left open for days still gets a model released today. OpenCode 1 keeps its list for as long as it runs: OpenHub asks for a fresh one, at most once an hour, and starts opencode again, when nothing runs, if it has a new model. With Codex the CLI decides what it lists, and an old CLI may not list the newest models: update the CLI when one is missing.
 - **Claude Code lists every Claude version by name.** First come the models the CLI reports for your account ("Opus 5.5", "Sonnet 5.5"…). After them comes every other Claude model, newest first, each with its real name and full id (`claude-opus-5-5`), from the catalogue that ships with the extension and is refreshed every week. Nothing is called "latest": picking "Opus 5.5" runs Opus 5.5, also when an older CLI still takes a bare `opus` to mean an earlier version. A model your plan does not include answers with Anthropic's own message.
 - **Which model a chat starts with.** The one you picked last in this project. Without one: the model [you usually work with](#memory), then the engine's own default. When opencode is too busy to name its default, the model on screen stays, or the newest one is taken.
 - **A newer version of your model.** Opus 5.6 comes out while you use Opus 5.5: one line over the message box says so, at most one such offer a day. **Switch** changes this project's model and keeps your effort if the new model has it; until your next message **Back to Opus 5.5** undoes it. The arrow shows the price beside the old one, and says when your account does not list the model yet. **Keep Opus 5.5** is remembered for every project, and so is picking the older model yourself while the newer one is in the list. × means later; the second time, no more. Only the same family, size, edition and provider counts: Opus for Opus, not Sonnet, not a *fast* edition. **Never tell me** turns off `opencodeHub.chat.newerModels`.
@@ -337,6 +357,7 @@ The levels are never guessed for an account: they are the ones the engine report
 |---|---|---|
 | Claude Code | The CLI's model list for your account | `claude --effort <level>` |
 | Codex | The CLI's model list (with its own descriptions and default) | `model_reasoning_effort` |
+| Grok | Grok's model list for your account | The conversation's `reasoning_effort` |
 | opencode | The model's *variants* | The prompt's `variant` |
 | Direct BYOK | Low, medium and high for OpenAI-compatible APIs; low to max for Anthropic's | `reasoning_effort`, or `output_config.effort` |
 | Copilot | Set in VS Code's own chat model picker, per model. VS Code applies that level (and the context size chosen there) to every request for the model, including ours, and does not let another extension read or change it | No slider; the model's details say where it is set |
@@ -1072,7 +1093,7 @@ Point at one of your messages and click **Message actions** in its top right cor
 | **Fork session and rewind code** | Both |
 | **Rewind session to here** | This session goes back to before that message and carries on from there. Files are not touched, and the full conversation stays in the history as "… (before rewind)" |
 
-opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and rewind the session but keep no restore points for files. Codex has neither. Rewinding restores what the agent's editing tools changed: a file changed only by a shell command, or by most sub-agents, is not restored, so use Git for those. Claude Code keeps restore points for about 30 days, from v0.15.0 on.
+opencode (1 and 2), Claude Code and Grok do all four. Copilot and Direct BYOK fork and rewind the session but keep no restore points for files. Codex has neither. Rewinding restores what the agent's editing tools changed: a file changed only by a shell command, or by most sub-agents, is not restored, so use Git for those. Claude Code keeps restore points for about 30 days, from v0.15.0 on.
 
 ### Search, diagrams, math and bookmarks
 
@@ -1163,6 +1184,7 @@ The queue waits for the reply, never for [commands in the background](#commands-
 | Claude Code | During the reply: the message is written to the Claude Code process the chat keeps open for the conversation (`opencodeHub.claudeCode.keepProcess`, on by default), and Claude reads it after the current tool call. A running command moves to the background. With that setting off: Stop and send |
 | OpenCode 2 | During the reply: it goes to the session's inbox, and the server gives it to the model after the current step. A running command moves to the background |
 | Direct BYOK, Copilot | During the reply: OpenHub runs the agent loop itself and adds the message to the next request, after the tool that runs now |
+| Grok | During the reply, after the step it is at |
 | Codex | During the reply, with the streaming connection (`opencodeHub.codex.stream`, on by default). While a command runs, Codex reads it when the command hands control back, at most 30 seconds later. With that setting off: Stop and send |
 | OpenCode 1 | **Stop and send**: it cannot take a message during a reply, so the reply is stopped and the message is sent straight after. What was done stays. A card asks first; tick **Don't ask again for …** to skip it for that engine |
 
@@ -1571,7 +1593,7 @@ A long command does not hold the chat. Everything here works the same way, wheth
 - **The card over the message box** lists what runs in the background, one folding card for all of it, with an accent edge while something runs. It stays in its place, open or folded as you left it, whatever the reply does meanwhile. Open it for each command's output, how long it has run, the address of a server as a link, and **Stop**. **Stop all** ends everything. Agents are on it too, *Agents · 1 of 3 done*, with a line for each that says what it does right now; click one for its steps. They stay on the card until the reply is over.
 - **You can go on typing.** When the reply has ended, a message goes out at once: commands in the background are not waited for.
 - **When a command ends or you stop it,** the card closes and a plain folding line stays in the conversation at that moment, "You stopped …" or how it ended. Later messages come below it.
-- **The agent is told.** Claude Code and OpenCode 2 report the end of a command by themselves, and the agent may answer to it. Codex does not: OpenHub adds a line to your next message, and says so on the card.
+- **The agent is told.** Claude Code, OpenCode 2 and Grok report the end of a command by themselves, and the agent may answer to it. Codex does not: OpenHub adds a line to your next message, and says so on the card.
 - **Stop** (`Esc`) ends the reply and the command it is running, and leaves the commands in the background alone.
 - **Before something would end a running command** (another model, effort or approval mode on Claude Code starts its process again), OpenHub asks.
 - **History** marks a session whose agents still work with a grey hourglass and lists it under **Working**. It never counts as *Needs you*.
@@ -1580,6 +1602,7 @@ A long command does not hold the chat. Everything here works the same way, wheth
 |---|---|---|---|
 | Claude Code | Yes, with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). With it off, a command cannot be moved, and one the agent starts in the background itself holds the reply open: the line says that it waits, the card for what | Yes | Yes |
 | OpenCode 2 | Yes | Yes | Yes |
+| Grok | Yes | Yes | Yes |
 | Codex | It goes on by itself, at most 30 seconds after a command started; there is no request to do it sooner. Its commands now live on after the reply | Yes | What it printed before Codex went on shows when the command ends; what comes after shows at once |
 | OpenCode 1 | No. Send your message with **Stop and send**, or let it wait | | |
 | Direct BYOK, Copilot | They have no commands of their own; an MCP tool cannot be moved | | |
@@ -1603,6 +1626,7 @@ Switch with the button, `/auto` and `/ask`, or *OpenHub: Toggle Auto Mode*. Swit
 |---|---|---|
 | opencode | Shows opencode's permission requests | Approves them as they arrive |
 | Claude Code | Claude Code asks the chat before each tool its permission mode does not already allow (`acceptEdits` allows file edits) | Approves every tool call |
+| Grok | Grok asks the chat before edits, commands that change something and MCP tools; commands that only read run without asking | Approves every tool call |
 | Direct BYOK, Copilot | Asks before each MCP tool call | Runs MCP tools without asking |
 | Codex | Works in its sandbox (`opencodeHub.codex.sandbox`) without asking. It asks before a command or an edit leaves the sandbox, and before a tool of an MCP server that does more than read | Codex's own reviewer decides what may leave the sandbox (Codex 0.180 and newer; an older one asks you) |
 
@@ -2097,6 +2121,8 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.codex.stream` | `true` | Show Codex replies as they are written, from one `codex app-server` that is kept running. Off: one `codex exec` per message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
+| `opencodeHub.grok.auth` | `subscription` | `subscription` (your xAI account) or `apiKey` (a key in Secret Storage) |
+| `opencodeHub.grok.path`, `.models` | | Grok CLI location, extra model names |
 | `opencodeHub.agentHelpers.checkWork` | `false` | [Check the work after a change](#check-the-work-after-a-change): run the project's tests and lint after a reply that changed code, and hand a failure to the agent once (user setting only) |
 | `opencodeHub.agentHelpers.editorChecks`, `.reviewer`, `.circles`, `.weakenedChecks`, `.claims`, `.skillSuggestions`, `.lessons`, `.learn`, `.projectCard` | `true` | The [agent helpers](#agent-helpers): editor checks after edits, the reviewer for larger changes, noticing circles and weakened checks, checking what the agent claims, the [memory](#memory) (`.lessons`), learning from what you undo, deny and pick (`.learn`), sending the project card |
 | `opencodeHub.lessons.sync` | `false` | Take your [memory](#memory) to your other computers through VS Code's Settings Sync |
@@ -2125,7 +2151,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.design.auto` | `true` | Draw on the [design canvas](#design-canvas) when you ask for a mock-up or a design in plain words, and open the canvas when the drawing starts. Off: only with `/design` |
 | `opencodeHub.chat.liveVisuals` | `true` | Run live visuals (3D, animations, drawings with controls) of a reply in a sealed frame. Off: shown as code (see [Live visuals, charts and pictures](#live-visuals-charts-and-pictures)) |
 | `opencodeHub.chat.newerModels` | `true` | Say once when a newer version of the model you use is out, with **Switch** |
-| `opencodeHub.chat.backgroundAfter` | `2` | Minutes after which a running command moves to the background by itself (Claude Code, OpenCode 2); servers and watchers move within seconds. `0`: only by hand (see [Commands in the background](#commands-in-the-background)) |
+| `opencodeHub.chat.backgroundAfter` | `2` | Minutes after which a running command moves to the background by itself (Claude Code, OpenCode 2, Grok); servers and watchers move within seconds. `0`: only by hand (see [Commands in the background](#commands-in-the-background)) |
 | `opencodeHub.chat.sendLater.sendMissed` | `true` | Send a scheduled message whose time passed while VS Code was closed as soon as the chat runs again |
 | `opencodeHub.chat.askQuestions` | `true` | Direct BYOK and Copilot: let the model ask you clarifying questions through the chat |
 | `opencodeHub.plan.openAsDocument` | `true` | Open a plan the agent proposes as a document in an editor tab. Off: it waits in a card in the chat until you click **Open plan** (see [Plans as documents](#plans-as-documents)) |
@@ -2265,7 +2291,7 @@ npm run stats          # installs and downloads on the Marketplace, Open VSX and
 | `npm run test:ui` | The real webview bundle in headless Chrome, with screenshots in `test-results/ui/` |
 | `npm run test:integration` | The extension inside a real VS Code (Linux: `xvfb-run -a npm run test:integration`) |
 
-To run everything locally: `npm i -g opencode-ai @anthropic-ai/claude-code @openai/codex`. OpenCode 2 installs the same `opencode` command as OpenCode 1, so put it in a folder of its own and point the tests at it: `npm i --prefix ~/opencode2 @opencode/cli`, then `OPENCODE2_BIN=~/opencode2/node_modules/.bin/opencode2 npm run test:e2e`. No account is needed for any of the tests.
+To run everything locally: `npm i -g opencode-ai @anthropic-ai/claude-code @openai/codex @xai-official/grok`. OpenCode 2 installs the same `opencode` command as OpenCode 1, so put it in a folder of its own and point the tests at it: `npm i --prefix ~/opencode2 @opencode/cli`, then `OPENCODE2_BIN=~/opencode2/node_modules/.bin/opencode2 npm run test:e2e`. No account is needed for any of the tests.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together and [CONTRIBUTING.md](../CONTRIBUTING.md) for how to add an engine.
 

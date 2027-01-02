@@ -64,6 +64,47 @@ export default async function ({ test, open, sleep, assert, fixtures, menuRow })
     }
   });
 
+  await test('start: nothing shows through the moon, its dark side included, and a star passes behind it', async () => {
+    for (const theme of ['dark', 'light']) {
+      const t = await open(theme, 440, 700);
+      // A waxing crescent: most of it is in the dark.
+      await day(t, '2026-12-13T22:00:00');
+      await t.host({ type: 'state', state: start({ weather: { all: 'clear', engines: {}, random: false } }) });
+      await t.page.waitForSelector('.moon-slot canvas', { timeout: 15_000 });
+      const disc = () => t.page.evaluate(() => {
+        const c = document.querySelector('.moon-slot canvas'), q = c.getContext('2d').getImageData(0, 0, 192, 192).data;
+        let thin = 0, dark = 0, all = 0;
+        for (let y = 0; y < 192; y++) for (let x = 0; x < 192; x++) {
+          if (Math.hypot(x - 95.5, y - 95.5) > 92) continue;
+          const i = (y * 192 + x) * 4;
+          all++;
+          if (q[i + 3] !== 255) thin++;
+          if (q[i] < 130) dark++;
+        }
+        return { thin, dark: dark / all };
+      });
+      await t.page.waitForFunction(() => document.querySelector('.moon-slot canvas').getContext('2d').getImageData(96, 96, 1, 1).data[3] > 0);
+      const d = await disc();
+      assert.ok(d.dark > 0.5, `most of this moon is dark (${d.dark})`);
+      assert.equal(d.thin, 0, 'every point of it is solid');
+      // As the eye sees it: the same moon before black and before white.
+      await sleep(1500);
+      await t.page.evaluate(() => document.querySelector('.moon-slot').style.setProperty('z-index', '5'));
+      const box = await t.page.$eval('.moon-slot canvas', (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2) - 15, y: Math.round(r.y + r.height / 2) - 15, width: 30, height: 30 }; });
+      const before = async (colour) => {
+        await t.page.$eval('.moon-slot', (e, c) => (e.style.background = c), colour);
+        return (await t.page.screenshot({ clip: box })).toString('base64');
+      };
+      assert.equal(await before('#fff'), await before('#000'));
+      await t.page.$eval('.moon-slot', (e) => (e.style.background = ''));
+      await call(t, 'star', true);
+      await sleep(350);
+      await t.shot(`start-moon-solid-${theme}`);
+      assert.deepEqual(t.consoleErrors, []);
+      await t.page.close();
+    }
+  });
+
   await test('start: the picture of the README banner, without anything that belongs to one season', async () => {
     const t = await show('aurora', { hour: 21, width: 440, height: 600, over: { winterLook: false } });
     await sleep(1300);
