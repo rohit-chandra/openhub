@@ -541,11 +541,11 @@ More in [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 | Version | What you get |
 |---|---|
+| **v0.61** | Happy New Year! The first time you open the start screen, fireworks go up over the greeting and Agent Smith wishes you a good 2027. The greeting stays until January 8. |
 | **v0.60** | The agent says the tests pass, but none ran? One line tells you. Stuck on the same error? Let a stronger model try, with one click. After reading a web page, Auto asks before it sends anything. Long chats with your own keys go on with a summary, and a dropped connection no longer looks like a finished answer. |
 | **v0.59** | When a newer version of your model comes out, OpenHub tells you in one line. Switch with a click and keep your effort, or stay. Nothing changes by itself. |
 | **v0.58** | Pull requests that show the change: with the new recommended skill **pr-showcase** your agent puts before and after side by side, as a picture or a GIF, draws an animated diagram when the order matters, and says how risky the merge is. |
 | **v0.57** | OpenHub learns from what you do. Undo the same kind of change in three chats, and it offers a rule. Say why you denied a command, and the agent knows. Your own skills get the line they lack, with a way back. |
-| **v0.56** | Out of usage? Agent Smith waits at a juice bar, and a board says how long it takes. And he has eight outfits: give each project its own, and you see which window you are in. |
 
 Everything else is in the [changelog](CHANGELOG.md).
 

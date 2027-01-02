@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.61.0 - 2027-01-01
+
+### Added
+
+- **Happy New Year!** The first time you open the start screen up to January 8, 2027, fireworks go up over the greeting, and Agent Smith jumps and wishes you a good 2027. That happens once; the greeting stays until January 8, and from January 9 the usual one is back by itself. With *reduce motion* or a high contrast theme there is only the greeting. Without the **Living start screen** there is none of it.
+
 ## v0.60.0 - 2027-01-01
 
 An agent that is checked, careful and harder to stop. And Direct BYOK got repaired where it broke.

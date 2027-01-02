@@ -3,7 +3,7 @@ import path from 'node:path';
 // What Agent Smith does by himself on the start screen: he plays in the snow, shows how he feels, and
 // sulks; and the small cloud over his head after three failures in a row. Screenshots: `play-`.
 
-const SNOW = '2027-01-01T14:10:00'; // a day with snow (src/shared/startScene.ts)
+const SNOW = '2027-01-13T14:10:00'; // a day with snow (src/shared/startScene.ts)
 const CLEAR = '2026-12-30T14:10:00';
 const BEFORE = '2026-12-01T12:00:00'; // the page starts here, so that he sleeps after the jump to a day above, whatever today is
 

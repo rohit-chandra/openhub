@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { greetingOf, moonPhase, sceneFor, sunAt } from '../../../src/shared/startScene';
+import { greetingOf, inNewYear, moonPhase, sceneFor, sunAt } from '../../../src/shared/startScene';
 import type { Greeting, Scene, WeatherSetting } from '../../../src/shared/startScene';
 import type { EngineId } from '../../../src/shared/types';
 import type { Feeling } from '../../../src/shared/feelings';
 import type { MoveName } from '../../../src/shared/moveNames';
 import { feelings } from '../feelings';
+import { fireworks } from '../newYear';
 import { OPEN, hush, speak } from '../start/bubble';
 import type { StartApi, StartEvent, StartHandle } from '../start/index';
 import { link } from '../start/link';
 import { Remarks, kindsFor } from '../start/remarks';
 import type { RemarkKind } from '../start/remarks';
 import { store, vscode } from '../store';
+import { seenFeature } from './NewTag';
 import { Snow } from './Snow';
 import '../styles/start.css';
 
@@ -92,8 +94,9 @@ const book = (): Remarks =>
  *
  * @param covered a panel lies over the start screen @param focused VS Code's window is the active one
  * @param talks Agent Smith is there and his remarks are on @param memes the meme lines too
+ * @param cheer Agent Smith jumps and throws confetti
  */
-export function StartScene({ start, covered, focused, talks, memes }: { start: StartNow | undefined; covered: boolean; focused: boolean; talks: boolean; memes: boolean }) {
+export function StartScene({ start, covered, focused, talks, memes, cheer }: { start: StartNow | undefined; covered: boolean; focused: boolean; talks: boolean; memes: boolean; cheer(): void }) {
   const back = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const handle = useRef<StartHandle | undefined>(undefined);
@@ -104,13 +107,16 @@ export function StartScene({ start, covered, focused, talks, memes }: { start: S
   const [early, setEarly] = useState<'on' | 'leaving' | undefined>('on');
   const [resting, setResting] = useState(false);
   const on = !!start && !start.still;
+  /** The new year's fireworks: takes them away. While he wishes it, he says nothing else. */
+  const works = useRef<(() => void) | undefined>(undefined);
+  const wishing = useRef(false);
   const latest = useRef({ start, talks, memes, covered, focused, resting, on });
   latest.current = { start, talks, memes, covered, focused, resting, on };
 
   /** @returns whether it is on screen now */
   const say = (kind: RemarkKind): boolean => {
     const { start: s, talks: t, covered: c, on: o } = latest.current;
-    if (!s || !t || c || !o || store.state.activity !== 'idle') return false;
+    if (!s || !t || c || !o || wishing.current || store.state.activity !== 'idle') return false;
     const line = book().pick(kind, s.scene.day, Date.now());
     if (!line || !speak(line.text, link.him?.()?.hold === 'umbrella')) return false;
     line.said();
@@ -253,6 +259,28 @@ export function StartScene({ start, covered, focused, talks, memes }: { start: S
       link.sulks = undefined;
     };
   }, [on, ready]);
+
+  // A happy new year, once for each user: as soon as the start screen is really looked at.
+  useEffect(() => {
+    if (!on || !ready || covered || !focused || !inNewYear(Date.now()) || !store.state.newFeatures.includes('newYear2027')) return;
+    const t = setTimeout(() => {
+      const title = document.querySelector('.brand-mark');
+      if (!back.current || !title || document.hidden || wishing.current) return;
+      seenFeature('newYear2027', store.state.newFeatures);
+      wishing.current = true;
+      setTimeout(() => (wishing.current = false), 9000);
+      works.current = fireworks(back.current, title);
+      cheer();
+      let tries = 0;
+      const wish = () => {
+        const l = latest.current;
+        if (l.on && l.talks && !l.covered && store.state.activity === 'idle' && !speak('Happy 2027! Let’s build something good.', link.him?.()?.hold === 'umbrella') && ++tries < 8) setTimeout(wish, 500);
+      };
+      setTimeout(wish, 1200);
+    }, 900);
+    return () => clearTimeout(t);
+  }, [on, ready, covered, focused]);
+  useEffect(() => (on ? () => works.current?.() : undefined), [on]);
 
   // Hello, once for each time the screen opens.
   useEffect(() => {
