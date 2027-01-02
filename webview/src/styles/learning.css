@@ -59,6 +59,19 @@
   color: var(--vscode-foreground);
   font-family: var(--vscode-editor-font-family, monospace);
 }
+/* A long skill name, or a wide font in a narrow panel. */
+.skill-test .compare-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skill-test .compare-head > .btn {
+  flex: none;
+}
+.skill-test .compare-side-top,
+.skill-test .compare-actions {
+  flex-wrap: wrap;
+}
 .skill-test-foot {
   padding-top: 6px;
 }
